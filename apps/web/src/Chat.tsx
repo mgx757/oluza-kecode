@@ -24,6 +24,7 @@ import { TurnSummaryCard, relPath, turnSummaries } from "./TurnSummary";
 import { replyRevs, turnMedia } from "./media";
 import { MediaGrid, MediaRev, MediaScope } from "./MediaView";
 import { EngineErrorMessage } from "./EngineErrorMessage";
+import { failedPrompts, isEngineSwitch } from "./chatLayout";
 import { continuePrompt, NetworkRetry, QuietNote, retryableError } from "./TurnStatus";
 import { DelegationBlock, DelegationRequestCard, SubAgent, SubAgentTag } from "./Delegation";
 import { composerText as tx, serverText } from "./composerLocale";
@@ -96,6 +97,18 @@ export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }
 }
 
 /** سطر «تغيّرت إعدادات الثقة» مع زر يعيد تشغيل المحرّك (الخادم يرفض لو الدور شغّال، والرد يطلع خطأ في المحادثة) */
+/** تبديلات المحرّك في لوحة «البيئة»: الأحدث أول */
+export function EngineSwitches({ feed }: { feed: FeedItem[] }) {
+  const items = feed.filter(isEngineSwitch).slice(-6).reverse();
+  if (!items.length) return null;
+  return (
+    <section className="env-switches" aria-label={tx("تبديل المحرّك", "Engine switches")}>
+      <strong>{tx("تبديل المحرّك", "Engine switches")}</strong>
+      {items.map((it) => (it.kind === "handoff" ? <HandoffLine key={it.key} item={it} /> : it.kind === "notice" ? <p key={it.key} className="env-switch">{serverText(it.text)}</p> : null))}
+    </section>
+  );
+}
+
 function RestartNotice(props: { text: string; onRestart: () => void }) {
   const [sent, setSent] = useState(false);
   return (
@@ -1226,13 +1239,13 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 /** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
 export type ShellMode = "full" | "compact" | "hidden";
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** زر «إعادة المحاولة» تحت الخطأ */ onRetry?: () => void; /** إصدار الصور المكتوبة في الرد */ mediaRev?: string }) {
+export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** زر «إعادة المحاولة» تحت الخطأ */ onRetry?: () => void; /** إصدار الصور المكتوبة في الرد */ mediaRev?: string; /** فشل المحرّك في هذي الرسالة: علامة جنبها */ failure?: Extract<FeedItem, { kind: "error" }> | undefined }) {
   const { item, sessionId, send } = props;
   const sw = useSeework();
   const worktree = !!props.worktree;
   switch (item.kind) {
     case "user":
-      if (sw) return <SwUserMessage item={item} running={props.running} onRewind={() => item.checkpoint && send({ type: "rewind-files", sessionId, checkpoint: item.checkpoint })} />;
+      if (sw) return <SwUserMessage item={item} running={props.running} failure={props.failure} engine={props.engine} onRetry={props.onRetry} onRewind={() => item.checkpoint && send({ type: "rewind-files", sessionId, checkpoint: item.checkpoint })} />;
       return (
         <div className={`msg user${item.steered ? " steered" : ""}`}>
           {item.from && <small className="msg-steered">{tx(`من وكيل محادثة «${item.from}»`, `From the agent of chat “${item.from}”`)}</small>}
@@ -1394,8 +1407,10 @@ function ThinkingLabel(props: { sessionId: string; label: string }) {
 }
 
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; /** موعد محاولة الإكمال الجاية */ networkRetryAt?: number; /** ما وصل شي من الدور من هذا الوقت */ quietSince?: number; /** الجلسة تقبل رسالة الحين: يطلع زر «إعادة المحاولة» تحت الخطأ */ canRetry?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning; /** زاد طول الرد اللي ينكتب، أو تحمّلت صورة */ onGrow?: () => void; /** التصميم له لوحة «البيئة»، وملخص الدور فيها بدل المحادثة */ summaryInPanel?: boolean }) {
-  const blocks = useMemo(() => foldActivity(buildBlocks(props.feed)), [props.feed]);
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; /** رسالة نوصل لها حتى لو كانت من الأقدم المخفي */ reveal?: { key: string } | null; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; /** موعد محاولة الإكمال الجاية */ networkRetryAt?: number; /** ما وصل شي من الدور من هذا الوقت */ quietSince?: number; /** الجلسة تقبل رسالة الحين: يطلع زر «إعادة المحاولة» تحت الخطأ */ canRetry?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning; /** زاد طول الرد اللي ينكتب، أو تحمّلت صورة */ onGrow?: () => void; /** التصميم له لوحة «البيئة»، وملخص الدور فيها بدل المحادثة */ summaryInPanel?: boolean }) {
+  const sw = useSeework();
+  const failures = useMemo(() => (sw ? failedPrompts(props.feed) : null), [props.feed, sw]);
+  const blocks = useMemo(() => foldActivity(buildBlocks(failures ? props.feed.filter((it) => !isEngineSwitch(it) && !failures.hidden.has(it.key)) : props.feed)), [props.feed, failures]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
   const summaries = useMemo(() => (props.summaryInPanel ? null : turnSummaries(props.feed)), [props.feed, props.summaryInPanel]);
@@ -1412,7 +1427,6 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     return null;
   }, [blocks]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? tx("المحرّك", "The engine");
-  const sw = useSeework();
   /** آخر رد في المحادثة: لما يساوي اللي ينكتب، النهائي يحل محله */
   const lastText = useMemo(() => {
     for (let i = props.feed.length - 1; i >= 0; i--) {
@@ -1438,6 +1452,16 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     restore.current = null;
     if (saved) saved.scroller.scrollTop = saved.top + saved.scroller.scrollHeight - saved.height;
   }, [current.limit]);
+  // من فهرس الرسائل: نعرض الأقدم لين الرسالة، وبعد ما تنرسم ننزل لها مرة وحدة
+  const revealed = useRef(props.reveal);
+  useEffect(() => {
+    const want = props.reveal;
+    if (!want || revealed.current === want) return;
+    const i = blocks.findIndex((b) => b.kind === "item" && b.item.key === want.key);
+    if (i >= 0 && i < start) return setShown({ sessionId: props.sessionId, limit: blocks.length - i });
+    revealed.current = want;
+    document.querySelector(`[data-user-msg="${CSS.escape(want.key)}"]`)?.scrollIntoView({ block: "start" });
+  }, [props.reveal, start]); // eslint-disable-line react-hooks/exhaustive-deps
   const showEarlier = (e: React.MouseEvent<HTMLElement>) => {
     const scroller = scrollParent(e.currentTarget);
     restore.current = scroller && { scroller, top: scroller.scrollTop, height: scroller.scrollHeight };
@@ -1471,8 +1495,10 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
       );
     }
     if (b.kind === "reads") return <Settle key={b.key} hold={props.running}><ReadsCard items={b.items} sessionId={props.sessionId} cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={navs[b.key]} send={props.send} /></Settle>;
+    const failure = failures?.byUser.get(b.item.key);
     const entry = (
       <FeedEntry
+        failure={failure}
         key={b.item.key}
         item={b.item}
         sessionId={props.sessionId}
@@ -1484,7 +1510,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         running={props.running}
         send={props.send}
         mediaRev={revs.of.get(b.item.key)}
-        onRetry={b.item.key === retryKey ? retry : undefined}
+        onRetry={(failure?.key ?? b.item.key) === retryKey ? retry : undefined}
       />
     );
     return isPendingApproval(b.item) ? <Settle key={b.item.key} hold={props.running}>{entry}</Settle> : entry;
@@ -1532,12 +1558,16 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 }
 
 /* ===== SeeWork (seework_1): رسالة المستخدم ورد الوكيل بنفس markup التصميم ===== */
-function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; running?: boolean; onRewind: () => void }) {
+function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; running?: boolean; failure?: Extract<FeedItem, { kind: "error" }> | undefined; engine?: Engine; onRetry?: () => void; onRewind: () => void }) {
   const { item } = props;
   const phone = useMobile();
   const artk = useContext(ArtkUi);
+  const { failure } = props;
+  const [why, setWhy] = useState(false);
+  const whyId = useId();
   return (
-    <div className="flex justify-start">
+    <div data-user-msg={item.key}>
+    <div className="flex justify-start items-center gap-gutter-sm">
       <div data-sw-msg="user" className={`group relative ${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : artk ? "max-w-[78%] px-gutter-lg py-gutter-md rounded-2xl rounded-ss-sm shadow-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} ${artk ? "" : "rounded "}bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`}>
         {item.from && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" dir="auto">{tx(`من وكيل محادثة «${item.from}»`, `From the agent of chat “${item.from}”`)}</p>}
         {item.steered && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</p>}
@@ -1557,6 +1587,13 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
           </button>
         )}
       </div>
+      {failure && (
+        <button type="button" className="msg-failed" aria-expanded={why} aria-controls={why ? whyId : undefined} title={tx("ما وصل رد على هذي الرسالة. اضغط لتشوف السبب.", "This message got no reply. Select to see why.")} aria-label={tx("ما وصل رد على هذي الرسالة: عرض السبب", "This message got no reply: show why")} onClick={() => setWhy((v) => !v)}>
+          <Ms n="error" className="text-[20px]" />
+        </button>
+      )}
+    </div>
+    {failure && why && <div id={whyId} className="msg-failed-why" role="status"><EngineErrorMessage message={failure.text} code={failure.errorCode} engine={props.engine} onRetry={props.onRetry} /></div>}
     </div>
   );
 }

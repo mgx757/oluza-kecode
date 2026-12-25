@@ -1,0 +1,73 @@
+/** ترتيب صفحة المحادثة: وش ينعرض برّا الرسائل، والرسالة الجديدة تبدأ من أعلى الشاشة. */
+import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { ENGINE_SWITCH_PREFIX } from "@kecode/shared";
+import type { FeedItem } from "./useServer";
+
+type FailedItem = Extract<FeedItem, { kind: "error" }>;
+
+/** تبديل المحرّك ونقل السياق: مكانهم لوحة «البيئة»، مو وسط الرسائل */
+export const isEngineSwitch = (it: FeedItem) => it.kind === "handoff" || (it.kind === "notice" && !it.action && it.text.startsWith(ENGINE_SWITCH_PREFIX));
+
+/**
+ * رسالة فشل المحرّك قبل ما يسوي أي شي لها: الخطأ علامة جنبها بدل بطاقة كاملة.
+ * لو بدأ الوكيل يشتغل ثم فشل، الخطأ يبقى مكانه في المحادثة.
+ */
+export function failedPrompts(feed: readonly FeedItem[]): { byUser: Map<string, FailedItem>; hidden: Set<string> } {
+  const byUser = new Map<string, FailedItem>();
+  const hidden = new Set<string>();
+  let user: string | null = null;
+  for (const it of feed) {
+    if (it.kind === "user") user = it.steered ? null : it.key;
+    else if (it.kind === "error" && it.engineFailure) {
+      if (!user) continue;
+      byUser.set(user, it);
+      hidden.add(it.key);
+    } else if (it.kind !== "notice" && it.kind !== "handoff" && it.kind !== "turn") user = null;
+  }
+  return { byUser, hidden };
+}
+
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+/** بين أعلى الشاشة والرسالة الجديدة */
+const TOP_GAP = 16;
+
+/**
+ * بعد ما ترسل، رسالتك تطلع لأعلى الشاشة والرد تحتها: مساحة فاضية آخر المحادثة تكمّل طول الشاشة، وتنقص مع طول الرد لين تختفي.
+ * المحادثة اللي تنفتح من جديد بدون مساحة.
+ */
+export function useFreshTurn(spacer: RefObject<HTMLElement | null>, mine: { count: number; key: string | undefined }) {
+  const seen = useRef<number | null>(null);
+  const anchor = useRef<string | null>(null);
+  const fit = useCallback(() => {
+    const el = spacer.current;
+    const view = el?.closest<HTMLElement>(".chat-scroll");
+    const column = el?.closest<HTMLElement>(".chat-col");
+    if (!el || !view || !column) return;
+    const msg = anchor.current ? view.querySelector(`[data-user-msg="${CSS.escape(anchor.current)}"]`) : null;
+    let height = 0;
+    if (msg) {
+      const box = el.getBoundingClientRect();
+      const below = column.getBoundingClientRect().bottom - box.bottom + (parseFloat(getComputedStyle(view).paddingBottom) || 0);
+      height = Math.max(0, Math.floor(view.clientHeight - TOP_GAP - below - (box.top - msg.getBoundingClientRect().top)));
+    }
+    const next = `${height}px`;
+    if (el.style.height !== next) el.style.height = next;
+  }, [spacer]);
+  useIsoLayoutEffect(() => {
+    const before = seen.current;
+    seen.current = mine.count;
+    // رسالة زادت على محادثة معروضة = انرسلت الحين. رجوع الاتصال يعيد بناء المحادثة بنفس العدد ومفاتيح جديدة
+    if (mine.key && ((before && mine.count === before + 1) || (anchor.current && mine.count === before))) anchor.current = mine.key;
+    fit();
+  }, [mine.count, mine.key, fit]);
+  useEffect(() => {
+    const el = spacer.current;
+    const view = el?.closest<HTMLElement>(".chat-scroll");
+    const column = el?.closest<HTMLElement>(".chat-col");
+    if (!column || !view || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(fit);
+    watch.observe(column);
+    watch.observe(view);
+    return () => watch.disconnect();
+  }, [spacer, fit]);
+}

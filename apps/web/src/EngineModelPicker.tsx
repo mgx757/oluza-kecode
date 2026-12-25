@@ -1,10 +1,11 @@
+import { Ms } from "./seework/Ms";
 import { useSeework } from "./seework/ui";
 import { useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@kecode/shared";
 import { engineAction, pickerEntries, stepIndex } from "./enginePicker";
 import { ComposerPopover } from "./ComposerPopover";
 import { openSettings, stateLabel } from "./EngineUi";
-import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip, IconWrench } from "./icons";
+import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip, IconWarn } from "./icons";
 import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
@@ -43,7 +44,7 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
 }
 
 /** نقطة حالة المحرّك بدون كلمة: معناها في التلميح ولقارئ الشاشة */
-const StateDot = ({ state, text }: { state: "on" | "off" | "checking"; text: string }) => <span className={`engine-dot ${state}`} role="img" aria-label={text} title={text} />;
+const StateDot = ({ state, text }: { state: "on" | "checking"; text: string }) => <span className={`engine-dot ${state}`} role="img" aria-label={text} title={text} />;
 
 /** في الشريط بدون «(الافتراضي)» عشان يكفي سطر واحد؛ تبقى في القائمة والتلميح */
 export const barModel = (title: string) => title.replace(/ \((?:الافتراضي|default)\)$/i, "");
@@ -88,9 +89,13 @@ export function EngineModelPicker(props: {
           {!sw && <IconChevron size={14} />}
         </button>
         {agentOpen && !props.engineDisabled && <ComposerPopover className="composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
-          <div className="composer-menu-title">
-            {tx("المحرّك", "Agent runtime")}
-            <small className="muted engine-count" title={tx("المحرّكات الجاهزة", "Engines ready")}>{tx(`${readyCount} من ${list.length}`, `${readyCount} of ${list.length}`)}</small>
+          <div className="composer-menu-title engine-menu-head">
+            <span>{tx("المحرّك", "Agent runtime")}
+            <small className="muted engine-count" title={tx("المحرّكات الجاهزة", "Engines ready")}>{tx(`${readyCount} من ${list.length}`, `${readyCount} of ${list.length}`)}</small></span>
+            <button type="button" className="engine-settings" data-nav tabIndex={-1} title={tx("إعدادات المحرّكات", "Engine settings")} aria-label={tx("إعدادات المحرّكات", "Engine settings")} onClick={() => {
+              setAgentOpen(false);
+              openSettings("set-eng");
+            }}><Ms n="settings" className="text-[16px]" /></button>
           </div>
           <div className="composer-menu-list engine-menu-list">
             {list.map(({ id, status, ready, selectable }) => {
@@ -98,7 +103,7 @@ export function EngineModelPicker(props: {
               const on = id === props.engine;
               const stateText = !status ? tx("جاري الفحص…", "Checking…") : ready ? tx("شغّال", "Ready") : stateLabel(status.state);
               if (!selectable) {
-                // طافي: اسمه ونقطة حالته، ومفتاح إصلاح يفتح إدارة المحرّكات (التعليمات والأوامر هناك، مو في المحادثة)
+                // طافي: اسمه وعلامة تنبيه تفتح إدارة المحرّكات (التعليمات والأوامر هناك، مو في المحادثة)
                 return (
                   <div key={id} role="menuitem" aria-disabled="true" className="composer-menu-item engine-off" title={`${name} · ${stateText}`}>
                     <span className="composer-menu-label">
@@ -106,16 +111,14 @@ export function EngineModelPicker(props: {
                       <bdi>{name}</bdi>
                     </span>
                     <span className="engine-on-detail">
-                      {status && (
-                        <button type="button" className="engine-fix" data-nav tabIndex={-1} title={tx("إعداد", "Set up")} aria-label={tx(`إعداد ${name}`, `Set up ${name}`)} onClick={() => {
+                      {status ? (
+                        <button type="button" className="engine-fix" data-nav tabIndex={-1} title={`${stateText} · ${tx("إعداد", "Set up")}`} aria-label={`${stateText} · ${tx(`إعداد ${name}`, `Set up ${name}`)}`} onClick={() => {
                           setAgentOpen(false);
                           openSettings("set-eng");
                         }}>
-                          <IconWrench size={14} />
+                          <IconWarn size={16} />
                         </button>
-                      )}
-                      {/* النقطة آخر شي في كل الصفوف: عمود واحد */}
-                      <StateDot state={status ? "off" : "checking"} text={stateText} />
+                      ) : <StateDot state="checking" text={stateText} />}
                     </span>
                   </div>
                 );
@@ -140,18 +143,12 @@ export function EngineModelPicker(props: {
                   <span className="composer-menu-label"><EngineIcon engine={id} size={16} /><bdi>{name}</bdi></span>
                   <span className="engine-on-detail">
                     {on && <IconCheck size={14} />}
-                    <StateDot state={ready ? "on" : status ? "off" : "checking"} text={stateText} />
+                    {ready || !status ? <StateDot state={ready ? "on" : "checking"} text={stateText} /> : <span className="engine-warn" role="img" aria-label={stateText}><IconWarn size={16} /></span>}
                   </span>
                 </button>
               );
             })}
           </div>
-          <button type="button" className="composer-menu-item engine-manage" onClick={() => {
-            setAgentOpen(false);
-            openSettings("set-eng");
-          }}>
-            {tx("إدارة المحرّكات وإعادة الفحص", "Manage engines and recheck")}
-          </button>
         </ComposerPopover>}
       </div>
       <div className="composer-anchor composer-model" ref={modelRef}>
@@ -160,7 +157,7 @@ export function EngineModelPicker(props: {
           onOpenChange(!open);
         }}>
           {!sw && <IconChip size={16} />}
-          <bdi className="composer-selector-label">{props.modelSupported ? (sw ? barModel(modelTitle) : selectedModel) : tx("النموذج", "Model")}</bdi>
+          <bdi className="composer-selector-label">{props.modelSupported ? (sw ? barModel(props.model === DEFAULT_MODEL ? modelTitle : selectedModel) : selectedModel) : tx("النموذج", "Model")}</bdi>
           {!sw && <IconChevron size={14} />}
         </button>
         {props.modelSupported && open && <ComposerPopover className="composer-popover-end">

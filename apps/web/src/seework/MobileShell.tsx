@@ -21,7 +21,7 @@ const TAB_ON = `${TAB} text-light-on-surface dark:text-dark-on-surface bg-light-
 const TAB_OFF = `${TAB} text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface`;
 
 const PAGES: Array<{ page: SwPage; icon: MsName; label: () => string }> = [
-  { page: "today", icon: "analytics", label: () => L.today },
+  { page: "chats", icon: "forum", label: () => L.allChats },
   { page: "projects", icon: "folder_open", label: () => L.projects },
   { page: "workspace", icon: "view_quilt", label: () => L.workspace },
   { page: "tasks", icon: "checklist", label: () => L.tasks },
@@ -36,7 +36,7 @@ const PAGES_BOTTOM: Array<{ page: SwPage; icon: MsName; label: () => string }> =
 ];
 const PAGE_TITLE: Partial<Record<SwPage, () => string>> = {
   overview: () => L.overview,
-  today: () => L.today,
+  chats: () => L.allChats,
   projects: () => L.projects,
   project: () => L.projects,
   workspace: () => L.workspace,

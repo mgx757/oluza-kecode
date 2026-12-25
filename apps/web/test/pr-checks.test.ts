@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PrStatus, SessionInfo } from "@kecode/shared";
 import { FailureLog, PrChecks, prSummary } from "../src/PrChecks";
-import { needsWhy } from "../src/seework/TodayPage";
+import { needsWhy } from "../src/seework/ChatsPage";
 import { prAlerts, prLabel } from "../src/useAlerts";
 
 const st = (extra: Partial<PrStatus> = {}): PrStatus => ({ state: "open", passed: 0, failed: 0, pending: 0, failures: [], ...extra });

@@ -61,6 +61,9 @@ export interface AskQuestion {
 /** فاصل الخيارات في جواب الاختيار المتعدد (صيغة SDK: نص واحد مفصول بفواصل) */
 export const MULTI_ANSWER_SEPARATOR = ", ";
 
+/** بداية كل ملاحظات تبديل المحرّك (sessionEngineSwitch.ts): الواجهة تعرضها في لوحة «البيئة» بدل المحادثة */
+export const ENGINE_SWITCH_PREFIX = "تم تبديل المحرّك إلى ";
+
 /** حد طول الجواب الواحد (الإجابة الحرة) */
 export const MAX_ANSWER_CHARS = 4000;
 

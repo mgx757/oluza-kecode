@@ -62,7 +62,7 @@ describe("تأثير الزجاج: وش يلمس", () => {
         expect(tag, f).not.toMatch(/awaitingYou|role="(?:menu|dialog)"|shadow-lg|SW_CARD/);
       }
     }
-    expect(marked.sort()).toEqual(["ActivityPage", "AgentsPage", "Artk2Shell", "Artk4Shell", "ArtkShell", "EngineResults", "GitPage", "MobileShell", "Onboarding", "Overview", "ProjectPage", "Projects", "SettingsPage", "Shell", "TasksPage", "WorkspacePage"].map((n) => `seework/${n}.tsx`));
+    expect(marked.sort()).toEqual(["ActivityPage", "AgentsPage", "Artk2Shell", "Artk4Shell", "ArtkShell", "ChatsPage", "EngineResults", "GitPage", "MobileShell", "Onboarding", "Overview", "ProjectPage", "Projects", "SettingsPage", "Shell", "TasksPage", "WorkspacePage"].map((n) => `seework/${n}.tsx`));
   });
 
   it("العناصر المتكررة (article) بدون blur، والـ blur على ::before بس", () => {

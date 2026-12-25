@@ -24,6 +24,8 @@ contextBridge.exposeInMainWorld("kecode", {
     : {}),
   /** النافذة بدون إطار (شكل SeeWork): الواجهة ترسم الشريط العلوي وأزرار النافذة */
   frameless: argument("--kecode-frameless=") === "1",
+  /** إملاء ويندوز في الحقل اللي عليه المؤشر */
+  ...(process.platform === "win32" ? { voiceTyping: () => ipcRenderer.invoke("kecode:voice-typing") } : {}),
   windowControl: (action) => ipcRenderer.invoke("kecode:window-control", String(action)),
   /** "native" أو "seework": يحفظ الشكل ويعيد فتح النافذة لو تغيّر */
   setWindowStyle: (style) => ipcRenderer.invoke("kecode:set-window-style", String(style)),

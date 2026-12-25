@@ -22,6 +22,7 @@ import type { ListPreferences } from "./titles";
 
 import { formatSize, readBase64 } from "./attachments";
 import { isRemoteMode } from "./deviceAuth";
+import { bridge } from "./seework/Shell";
 import { prepareRemoteFiles } from "./imageShrink";
 
 export interface Pending {
@@ -204,6 +205,8 @@ export function Composer(props: {
   const voice = useVoiceDraft(!canAttach, (transcript) => {
     setText((current) => `${current}${current && !/\s$/.test(current) ? " " : ""}${transcript}`);
   }, () => setNotice(tx("الإملاء المحلي غير متاح. يمكنك استخدام الإملاء من لوحة مفاتيح النظام.", "Local dictation is unavailable. You can use your system’s voice typing.")));
+  /** تطبيق سطح المكتب ما فيه إملاء محلي، فالزر يفتح إملاء ويندوز */
+  const systemVoice = bridge()?.voiceTyping;
   const engineInfo = ENGINES.find((e) => e.id === props.engine);
   const engineLabel = engineInfo?.label ?? props.engine;
   const modelSupported = !!engineInfo?.models;
@@ -494,7 +497,7 @@ export function Composer(props: {
             }}
             disabled={props.disabled}
             readOnly={sending}
-            placeholder={props.disabled ? (props.disabledHint ?? tx("انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.", "This session is unavailable. Start a new session to continue.")) : sw ? tx("اكتب طلبك أو وجّه الوكيل للتعديل التالي…", "Write your request or steer the agent…") : " "}
+            placeholder={props.disabled ? (props.disabledHint ?? tx("انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.", "This session is unavailable. Start a new session to continue.")) : sw ? tx("اكتب هنا", "Write here") : " "}
             dir={text.slice(commandBadge.length).trim() ? "auto" : undefined}
             rows={1}
             role="combobox"
@@ -525,7 +528,7 @@ export function Composer(props: {
         <div className="composer-toolbar-start">
           <div className="composer-anchor" ref={attachmentsRef}>
             <button type="button" className="composer-tool" disabled={!canAttach} onClick={() => setAttachmentsOpen(!attachmentsOpen)} title={tx("إرفاق ملفات", "Add attachments")} aria-label={tx("إرفاق ملفات", "Add attachments")} aria-haspopup="menu" aria-expanded={attachmentsOpen && canAttach} aria-controls={attachmentsOpen && canAttach ? attachmentMenuId : undefined}>
-              {sw ? <Ms n="attach_file" className="text-[14px]" /> : <IconPlus size={18} />}
+              <IconPlus size={18} />
             </button>
             {attachmentsOpen && canAttach && <ComposerPopover id={attachmentMenuId} role="menu" aria-label={tx("المرفقات", "Attachments")}>
               <div className="composer-menu-title">{tx("إرفاق", "Attach")}</div>
@@ -537,8 +540,8 @@ export function Composer(props: {
                 : tx(`حتى ${formatSize(MAX_ATTACHMENT_BYTES)} لكل ملف`, `Up to ${formatSize(MAX_ATTACHMENT_BYTES)} per file`)}</small></span></button>
             </ComposerPopover>}
           </div>
-          {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
-            {sw ? <span className="composer-selector-label">{props.planMode ? tx("تخطيط", "Plan") : tx("تعديل", "Edit")}</span> : <IconBrain size={16} />}
+          {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={props.planMode ? tx("تخطيط: الوكيل يقرأ ويخطط بس. اضغط للتعديل", "Plan: the agent only reads and plans. Select to edit") : tx("تعديل: الوكيل يعدّل الملفات. اضغط للتخطيط", "Edit: the agent changes files. Select to plan")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
+            {sw ? <Ms n={props.planMode ? "lightbulb" : "edit"} className="text-[16px]" /> : <IconBrain size={16} />}
           </button>}
           {props.onCompact && !props.planMode && (
             <div className="composer-anchor" ref={compactRef}>
@@ -566,11 +569,17 @@ export function Composer(props: {
           {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
         </div>
         <div className="composer-toolbar-end">
+          {!voice.available && systemVoice && <button type="button" className="composer-tool" aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي من ويندوز (Win+H)", "Windows voice typing (Win+H)")} disabled={!canAttach} onClick={() => {
+            setNotice(null);
+            // إملاء ويندوز يكتب في الحقل اللي عليه المؤشر
+            inputRef.current?.focus();
+            void systemVoice().catch(() => false).then((ok) => { if (!ok) setNotice(tx("ما انفتح الإملاء. اضغط Win+H وأنت في مربع الكتابة.", "Voice typing didn't open. Press Win+H while in the message box.")); });
+          }}>{sw ? <Ms n="mic" className="text-[17px]" /> : <IconMic size={17} />}</button>}
           {voice.available && <button type="button" className="composer-tool" aria-pressed={voice.active} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي", "Voice dictation")} disabled={!canAttach} onClick={() => {
             setNotice(null);
             inputRef.current?.focus();
             void voice.toggle();
-          }}>{sw ? <Ms n="mic" className="text-[15px]" /> : <IconMic size={17} />}</button>}
+          }}>{sw ? <Ms n="mic" className="text-[17px]" /> : <IconMic size={17} />}</button>}
           {showStop && steerable && (
             <div className="steer-toggle" role="radiogroup" aria-label={tx("وقت إرسال الرسالة", "When to deliver the message")}>
               <button type="button" role="radio" aria-checked={delivery === "steer"} className={delivery === "steer" ? "active" : ""} title={tx("الرسالة تدخل الدور الشغّال الحين", "The message joins the running turn now")} onClick={() => setDelivery("steer")}>{tx("وجّه الحين", "Steer now")}</button>

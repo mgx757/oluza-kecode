@@ -18,7 +18,7 @@ import { ArtkShell } from "./ArtkShell";
 import { Artk2Shell } from "./Artk2Shell";
 import { Artk4Shell } from "./Artk4Shell";
 
-export type SwPage = "overview" | "today" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "toolkit" | "usage" | "settings" | "activity";
+export type SwPage = "overview" | "chats" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "toolkit" | "usage" | "settings" | "activity";
 /** عنصر التنقل مضاء لصفحته، وصفحة المشروع تُحسب من «المشاريع» */
 export const navOn = (page: SwPage, item: SwPage) => page === item || (page === "project" && item === "projects");
 /** صفحات مخفية مؤقتاً من كل القوائم والبحث (الصفحة نفسها باقية): «نظرة عامة». تشيلها من هنا وترجع */
@@ -27,7 +27,7 @@ export const shownPage = (page: SwPage) => !HIDDEN_PAGES.includes(page);
 /** الصفحة اللي تنفتح بعد التهيئة: «نظرة عامة» لو ظاهرة، وإلا «المشاريع» */
 export const HOME_PAGE: SwPage = shownPage("overview") ? "overview" : "projects";
 
-type Bridge = { frameless?: boolean; windowControl?: (action: string) => Promise<boolean> };
+type Bridge = { frameless?: boolean; windowControl?: (action: string) => Promise<boolean>; voiceTyping?: () => Promise<boolean> };
 export const bridge = (): Bridge | undefined => (typeof window === "undefined" ? undefined : (window as { kecode?: Bridge }).kecode);
 
 /* ===== كلاسات مكررة في التصميم (نفس النص حرفياً) ===== */
@@ -41,7 +41,7 @@ const SEP = "h-4 w-px bg-light-outline-variant dark:bg-dark-outline-variant";
 
 const RAIL_TOP: Array<{ page: SwPage; icon: MsName; label: string }> = [
   { page: "overview", icon: "home", get label() { return L.overview; } },
-  { page: "today", icon: "analytics", get label() { return L.today; } },
+  { page: "chats", icon: "forum", get label() { return L.allChats; } },
   { page: "projects", icon: "folder_open", get label() { return L.projects; } },
   { page: "chat", icon: "chat_bubble", get label() { return L.chats; } },
   { page: "workspace", icon: "view_quilt", get label() { return L.workspace; } },
@@ -635,7 +635,7 @@ export function Notifications(props: { phone?: boolean; notices: SwNotice[]; rea
 /** دالة مو ثابت: الأسماء تنقرأ بلغة الواجهة الحالية */
 const allSearchPages = (): Array<{ page: SwPage; title: string; sub: string }> => [
   { page: "overview", title: L.overview, sub: L.homePage },
-  { page: "today", title: L.today, sub: L.todaySub },
+  { page: "chats", title: L.allChats, sub: L.allChatsSub },
   { page: "projects", title: L.projects, sub: L.allProjects },
   { page: "chat", title: L.chats, sub: L.chats },
   { page: "workspace", title: L.workspace, sub: L.agentsAndChanges },

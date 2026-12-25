@@ -931,6 +931,36 @@ html:lang(en) .path-end { text-align: left; }
 .env-live { flex: 1 0 0; min-block-size: 300px; display: flex; flex-direction: column; gap: 10px; }
 .env-live > * { flex: 2 1 0; min-block-size: 0; }
 .env-live > .env-changes { flex-grow: 3; }
+.env-live > .env-switches { flex: 0 1 auto; max-block-size: 34%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }
+.env-switches > strong { font-size: 13px; font-weight: 500; color: var(--ink); }
+.env-switches > * { flex: none; margin: 0; }
+:root[data-skin] .env-switches > .msg.notice { margin: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; text-align: start; }
+
+/* رسالة ما وصلها رد: علامة حمراء جنبها، والسبب بالضغط */
+.msg-failed { flex: none; display: inline-flex; align-items: center; justify-content: center; inline-size: 32px; block-size: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--danger); cursor: pointer; }
+.msg-failed:hover { background: var(--del-bg); }
+.msg-failed:focus-visible { outline: 2px solid var(--danger); outline-offset: 1px; }
+.msg-failed-why { max-inline-size: 78%; margin-block-start: 8px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: 12px; font-size: 13px; line-height: 1.6; color: var(--ink); }
+
+/* فهرس الرسائل: ثابت في نص الشاشة على طرف المحادثة، والقائمة تنفتح بالماوس */
+[data-user-msg] { scroll-margin-block-start: 16px; }
+.msg-rail-slot { position: sticky; inset-block-start: 50%; z-index: 4; block-size: 0; }
+/* بالإصبع ما فيه تمرير ماوس، والمساحة ضيقة */
+.sw-phone .msg-rail-slot { display: none; }
+.msg-rail { position: absolute; inset-inline-end: -16px; inset-block-start: 0; transform: translateY(-50%); }
+.msg-rail :is(ol, ul) { margin: 0; padding: 0; list-style: none; }
+.msg-rail button { border: 0; background: transparent; cursor: pointer; }
+.msg-rail-dashes { position: relative; max-block-size: 46vh; overflow-y: auto; scrollbar-width: none; }
+.msg-rail-dashes button { display: flex; align-items: center; justify-content: flex-end; inline-size: 22px; block-size: 12px; padding: 0; }
+.msg-rail-dashes span { inline-size: 10px; block-size: 2px; border-radius: 2px; background: var(--muted); opacity: .45; transition: inline-size .15s, opacity .15s; }
+.msg-rail-dashes button:hover span { opacity: 1; }
+.msg-rail-dashes [data-on] span { inline-size: 18px; background: var(--ink); opacity: 1; }
+.msg-rail-dashes button:focus-visible { outline: 2px solid var(--oluza); border-radius: 4px; }
+.msg-rail .msg-rail-list { position: absolute; inset-inline-end: 100%; inset-block-start: 50%; transform: translateY(-50%); display: none; inline-size: min(280px, 60vw); max-block-size: 50vh; overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); box-shadow: var(--shadow); }
+.msg-rail:hover .msg-rail-list { display: block; }
+.msg-rail-list button { display: block; inline-size: 100%; padding: 6px 10px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.msg-rail-list button:hover { background: var(--composer-hover, var(--soft)); color: var(--ink); }
+.msg-rail-list [data-on] button { color: var(--ink); font-weight: 500; }
 .env-scroll { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .env-changes > .env-scroll { flex: 1 1 0; }
 .turn-summary-none { margin: 0; padding-inline: 4px; font-size: 12px; line-height: 19px; }

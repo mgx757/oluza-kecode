@@ -18,6 +18,7 @@ import { bridge, navOn, useTreeModel, WindowControls, type ShellProps } from "./
 import { ARTK_NAV, ChatMenu, MoreMenu, NoticeBell, RenameField, ThemeButton, useSearchKey } from "./artkShared";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { chatState, type ChatState } from "./chatState";
+import { ScrollStrip } from "./ScrollStrip";
 import { avatarColors, entryChat, initials, railGroups, type RailGroup } from "./artk4Projects";
 
 /** الإطار بنفسجي دائماً، فألوانه متغيّرات في artk4.css بدل light/dark */
@@ -139,9 +140,7 @@ function Head(props: ShellProps & { group?: RailGroup; active?: SessionInfo; ins
   );
 }
 
-const RECENT = 8;
-
-/** محادثات المشروع بطاقات؛ بدون مشروع مفتوح: آخر محادثاتك من كل المشاريع */
+/** محادثات المشروع بطاقات؛ بدون مشروع مفتوح: محادثاتك من كل المشاريع، الأحدث أول */
 function Cards(props: ShellProps & { group?: RailGroup }) {
   const { group: g, activeId } = props;
   const [renaming, setRenaming] = useState(false);
@@ -150,13 +149,13 @@ function Cards(props: ShellProps & { group?: RailGroup }) {
     setRenaming(false);
     strip.current?.querySelector("[aria-current=page]")?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId, g?.key]);
-  const list = g?.sessions ?? [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity).slice(0, RECENT);
+  const list = g?.sessions ?? [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity);
   const active = g?.sessions.find((s) => s.id === activeId);
   const newChat = () => (g?.project ? props.onNewSessionIn(g.project.dir) : props.onNewChat());
   const newLabel = g?.project ? L.newChatIn(groupName(g, props)) : L.newChat;
   return (
     <div className="relative z-10 shrink-0 ps-gutter-xl pe-gutter-md flex items-end gap-gutter-sm">
-      <div ref={strip} role="group" aria-label={g ? L.chatsOf(groupName(g, props)) : L.recentChats} data-artk4-cards="" className="min-w-0 flex items-end gap-1.5 overflow-x-auto">
+      <ScrollStrip strip={strip} label={g ? L.chatsOf(groupName(g, props)) : L.recentChats} mark="data-artk4-cards" buttonClass={FRAME_BTN} className="flex items-end gap-1.5">
         {list.map((s) => {
           const on = s.id === activeId;
           const state = chatState(s);
@@ -178,7 +177,7 @@ function Cards(props: ShellProps & { group?: RailGroup }) {
             </div>
           );
         })}
-      </div>
+      </ScrollStrip>
       {/* برّا الشريط المتمرّر عشان ما تنقص القائمة */}
       <span className="shrink-0 h-[58px] inline-flex items-center">
         {active && <ChatMenu {...props} session={active} className={FRAME_BTN} onRename={() => setRenaming(true)} />}

@@ -13,7 +13,7 @@ import { NO_PR_COMMENTS, PrComments, PrReviewDialog, type PrCommentResult } from
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
-import { ActionLock, Feed } from "./Chat";
+import { ActionLock, EngineSwitches, Feed } from "./Chat";
 import { PendingApprovalBar } from "./PendingApprovalBar";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 import { PwaUpdateBar } from "./PwaUpdateBar";
@@ -61,7 +61,9 @@ import { SwProjects } from "./seework/Projects";
 import { SwProjectPage } from "./seework/ProjectPage";
 import { SwWorkspace } from "./seework/WorkspacePage";
 import { SwTasks } from "./seework/TasksPage";
-import { SwToday } from "./seework/TodayPage";
+import { SwChats } from "./seework/ChatsPage";
+import { isEngineSwitch, useFreshTurn } from "./chatLayout";
+import { MessageRail } from "./MessageRail";
 import { SwToolkit } from "./seework/ToolkitPage";
 import { SwGit } from "./seework/GitPage";
 import { SwAgents } from "./seework/AgentsPage";
@@ -878,19 +880,23 @@ export function App() {
                 send={send}
               />
             )
-            : swPage === "today" ? (
-              <SwToday
+            : swPage === "chats" ? (
+              <SwChats
+                phone={mobile}
                 sessions={list}
+                activeId={activeId}
+                lost={lost}
                 titleOf={titleOf}
                 projectName={(dir) => projectPreferences[projectKey(dir)]?.name ?? folderName(dir)}
-                usage={server.usagePage}
-                // نافذة الاستهلاك تطلب نفس البيانات ومعها حدود الخطط، فما نكتب فوقها
-                refresh={connected && !usageOpen}
-                send={send}
+                chatPinned={(s) => !!sessionPreferences[s.id]?.pinned}
                 onOpen={(id) => {
                   setActiveId(id);
                   goPage("chat");
                 }}
+                onNew={() => startQuickChat()}
+                onPin={(s) => updateSessionPreference(s.id, { pinned: !sessionPreferences[s.id]?.pinned })}
+                onRename={(s, name) => updateSessionPreference(s.id, { name })}
+                onDelete={requestDelete}
               />
             )
             : swPage === "projects" ? (
@@ -1589,6 +1595,18 @@ export function SessionView(props: {
   const { away, toEnd, follow } = useStickToEnd(endRef);
   // بمفتاحها مو بآخر عنصر: الدور السريع يوصل أول خطوة مع الرسالة نفسها
   const lastMine = useMemo(() => [...feed].reverse().find((f) => f.kind === "user")?.key, [feed]);
+  const spacerRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const railItems = useMemo(() => feed.flatMap((f) => (f.kind === "user" ? [{ key: f.key, text: f.text, steered: !!f.steered }] : [])), [feed]);
+  const ownTurns = railItems.filter((m) => !m.steered);
+  useFreshTurn(spacerRef, { count: ownTurns.length, key: ownTurns.at(-1)?.key });
+  /** رسالة أقدم من المعروض: Feed يعرضها وينزل لها */
+  const [reveal, setReveal] = useState<{ key: string } | null>(null);
+  const jumpTo = (key: string) => {
+    const el = viewRef.current?.querySelector(`[data-user-msg="${CSS.escape(key)}"]`);
+    if (el) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    else setReveal({ key });
+  };
   useEffect(() => follow(true), [feed.length, follow]);
   useEffect(() => toEnd(true), [lastMine, toEnd]);
   const growing = useCallback(() => follow(false), [follow]);
@@ -1714,18 +1732,20 @@ export function SessionView(props: {
       <div className={props.seework ? "work sw-work" : "work"}>
         <section aria-label={tx("المحادثة", "Chat")} className={props.seework ? "chat sw-chat" : "chat"}>
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
-          <div className="chat-scroll">
+          <div className="chat-scroll" ref={viewRef}>
+            {props.seework && <MessageRail items={railItems} view={viewRef} onJump={jumpTo} />}
             {inspectorSlot && createPortal(
               <>
                 {panelSummary ? <TurnSummaryCard docked summary={panelSummary.summary} cwd={session.cwd} {...(panelSummary.earlier ? { note: tx("من دور سابق", "from an earlier turn") } : {})} /> : <EmptyTurnSummary />}
                 {showChanges && worktree && <SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />}
+                <EngineSwitches feed={feed} />
               </>,
               inspectorSlot,
             )}
             {props.seework && showChanges && worktree && !inspectorSlot && (
               <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />)}
             <div className="chat-col">
-              {feed.length === 0 && (
+              {(props.seework ? feed.every(isEngineSwitch) : feed.length === 0) && (
                 <div className="session-empty">
                   <strong>{tx("ما الذي تود إنجازه اليوم؟", "What would you like to get done today?")}</strong>
                   <span>{tx("اكتب فكرتك، ولنبدأ العمل عليها معًا.", "Write your idea, and let's start working on it together.")}</span>
@@ -1733,7 +1753,7 @@ export function SessionView(props: {
               )}
               <ActionLock.Provider value={lock}><PrComments.Provider value={props.prComments ?? NO_PR_COMMENTS}>
               <OutboxContext.Provider value={props.outbox ?? null}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} onGrow={growing} summaryInPanel={artk} send={send} onRemember={props.onOpenMemory}
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} onGrow={growing} reveal={reveal} summaryInPanel={artk} send={send} onRemember={props.onOpenMemory}
                   lastTurnExtra={!ws?.scratch && !props.lost && !unusable && !closedCopy && props.onOpenChecks ? (
                     <span className="turn-tools">
                     {props.onOpenReview && (
@@ -1765,7 +1785,10 @@ export function SessionView(props: {
                   send({ type: "plan-to-tasks", sessionId: session.id, planId: session.pendingPlan!.id });
                   setShowTasks(true);
                 } : undefined} />}
-              <div ref={endRef} />
+              <div aria-hidden="true">
+                <div ref={spacerRef} />
+                <div ref={endRef} />
+              </div>
             </div>
           </div>
 

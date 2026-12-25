@@ -7,7 +7,7 @@ import { lsGet, lsSet } from "../sessionUi";
 
 export const TABS_KEY = "artk2.tabs";
 /** بعيد عمداً: التبويبات تضيق ثم تتمرر، والحد بس عشان ما تتراكم بلا نهاية */
-export const MAX_TABS = 30;
+export const MAX_TABS = 200;
 /** أول مرة: المثبّتة، وبعدها الأحدث نشاطاً لين هالعدد */
 const FIRST_TABS = 4;
 
