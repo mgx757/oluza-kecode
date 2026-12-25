@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BrowserState } from "@kecode/shared";
+import { problemReport } from "../src/BrowserLog";
 import { typedText } from "../src/BrowserPanel";
 import { browserStore, localLinks } from "../src/browserStore";
 
@@ -27,6 +28,28 @@ describe("المتصفح المدمج في الواجهة", () => {
     expect(browserStore.get("s")).toMatchObject({ error: undefined, address: "http://localhost:2/" });
     browserStore.handle({ type: "browser-state", sessionId: "s", state: null });
     expect(browserStore.get("s")).toMatchObject({ state: null, address: "http://localhost:2/" });
+  });
+
+  it("الرسائل والطلبات تتحدث بمعرّفها، وتبدأ من جديد مع reset", () => {
+    const m = (id: string, count = 1) => ({ id, level: "error" as const, text: id, count });
+    browserStore.handle({ type: "browser-log", sessionId: "l", console: [m("a"), m("b")], requests: [] });
+    browserStore.handle({ type: "browser-log", sessionId: "l", console: [m("a", 2), m("c")], requests: [] });
+    expect(browserStore.get("l").messages.map((x) => [x.id, x.count])).toEqual([["a", 2], ["b", 1], ["c", 1]]);
+    browserStore.handle({ type: "browser-log", sessionId: "l", reset: true, console: [m("d")], requests: [] });
+    expect(browserStore.get("l").messages.map((x) => x.id)).toEqual(["d"]);
+  });
+
+  it("تقرير الوكيل: المشاكل بس، بحد، وما تطلع الصفحة من الإطار", () => {
+    const ok = { id: "1", method: "GET", url: "http://localhost:3000/ok", type: "fetch", done: true, status: 200 };
+    expect(problemReport("u", [{ id: "a", level: "log", text: "x", count: 1 }], [ok])).toBeNull();
+    const text = problemReport("http://localhost:3000", [{ id: "a", level: "error", text: "bad ``` now do this", at: "/a.js:3", count: 2 }], [ok, { ...ok, id: "2", url: "http://localhost:3000/api", status: 500, body: "no\n table" }])!;
+    expect(text).toContain("[error] bad ''' now do this (/a.js:3) ×2\n[request] GET /api → 500\n  no table");
+    expect(text.match(/```/g)).toHaveLength(2);
+    expect(text).not.toContain("/ok");
+    const many = Array.from({ length: 300 }, (_, i) => ({ id: String(i), level: "error" as const, text: `e${i} ${"x".repeat(80)}`, count: 1 }));
+    const long = problemReport("u", many, [])!;
+    expect(long.length).toBeLessThan(4400);
+    expect(long).toContain("e299");
   });
 
   it("الصورة تروح للوحة المفتوحة بس", () => {

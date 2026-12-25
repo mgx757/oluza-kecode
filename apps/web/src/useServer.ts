@@ -413,6 +413,7 @@ export function reducer(state: State, action: Action): State {
     // المتصفح المدمج خارج الـ reducer (browserStore)
     case "browser-state":
     case "browser-frame":
+    case "browser-log":
     case "terminal-opened":
     case "terminal-output":
     case "terminal-exit":

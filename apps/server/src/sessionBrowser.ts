@@ -1,5 +1,6 @@
 import type { BrowserAct, BrowserState, ServerEvent } from "@kecode/shared";
 import { findBrowser, previewUrlProblem, startBrowser, type RunningBrowser } from "./agentPreview.js";
+import { PageLog } from "./browserLog.js";
 import { scope } from "./log.js";
 
 /**
@@ -35,6 +36,7 @@ interface Entry {
   page: string;
   target: string;
   state: BrowserState;
+  log: PageLog;
   viewing: boolean;
   casting: boolean;
   /** تشغيل البث وإيقافه بالدور: أمرين متداخلين يخلّونه يرفض */
@@ -94,18 +96,30 @@ export class BrowserManager {
       const { cdp } = run;
       const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
       const { sessionId: page } = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
+      const pageLog = new PageLog({
+        frame: targetId,
+        // المخفي يوصله كل شي لما يرجع
+        emit: (u) => this.entries.get(sessionId) === e && e.viewing && this.opts.emit({ type: "browser-log", sessionId, ...u }),
+        body: async (requestId) => {
+          const r = (await cdp.send("Network.getResponseBody", { requestId }, page)) as { body: string; base64Encoded: boolean };
+          return r.base64Encoded ? "" : r.body;
+        },
+      });
       const e: Entry = {
-        sessionId, run, page, target: targetId, viewing: true, casting: false, castQueue: Promise.resolve(), lastFrame: 0,
+        log: pageLog, sessionId, run, page, target: targetId, viewing: true, casting: false, castQueue: Promise.resolve(), lastFrame: 0,
         state: { url, title: "", loading: true, canBack: false, canForward: false, width: 0, height: 0, mobile: false },
       };
       cdp.on((method, p, sid) => {
-        if (sid === page) this.onEvent(e, method, p);
+        if (sid === page) {
+          e.log.handle(method, p);
+          this.onEvent(e, method, p);
+        }
         else if (!sid) this.onTarget(e, method, p);
       });
       run.closed.then(() => this.drop(e), () => this.drop(e));
       await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
       await cdp.send("Target.setDiscoverTargets", { discover: true });
-      await Promise.all([this.send(e, "Page.enable"), this.send(e, "Runtime.enable")]);
+      await Promise.all([this.send(e, "Page.enable"), this.send(e, "Runtime.enable"), this.send(e, "Log.enable"), this.send(e, "Network.enable")]);
       await this.send(e, "Runtime.addBinding", { name: TITLE_BINDING, executionContextName: WORLD });
       await this.send(e, "Page.addScriptToEvaluateOnNewDocument", { source: WATCH_TITLE, worldName: WORLD });
       await Promise.all([this.send(e, "Fetch.enable", { patterns: [{ resourceType: "Document", requestStage: "Request" }] })]);
@@ -174,6 +188,7 @@ export class BrowserManager {
     if (!on) e.idle = setTimeout(() => void this.close(sessionId), this.opts.idleMs ?? IDLE_MS).unref();
     e.viewing = on;
     // نافذة انفتحت من جديد تحتاج أول صورة
+    if (on) this.opts.emit({ type: "browser-log", sessionId, ...e.log.all() });
     await this.cast(e, on);
     this.publish(e);
   }
@@ -292,6 +307,7 @@ export class BrowserManager {
   private drop(e: Entry) {
     if (e.gone) return;
     clearTimeout(e.idle);
+    e.log.stop();
     if (this.entries.get(e.sessionId) === e) this.entries.delete(e.sessionId);
     e.gone = true;
     this.opts.emit({ type: "browser-state", sessionId: e.sessionId, state: null });

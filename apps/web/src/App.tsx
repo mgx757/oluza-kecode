@@ -1837,7 +1837,7 @@ export function SessionView(props: {
         </section>
 
         {showBrowser && !isRemoteMode() && (
-          <BrowserPanel key={session.id} sessionId={session.id} send={send} connected={props.connected} chatText={() => JSON.stringify(feed.slice(-150))} onClose={() => browserStore.patch(session.id, { open: false })} />
+          <BrowserPanel key={session.id} sessionId={session.id} send={send} connected={props.connected} chatText={() => JSON.stringify(feed.slice(-150))} onReport={props.onDraftChange && ((text) => props.onDraftChange!((d) => ({ ...d, text: d.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text })))} onClose={() => browserStore.patch(session.id, { open: false })} />
         )}
         {showTasks && canTasks && (
           <TasksPanel

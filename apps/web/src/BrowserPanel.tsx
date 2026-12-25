@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import type { BrowserAct, BrowserSize, ClientCommand } from "@kecode/shared";
+import { BrowserLog } from "./BrowserLog";
 import { browserStore, localLinks } from "./browserStore";
 import { IconClose, IconGlobe, IconPhone, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
 import { serverText, composerText as tx } from "./composerLocale";
@@ -27,7 +28,7 @@ function errorText(code: string): string {
   return tx("ما قدرنا نفتح الصفحة.", "The page couldn’t be opened.");
 }
 
-export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand) => void; connected: boolean; chatText: () => string; onClose: () => void }) {
+export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand) => void; connected: boolean; chatText: () => string; onReport?: (text: string) => void; onClose: () => void }) {
   const { sessionId, send } = props;
   const view = useBrowserView(sessionId);
   const { state } = view;
@@ -290,6 +291,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           </div>
         )}
       </div>
+      {live && <BrowserLog url={state!.url} messages={view.messages} requests={view.requests} onReport={props.onReport} />}
     </aside>
   );
 }

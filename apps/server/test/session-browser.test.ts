@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { checkBrowserCommand, type BrowserAct, type BrowserState, type ServerEvent } from "@kecode/shared";
+import { checkBrowserCommand, type BrowserAct, type BrowserConsoleEntry, type BrowserRequest, type BrowserState, type ServerEvent } from "@kecode/shared";
 import { findBrowser } from "../src/agentPreview.js";
 import { BrowserManager, normalizeAddress } from "../src/sessionBrowser.js";
 
@@ -14,20 +14,28 @@ const PAGES: Record<string, string> = {
     <button style="top:250px" onclick="document.title=confirm('Sure?')?'yes':'no'">c</button><a style="top:300px" href="/go">redirect</a>
     <script>addEventListener('scroll',()=>document.title=scrollY?'scrolled':'top');i.onkeydown=e=>{if(e.key==='Enter')document.title='enter '+i.value}</script>`,
   "/two": "<title>Two</title>two",
+  "/bad": "<title>Bad</title><script>console.log('hi',{a:1});fetch('/fail');null.x</script>",
 };
 
 describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
   const server = http.createServer((req, res) => {
     if (req.url === "/go") return res.writeHead(302, { location: "https://example.com/away" }).end();
+    if (req.url === "/fail") return res.writeHead(500, { "content-type": "application/json" }).end('{"error":"no table"}');
     res.writeHead(200, { "content-type": "text/html" }).end(PAGES[req.url!] ?? "<title>404</title>");
   });
   let base = "";
   let state: BrowserState | null | undefined;
   let frames = 0;
   let frame = "";
+  let log = { console: [] as BrowserConsoleEntry[], requests: [] as BrowserRequest[] };
   const b = new BrowserManager({
     emit: (e: ServerEvent) => {
       if (e.type === "browser-state") state = e.state;
+      if (e.type === "browser-log") {
+        const next = e.reset ? { console: [], requests: [] } : log;
+        const put = <T extends { id: string }>(a: T[], b: T[]) => [...a.filter((x) => !b.some((y) => y.id === x.id)), ...b];
+        log = { console: put<BrowserConsoleEntry>(next.console, e.console), requests: put<BrowserRequest>(next.requests, e.requests) };
+      }
       if (e.type === "browser-frame") {
         frames++;
         frame = e.data;
@@ -125,6 +133,22 @@ describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
     expect(state!.error).toMatch(/^net::ERR_/);
     await b.open("s", { url: base, ...size });
     await until({ title: "Home", error: undefined, mobile: false });
+  });
+
+  it("رسائل الصفحة وطلباتها توصل، وترجع كاملة لنافذة انفتحت من جديد", async () => {
+    await b.open("s", { url: `${base}/bad`, ...size });
+    const check = () => {
+      expect(log.console.map((m) => [m.level, m.text])).toEqual([["log", "hi {a: 1}"], ["error", expect.stringContaining("TypeError: Cannot read properties of null")]]);
+      expect(log.console[1]!.at).toBe("/bad:1");
+      expect(log.requests.find((r) => r.url.endsWith("/fail"))).toMatchObject({ method: "GET", type: "fetch", status: 500, done: true, body: '{"error":"no table"}' });
+    };
+    await vi.waitFor(check, { timeout: 5000 });
+    log = { console: [], requests: [] };
+    await b.view("s", true);
+    check();
+    await b.open("s", { url: base, ...size });
+    await until({ title: "Home", loading: false });
+    await vi.waitFor(() => expect(log.console).toEqual([]));
   });
 
   it("بدون عرض ما يبث، والإقفال ينهيه", async () => {

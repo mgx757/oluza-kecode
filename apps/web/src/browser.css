@@ -13,12 +13,34 @@
 .browser-note span { flex: 1; min-width: 0; }
 .browser-stage { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--canvas-inset); }
 .browser-page { position: relative; flex: none; background: #fff; overflow: hidden; }
-.browser-page canvas { display: block; width: 100%; height: 100%; }
+/* لين توصل صورة بالحجم الجديد نقص القديمة بدل ما نضغطها */
+.browser-page canvas { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 0 0; }
 .browser-input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; resize: none; opacity: 0; cursor: default; touch-action: none; }
 .browser-page:has(.browser-input:focus-visible) { outline: 2px solid var(--oluza); outline-offset: -2px; }
 .browser-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
 .browser-empty strong { color: var(--ink); font-size: 15px; }
 .browser-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
+/* رسائل الصفحة وطلباتها */
+.browser-log { flex: none; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); }
+.browser-log.open { flex: 0 0 38%; }
+.browser-log-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 4px 8px; }
+.browser-log-space { flex: 1; }
+.browser-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 500 12px/1 inherit; font-family: inherit; cursor: pointer; }
+.browser-tab:hover, .browser-tab.on { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.browser-badge { min-width: 18px; padding: 2px 5px; border-radius: 9px; background: var(--del-bg); color: var(--danger); font-size: 11px; line-height: 14px; text-align: center; }
+.browser-only { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.browser-log-list { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); font: 400 12px/1.5 var(--mono); text-align: left; }
+.browser-line { display: flex; align-items: baseline; gap: 8px; padding: 3px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); color: var(--ink); }
+.browser-line.error { background: var(--del-bg); }
+.browser-line.warning { background: var(--signal-wash); }
+.browser-line.debug { color: var(--muted); }
+.browser-line-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.browser-line-text small { display: block; color: var(--muted); }
+.browser-status { flex: none; min-width: 44px; }
+.browser-line.error .browser-status { color: var(--danger); }
+.browser-method, .browser-count { flex: none; color: var(--muted); }
+.browser-at { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+.browser-none { margin: 0; padding: 12px; color: var(--muted); font-family: var(--sans, inherit); }
 .browser-dialog { position: absolute; inset-block-start: 16px; inset-inline: 16px; margin-inline: auto; max-width: 380px; padding: 14px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
 .browser-dialog small { color: var(--muted); }
 .browser-dialog p { margin: 0; max-height: 40vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

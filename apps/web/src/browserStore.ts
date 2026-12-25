@@ -1,4 +1,4 @@
-import type { BrowserState, ServerEvent } from "@kecode/shared";
+import type { BrowserConsoleEntry, BrowserRequest, BrowserState, ServerEvent } from "@kecode/shared";
 
 /** المتصفح المدمج: حالته وصوره خارج الـ reducer (الصور كثيرة، وترسمها اللوحة مباشرة) */
 
@@ -11,9 +11,21 @@ export interface BrowserView {
   error?: string;
   /** آخر عنوان انكتب: يرجع في الخانة لما ينقفل المتصفح */
   address: string;
+  messages: BrowserConsoleEntry[];
+  requests: BrowserRequest[];
 }
 
-const EMPTY: BrowserView = { open: false, state: null, address: "" };
+const MAX_ENTRIES = 300;
+
+/** يحدّث الموجود بمعرّفه ويضيف الجديد في الآخر */
+function merge<T extends { id: string }>(old: T[], news: T[]): T[] {
+  if (!news.length) return old;
+  const next = new Map(old.map((x) => [x.id, x]));
+  for (const n of news) next.set(n.id, n);
+  return [...next.values()].slice(-MAX_ENTRIES);
+}
+
+const EMPTY: BrowserView = { open: false, state: null, address: "", messages: [], requests: [] };
 
 class BrowserStore {
   private views = new Map<string, BrowserView>();
@@ -46,7 +58,10 @@ class BrowserStore {
 
   handle(e: ServerEvent): boolean {
     if (e.type === "browser-frame") this.frames.get(e.sessionId)?.(e.data);
-    else if (e.type === "browser-state") {
+    else if (e.type === "browser-log") {
+      const v = this.get(e.sessionId);
+      this.patch(e.sessionId, { messages: merge(e.reset ? [] : v.messages, e.console), requests: merge(e.reset ? [] : v.requests, e.requests) });
+    } else if (e.type === "browser-state") {
       if (e.error !== undefined) this.patch(e.sessionId, { error: e.error });
       else {
         // تحديثات الصفحة توصل لحالها (Chrome يعيد محاولة العنوان اللي ما رد): ما تمسح سبب رفض أمر المستخدم ولا العنوان اللي كتبه

@@ -1674,6 +1674,8 @@ export type ServerEvent =
    */
   /** حالة المتصفح المدمج؛ null = مقفول. error = سبب رفض آخر أمر */
   | { type: "browser-state"; sessionId: string; state?: BrowserState | null; error?: string }
+  /** رسائل الصفحة وطلباتها: الجديد والمتغيّر (بنفس المعرّف)؛ reset = امسح اللي قبل */
+  | { type: "browser-log"; sessionId: string; reset?: boolean; console: BrowserConsoleEntry[]; requests: BrowserRequest[] }
   /** صورة الصفحة (JPEG بـ base64)؛ للنوافذ المحلية بس، وما تنحفظ */
   | { type: "browser-frame"; sessionId: string; data: string }
   | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string; setup?: { engine: Engine; action: EngineSetupAction; command: string } }
@@ -2058,6 +2060,37 @@ export interface BrowserState {
   /** رسالة من الصفحة توقفها لين ينردّ عليها */
   dialog?: { kind: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; value?: string };
 }
+
+/** رسالة من الصفحة (console أو خطأ في كودها) */
+export interface BrowserConsoleEntry {
+  id: string;
+  level: "error" | "warning" | "info" | "log" | "debug";
+  text: string;
+  /** ملف وسطر، مثل ‎/src/app.js:12 */
+  at?: string;
+  /** كم مرة تكررت ورا بعض */
+  count: number;
+}
+
+/** طلب شبكة من الصفحة؛ بدون ترويسات */
+export interface BrowserRequest {
+  id: string;
+  method: string;
+  url: string;
+  /** fetch، xhr، script، document… */
+  type: string;
+  done: boolean;
+  status?: number;
+  /** ما وصل رد (رمز Chrome أو سبب المنع) */
+  error?: string;
+  canceled?: boolean;
+  ms?: number;
+  size?: number;
+  /** أول الرد، لطلب fetch أو xhr رجع بخطأ */
+  body?: string;
+}
+
+export const requestFailed = (r: BrowserRequest) => r.error !== undefined || (r.status ?? 0) >= 400;
 
 /** mods: Alt=1، Ctrl=2، Meta=4، Shift=8 */
 export type BrowserAct =
