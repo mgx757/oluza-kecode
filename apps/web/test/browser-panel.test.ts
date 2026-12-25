@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BrowserState } from "@kecode/shared";
+import { diffPixels } from "../src/BrowserCompare";
 import { problemReport } from "../src/BrowserLog";
 import { typedText } from "../src/BrowserPanel";
 import { browserStore, localLinks } from "../src/browserStore";
@@ -58,6 +59,29 @@ describe("المتصفح المدمج في الواجهة", () => {
     browserStore.toggle("g");
     browserStore.handle({ type: "browser-state", sessionId: "g", state: state("http://localhost:1/", { agent: true, title: "x" }) });
     expect(browserStore.get("g").open).toBe(false);
+  });
+
+  it("الفروق: مربعات اللي تغيّر بس، وفرق الضغط البسيط ما ينحسب", () => {
+    const img = (width: number, height: number, at: (x: number, y: number) => number) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) data.fill(at(x, y), (y * width + x) * 4, (y * width + x) * 4 + 3);
+      return { data, width, height };
+    };
+    const a = img(64, 32, () => 200);
+    expect(diffPixels(a, img(64, 32, (x) => 200 + (x % 2) * 20)).part).toBe(0);
+    const d = diffPixels(a, img(64, 32, (x, y) => (x >= 16 && x < 32 && y < 16 ? 0 : 200)));
+    expect([d.cols, d.rows, d.changed.map(Number).join("")]).toEqual([4, 2, "01000000"]);
+    // صفحة صارت أطول: الزيادة تغيّر
+    expect(diffPixels(a, img(64, 48, () => 200)).changed.map(Number).join("")).toBe("000000001111");
+  });
+
+  it("المقارنة تنعرض لما توصل، وتروح مع قفل المتصفح", () => {
+    const before = { data: "", width: 1, height: 1, mobile: false, url: "http://localhost:1/", at: 1, by: "turn" as const };
+    browserStore.handle({ type: "browser-state", sessionId: "c", state: state("http://localhost:1/") });
+    browserStore.handle({ type: "browser-compare", sessionId: "c", before, after: null });
+    expect(browserStore.get("c").compare).toEqual({ before, after: null });
+    browserStore.handle({ type: "browser-state", sessionId: "c", state: null });
+    expect(browserStore.get("c").compare).toBeUndefined();
   });
 
   it("الصورة تروح للوحة المفتوحة بس", () => {

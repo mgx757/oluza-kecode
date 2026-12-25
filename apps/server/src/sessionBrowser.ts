@@ -1,4 +1,4 @@
-import type { BrowserAct, BrowserState, ServerEvent } from "@kecode/shared";
+import type { BrowserAct, BrowserShot, BrowserState, ServerEvent } from "@kecode/shared";
 import { findBrowser, previewUrlProblem, startBrowser, type RunningBrowser } from "./agentPreview.js";
 import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 import { PageLog } from "./browserLog.js";
@@ -47,6 +47,11 @@ interface Entry {
   scale: number;
   /** الوكيل يشتغل على الصفحة: رسائلها له، مو للمستخدم */
   agent?: { accept: boolean; dialogs: string[] };
+  /** شكل الصفحة قبل التعديل، والتصوير بالدور (يغيّر مقاس الصفحة لحظة) */
+  before?: BrowserShot;
+  shots: Promise<unknown>;
+  /** نصوّر بمقاس ثاني: ما نبث شكلها للمستخدم */
+  hold?: boolean;
   idle?: NodeJS.Timeout;
   gone?: boolean;
 }
@@ -65,6 +70,8 @@ const AGENT_STEPS_MS = 90_000;
 /** الوكيل فتحه وما أحد يشوفه: حجم كمبيوتر عادي */
 const AGENT_SIZE = { width: 1280, height: 800, scale: 2, mobile: false };
 const MAX_PAGE_TEXT = 3000;
+/** أطول صورة للمقارنة */
+const MAX_SHOT_HEIGHT = 4000;
 
 export interface AgentPage {
   url: string;
@@ -77,6 +84,8 @@ export interface AgentPage {
   dialogs: string[];
   /** أخطاء الصفحة وطلباتها الفاشلة */
   problems: string[];
+  /** طلب نحفظ «قبل»: انحفظت، أو المستخدم مثبّت صورته */
+  before?: "saved" | "kept";
   blocked?: string;
   image: string;
 }
@@ -110,7 +119,7 @@ export class BrowserManager {
   }
 
   /** الوكيل يستخدم نفس الصفحة اللي قدام المستخدم. الموافقة على الخطوات قبل ما نوصل هنا؛ يرمي برسالة إنجليزية */
-  async agent(sessionId: string, o: { url?: string; steps?: readonly PreviewStep[]; signal: AbortSignal }): Promise<AgentPage> {
+  async agent(sessionId: string, o: { url?: string; steps?: readonly PreviewStep[]; saveBefore?: boolean; signal: AbortSignal }): Promise<AgentPage> {
     const known = this.entries.get(sessionId);
     if (known?.agent) throw new Error("Another browser call is still running in this session.");
     if (known?.state.dialog) throw new Error("The page is showing a message that the user has to answer first.");
@@ -155,6 +164,76 @@ export class BrowserManager {
     }
   }
 
+  /** بداية دور الوكيل: نصوّر الصفحة المفتوحة عشان نقارنها بعد ما يعدّل. صورة ثبّتها المستخدم تبقى */
+  turnStart(sessionId: string) {
+    const e = this.entries.get(sessionId);
+    if (!e || e.before?.by === "user" || e.state.error || e.state.dialog || e.state.loading) return;
+    this.shoot(e, "turn").then((shot) => {
+      if (e.before?.by !== "user") e.before = shot;
+    }, () => {});
+  }
+
+  /** صورة الصفحة كاملة بعرض محدد (عرضها الحالي لو ما انحدد) */
+  private shoot(e: Entry, by: BrowserShot["by"], like?: { width: number; mobile: boolean }): Promise<BrowserShot> {
+    const run = e.shots.then(async () => {
+      const width = like?.width ?? e.state.width;
+      const mobile = like?.mobile ?? e.state.mobile;
+      const other = width !== e.state.width || mobile !== e.state.mobile;
+      const url = e.state.url;
+      try {
+        if (other) {
+          e.hold = true;
+          await this.metrics(e, { width, height: e.state.height, mobile });
+          await new Promise((r) => setTimeout(r, 300));
+        }
+        const { cssContentSize } = (await this.send(e, "Page.getLayoutMetrics")) as { cssContentSize: { height: number } };
+        const height = Math.min(MAX_SHOT_HEIGHT, Math.max(1, Math.ceil(cssContentSize.height)));
+        const r = (await this.send(e, "Page.captureScreenshot", { format: "jpeg", quality: 80, captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 / e.scale } })) as { data: string };
+        return { data: r.data, width, height, mobile, url, at: Date.now(), by };
+      } finally {
+        if (other) {
+          // بالمقاس الحالي: المستخدم ممكن غيّره وإحنا نصوّر
+          await this.metrics(e, e.state).catch(() => {});
+          e.hold = false;
+          await this.cast(e, true).catch(() => {});
+        }
+      }
+    });
+    e.shots = run.catch(() => {});
+    return run;
+  }
+
+  private async compare(e: Entry, how: "before" | "compare", reload = false) {
+    if (e.agent) throw new Error("الوكيل يستخدم الصفحة الحين. انتظره يخلص ثم قارن.");
+    // رسالة الصفحة توقفها، فالتصوير يعلّق
+    const waiting = () => {
+      if (e.state.dialog) throw new Error("الصفحة تعرض رسالة. رد عليها أول ثم قارن.");
+    };
+    waiting();
+    if (reload) {
+      const loaded = new Promise<void>((resolve) => {
+        const off = e.run.cdp.on((m, _p, sid) => {
+          if (sid !== e.page || m !== "Page.loadEventFired") return;
+          off();
+          resolve();
+        });
+        setTimeout(() => {
+          off();
+          resolve();
+        }, 15_000).unref();
+      });
+      await this.send(e, "Page.reload", { ignoreCache: true });
+      await loaded;
+      await new Promise((r) => setTimeout(r, 500));
+      waiting();
+    }
+    if (e.state.error) throw new Error("الصفحة ما فتحت، فما نقدر نصوّرها.");
+    const before = how === "compare" ? e.before : undefined;
+    const shot = await this.shoot(e, "user", before);
+    if (!before) e.before = shot;
+    this.opts.emit({ type: "browser-compare", sessionId: e.sessionId, before: before ?? shot, after: before ? shot : null });
+  }
+
   private startAgent(e: Entry) {
     e.agent = { accept: false, dialogs: [] };
     e.state.agent = true;
@@ -162,7 +241,7 @@ export class BrowserManager {
     this.publish(e);
   }
 
-  private async agentRun(e: Entry, o: { url?: string; steps?: readonly PreviewStep[] }, left: () => number, aborted: () => boolean): Promise<AgentPage> {
+  private async agentRun(e: Entry, o: { url?: string; steps?: readonly PreviewStep[]; saveBefore?: boolean }, left: () => number, aborted: () => boolean): Promise<AgentPage> {
     const evaluate = async <T>(expression: string): Promise<T> => ((await this.send(e, "Runtime.evaluate", { expression, returnByValue: true })).result as { value: T }).value;
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const loaded = async () => {
@@ -173,6 +252,13 @@ export class BrowserManager {
     if (e.state.error) throw new Error(`Could not open ${e.state.url}: ${e.state.error}. Is the server running?`);
     if (o.url) await sleep(400);
     delete e.state.blocked;
+    let before: AgentPage["before"];
+    if (o.saveBefore) {
+      before = e.before?.by === "user" ? "kept" : "saved";
+      if (before === "saved") e.before = await this.shoot(e, "agent");
+    }
+    // تصوير بمقاس ثاني يحرّك العناصر من تحت الضغطة
+    await e.shots;
     const steps = o.steps?.length
       ? await runSteps({ cdp: e.run.cdp, sessionId: e.page, evaluate, left, aborted, origin: new URL(o.url ? normalizeAddress(o.url) : e.state.url).origin, setAcceptDialog: (v) => e.agent && (e.agent.accept = v) }, o.steps)
       : undefined;
@@ -188,6 +274,7 @@ export class BrowserManager {
     return {
       url: m.url, title: m.title.slice(0, 200), width: e.state.width, height: e.state.height, mobile: e.state.mobile,
       ...(steps ? { steps } : {}),
+      ...(before ? { before } : {}),
       text: text.length > MAX_PAGE_TEXT ? `${text.slice(0, MAX_PAGE_TEXT)}…` : text,
       dialogs: e.agent?.dialogs ?? [], problems: e.log.problems(), ...(e.state.blocked ? { blocked: e.state.blocked } : {}), image: shot.data,
     };
@@ -225,7 +312,7 @@ export class BrowserManager {
         },
       });
       const e: Entry = {
-        log: pageLog, sessionId, run, page, target: targetId, viewing: !byAgent, scale: 1, casting: false, castQueue: Promise.resolve(), lastFrame: 0,
+        log: pageLog, sessionId, run, page, target: targetId, viewing: !byAgent, scale: 1, casting: false, castQueue: Promise.resolve(), shots: Promise.resolve(), lastFrame: 0,
         state: { url, title: "", loading: true, canBack: false, canForward: false, width: 0, height: 0, mobile: false },
       };
       cdp.on((method, p, sid) => {
@@ -273,15 +360,19 @@ export class BrowserManager {
     const width = clamp(o.width);
     const height = clamp(o.height);
     const scale = density(o.scale);
-    await this.send(e, "Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: o.mobile });
-    await this.send(e, "Emulation.setTouchEmulationEnabled", o.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     Object.assign(e.state, { width, height, mobile: o.mobile });
     e.scale = scale;
+    await this.metrics(e, e.state);
     if (this.entries.has(e.sessionId)) {
       this.publish(e);
       // حجم البث ينحدد وقت ما يبدأ
       await this.cast(e, true);
     }
+  }
+
+  private async metrics(e: Entry, o: { width: number; height: number; mobile: boolean }) {
+    await this.send(e, "Emulation.setDeviceMetricsOverride", { width: o.width, height: o.height, deviceScaleFactor: e.scale, mobile: o.mobile });
+    await this.send(e, "Emulation.setTouchEmulationEnabled", o.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
   }
 
   private cast(e: Entry, restart = false): Promise<void> {
@@ -335,6 +426,10 @@ export class BrowserManager {
         if (next) await this.send(e, "Page.navigateToHistoryEntry", { entryId: next.id });
         return;
       }
+      case "compare":
+        return this.compare(e, "compare", act.reload);
+      case "before":
+        return this.compare(e, "before");
       case "resize":
         return this.resize(e, act);
       case "dialog":
@@ -373,7 +468,7 @@ export class BrowserManager {
     if (method === "Page.screencastFrame") {
       const wait = Math.max(0, e.lastFrame + FRAME_GAP_MS - Date.now());
       e.lastFrame = Date.now() + wait;
-      if (e.viewing) this.opts.emit({ type: "browser-frame", sessionId: e.sessionId, data: p.data as string });
+      if (e.viewing && !e.hold) this.opts.emit({ type: "browser-frame", sessionId: e.sessionId, data: p.data as string });
       // المتصفح ما يرسل الصورة الجاية لين نأكد هذي
       setTimeout(() => quiet(this.send(e, "Page.screencastFrameAck", { sessionId: p.sessionId })), wait);
     } else if (method === "Runtime.bindingCalled" && p.name === TITLE_BINDING) {

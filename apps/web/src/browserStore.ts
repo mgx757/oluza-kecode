@@ -1,4 +1,4 @@
-import type { BrowserConsoleEntry, BrowserRequest, BrowserState, ServerEvent } from "@kecode/shared";
+import type { BrowserConsoleEntry, BrowserRequest, BrowserShot, BrowserState, ServerEvent } from "@kecode/shared";
 
 /** المتصفح المدمج: حالته وصوره خارج الـ reducer (الصور كثيرة، وترسمها اللوحة مباشرة) */
 
@@ -13,6 +13,8 @@ export interface BrowserView {
   address: string;
   messages: BrowserConsoleEntry[];
   requests: BrowserRequest[];
+  /** مقارنة قبل وبعد المعروضة */
+  compare?: { before: BrowserShot; after: BrowserShot | null };
 }
 
 const MAX_ENTRIES = 300;
@@ -58,6 +60,7 @@ class BrowserStore {
 
   handle(e: ServerEvent): boolean {
     if (e.type === "browser-frame") this.frames.get(e.sessionId)?.(e.data);
+    else if (e.type === "browser-compare") this.patch(e.sessionId, { compare: { before: e.before, after: e.after }, error: undefined });
     else if (e.type === "browser-log") {
       const v = this.get(e.sessionId);
       this.patch(e.sessionId, { messages: merge(e.reset ? [] : v.messages, e.console), requests: merge(e.reset ? [] : v.requests, e.requests) });
@@ -68,7 +71,7 @@ class BrowserStore {
         const before = this.get(e.sessionId).state;
         // الوكيل بدأ يستخدم الصفحة: تنفتح اللوحة عشان المستخدم يشوفه
         const show = !!e.state?.agent && !before?.agent;
-        this.patch(e.sessionId, { state: e.state ?? null, ...(show ? { open: true } : {}), ...(e.state && e.state.url !== before?.url ? { address: e.state.url, error: undefined } : {}) });
+        this.patch(e.sessionId, { state: e.state ?? null, ...(e.state ? {} : { compare: undefined }), ...(show ? { open: true } : {}), ...(e.state && e.state.url !== before?.url ? { address: e.state.url, error: undefined } : {}) });
       }
     } else return false;
     return true;

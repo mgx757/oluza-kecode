@@ -547,6 +547,7 @@ export class Session {
   setStatus(status: SessionStatus) {
     if (status !== this.status) {
       this.log.info("تغيّرت حالة الجلسة", { data: { from: this.status, to: status } });
+      if (status === "running" && (this.status === "idle" || this.status === "error")) this.browser?.turnStart(this.id);
       this.status = status;
       this.saveMeta();
     }

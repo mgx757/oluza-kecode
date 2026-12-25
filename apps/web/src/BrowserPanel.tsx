@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import type { BrowserAct, BrowserSize, ClientCommand } from "@kecode/shared";
+import { BrowserCompare } from "./BrowserCompare";
 import { BrowserLog } from "./BrowserLog";
 import { browserStore, localLinks } from "./browserStore";
-import { IconClose, IconGlobe, IconPhone, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
+import { IconClose, IconCompare, IconGlobe, IconPhone, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
 import { serverText, composerText as tx } from "./composerLocale";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 
@@ -36,6 +37,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   const [phone, setPhone] = useState(state?.mobile ?? false);
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [opening, setOpening] = useState(false);
+  const [shooting, setShooting] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -157,6 +159,14 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
     act({ kind: "key", event, key: e.key, code: e.code, keyCode: e.keyCode, mods: text && e.ctrlKey ? 0 : mods(e), ...(text && event === "down" ? { text } : {}) });
   };
 
+  // انتهى التصوير: وصلت النتيجة أو سبب الرفض
+  useEffect(() => setShooting(false), [view.compare, view.error, live]);
+  const shoot = (a: BrowserAct) => {
+    browserStore.patch(sessionId, { error: undefined });
+    setShooting(true);
+    act(a);
+  };
+
   const blocked = externalHref(state?.blocked);
   const fit = phone && area.height ? Math.min(1, area.height / PHONE.height, area.width / PHONE.width) : 1;
   const shape = phone ? { width: PHONE.width * fit, height: PHONE.height * fit } : { width: "100%", height: "100%" };
@@ -195,6 +205,9 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           onFocus={(e) => e.target.select()}
           onBlur={() => live && setAddress(null)}
         />
+        <button type="button" className={`icon-btn small ${view.compare ? "on" : ""}`} aria-label={tx("قارن قبل وبعد", "Compare before and after")} title={tx("قارن قبل وبعد", "Compare before and after")} disabled={!live || !!state!.agent || shooting || !props.connected} onClick={() => shoot({ kind: "compare", reload: false })}>
+          <IconCompare size={16} />
+        </button>
         <button type="button" className={`icon-btn small ${phone ? "on" : ""}`} aria-pressed={phone} aria-label={tx("مقاس الجوال", "Phone size")} title={tx("مقاس الجوال", "Phone size")} onClick={() => setPhone(!phone)}>
           <IconPhone size={16} />
         </button>
@@ -205,7 +218,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           <IconClose size={16} />
         </button>
       </form>
-      <div className={`browser-progress ${state?.loading || opening ? "on" : ""}`} role="progressbar" aria-hidden={!(state?.loading || opening)} aria-label={tx("الصفحة تحمّل", "Page loading")} />
+      <div className={`browser-progress ${state?.loading || opening || shooting ? "on" : ""}`} role="progressbar" aria-hidden={!(state?.loading || opening || shooting)} aria-label={tx("الصفحة تحمّل", "Page loading")} />
       {state?.agent && (
         <div className="browser-note agent" role="status">
           <span>{tx("الوكيل يستخدم الصفحة الحين.", "The agent is using this page now.")}</span>
@@ -221,7 +234,10 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           )}
         </div>
       )}
-      <div className="browser-stage" ref={stage}>
+      {live && view.compare && (
+        <BrowserCompare before={view.compare.before} after={view.compare.after} busy={shooting} disabled={!props.connected || !!state!.agent} onCompare={(reload) => shoot({ kind: "compare", reload })} onKeep={() => shoot({ kind: "before" })} onClose={() => browserStore.patch(sessionId, { compare: undefined })} />
+      )}
+      <div className="browser-stage" ref={stage} {...{ inert: live && view.compare ? ("" as unknown as boolean) : undefined }}>
         {live ? (
           <div className="browser-page" style={shape}>
             <canvas ref={canvas} role="img" aria-label={state!.title || state!.url} />

@@ -1674,6 +1674,8 @@ export type ServerEvent =
    */
   /** حالة المتصفح المدمج؛ null = مقفول. error = سبب رفض آخر أمر */
   | { type: "browser-state"; sessionId: string; state?: BrowserState | null; error?: string }
+  /** مقارنة قبل وبعد؛ after = null لما نثبّت «قبل» بس */
+  | { type: "browser-compare"; sessionId: string; before: BrowserShot; after: BrowserShot | null }
   /** رسائل الصفحة وطلباتها: الجديد والمتغيّر (بنفس المعرّف)؛ reset = امسح اللي قبل */
   | { type: "browser-log"; sessionId: string; reset?: boolean; console: BrowserConsoleEntry[]; requests: BrowserRequest[] }
   /** صورة الصفحة (JPEG بـ base64)؛ للنوافذ المحلية بس، وما تنحفظ */
@@ -2063,6 +2065,19 @@ export interface BrowserState {
   dialog?: { kind: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; value?: string };
 }
 
+/** صورة الصفحة كاملة (لحد 4000 بكسل طول)، لمقارنة قبل وبعد */
+export interface BrowserShot {
+  /** JPEG بـ base64 */
+  data: string;
+  width: number;
+  height: number;
+  mobile: boolean;
+  url: string;
+  at: number;
+  /** بداية دور الوكيل، أو الوكيل طلبها، أو المستخدم ثبّتها */
+  by: "turn" | "agent" | "user";
+}
+
 /** رسالة من الصفحة (console أو خطأ في كودها) */
 export interface BrowserConsoleEntry {
   id: string;
@@ -2097,6 +2112,10 @@ export const requestFailed = (r: BrowserRequest) => r.error !== undefined || (r.
 /** mods: Alt=1، Ctrl=2، Meta=4، Shift=8 */
 export type BrowserAct =
   | { kind: "reload" | "back" | "forward" }
+  /** يصوّر الصفحة ويقارنها بـ«قبل»؛ لو ما فيه «قبل» تصير هي */
+  | { kind: "compare"; reload: boolean }
+  /** شكل الصفحة الحين يصير هو «قبل» */
+  | { kind: "before" }
   | ({ kind: "resize" } & BrowserSize)
   | { kind: "dialog"; accept: boolean; text?: string }
   | { kind: "mouse"; event: "down" | "up" | "move"; x: number; y: number; button: "left" | "middle" | "right"; clicks: number; mods: number; held: boolean }
@@ -2121,7 +2140,8 @@ export function checkBrowserCommand(cmd: { type: string } & Record<string, unkno
   const a = cmd.act as Record<string, unknown> | null;
   if (cmd.type !== "browser-act" || !a || typeof a !== "object") return bad;
   const ok =
-    a.kind === "reload" || a.kind === "back" || a.kind === "forward" ? true
+    a.kind === "reload" || a.kind === "back" || a.kind === "forward" || a.kind === "before" ? true
+    : a.kind === "compare" ? typeof a.reload === "boolean"
     : a.kind === "resize" ? size(a)
     : a.kind === "dialog" ? typeof a.accept === "boolean" && (a.text === undefined || str(a.text, 2000))
     : a.kind === "mouse" ? num(a.x, a.y, a.clicks, a.mods) && ["down", "up", "move"].includes(a.event as string) && ["left", "middle", "right"].includes(a.button as string) && typeof a.held === "boolean"
@@ -3602,6 +3622,9 @@ const CATALOG: readonly Entry[] = [
   ["وصلت للحد الأقصى: {0} متصفحات مفتوحة. اقفل واحد في محادثة ثانية.", "You've reached the limit of {0} open browsers. Close one in another chat."],
   ["ما لقينا Chrome أو Edge على هذا الجهاز.", "Chrome or Edge wasn't found on this computer."],
   ["المتصفح مقفول.", "The browser is closed."],
+  ["الوكيل يستخدم الصفحة الحين. انتظره يخلص ثم قارن.", "The agent is using the page. Wait for it to finish, then compare."],
+  ["الصفحة تعرض رسالة. رد عليها أول ثم قارن.", "The page is showing a message. Answer it first, then compare."],
+  ["الصفحة ما فتحت، فما نقدر نصوّرها.", "The page didn't open, so it can't be captured."],
   ["أمر متصفح غير صالح.", "Invalid browser command."],
   ["اكتب عنوان الصفحة.", "Enter the page address."],
   ["وصلت للحد الأقصى: {0} طرفيات لكل جلسة. اقفل وحدة قبل ما تفتح ثانية.", "You’ve reached the limit of {0} terminals per session. Close one before opening another."],

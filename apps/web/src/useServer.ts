@@ -414,6 +414,7 @@ export function reducer(state: State, action: Action): State {
     case "browser-state":
     case "browser-frame":
     case "browser-log":
+    case "browser-compare":
     case "terminal-opened":
     case "terminal-output":
     case "terminal-exit":

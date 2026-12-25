@@ -2,7 +2,7 @@
 /* المحادثة تبقى جنبه: له ثلاث أخماس العرض */
 .work:has(> .browser-panel) { flex-wrap: nowrap; }
 .work:has(> .browser-panel) > .chat { flex: 2 1 0; min-width: 320px; }
-.browser-panel { flex: 3 1 0; min-width: 280px; min-height: 0; height: 100%; display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); background: var(--raised); }
+.browser-panel { position: relative; flex: 3 1 0; min-width: 280px; min-height: 0; height: 100%; display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); background: var(--raised); }
 .browser-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .browser-address { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--canvas-inset); color: var(--ink); font: 400 13px/1 var(--mono, ui-monospace, monospace); text-align: left; }
 .browser-progress { height: 2px; flex: none; overflow: hidden; }
@@ -21,6 +21,20 @@
 .browser-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; text-align: center; color: var(--muted); font-size: 13px; }
 .browser-empty strong { color: var(--ink); font-size: 15px; }
 .browser-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 6px; }
+/* قبل وبعد: تغطي الصفحة وما تغيّر مقاسها */
+.browser-compare { position: absolute; z-index: 2; inset: 46px 0 0; display: flex; flex-direction: column; background: var(--raised); }
+.browser-compare-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 8px; font-size: 12px; color: var(--ink); }
+.browser-compare-bar .btn { display: inline-flex; align-items: center; gap: 5px; }
+.browser-views { display: flex; gap: 2px; }
+.browser-compare-body { flex: 1; min-height: 0; overflow: auto; padding: 8px; border-block: 1px solid var(--line); background: var(--canvas-inset); }
+.browser-compare-body p { margin: 0 0 8px; font-size: 13px; color: var(--ink); }
+.browser-shots { display: grid; gap: 8px; align-items: start; }
+.browser-shots.both { grid-template-columns: 1fr 1fr; }
+.browser-shot { margin: 0; min-width: 0; }
+.browser-shot figcaption { margin-bottom: 4px; font-size: 11px; color: var(--muted); }
+.browser-shot > div { position: relative; overflow: hidden; border: 1px solid var(--line-strong); background: #fff; }
+.browser-shot img { display: block; width: 100%; }
+.browser-shot canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
 /* رسائل الصفحة وطلباتها */
 .browser-log { flex: none; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); }
 .browser-log.open { flex: 0 0 38%; }

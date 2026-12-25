@@ -217,6 +217,7 @@ function specs(s: Session): KecodeToolSpec[] {
           type: "object",
           properties: {
             url: { type: "string", description: "Optional: a local address to open, for example http://localhost:5173/cart. Without it, the open page is used as it is." },
+            save_before: { type: "boolean", description: "Save how the page looks now, before the steps, as the 'before' picture. The user can then compare it with the page after your changes. Use it before you change the UI, when the page was not open at the start of this turn." },
             steps: STEPS_SCHEMA,
           },
           additionalProperties: false,
@@ -559,13 +560,14 @@ async function browserPage(s: Session, a: Record<string, unknown>, signal: Abort
   }
   let p;
   try {
-    p = await s.browser.agent(s.id, { ...(url ? { url } : {}), ...(steps.length ? { steps } : {}), signal });
+    p = await s.browser.agent(s.id, { ...(url ? { url } : {}), ...(steps.length ? { steps } : {}), saveBefore: a.save_before === true, signal });
   } catch (err) {
     return fail(redactSecrets((err as Error).message));
   }
   const lines = [
     p.steps ? (p.steps.failed ? `${redactSecrets(p.steps.failed)} The screenshot shows the page at that point.` : `All ${p.steps.done} step(s) done.`) : "",
     `Page: ${redactSecrets(p.url)}${p.title ? ` ("${redactSecrets(p.title)}")` : ""} at ${p.width}x${p.height}${p.mobile ? " (phone size)" : ""}.`,
+    p.before === "saved" ? "Saved the page as the 'before' picture. The user can compare with the Compare button in the browser panel." : p.before === "kept" ? "The user already saved their own 'before' picture, so it was kept." : "",
     p.blocked ? `The page tried to open ${redactSecrets(p.blocked)}; only local addresses open here, so it was stopped.` : "",
     ...p.dialogs,
     p.problems.length ? `Console errors and failed requests (${p.problems.length}):\n${p.problems.map((x) => `- ${x}`).join("\n")}` : "No console errors or failed requests.",
