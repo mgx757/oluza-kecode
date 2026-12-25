@@ -112,6 +112,8 @@ export interface ServerOptions {
 }
 
 export { applyClaudeAuth } from "./serverEngineChecks.js";
+/** تطبيق سطح المكتب يكتب انهياره في نفس السجل (apps/desktop/crash.cjs) */
+export { getLogger } from "./log.js";
 
 export interface ServerHandle {
   /** المنفذ الفعلي (يفيد إذا طُلب المنفذ 0) */

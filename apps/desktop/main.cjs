@@ -7,6 +7,7 @@ const { isAllowedReleaseUrl } = require("./release-url.cjs");
 const { installPermissionHandlers } = require("./permissions.cjs");
 const { createBackground, startedHidden } = require("./background.cjs");
 const { createUpdater } = require("./updater.cjs");
+const { createDesktopLog, createRecovery, trackRun, watchErrors, watchHelpers } = require("./crash.cjs");
 
 let window;
 let backend;
@@ -15,6 +16,14 @@ let stopping = false;
 let background;
 /** المطلوب للنافذة: مخفية (بدأ مع ويندوز أو انقفلت للخلفية). نتبع النية، مو isVisible: قبل ready-to-show النافذة مو ظاهرة بعد */
 let windowHidden = false;
+const ORIGIN = "kecode://app";
+/** سجل الانهيار (crash.cjs)؛ يتصل بسجل Kecode أول ما تتحمّل حزمة الخادم */
+const log = createDesktopLog();
+watchErrors(process, log);
+watchHelpers(app, log);
+let recovery;
+/** علامة «شغّال»: تنشال مع الخروج العادي */
+let run;
 protocol.registerSchemesAsPrivileged([{ scheme: "kecode", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 const mime = {
@@ -126,7 +135,17 @@ async function start() {
   process.env.KECODE_DATA_DIR ??= path.join(app.getPath("userData"), "data");
   Menu.setApplicationMenu(null);
   const runtime = app.isPackaged ? path.join(process.resourcesPath, "runtime") : path.join(__dirname, "runtime");
-  const { startServer } = await import(pathToFileURL(path.join(runtime, "desktop-server.mjs")).href);
+  const { startServer, getLogger } = await import(pathToFileURL(path.join(runtime, "desktop-server.mjs")).href);
+  log.attach(getLogger());
+  run = trackRun(path.join(app.getPath("userData"), "running.json"), app.getVersion(), log);
+  recovery = createRecovery({
+    log,
+    dialog,
+    locale: app.getLocale(),
+    load: (win) => win.loadURL(ORIGIN),
+    isHidden: () => windowHidden,
+    isQuitting: () => stopping,
+  });
   // الوصول البعيد (مطفّي افتراضياً) يقدّم نفس الواجهة المغلّفة للجوال عبر HTTPS
   backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
   serveFrontend(backend.port);
@@ -149,13 +168,13 @@ async function start() {
 async function showWindow() {
   windowHidden = false;
   if (!window || window.isDestroyed()) await openWindow(savedWindowStyle());
+  else await recovery.revive(window);
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
 }
 
 async function openWindow(style, bounds, { hidden = false } = {}) {
-  const origin = "kecode://app";
   const frameless = style === "seework";
   const next = new BrowserWindow({
     width: bounds?.width ?? 1440,
@@ -190,9 +209,15 @@ async function openWindow(style, bounds, { hidden = false } = {}) {
     if (background?.handleClose(event, next)) windowHidden = true;
   });
   // إطفاء ويندوز أو تسجيل الخروج: نطلع فعلاً، ما نخفي
-  next.on("session-end", () => background?.markQuitting());
+  next.on("session-end", () => {
+    background?.markQuitting();
+    // ويندوز ممكن يقتلنا قبل ما نكمّل الخروج، وهذا مو انهيار
+    run?.end();
+  });
+  // بعد ما يخلص Electron من الحدث نفسه: العملية القديمة لسا تتنظف وقته
+  next.webContents.on("render-process-gone", (_event, details) => setImmediate(() => void recovery.gone(next, details)));
   window = next;
-  await next.loadURL(origin);
+  await recovery.open(next);
   return next;
 }
 
@@ -219,18 +244,22 @@ else {
   // فتح Kecode وهو شغّال بالخلفية: تطلع نافذته المخفية
   app.on("second-instance", () => void showWindow());
   app.whenReady().then(start).catch((error) => {
+    log.write("error", "تعذّر تشغيل التطبيق", { err: error });
     dialog.showErrorBox("تعذّر تشغيل Kecode", error.message);
     app.quit();
   });
   app.on("window-all-closed", () => {
     if (!background?.keepsRunning()) app.quit();
   });
-  app.on("quit", () => updater?.launchPending());
+  app.on("quit", () => {
+    run?.end();
+    updater?.launchPending();
+  });
   app.on("before-quit", (event) => {
     background?.markQuitting();
     if (stopping) return;
     event.preventDefault();
     stopping = true;
-    Promise.resolve(backend?.stop()).catch((error) => console.error("تعذّر إيقاف الخادم", error)).finally(() => app.quit());
+    Promise.resolve(backend?.stop()).catch((err) => log.write("error", "تعذّر إيقاف الخادم", { err })).finally(() => app.quit());
   });
 }
