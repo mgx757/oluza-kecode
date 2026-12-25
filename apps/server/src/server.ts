@@ -36,6 +36,7 @@ import { TaskScheduler } from "./taskScheduler.js";
 import { PrWatcher } from "./prWatch.js";
 import { UpdateChecker } from "./updates.js";
 import { PreferencesStore } from "./preferences.js";
+import { outputStylePrompt } from "./outputStyle.js";
 import { EngineChecks } from "./serverEngineChecks.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleProjectCommand, isProjectCommand } from "./serverProject.js";
@@ -224,11 +225,12 @@ export async function startServer({
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** OpenCode consent covers only workspace instructions. Claude uses its own filtered project settings. */
-  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "delegation" | "replay"> => ({
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "outputStyle" | "delegation" | "replay"> => ({
     replay,
     // نقل السياق عند تبديل المحرّك: الإعداد العام وقت التبديل نفسه
     handoffEnabled: () => preferences.get().handoff,
     warnLargeReads: () => preferences.get().warnLargeReads,
+    outputStyle: () => outputStylePrompt(preferences.get()),
     delegation,
     ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
   });

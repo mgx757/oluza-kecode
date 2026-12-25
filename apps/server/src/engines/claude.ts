@@ -661,6 +661,11 @@ export class ClaudeAdapter implements EngineAdapter {
       return null;
     }
 
+    if (msg.type === "system" && msg.subtype === "compact_boundary") {
+      this.host.onCompacted?.(msg.compact_metadata.pre_tokens, msg.compact_metadata.post_tokens);
+      return null;
+    }
+
     // انقطاع اتصال (بدون كود HTTP) والـ SDK يعيد المحاولة بنفسه
     if (msg.type === "system" && msg.subtype === "api_retry") {
       if (msg.error_status === null) this.host.onNetwork?.(true);

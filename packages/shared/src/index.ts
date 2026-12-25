@@ -192,6 +192,10 @@ export interface EngineCaps {
    * (Codex: turn/steer، OpenCode: delivery "steer"). Claude ما يضمن دمجها في نفس الدور، ووكلاء ACP ما عندهم توجيه
    */
   steer?: boolean;
+  /** /compact موجود دائماً؛ غيابه = حسب قائمة أوامر المحرّك */
+  compact?: boolean;
+  /** ملفاته فيها وكلاء، ونموذج لكل ملف، وأوامر للمشروع (toolkitEdit.ts) */
+  agentFiles?: boolean;
   /**
    * أداة kecode_delegate: الوكيل نفسه يقدر يفوّض مهمة لمحرّك ثاني (Claude داخل العملية، وغيره عبر خادم MCP محلي).
    * التفويض لأي محرّك جاهز من الواجهة يشتغل بدونها
@@ -203,8 +207,8 @@ export interface EngineCaps {
 export const engineCaps = (id: string): EngineCaps => ENGINES.find((e) => e.id === id)?.caps ?? { planMode: false };
 
 export const ENGINES: EngineInfo[] = [
-  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { planMode: true, effort: "static", fallbackModels: true, trust: "claude", ownLogin: true, delegateTool: true } },
-  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "static", preloadModels: true, steer: true, delegateTool: true } },
+  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { compact: true, agentFiles: true, planMode: true, effort: "static", fallbackModels: true, trust: "claude", ownLogin: true, delegateTool: true } },
+  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { compact: true, planMode: true, effort: "static", preloadModels: true, steer: true, delegateTool: true } },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
   { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { delegateTool: true, planMode: true, effort: "static", trust: "project", steer: true } },
   // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
@@ -1667,8 +1671,15 @@ export interface Preferences {
   judgeEngine: Engine | "";
   /** تنبيه لما الوكيل يقرأ ملفاً كبيراً كامل، وتوجيه للوكيل يقرأ جزء منه (مفعّل من البداية) */
   warnLargeReads: boolean;
+  /** أسلوب ردود الوكيل في كل المحادثات (outputStyle.ts) */
+  outputStyle: OutputStyle;
+  /** نص الأسلوب المخصّص؛ يبقى محفوظ لو اختار المستخدم غيره */
+  outputStyleText: string;
 }
-export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true };
+export const OUTPUT_STYLES = ["default", "concise", "explain", "custom"] as const;
+export type OutputStyle = (typeof OUTPUT_STYLES)[number];
+export const MAX_OUTPUT_STYLE_TEXT = 2000;
+export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
 
 /**
  * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
@@ -3173,6 +3184,9 @@ const CATALOG: readonly Entry[] = [
   ["إصدار المحرّك غير مدعوم.", "The engine version isn’t supported."],
   ["ما اكتمل فحصه", "its check hasn’t finished"],
   ["المجلد غير موجود: {0}", "The folder doesn’t exist: {0}"],
+  ["انضغط سياق المحادثة.", "The conversation context was compacted."],
+  ["انضغط سياق المحادثة: من {0} إلى {1} توكن.", "The conversation context was compacted: from {0} to {1} tokens."],
+  ["انضغط سياق المحادثة، وكان {0} توكن.", "The conversation context was compacted. It was {0} tokens."],
   ["ملف خوادم MCP تالف، فما نقدر نقراه.", "The MCP servers file is damaged and can't be read."],
   ["رابط الخادم غير صالح.", "The server link isn't valid."],
   ["الرابط لازم يبدأ بـ https، إلا لو الخادم على جهازك.", "The link must start with https, unless the server is on your computer."],

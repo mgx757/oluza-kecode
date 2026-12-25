@@ -1,4 +1,4 @@
-import { ENGINES, KECODE_COMMANDS, terminalOnlyMessage, type EngineCommand, type KecodeCommandName, type SkillSource } from "@kecode/shared";
+import { engineCaps, ENGINES, KECODE_COMMANDS, terminalOnlyMessage, type Engine, type EngineCommand, type KecodeCommandName, type SkillSource } from "@kecode/shared";
 import { composerText as tx } from "./composerLocale";
 
 export type { KecodeCommandName };
@@ -105,6 +105,10 @@ export type SlashRoute =
   | { kind: "blocked"; name: string };
 
 /** وين يروح النص: Kecode ينفّذه، أو للمحرّك، أو يُمنع، أو نص عادي. engine = undefined لو القائمة ما انجابت */
+/** المحرّك عنده /compact */
+export const canCompact = (engine: Engine, commands?: readonly EngineCommand[]) =>
+  !!engineCaps(engine).compact || !!commands?.some((c) => c.name === "compact");
+
 export function routeSlash(text: string, engine: readonly EngineCommand[] | undefined): SlashRoute {
   const cmd = parseSlash(text);
   if (!cmd) return { kind: "text" };

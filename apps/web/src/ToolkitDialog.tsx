@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ClientCommand, ToolkitEditable, ToolkitFile, ToolkitItem } from "@kecode/shared";
+import { engineCaps, type ClientCommand, type ToolkitEditable, type ToolkitFile, type ToolkitItem } from "@kecode/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import { Modal } from "./Modal";
 
@@ -52,7 +52,7 @@ export function ToolkitDialog(props: {
     if (!result.error) onSaved();
   }, [result, onSaved]);
 
-  const claude = engine === "claude-code";
+  const claude = !!engineCaps(engine).agentFiles;
   const badName = !item && !!name && !validToolkitName(name);
   const ready = (item ? !!file : validToolkitName(name)) && !!body.trim() && (kind === "command" || !!description.trim());
   const error = opened?.error ?? result?.error;

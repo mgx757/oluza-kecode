@@ -14,6 +14,7 @@ import { COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN, totalCost, usd, usdFull } from
 import { composerText as tx } from "./composerLocale";
 import { activeLang, selectLang } from "./locale";
 import { Modal } from "./Modal";
+import { OutputStyleSection } from "./OutputStyle";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
@@ -408,6 +409,7 @@ export function SettingsDialog(props: {
 
         <AgentProjectsSection preferences={props.preferences} connected={props.connected} send={props.send} />
         <LargeReadsSection preferences={props.preferences} connected={props.connected} send={props.send} />
+        <OutputStyleSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
         <EngineChoiceSection preferences={props.preferences} engines={props.readyEngines ?? []} connected={props.connected} send={props.send} />
 

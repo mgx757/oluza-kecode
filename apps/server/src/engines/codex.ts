@@ -869,6 +869,7 @@ export class CodexAdapter implements EngineAdapter {
 
   private onItemCompleted(item: ThreadItem) {
     if (item.type === "collabAgentToolCall" || item.type === "subAgentActivity") return this.fail(SUBAGENT_POLICY_DENIED);
+    if (item.type === "contextCompaction") return this.host.onCompacted?.();
     // ملخّص الاستدلال فقط (summary)؛ نص الاستدلال الخام (content) ما نعرضه
     if (item.type === "reasoning") {
       const summary = item.summary.map((s) => s.trim()).filter(Boolean).join("\n\n");

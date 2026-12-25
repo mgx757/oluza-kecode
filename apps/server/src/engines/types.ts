@@ -157,6 +157,8 @@ export interface EngineHost {
   onResumeFailed(reason: string): void;
   /** سطر تنبيه في المحادثة (مو كلام الوكيل)، مثل إعدادات مشروع يقرأها المحرّك بنفسه. نفس النص ما يتكرر في الجلسة */
   onNotice?(text: string): void;
+  /** المحرّك لخّص المحادثة (بطلب المستخدم أو لحاله)؛ الأرقام توكن، لو انعرفت */
+  onCompacted?(before?: number, after?: number): void;
   /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
   onEffortOptionsChanged?(): void;

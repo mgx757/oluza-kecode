@@ -12,7 +12,7 @@ import { ApprovalModePill } from "./ApprovalModeUi";
 import { EffortPicker, EffortSelector } from "./EffortSelector";
 import { ComposerPopover } from "./ComposerPopover";
 import { modelAction } from "./enginePicker";
-import { IconBrain, IconBranch, IconCheck, IconChevron, IconClose, IconFolder, IconMic, IconPaperclip, IconPlus, IconSend, IconStop } from "./icons";
+import { IconBrain, IconBranch, IconCheck, IconChevron, IconClose, IconCompress, IconFolder, IconMic, IconPaperclip, IconPlus, IconSend, IconStop } from "./icons";
 import { lsGet } from "./sessionUi";
 import { folderName, projectKey, visibleProjects } from "./sidebarModel";
 import { composerText as tx } from "./composerLocale";
@@ -71,6 +71,8 @@ export function Composer(props: {
   engine: Engine;
   /** ينحل بعد ما يأكّد الخادم استلام الرسالة؛ النص ما ينمسح قبلها، والرفض يبقيه مع رسالة الخطأ */
   onSend: (text: string, attachments: Attachment[]) => Promise<void>;
+  /** يرسل /compact؛ غايب = المحرّك ما يدعمه، أو المحادثة فاضية */
+  onCompact?: () => unknown;
   /**
    * الوكيل شغّال أو الجلسة مشغولة مؤقتاً (دمج، تبديل محرّك) أو فيه رسائل منتظرة: الإرسال يضيف الرسالة لقائمة الانتظار
    * بدل ما ينمنع؛ false = ما انرسل الأمر
@@ -169,8 +171,12 @@ export function Composer(props: {
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const attachmentsRef = useRef<HTMLDivElement>(null);
+  const [compactOpen, setCompactOpen] = useState(false);
+  const compactRef = useRef<HTMLDivElement>(null);
+  const compactId = useId();
   const attachmentMenuId = useId();
   useDismiss(attachmentsRef, attachmentsOpen, () => setAttachmentsOpen(false));
+  useDismiss(compactRef, compactOpen, () => setCompactOpen(false));
   /** قائمة الأوامر: كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
   const [cmdDismissed, setCmdDismissed] = useState(false);
   const [cmdActiveName, setCmdActiveName] = useState<string | null>(null);
@@ -534,6 +540,23 @@ export function Composer(props: {
           {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
             {sw ? <span className="composer-selector-label">{props.planMode ? tx("تخطيط", "Plan") : tx("تعديل", "Edit")}</span> : <IconBrain size={16} />}
           </button>}
+          {props.onCompact && !props.planMode && (
+            <div className="composer-anchor" ref={compactRef}>
+              <button type="button" className="composer-tool" title={tx("ضغط السياق", "Compact context")} aria-label={tx("ضغط السياق", "Compact context")} aria-expanded={compactOpen} aria-controls={compactOpen ? compactId : undefined} disabled={props.disabled || props.offline || props.busy || props.held || sending} onClick={() => setCompactOpen(!compactOpen)}>
+                <IconCompress size={16} />
+              </button>
+              {compactOpen && (
+                <ComposerPopover id={compactId} role="dialog" aria-label={tx("ضغط السياق", "Compact context")}>
+                  <div className="composer-menu-title">{tx("ضغط السياق", "Compact context")}</div>
+                  <p className="composer-compact-note">{tx("المحرّك يلخّص المحادثة ويكمل من الملخّص، فيقل الاستهلاك. رسائلك تبقى قدامك، بس الوكيل ممكن ينسى تفاصيل قديمة.", "The engine summarizes the chat and continues from the summary, which lowers usage. Your messages stay here, but the agent may forget older details.")}</p>
+                  <button type="button" className="composer-menu-item" disabled={props.busy || props.held || props.offline || props.disabled} onClick={() => {
+                    setCompactOpen(false);
+                    void props.onCompact!();
+                  }}><span className="composer-menu-text">{tx("اضغط السياق الآن", "Compact now")}</span></button>
+                </ComposerPopover>
+              )}
+            </div>
+          )}
         </div>
         <div className="composer-toolbar-center">
           <EngineModelPicker engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={

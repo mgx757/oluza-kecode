@@ -20,6 +20,7 @@ const paths = {
   chevron: "m6 9 6 6 6-6", chevronStart: "m15 5-7 7 7 7", check: "m4 12 5 5L20 6",
   close: "M5 5l14 14M19 5 5 19", up: "m5 14 7-7 7 7", drive: "M3 6h18v12H3zM7 15h2m3 0h2",
   search: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5", slash: "M5 19 19 5M7 5h.01M17 19h.01",
+  compress: "M12 3v6m-3-3 3 3 3-3M4 12h16M12 21v-6m-3 3 3-3 3 3",
   plus: "M12 5v14M5 12h14", menu: "M4 6h16M4 12h16M4 18h10", info: "M12 11v6m0-10h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
   wrench: "M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z",
   settings: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4", sidebarCollapse: "M4 3h16v18H4zM14 3v18m-3-12-3 3 3 3",
@@ -66,6 +67,7 @@ export const IconDrive = icon("drive");
 export const IconSearch = icon("search");
 export const IconSlash = icon("slash");
 export const IconPlus = icon("plus");
+export const IconCompress = icon("compress");
 export const IconMenu = icon("menu");
 export const IconInfo = icon("info");
 export const IconSettings = icon("settings");
