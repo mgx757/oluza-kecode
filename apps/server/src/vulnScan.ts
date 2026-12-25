@@ -5,6 +5,7 @@ import path from "node:path";
 import type { PackageFinding } from "@kecode/shared";
 import { git, splitZ } from "./git.js";
 import { scope } from "./log.js";
+import { askAdvisories } from "./npmAdvisories.js";
 import { excludeSpec } from "./mergeGuard.js";
 
 /**
@@ -13,12 +14,10 @@ import { excludeSpec } from "./mergeGuard.js";
  * - العالية والحرجة بس توقف الدمج، والمستخدم يقرر.
  */
 const log = scope("server");
-const ENDPOINT = "https://registry.npmjs.org/-/npm/v1/security/advisories/bulk";
 const LOCKS = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock"]);
 const MAX_LOCK_BYTES = 30 * 1024 * 1024;
 const MAX_LOCKS = 20;
 const CHUNK = 500;
-const TIMEOUT_MS = 10_000;
 const NAME = /^(?:@[a-z0-9~][\w.~-]*\/)?[a-z0-9~][\w.~-]*$/i;
 const VERSION = /^\d+\.\d+\.\d+[\w.+-]*$/;
 const PUBLIC = /^https:\/\/registry\.(?:npmjs\.org|yarnpkg\.com)\//;
@@ -134,20 +133,6 @@ function readConfig(file: string): string {
   }
 }
 
-type Advisory = { title?: unknown; severity?: unknown; url?: unknown };
-export type AdvisoryFetch = (body: Record<string, string[]>) => Promise<Record<string, Advisory[]>>;
-
-const askNpm: AdvisoryFetch = async (body) => {
-  const res = await fetch(ENDPOINT, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as Record<string, Advisory[]>;
-};
-let ask = askNpm;
-/** للاختبارات: ما تطلع للشبكة */
-export function setAdvisoryFetch(fn: AdvisoryFetch) {
-  ask = fn;
-}
-
 const RANK: Record<string, number> = { critical: 2, high: 1 };
 
 export interface PackageScan {
@@ -230,7 +215,7 @@ async function scan(worktree: string, given: readonly string[], excludes: readon
   for (let i = 0; i < names.length; i += CHUNK) {
     const part = Object.fromEntries(names.slice(i, i + CHUNK).map((n) => [n, body.get(n)!]));
     try {
-      const got = await ask(part);
+      const got = await askAdvisories(part);
       for (const [name, list] of Object.entries(got)) {
         if (!body.has(name) || !Array.isArray(list)) continue;
         const bad = list.filter((a) => typeof a.severity === "string" && RANK[a.severity]).sort((a, b) => RANK[b.severity as string]! - RANK[a.severity as string]!);

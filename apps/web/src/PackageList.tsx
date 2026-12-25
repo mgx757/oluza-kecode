@@ -1,3 +1,4 @@
+import { EXTERNAL_REL, externalHref } from "./safeUrl";
 import type { PackageFinding } from "@kecode/shared";
 import { composerText as tx } from "./composerLocale";
 import { num } from "./sessionUi";
@@ -13,7 +14,7 @@ export function PackageList({ packages }: { packages: readonly PackageFinding[] 
             <bdi dir="ltr">{`${p.name}@${p.versions.join(", ")}`}</bdi> · {p.severity === "critical" ? tx("حرجة", "critical") : tx("عالية", "high")}
             {p.count > 1 && tx(` · ${num(p.count)} ثغرات`, ` · ${num(p.count)} vulnerabilities`)}
             <br />
-            {p.url ? <a href={p.url} target="_blank" rel="noreferrer" dir="ltr">{p.title}</a> : <bdi dir="ltr">{p.title}</bdi>}
+            {p.url ? <a href={externalHref(p.url)} target="_blank" rel={EXTERNAL_REL} dir="ltr">{p.title}</a> : <bdi dir="ltr">{p.title}</bdi>}
           </li>
         ))}
       </ul>

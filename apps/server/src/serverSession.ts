@@ -102,7 +102,7 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
       if (trustKind === "project" && (typeof cmd.trust.root !== "string" || !sameRoot(root, cmd.trust.root)))
         throw new Error("قرار ثقة OpenCode لا يطابق مجلد المشروع. افتح نافذة بدء الجلسة من جديد.");
       const before = readTrust(root, engine)?.decision ?? null;
-      writeTrust(root, decision, trustKind === "claude" ? mcpChoices(cmd.trust.mcp) : {}, dir, engine);
+      writeTrust(root, decision, trustKind === "claude" ? mcpChoices(cmd.trust.mcp) : {}, dir, engine, trustKind === "claude" ? mcpChoices(cmd.trust.hooks) : {});
       if (before !== decision) notifyTrust(sessions, root, engine);
     }
     const problem = await engines.currentGitProblem();

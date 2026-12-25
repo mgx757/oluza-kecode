@@ -183,9 +183,11 @@ export const limitsToDraft = (l?: WorkLimits) => ({ costUsd: l?.costUsd !== unde
 
 const toDraft = (s: MergeGuardSettings) => ({ maxUntracked: String(s.maxUntracked), maxFileMB: String(s.maxFileMB), maxTotalMB: String(s.maxTotalMB), generatedDirs: s.generatedDirs.join("\n"), sensitive: s.sensitive.join("\n") });
 
-const POLICY_FIELDS = ["allow", "ask", "deny", "protect"] as const;
-const policyToDraft = (p?: ProjectPolicy) => Object.fromEntries(POLICY_FIELDS.map((f) => [f, (p?.[f] ?? []).join("\n")])) as Record<keyof ProjectPolicy, string>;
-export const parsePolicyDraft = (d: Record<keyof ProjectPolicy, string>): ProjectPolicy => ({ allow: lines(d.allow), ask: lines(d.ask), deny: lines(d.deny), protect: lines(d.protect) });
+const POLICY_FIELDS = ["allow", "ask", "deny", "protect", "sites"] as const;
+type PolicyList = (typeof POLICY_FIELDS)[number];
+type PolicyDraft = Record<PolicyList, string> & { otherSites: ProjectPolicy["otherSites"] };
+const policyToDraft = (p?: ProjectPolicy): PolicyDraft => ({ ...(Object.fromEntries(POLICY_FIELDS.map((f) => [f, (p?.[f] ?? []).join("\n")])) as Record<PolicyList, string>), otherSites: p?.otherSites ?? "ask" });
+export const parsePolicyDraft = (d: PolicyDraft): ProjectPolicy => ({ allow: lines(d.allow), ask: lines(d.ask), deny: lines(d.deny), protect: lines(d.protect), sites: lines(d.sites), otherSites: d.otherSites });
 
 const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
 
@@ -223,7 +225,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
     setSaving(true);
     if (!props.send({ type: "set-project-config", path: props.dir, ...change })) setSaving(false);
   };
-  const policyArea = (key: keyof ProjectPolicy, label: string, example: string) => (
+  const policyArea = (key: PolicyList, label: string, example: string) => (
     <>
       <label className="field-label" htmlFor={`policy-${key}`}>{label}</label>
       <textarea id={`policy-${key}`} className="textarea mono" dir="ltr" rows={2} spellCheck={false} disabled={!info} placeholder={example} value={policy[key]} onChange={(e) => setPolicy({ ...policy, [key]: e.target.value })} />
@@ -285,6 +287,17 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             {tx(
               "المنع يقرأ نص الأمر، فما يكشف أمراً داخل سكربت يكتبه الوكيل. ولو أمر ذكر ملفاً محمياً، يسألك حتى في الوصول الكامل.",
               "Blocking reads the command's text, so it can't see a command inside a script the agent writes. A command that names a protected file asks you, even with Full access.",
+            )}
+          </small>
+          {policyArea("sites", tx("مواقع بدون سؤال (في الوصول الجزئي)", "Sites without asking (Partial access)"), "docs.python.org\n*.github.com")}
+          <label className="checks-auto">
+            <input type="checkbox" checked={policy.otherSites === "block"} disabled={!info} aria-describedby="policy-sites-note" onChange={(e) => setPolicy({ ...policy, otherSites: e.target.checked ? "block" : "ask" })} />{" "}
+            {tx("ارفض أي موقع برا القائمة بدل ما يسألني", "Refuse sites that aren't on the list instead of asking me")}
+          </label>
+          <small id="policy-sites-note" className="muted">
+            {tx(
+              "لما تكتب موقعاً هنا، أي موقع ثاني يسألك دائماً، حتى في الوصول الكامل، ومعه الأوامر اللي فيها رابط له. هذي قاعدة على الموافقات، مو عزل: سكربت يتصل من داخله، وأمر مثل \u2066npm install\u2069، وبحث Codex ما تمسكهم.",
+              "Once you list a site, any other site always asks you, even with Full access, including commands that contain a link to it. This is a rule on approvals, not isolation: it can't catch a script that connects by itself, a command like npm install, or Codex's own web search.",
             )}
           </small>
           {info?.policy?.broken && <p className="form-error">{tx("ملف السياسة ما ينقرأ، فكل شي يسألك الحين. اكتب القوائم من جديد واحفظ.", "The policy file can't be read, so everything asks you for now. Write the lists again and save.")}</p>}

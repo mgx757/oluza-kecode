@@ -23,6 +23,7 @@ import { REVIEW_READ_ONLY, buildDiff, changesFromHistory, changesFromWorkspace, 
 import { publishMedia } from "./sessionMedia.js";
 import { askApproval } from "./sessionAsk.js";
 import { workspaceChanges } from "./workspace.js";
+import { projectSitesActive } from "./projectPolicy.js";
 import type { Session } from "./session.js";
 
 /**
@@ -345,6 +346,7 @@ async function driveSub(s: Session, run: DelegationRun, req: DelegateRequest, pr
       ...(req.model ? { model: req.model } : {}),
       memory: () => s.memoryText(),
       askSensitiveReads: () => s.approvalMode !== "full",
+      askWebFetch: () => projectSitesActive(s),
     }, host);
     await req.adapter.send(prompt, []);
     return await done;

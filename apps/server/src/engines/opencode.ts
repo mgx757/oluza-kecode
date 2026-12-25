@@ -911,7 +911,7 @@ export class OpenCodeAdapter implements EngineAdapter {
         // المجلد ينعرض في البطاقة من cwd بلغة الواجهة
         return tool("Shell", { command: p.resources.join(" && ") || first, cwd });
       case "webfetch":
-        return tool("WebFetch", { url: first });
+        return tool("WebFetch", { url: first, ...(p.resources.length > 1 ? { urls: p.resources } : {}) });
       case "websearch":
         return tool("WebSearch", { query: first });
       case "external_directory":

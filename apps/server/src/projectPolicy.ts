@@ -1,14 +1,17 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { EDIT_TOOLS, EMPTY_POLICY, SHELL_TOOLS, isReadOnlyCommand, isSensitiveRead, type ProjectPolicy } from "@kecode/shared";
+import { EDIT_TOOLS, EMPTY_POLICY, NETWORK_TOOLS, SHELL_TOOLS, isReadOnlyCommand, isSensitiveRead, type ProjectPolicy } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { memoryScope } from "./projectMemory.js";
 import { ProjectConfigError } from "./projects.js";
 import type { Session } from "./session.js";
+import { hostOf, isLoopback, siteListed, siteRule, sitesInCommand } from "./sitePolicy.js";
 
 /**
  * سياسة المشروع: أوامر تشتغل بدون سؤال، وأوامر تسأل دائماً، وأوامر ممنوعة، وملفات ما تتعدّل.
  * الملف في مجلد بيانات Kecode مو في المستودع: مستودع منسوخ أو وكيل يعدّل ملفاته ما يقدر يوسّع صلاحياته.
+ *
+ * ومواقع يفتحها الوكيل بدون سؤال، واللي برا القائمة يسأل أو ينرفض (sitePolicy.ts).
  *
  * المبدأ: السماح مطابقة ضيقة (أي شي ما نفهمه يسأل)، والمنع والسؤال مطابقة واسعة.
  * المنع يقرأ نص الأمر بس، فسكربت يشغّل الأمر من داخله ما ينكشف: قاعدة عمل، مو عزل.
@@ -33,7 +36,9 @@ export function readPolicy(scope: string): ProjectPolicy | null {
   try {
     const raw = JSON.parse(text) as Record<string, unknown>;
     if (!FIELDS.every((f) => Array.isArray(raw[f]))) return null;
-    return { allow: lines(raw.allow), ask: lines(raw.ask), deny: lines(raw.deny), protect: lines(raw.protect) };
+    // ملف قديم ما فيه مواقع: القائمة فاضية ومطفّية
+    if (raw.sites !== undefined && !Array.isArray(raw.sites)) return null;
+    return { allow: lines(raw.allow), ask: lines(raw.ask), deny: lines(raw.deny), protect: lines(raw.protect), sites: lines(raw.sites), otherSites: raw.otherSites === "block" ? "block" : "ask" };
   } catch {
     return null;
   }
@@ -44,8 +49,13 @@ const COMPOSED = /[;&|<>()`$%{}^\r\n\u0000-\u0008]/;
 
 export function writePolicy(dir: string, value: unknown): ProjectPolicy {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
-  const policy: ProjectPolicy = { allow: lines(v.allow), ask: lines(v.ask), deny: lines(v.deny), protect: lines(v.protect) };
-  for (const f of FIELDS) {
+  const policy: ProjectPolicy = { allow: lines(v.allow), ask: lines(v.ask), deny: lines(v.deny), protect: lines(v.protect), sites: [], otherSites: v.otherSites === "block" ? "block" : "ask" };
+  for (const site of lines(v.sites)) {
+    const rule = siteRule(site);
+    if (!rule) throw new ProjectConfigError(`اكتب اسم موقع واحد في كل سطر، مثل example.com أو *.example.com: ${site.slice(0, 60)}`);
+    if (!policy.sites.includes(rule)) policy.sites.push(rule);
+  }
+  for (const f of [...FIELDS, "sites"] as const) {
     if (policy[f].length > MAX_RULES) throw new ProjectConfigError(`الحد ${MAX_RULES} سطر لكل قائمة في السياسة.`);
     const long = policy[f].find((r) => r.length > MAX_RULE_CHARS);
     if (long) throw new ProjectConfigError(`سطر أطول من ${MAX_RULE_CHARS} حرف في السياسة: ${long.slice(0, 40)}…`);
@@ -221,7 +231,7 @@ function protectedFile(file: string, cwd: string, rules: readonly string[]): str
 // ------------------------------------------------------------------ القرار
 
 export type PolicyRequest = { kind: "tool"; tool: string; input: Record<string, unknown> } | { kind: "edit"; files: readonly { filePath: string; movePath?: string }[] };
-export type Verdict = { action: "deny"; rule: string; what: "command" | "file" } | { action: "ask" } | { action: "allow" } | null;
+export type Verdict = { action: "deny"; rule: string; what: "command" | "file" | "site" } | { action: "ask" } | { action: "allow" } | null;
 
 const isShell = (t: string) => (SHELL_TOOLS as readonly string[]).includes(t);
 const PLAIN_INPUT = new Set(["command", "description", "cwd", "timeout", "run_in_background"]);
@@ -235,6 +245,26 @@ function editedFiles(req: PolicyRequest): string[] {
   return [input.file_path, input.notebook_path, input.path].filter((f): f is string => typeof f === "string" && !!f);
 }
 
+/** القائمة ما تشتغل لين يكتب المستخدم موقعاً أو يختار منع الباقي */
+export const sitesActive = (p: ProjectPolicy | null): boolean => !!p && (p.sites.length > 0 || p.otherSites === "block");
+
+/** أدوات الويب: في القائمة يسمح، وبراها يسأل أو يرفض. البحث ما له موقع واحد، فيسأل مع المنع */
+function webVerdict(policy: ProjectPolicy, tool: string, input: Record<string, unknown>): Verdict {
+  if (tool === "WebSearch") {
+    const only = Array.isArray(input.allowed_domains) ? input.allowed_domains.map((d) => siteRule(String(d))) : [];
+    if (only.length && only.every((d) => d && siteListed(d, policy.sites))) return { action: "allow" };
+    return policy.otherSites === "block" ? { action: "ask" } : null;
+  }
+  const urls = Array.isArray(input.urls) ? input.urls : [input.url];
+  const hosts = urls.map((u) => (typeof u === "string" && /^https?:/i.test(u.trim()) ? hostOf(u) : null));
+  if (hosts.length && hosts.every((h) => h !== null && siteListed(h, policy.sites))) return { action: "allow" };
+  // جهازك نفسه (خادم التطوير): يمشي على وضع الموافقات
+  const outside = hosts.filter((h) => h === null || (!isLoopback(h) && !siteListed(h, policy.sites)));
+  if (hosts.length && !outside.length) return null;
+  const known = outside.find((h) => h !== null);
+  return policy.otherSites === "block" && known ? { action: "deny", rule: known, what: "site" } : { action: "ask" };
+}
+
 /** null = السياسة ما تقول شي، فيمشي وضع الموافقات */
 export function policyVerdict(policy: ProjectPolicy | null, req: PolicyRequest, cwd: string): Verdict {
   if (!policy) return { action: "ask" };
@@ -242,12 +272,17 @@ export function policyVerdict(policy: ProjectPolicy | null, req: PolicyRequest, 
     const rule = protectedFile(f, cwd, policy.protect);
     if (rule) return { action: "deny", rule, what: "file" };
   }
+  if (req.kind === "tool" && sitesActive(policy) && (NETWORK_TOOLS as readonly string[]).includes(req.tool)) return webVerdict(policy, req.tool, req.input);
   if (req.kind !== "tool" || !isShell(req.tool)) return null;
   const command = typeof req.input.command === "string" ? req.input.command : "";
-  if (policy.deny.length || policy.ask.length || policy.protect.length) {
+  if (policy.deny.length || policy.ask.length || policy.protect.length || sitesActive(policy)) {
     const { calls, hidden } = commandCalls(command);
     const denied = policy.deny.find((r) => calls.some((c) => matchesRule(c, r)));
     if (denied) return { action: "deny", rule: denied, what: "command" };
+    const outside = sitesActive(policy) && !isReadOnlyCommand(command) ? sitesInCommand(command, calls, hidden).filter((x) => x.host === null || !siteListed(x.host, policy.sites)) : [];
+    const blocked = policy.otherSites === "block" ? outside.find((x) => x.connects && x.host !== null) : undefined;
+    if (blocked) return { action: "deny", rule: blocked.host!, what: "site" };
+    if (outside.length) return { action: "ask" };
     if (hidden || policy.ask.some((r) => calls.some((c) => matchesRule(c, r)))) return { action: "ask" };
     const execDir = typeof req.input.cwd === "string" && req.input.cwd ? path.resolve(cwd, req.input.cwd) : cwd;
     const named = calls.flatMap((c) => c.args).flatMap((a) => a.split(/[=,:]/)).filter((a) => a && !a.startsWith("-"));
@@ -261,5 +296,7 @@ export function policyVerdict(policy: ProjectPolicy | null, req: PolicyRequest, 
 /** قرار سياسة مشروع الجلسة؛ المحادثة السريعة ما لها مشروع. الملف ينقرأ مع كل طلب، فالتعديل يمشي فوراً */
 export const projectVerdict = (s: Session, req: PolicyRequest): Verdict => (s.memory.dir ? policyVerdict(readPolicy(s.memory.scope), req, s.cwd) : null);
 
+export const projectSitesActive = (s: Session): boolean => !!s.memory.dir && sitesActive(readPolicy(s.memory.scope));
+
 export const deniedReason = (v: Extract<Verdict, { action: "deny" }>): string =>
-  v.what === "file" ? `سياسة المشروع تمنع تعديل هذا الملف: ${v.rule}` : `سياسة المشروع تمنع هذا الأمر: ${v.rule}`;
+  v.what === "site" ? `هذا الموقع برا قائمة المواقع المسموحة في سياسة المشروع: ${v.rule}` : v.what === "file" ? `سياسة المشروع تمنع تعديل هذا الملف: ${v.rule}` : `سياسة المشروع تمنع هذا الأمر: ${v.rule}`;

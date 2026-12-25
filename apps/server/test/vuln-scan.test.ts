@@ -5,7 +5,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_MERGE_GUARD } from "@kecode/shared";
 import { evaluate } from "../src/mergeGuard.js";
-import { privateScopes, readLock, scanPackages, setAdvisoryFetch, type AdvisoryFetch } from "../src/vulnScan.js";
+import { setAdvisoryFetch, type AdvisoryFetch } from "../src/npmAdvisories.js";
+import { privateScopes, readLock, scanPackages } from "../src/vulnScan.js";
 
 let repo: string;
 let base: string;

@@ -6,7 +6,7 @@ import { setDefaultKeyStore, setDefaultSettingsResolver } from "../src/claudeAut
 import { setMcpSecretStore } from "../src/mcpServers.js";
 import { setDefaultSharedClaudeDir } from "../src/claudeConfig.js";
 import { setReapOnExit } from "../src/procs.js";
-import { setAdvisoryFetch } from "../src/vulnScan.js";
+import { setAdvisoryFetch } from "../src/npmAdvisories.js";
 import { setDefaultEngineCli } from "../src/engineLogin.js";
 
 // منظّف الأبناء اليتامى بعد خروج عملية محرّك يقرأ جدول عمليات ويندوز بـ PowerShell (ثانية لحاله، وفوق 10 ثواني والاختبارات متوازية)،

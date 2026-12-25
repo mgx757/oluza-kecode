@@ -14,6 +14,7 @@ import {
   normalizeModel,
 } from "./sessionSupport.js";
 import type { EngineState } from "./sessionTypes.js";
+import { projectSitesActive } from "./projectPolicy.js";
 import type { Session, SessionOptions } from "./session.js";
 
 export async function switchEngine(s: Session, engine: Engine, adapter: EngineAdapter, model: unknown, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">) {
@@ -133,6 +134,7 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     kecodeTools: () => (s.adapter === adapter ? kecodeToolsFor(s) : null),
     mcpServers: () => (s.adapter === adapter ? launchMcp() : []),
     askSensitiveReads: () => s.approvalMode !== "full",
+    askWebFetch: () => projectSitesActive(s),
   }, s.engineHost(adapter));
 }
 

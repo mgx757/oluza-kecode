@@ -397,8 +397,12 @@ export interface ProjectPolicy {
   deny: string[];
   /** ملفات ما تتعدّل في كل الأوضاع */
   protect: string[];
+  /** مواقع يفتحها الوكيل بدون سؤال في الوصول الجزئي (example.com أو *.example.com) */
+  sites: string[];
+  /** المواقع برا القائمة: تسأل دائماً، أو ترفض. ما له أثر والقائمة فاضية و"ask" */
+  otherSites: "ask" | "block";
 }
-export const EMPTY_POLICY: ProjectPolicy = { allow: [], ask: [], deny: [], protect: [] };
+export const EMPTY_POLICY: ProjectPolicy = { allow: [], ask: [], deny: [], protect: [], sites: [], otherSites: "ask" };
 
 /** ليش سمح Kecode بدون سؤال: وضع الموافقات، أو عنوان معاينة وافقت عليه، أو فحص من إعداد الفحوص، أو سياسة المشروع */
 export const AUDIT_WHY = ["partial", "full", "address", "check", "policy"] as const;
@@ -916,6 +920,19 @@ export interface ProjectMcpServer {
   state: McpServerState;
 }
 
+/** أمر يشتغل لحاله مع شغل Claude، من .claude/settings.json حق المشروع. كل أمر يحتاج موافقة لحاله */
+export interface ProjectHook {
+  /** بصمة الأمر ومحتوى سكربته: الموافقة عليها */
+  key: string;
+  event: string;
+  /** الأدوات اللي يشتغل معها */
+  matcher?: string;
+  command: string;
+  /** ملفات المشروع اللي يشغّلها */
+  files: string[];
+  state: McpServerState;
+}
+
 /** ما بينحمّل من مجلد المشروع لو وثقت فيه */
 export interface ProjectTrustInfo {
   engine?: TrustEngine;
@@ -933,6 +950,9 @@ export interface ProjectTrustInfo {
   oversize: string[];
   /** سبب تعذّر قراءة .mcp.json (ملف تالف مثلاً) */
   mcpError?: string;
+  hooks?: ProjectHook[];
+  /** hooks بنوع ما يشغّله Kecode */
+  unsupportedHooks?: number;
 }
 
 /** قرار ثقة محفوظ (لقائمة «المجلدات الموثوقة» في الإعدادات) */
@@ -943,6 +963,7 @@ export interface TrustEntry {
   decidedAt: number;
   /** خوادم .mcp.json الحالية في المجلد مع حالتها */
   mcp: ProjectMcpServer[];
+  hooks?: ProjectHook[];
   /** المجلد ما عاد موجوداً */
   missing?: boolean;
 }
@@ -951,8 +972,8 @@ export interface TrustEntry {
 export function needsTrustPrompt(t: ProjectTrustInfo | undefined): boolean {
   if (!t) return false;
   if (t.engine === "opencode") return t.decision === null;
-  if (t.decision === null) return t.skills + t.agents + t.commands + t.mcp.length > 0;
-  return t.decision === "trusted" && t.mcp.some((m) => m.state === "new" || m.state === "changed");
+  if (t.decision === null) return t.skills + t.agents + t.commands + t.mcp.length + (t.hooks?.length ?? 0) > 0;
+  return t.decision === "trusted" && [...t.mcp, ...(t.hooks ?? [])].some((m) => m.state === "new" || m.state === "changed");
 }
 
 /** إعداد نسخ الملفات المتجاهلة (مثل .env) لنسخة الجلسة، مربوط بمسار المستودع ومحفوظ في مجلد البيانات */
@@ -1726,7 +1747,7 @@ type ClientCommandBody =
       /** بدون قيمة أو default = الافتراضي */
       model?: string;
       /** قرار نافذة الثقة (ينحفظ قبل الجلسة)؛ mcp = اسم الخادم ← وافق عليه؛ الخادم يحسب بصمة أمره بنفسه */
-      trust?: { decision: TrustDecision; root?: string; mcp?: Record<string, boolean> };
+      trust?: { decision: TrustDecision; root?: string; mcp?: Record<string, boolean>; hooks?: Record<string, boolean> };
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
       planMode?: boolean;
@@ -1753,7 +1774,7 @@ type ClientCommandBody =
   | { type: "set-mcp"; name: string; on: boolean }
   | { type: "remove-mcp"; name: string }
   /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
-  | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean> }
+  | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean>; hooks?: Record<string, boolean> }
   /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
   | { type: "forget-trust"; root: string; engine?: TrustEngine }
   /** يعيد تشغيل عملية المحرّك (بعد تغيّر إعدادات المشروع)؛ المحادثة تكمل بنفس الذاكرة */
@@ -3523,6 +3544,14 @@ const CATALOG: readonly Entry[] = [
   ["حد التكلفة لازم يكون بين 0.01 و{0} دولار.", "The cost limit must be between $0.01 and ${0}."],
   ["سياسة المشروع تمنع تعديل هذا الملف: {0}", "This project's policy blocks editing this file: {0}"],
   ["سياسة المشروع تمنع هذا الأمر: {0}", "This project's policy blocks this command: {0}"],
+  ["تغيّر السكربت اللي يشغّله hook المشروع بعد موافقتك، فما شغّلناه: {0}", "The script this project hook runs has changed since you approved it, so it didn't run: {0}"],
+  ["فشل hook المشروع (تعدّى وقته): {0}", "The project hook failed (timed out): {0}"],
+  ["فشل hook المشروع (ما اشتغل): {0}", "The project hook failed (it didn't start): {0}"],
+  ["فشل hook المشروع ({0}): {1}", "The project hook failed ({0}): {1}"],
+  ["في المشروع hooks ما وافقت عليها أو تغيّرت، فما شغّلناها: {0}. راجعها من الإعدادات (المجلدات الموثوقة).", "This project has hooks that you haven't approved or that changed, so they didn't run: {0}. Review them in Settings (Trusted folders)."],
+  ["تعذّرت قراءة ‎.claude/settings.json، فما شغّلنا hooks المشروع.", "Couldn't read .claude/settings.json, so the project's hooks didn't run."],
+  ["هذا الموقع برا قائمة المواقع المسموحة في سياسة المشروع: {0}", "This site isn't on the project policy's list of allowed sites: {0}"],
+  ["اكتب اسم موقع واحد في كل سطر، مثل example.com أو *.example.com: {0}", "Write one site name per line, like example.com or *.example.com: {0}"],
   ["الحد {0} سطر لكل قائمة في السياسة.", "Each policy list can have up to {0} lines."],
   ["سطر أطول من {0} حرف في السياسة: {1}", "A policy line is longer than {0} characters: {1}"],
   ["اكتب أمراً واحداً في كل سطر، والنجمة في آخره بس: {0}", "Write one command per line, with a star only at the end: {0}"],

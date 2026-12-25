@@ -154,15 +154,15 @@ describe("رسائل فحص الدمج", () => {
   });
 
   it("سياسة المشروع: القوائم المحفوظة وسبب الرفض والملف التالف", () => {
-    expect(parsePolicyDraft({ allow: " npm test \n\nnpm run *", ask: "", deny: "git push", protect: "db/" })).toEqual({ allow: ["npm test", "npm run *"], ask: [], deny: ["git push"], protect: ["db/"] });
+    expect(parsePolicyDraft({ allow: " npm test \n\nnpm run *", ask: "", deny: "git push", protect: "db/", sites: "example.com", otherSites: "block" })).toEqual({ allow: ["npm test", "npm run *"], ask: [], deny: ["git push"], protect: ["db/"], sites: ["example.com"], otherSites: "block" });
     vi.stubGlobal("document", { documentElement: { lang: "en", dir: "ltr", dataset: {} } });
     const page = (policy: FolderInfo["policy"]) =>
       renderToStaticMarkup(createElement(ProjectSettingsDialog, { dir: "D:\\work\\notes", connected: true, send: () => true, onClose: () => {}, info: { path: "D:\\work\\notes", git: false, policy } }));
-    const saved = page({ allow: ["npm run *"], ask: [], deny: ["terraform apply"], protect: [], error: "اكتب اسم ملف أو مسار داخل المشروع: ../x" });
+    const saved = page({ allow: ["npm run *"], ask: [], deny: ["terraform apply"], protect: [], sites: [], otherSites: "ask", error: "اكتب اسم ملف أو مسار داخل المشروع: ../x" });
     expect(saved).toContain("terraform apply</textarea>");
     expect(saved).toContain("Write a file name or a path inside the project: ../x");
     expect(saved).not.toContain("be read, so everything");
-    expect(page({ allow: [], ask: [], deny: [], protect: [], broken: true })).toContain("be read, so everything asks you for now");
+    expect(page({ allow: [], ask: [], deny: [], protect: [], sites: [], otherSites: "ask", broken: true })).toContain("be read, so everything asks you for now");
     vi.unstubAllGlobals();
   });
 });
