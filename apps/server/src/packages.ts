@@ -13,6 +13,8 @@ import type { Session } from "./session.js";
  * حزم نسخة الجلسة: git ما ينقل node_modules للنسخة، فالوكيل يعلق بدونها. نربطها من المشروع الأصلي لحالها، ولو ما ينفع الربط
  * تطلع بطاقة: تثبيت أو تجاهل.
  *
+ * ولو المشروع الأصلي نفسه ناقصه الحزم: نثبّتها فيه مرة وحدة (بضغطة، أو باختيار محفوظ)، وبعدها ترتبط بها كل النسخ.
+ *
  * الربط = مجلد node_modules حقيقي في النسخة، وكل حزمة داخله رابط (junction في ويندوز) للحزمة الأصلية. حزم المشروع نفسه
  * (workspaces أو file:) ترجع لكود النسخة، وكاش الأدوات (.vite) يبقى في النسخة. الكتابة داخل حزمة تروح للمشروع الأصلي، عشان كذا:
  *   - ما نربط إلا لو الحزم المطلوبة وملف lock نفسها بالضبط، والمثبّت في الأصل ما ينقصه شي، وnode_modules متجاهل في git.
@@ -161,18 +163,44 @@ function linkSource(top: string, root: string, dir: string): string | null {
   return theirs.endsWith("package-lock.json") && !installedAll(theirs) ? null : source;
 }
 
+/** تثبيت الحزم في المشروع الأصلي نفسه */
+export interface SharedInstall {
+  dir: string;
+  command: string;
+  args: string[];
+}
+
+/** الأصل ناقصه الحزم وقائمته نفس قائمة النسخة: وين نثبّت وبأي أمر. null = ما ينفع، فالتثبيت في النسخة بس */
+export function sharedInstall(ws: WorkspaceInfo, cwd: string, plan: InstallPlan): SharedInstall | null {
+  const root = ws.worktreePath;
+  // pnpm ما نربطه، وyarn الحديث ممكن ما يسوي node_modules
+  if (!root || plan.manager === "pnpm" || existsSync(path.join(plan.absDir, ".yarnrc.yml"))) return null;
+  const top = originalRoot(ws, cwd);
+  const dir = path.join(top, path.relative(root, plan.absDir));
+  const lock = lockHash(path.join(dir, plan.lock));
+  const mine = wants(plan.absDir);
+  if (!lock || lock !== lockHash(path.join(plan.absDir, plan.lock)) || !mine || mine !== wants(dir)) return null;
+  // ارتبط مجلده بشي ثاني: ما نكتب عبر الرابط
+  if (lst(path.join(dir, "node_modules"))?.isSymbolicLink()) return null;
+  // npm ci يمسح الموجود أول، وممكن محادثات ثانية مربوطة به: نكمّل الناقص بس، وبدون ما يتغيّر ملف lock
+  const args = plan.manager === "npm" && hasPackages(path.join(dir, "node_modules")) ? ["install", "--no-save"] : plan.args;
+  return { dir, args, command: [plan.manager, ...args].join(" ") };
+}
+
 const linkedDirs = (ws: WorkspaceInfo): string[] => [...(ws.packagesLink ? [ws.packagesLink] : []), ...(ws.packagesLinks ?? [])];
 /** في النسخة حزم مربوطة بالمشروع الأصلي */
 export const hasLinkedPackages = (ws: WorkspaceInfo): boolean => linkedDirs(ws).length > 0;
 const slashes = (p: string) => p.split(path.sep).join("/");
 
 /** حالة الحزم للواجهة: ناقصة، أو مربوطة، أو لا هذا ولا هذا (مثبّتة، أو المشروع ما يحتاجها) */
-export function packagesState(ws: WorkspaceInfo, cwd: string, plan: InstallPlan): Pick<InstallInfo, "missing" | "linkable" | "linked"> {
+export function packagesState(ws: WorkspaceInfo, cwd: string, plan: InstallPlan): Pick<InstallInfo, "missing" | "linkable" | "shareCommand" | "linked"> {
   const dir = path.join(plan.absDir, "node_modules");
   const root = ws.worktreePath!;
   if (hasPackages(dir)) return linkedDirs(ws).includes(slashes(path.relative(root, dir))) ? { linked: true } : {};
   if (existsSync(path.join(plan.absDir, ".pnp.cjs")) || !needsPackages(plan.absDir)) return {};
-  return { missing: true, ...(linkSource(originalRoot(ws, cwd), root, plan.absDir) ? { linkable: true } : {}) };
+  if (linkSource(originalRoot(ws, cwd), root, plan.absDir)) return { missing: true, linkable: true };
+  const shared = sharedInstall(ws, cwd, plan);
+  return { missing: true, ...(shared ? { shareCommand: shared.command } : {}) };
 }
 
 // ------------------------------------------------------------------ الربط وفكّه
@@ -239,6 +267,31 @@ async function fill(source: string, target: string, top: string, root: string) {
   }
 }
 
+/** اللي يتجاهله git من هذي المسارات */
+async function ignoredBy(root: string, names: string[]): Promise<Set<string>> {
+  const r = await git(["check-ignore", "-z", "--no-index", "--stdin"], { cwd: root, input: names.map((n) => `${n}\0`).join(""), allowFail: true, timeoutMs: 10_000 }).catch(() => null);
+  return new Set((r?.code === 0 ? r.stdout.toString("utf8") : "").split("\0"));
+}
+
+const NOT_IGNORED = "ما ربطت الحزم: node_modules مو متجاهل في ‎.gitignore، فممكن يدخل في الـ commit. ثبّتها في النسخة بدلها.";
+
+/** قبل التثبيت في الأصل: هل ينفع لهذي الجلسة، وبأي أمر */
+export async function planShared(s: Session): Promise<{ plan: InstallPlan; shared: SharedInstall }> {
+  const root = s.workspace.worktreePath;
+  const plan = s.hasActiveWorktree && root ? detectInstall(root, s.cwd) : null;
+  const shared = plan ? sharedInstall(s.workspace, s.cwd, plan) : null;
+  if (!plan || !root || !shared) throw new Error("ما نقدر نثبّت الحزم في المشروع الأصلي لهذي المحادثة: قائمة حزمه تختلف عن النسخة. ثبّتها في النسخة.");
+  const name = slashes(path.relative(root, path.join(plan.absDir, "node_modules")));
+  if (!(await ignoredBy(root, [name])).has(name)) throw new Error(NOT_IGNORED);
+  return { plan, shared };
+}
+
+/** بعد التثبيت في الأصل: يربط النسخة. true = ارتبط مجلد الجلسة */
+export async function linkShared(s: Session, plan: InstallPlan): Promise<boolean> {
+  const linked = await linkAll(s).catch((err) => (s.log.warn("تعذّر ربط الحزم بعد تثبيتها في الأصل", { err }), [] as string[]));
+  return linked.includes(slashes(path.relative(s.workspace.worktreePath!, path.join(plan.absDir, "node_modules"))));
+}
+
 /** أقصى مجلدات حزم نربطها في مشروع واحد */
 const MAX_LINKED = 200;
 
@@ -262,8 +315,7 @@ async function linkAll(s: Session): Promise<string[]> {
   if (!ready.length) return [];
   for (const d of ready) mkdirSync(d.target, { recursive: true });
   // لو git ما يتجاهله، يدخل في commit الوكيل: ما نربطه
-  const r = await git(["check-ignore", "-z", "--no-index", "--stdin"], { cwd: root, input: ready.map((d) => `${d.name}\0`).join(""), allowFail: true, timeoutMs: 10_000 }).catch(() => null);
-  const ignored = new Set((r?.code === 0 ? r.stdout.toString("utf8") : "").split("\0"));
+  const ignored = await ignoredBy(root, ready.map((d) => d.name));
   const use = ready.filter((d) => ignored.has(d.name) || (clearLinks(d.target), false));
   if (!use.length) return [];
   // قبل الربط: لو توقف الخادم في نصه، حذف النسخة لازم يعرف إن فيها روابط
@@ -294,7 +346,7 @@ export async function linkPackages(s: Session): Promise<void> {
   if (!plan || !root || !packagesState(s.workspace, s.cwd, plan).linkable) throw new Error("ما نقدر نربط الحزم من المشروع الأصلي (تغيّر ملف lock أو ما عادت الحزم موجودة هناك). ثبّتها في النسخة.");
   const linked = await linkAll(s);
   if (!linked.includes(slashes(path.relative(root, path.join(plan.absDir, "node_modules"))))) {
-    throw new Error("ما ربطت الحزم: node_modules مو متجاهل في ‎.gitignore، فممكن يدخل في الـ commit. ثبّتها في النسخة بدلها.");
+    throw new Error(NOT_IGNORED);
   }
 }
 
@@ -355,8 +407,13 @@ export function dismissPackages(s: Session) {
 /** عند بداية جلسة في نسخة جديدة: ينفّذ اختيار المستخدم لهذا المشروع (الربط لو ما اختار). لو ما ينفع الربط تطلع البطاقة */
 export async function applyPackagesChoice(s: Session): Promise<void> {
   const choice = readPackagesChoice(s.memory.scope);
-  if (choice === "link") {
+  if (choice === "link" || choice === "main") {
     await linkAll(s).catch((err) => s.log.warn("تعذّر ربط حزم المشروع بالنسخة", { err }));
+    if (choice === "main" && s.info().install?.shareCommand) {
+      // مثل «ثبّت»: يبدأ قبل ما نرجع، فأول رسالة تنتظره
+      const { plan, shared } = await planShared(s).catch((err) => (s.log.warn("تعذّر تثبيت الحزم في المشروع الأصلي", { err }), { plan: null, shared: null }));
+      if (plan && shared) void s.installShared(plan, shared).catch((err) => s.log.warn("تعذّر بدء تثبيت الحزم في المشروع الأصلي", { err }));
+    }
     return;
   }
   const install = choice === "ask" ? undefined : s.info().install;

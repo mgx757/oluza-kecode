@@ -1,9 +1,6 @@
 import { createRateLimiter } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
 
-/** request = وصلت بطاقة موافقة أو سؤال؛ done = خلص دور الجلسة */
-export type AlertKind = "request" | "done";
-
 export interface AlertSettings {
   sound: boolean;
   /** من 0 إلى 1 */
@@ -48,27 +45,26 @@ export interface ToneNote {
   gain: number;
 }
 
-/** النغمات: الطلب نغمتين صاعدتين هادئتين، والانتهاء نغمة وحدة أخفض وأهدأ */
-export function tonePlan(kind: AlertKind, volume: number): ToneNote[] {
-  const v = Math.min(1, Math.max(0, volume)) * 0.25;
-  if (kind === "done") return [{ freq: 523.25, at: 0, dur: 0.16, gain: v * 0.55 }];
+/** نغمة رد الوكيل: نغمتين صاعدتين هادئتين. الموافقات والأسئلة والأوامر بدون صوت */
+export function tonePlan(volume: number): ToneNote[] {
+  const v = Math.min(1, Math.max(0, volume)) * 0.2;
   return [
-    { freq: 659.25, at: 0, dur: 0.12, gain: v },
-    { freq: 880, at: 0.13, dur: 0.16, gain: v },
+    { freq: 523.25, at: 0, dur: 0.12, gain: v * 0.8 },
+    { freq: 659.25, at: 0.12, dur: 0.16, gain: v },
   ];
 }
 
 let ctx: AudioContext | null = null;
 
 /** يولّد النغمة بـ Web Audio (بدون ملفات صوت). المتصفح ممكن يمنع الصوت قبل أول تفاعل مع الصفحة: نتجاهل بهدوء */
-export function playTone(kind: AlertKind, volume: number) {
+export function playTone(volume: number) {
   try {
     const AC = window.AudioContext ?? (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC || volume <= 0) return;
     ctx ??= new AC();
     void ctx.resume().catch(() => {});
     const t0 = ctx.currentTime + 0.01;
-    for (const n of tonePlan(kind, volume)) {
+    for (const n of tonePlan(volume)) {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = "sine";
@@ -88,11 +84,11 @@ export function playTone(kind: AlertKind, volume: number) {
 
 export const notificationsSupported = () => typeof window !== "undefined" && "Notification" in window;
 
-/** إشعار المتصفح؛ الضغط عليه يرجّع النافذة ويفتح الجلسة */
-export function showNotification(title: string, body: string, tag: string, onClick: () => void) {
+/** إشعار المتصفح؛ الضغط عليه يرجّع النافذة ويفتح الجلسة. silent: بدون صوت إشعارات النظام */
+export function showNotification(title: string, body: string, tag: string, onClick: () => void, silent = true) {
   if (!notificationsSupported() || Notification.permission !== "granted") return;
   try {
-    const n = new Notification(title, { body, tag });
+    const n = new Notification(title, { body, tag, silent });
     n.onclick = () => {
       window.focus();
       onClick();

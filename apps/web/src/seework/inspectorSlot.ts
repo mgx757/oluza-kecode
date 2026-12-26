@@ -16,3 +16,6 @@ export interface ApprovalDockInfo {
   keys: string[];
 }
 export const ApprovalDock = createContext<ApprovalDockInfo | null>(null);
+
+/** سؤال الوكيل المعلّق يطلع نافذة فوق مربع الكتابة (كل تصاميم SeeWork). key = أول سؤال معلّق؛ والباقي ينتظر دوره. null = بطاقة في المحادثة */
+export const QuestionDock = createContext<{ slot: HTMLElement; key: string } | null>(null);

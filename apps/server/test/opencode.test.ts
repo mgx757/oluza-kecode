@@ -649,14 +649,52 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     }
   });
 
-  it("نموذج يحتاج اشتراك بدون مفتاح: الرسالة تقول وش المطلوب، وما تنحسب «النموذج غير متاح»", async () => {
-    const t = setup();
-    t.session.setModel("opencode/kimi-k3");
-    await t.session.send("fail:provider.no-route");
+  it("المفتاح انحفظ والمحادثة مفتوحة: نفس المحادثة تكمل به بدون محادثة جديدة", async () => {
+    const t = setup({ flags: ["--go"] });
+    await t.session.send("say:x");
     await t.idleAfterTurn();
-    const e = t.of("error").at(-1)!;
-    expect(e.message).toContain("opencode/kimi-k3 يحتاج اشتراك OpenCode");
-    expect(classifyEngineError(e.message, e.errorCode)).toBeUndefined();
+    expect(JSON.parse(t.starts()[0]!.env!.configContent!).providers).toBeUndefined();
+    saveOpenCodeKey("go-key-for-tests-only");
+    try {
+      t.session.setModel("opencode/kimi-k3");
+      await t.session.send("say:y");
+      await t.idleAfterTurn(2);
+      expect(t.starts()).toHaveLength(2);
+      expect(JSON.parse(t.starts()[1]!.env!.configContent!).providers["opencode-go"].settings.apiKey).toBe("go-key-for-tests-only");
+      expect(t.requests("POST", /\/model$/).at(-1)!.body.model).toEqual({ providerID: "opencode-go", id: "kimi-k3" });
+      expect(t.of("error")).toEqual([]);
+      // حذفه وهي فاضية: الخادم يشتغل من جديد بدونه وتتحدث القائمة
+      deleteOpenCodeKey();
+      t.session.credentialsChanged();
+      for (let i = 0; i < 200 && t.starts().length < 3; i++) await new Promise((r) => setTimeout(r, 50));
+      expect(JSON.parse(t.starts()[2]!.env!.configContent!).providers).toBeUndefined();
+    } finally {
+      deleteOpenCodeKey();
+    }
+  });
+
+  it("اتصال حساب قديم يعرض نماذج مدفوعة ممنوعة: القائمة فيها اللي يشتغل بس، والمحفوظ يتبدّل بمجاني مع تنبيه", async () => {
+    const t = setup({ flags: ["--account"] });
+    t.session.setModel("opencode/kimi-k3");
+    await t.session.send("say:x");
+    await t.idleAfterTurn();
+    expect(t.of("error")).toEqual([]);
+    expect(t.of("models").at(-1)!.models.map((m) => m.value)).toEqual(["default", "opencode/free-a", "opencode/big-pickle"]);
+    expect(t.requests("POST", /\/model$/).at(-1)!.body.model).toEqual({ providerID: "opencode", id: "big-pickle" });
+    expect(t.of("notice").map((n) => n.text)).toContainEqual(expect.stringContaining("opencode/kimi-k3 يحتاج مفتاح OpenCode Go، فكمّلت المحادثة بـ Big Pickle"));
+    expect(t.session.info().model).toBe("opencode/big-pickle");
+  });
+
+  it("افتراضي OpenCode مدفوع وممنوع: «الافتراضي» يصير المجاني", async () => {
+    const t = setup({ flags: ["--account"] });
+    await t.session.send("say:x");
+    await t.idleAfterTurn();
+    expect(t.requests("POST", /\/model$/).at(-1)!.body.model).toEqual({ providerID: "opencode", id: "big-pickle" });
+    expect(t.of("turn-done")[0].models).toEqual(["opencode/big-pickle"]);
+    expect(t.of("notice")).toEqual([]);
+  });
+
+  it("المفتاح ما ينحفظ إلا بشكل صحيح", () => {
     expect(() => saveOpenCodeKey("short key")).toThrow(/غير صحيح/);
   });
 

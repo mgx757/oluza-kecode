@@ -313,6 +313,68 @@ describe("الربط لحاله في جلسة جديدة", () => {
   });
 });
 
+describe("المشروع الأصلي نفسه بدون حزم", () => {
+  const empty = () => rmSync(path.join(repo, "node_modules"), { recursive: true, force: true });
+
+  it("«ثبّت مرة في مشروعك واربط»: تثبيت واحد في الأصل، والمحادثة الثانية ترتبط بدون تثبيت", async () => {
+    empty();
+    const c = await boot();
+    const s = await c.start();
+    expect(s.install).toMatchObject({ missing: true, shareCommand: "npm ci" });
+    c.send({ type: "install-packages", sessionId: s.id, main: true });
+    await waitFor(() => c.of("install-result").length > 0, "التثبيت");
+    expect(c.of("install-result")[0]).toMatchObject({ ok: true });
+    expect(c.of("install-result")[0].message).toContain("وارتبطت");
+    expect(read(original())).toBe("installed");
+    expect(isLink(s.cwd)).toBe(true);
+    expect(sh(repo, "status", "--porcelain")).toBe("");
+    expect(isLink((await c.start()).cwd)).toBe(true);
+    expect(c.of("install-result")).toHaveLength(1);
+  });
+
+  it("الاختيار المحفوظ: أول رسالة تنتظر التثبيت والربط، ومحادثة ثانية معها تنتظر نفس التثبيت", async () => {
+    empty();
+    process.env.FAKE_NPM_WAIT = "900";
+    const c = await boot();
+    await c.remember("main");
+    const a = await c.start({ prompt: { text: "one" } });
+    expect(a.install?.running).toBe(true);
+    const b = await c.start({ prompt: { text: "two" } });
+    await waitFor(() => c.adapters.length === 2 && c.adapters.every((x) => x.sent.length === 1), "الإرسال بعد التثبيت");
+    expect(isLink(a.cwd)).toBe(true);
+    expect(isLink(b.cwd)).toBe(true);
+    expect(read(original())).toBe("installed");
+  });
+
+  it("الأصل ناقصه حزمة: نكمّل الناقص بدون npm ci، ولو قائمته مختلفة ما نلمسه", async () => {
+    const lock = (names: string[]) => JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries([["", {}], ...names.map((n) => [`node_modules/${n}`, { version: "1.0.0" }])]) });
+    writeFileSync(path.join(repo, "package-lock.json"), lock(["pkg", "added"]));
+    commit();
+    writeFileSync(path.join(repo, "node_modules", ".package-lock.json"), lock(["pkg"]));
+    const c = await boot();
+    expect((await c.start()).install).toMatchObject({ missing: true, shareCommand: "npm install --no-save" });
+    writeFileSync(path.join(repo, "package-lock.json"), lock(["pkg", "added", "more"]));
+    const s = await c.start();
+    expect(s.install).toMatchObject({ missing: true });
+    expect(s.install!.shareCommand).toBeUndefined();
+    c.send({ type: "install-packages", sessionId: s.id, main: true });
+    await waitFor(() => c.of("error").length > 0, "الرفض");
+    expect(read(original())).toBe("original");
+  });
+
+  it("node_modules مو متجاهل في git: ما نثبّت في الأصل", async () => {
+    empty();
+    writeFileSync(path.join(repo, ".gitignore"), "dist\n");
+    commit();
+    const c = await boot();
+    const s = await c.start();
+    c.send({ type: "install-packages", sessionId: s.id, main: true });
+    await waitFor(() => c.of("error").length > 0, "الرفض");
+    expect(c.of("error").at(-1)!.message).toMatch(/gitignore/);
+    expect(existsSync(path.join(repo, "node_modules"))).toBe(false);
+  });
+});
+
 describe("متى ينعرض الربط", () => {
   it("ملف lock تغيّر في المشروع الأصلي بعد آخر commit: تثبيت بس، وطلب الربط ينرفض", async () => {
     writeFileSync(path.join(repo, "package-lock.json"), '{"lockfileVersion":3,"changed":true}\n');

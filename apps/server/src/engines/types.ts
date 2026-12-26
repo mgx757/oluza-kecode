@@ -162,6 +162,10 @@ export interface EngineHost {
   onCompacted?(before?: number, after?: number): void;
   /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
+  /** النموذج المختار ما يشتغل بالاتصال الحالي، فكمّل المحوّل بغيره؛ text = السطر اللي ينعرض في المحادثة */
+  onModelReplaced?(model: string, text: string): void;
+  /** حجم السياق بعد آخر نداء للنموذج، وأقصى حجم له (لو انعرف)، بالتوكن */
+  onContext?(used: number, window?: number): void;
   onEffortOptionsChanged?(): void;
   /** تغيّرت أوامر المحرّك أثناء الجلسة (سكل جديد، أو لما توصل رسالة init بقائمة أدق) */
   onCommands?(commands: EngineCommand[]): void;
@@ -347,6 +351,8 @@ export interface EngineAdapter {
    * وتستأنف نفس المحادثة. الجلسة ما تناديها والدور شغّال
    */
   restart?(): Promise<void>;
+  /** تغيّر مفتاح المحرّك المحفوظ في Kecode */
+  credentialsChanged?(): Promise<void>;
   /** حدود خطة الاشتراك (null = ما تنطبق، مثل مفتاح API). غير موجودة = المحرّك ما يعطيها */
   planUsage?(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null>;
 }

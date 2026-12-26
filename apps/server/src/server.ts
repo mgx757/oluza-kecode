@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PushNotifier } from "./remote/push.js";
-import { isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@kecode/shared";
+import { isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -45,6 +45,7 @@ import { EngineChecks } from "./serverEngineChecks.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleProjectCommand, isProjectCommand } from "./serverProject.js";
 import { handleSessionCommand, handleStartSession } from "./serverSession.js";
+import { probePlan } from "./planProbe.js";
 import { RemoteAccess, remoteAttachmentProblem, type ClientOrigin, type RemoteOptions } from "./remote/index.js";
 
 const log = scope("server");
@@ -204,18 +205,34 @@ export async function startServer({
   /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
   const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd), claudeShareExtras: () => preferences.get().shareClaudeExtras });
   const sessions = new Map<string, Session>();
+  /** حدود بدون جلسة: تشغيل محرّك كامل عشان رقم، فما نعيده إلا كل 5 دقايق */
+  const PLAN_FRESH_MS = 5 * 60_000;
+  const PLAN_RETRY_MS = 2 * 60_000;
   /** آخر حدود خطة ناجحة لكل محرّك (تنعرض كقيم قديمة لو ما فيه جلسة حيّة أو فشل التحديث) */
   const planCache = new Map<Engine, EnginePlan>();
   /** حدود خطة محرّك من أحدث جلسة حيّة له؛ بدونها آخر قيم معروفة، وإلا سطر واحد يشرح */
+  /** بدون جلسة نسأل المحرّك مباشرة. سؤال واحد لكل محرّك في نفس الوقت، والفاشل ما ينعاد إلا بعد دقيقتين */
+  const probes = new Map<Engine, { at: number; result: ReturnType<typeof probePlan> }>();
+  const probe = (engine: Engine) => {
+    const last = probes.get(engine);
+    if (last && Date.now() - last.at < PLAN_RETRY_MS) return last.result;
+    const result = probePlan(engine, { createAdapter });
+    result.catch(() => {});
+    probes.set(engine, { at: Date.now(), result });
+    return result;
+  };
   const enginePlan = async (engine: Engine): Promise<EnginePlan> => {
     const label = ENGINES.find((e) => e.id === engine)?.label ?? engine;
     const cached = planCache.get(engine);
     const live = [...sessions.values()].filter((s) => s.engine === engine && s.canReportPlan).sort((a, b) => b.info().lastActivity - a.info().lastActivity);
     if (!live.length) {
-      return cached ? { ...cached, stale: true, message: `ما فيه جلسة ${label} مفتوحة الحين؛ هذي آخر قيم معروفة.` } : { engine, state: "unavailable", limits: [], message: `افتح جلسة ${label} لعرض حدود خطتها.` };
+      if (cached?.at && Date.now() - cached.at < PLAN_FRESH_MS) return cached;
+      if (!engines.enginesEvent?.statuses.some((x) => x.engine === engine && x.state === "ready"))
+        return cached ? { ...cached, stale: true, message: `${label} مو جاهز الحين؛ هذي آخر قيم معروفة.` } : { engine, state: "unavailable", limits: [], message: `${label} مو جاهز. جهّزه من إعدادات المحرّكات عشان تطلع حدوده.` };
     }
     try {
-      const plan = await live[0].planUsage();
+      const plan = live.length ? await live[0].planUsage() : await probe(engine);
+      if (plan === "unsupported") return { engine, state: "unavailable", limits: [], message: `${label} ما يعطي Kecode حدود خطته.` };
       if (!plan) return { engine, state: "unavailable", limits: [], message: `${label} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).` };
       const out: EnginePlan = { engine, state: "ok", subscription: plan.subscription, limits: plan.limits, at: Date.now() };
       planCache.set(engine, out);
@@ -229,11 +246,12 @@ export async function startServer({
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** OpenCode consent covers only workspace instructions. Claude uses its own filtered project settings. */
-  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "outputStyle" | "delegation" | "replay"> => ({
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "autoCompact" | "outputStyle" | "delegation" | "replay"> => ({
     replay,
     // نقل السياق عند تبديل المحرّك: الإعداد العام وقت التبديل نفسه
     handoffEnabled: () => preferences.get().handoff,
     warnLargeReads: () => preferences.get().warnLargeReads,
+    autoCompact: () => preferences.get().autoCompact,
     outputStyle: () => outputStylePrompt(preferences.get()),
     delegation,
     ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
@@ -569,6 +587,7 @@ export async function startServer({
           else deleteOpenCodeKey();
           log.info("تغيّر مفتاح OpenCode Go", { data: { command: cmd.type } });
           broadcast({ type: "opencode-key", saved: !!openCodeKey() });
+          for (const s of sessions.values()) if (engineCaps(s.engine).subscriptionKey) s.credentialsChanged();
         } catch (err) {
           reply({ type: "opencode-key", saved: !!openCodeKey(), error: clip((err as Error).message, 200) });
         }

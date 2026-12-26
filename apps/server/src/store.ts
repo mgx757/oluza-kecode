@@ -58,6 +58,8 @@ export interface SessionMeta {
   handoffPending?: { from: Engine; to: Engine; until: number; since?: number };
   /** النموذج المختار (بدونه = الافتراضي) */
   model?: string;
+  /** حجم السياق بعد آخر دور */
+  context?: { used: number; window?: number };
   effort?: ReasoningEffort | null;
   /** آخر حالة معروفة؛ running أو awaiting-approval عند التحميل = الخادم توقف والدور شغّال */
   status: SessionStatus;

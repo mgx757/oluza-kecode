@@ -4,7 +4,11 @@ import path from "node:path";
 import { userDataDir } from "../datadir.js";
 
 const profileRoot = () => path.resolve(userDataDir(), "opencode");
-const dataHome = () => path.join(profileRoot(), "data");
+/**
+ * مجلد جديد بدل «data»: القديم ممكن يكون فيه اتصال بحساب OpenCode من نسخة سابقة، وسياستنا تمنع استخدامه، فتطلع نماذج
+ * الحساب في القائمة وتفشل كلها، وحتى المجانية (جرّبناه على 2.4.4). القديم يبقى مكانه، ومحادثاته تبدأ جلسة محرّك جديدة.
+ */
+const dataHome = () => path.join(profileRoot(), "data-v2");
 
 function existsOrThrow(file: string): boolean {
   return !!lstatSync(file, { throwIfNoEntry: false });

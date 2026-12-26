@@ -1,12 +1,17 @@
 import { useState } from "react";
 import { MAX_QUEUED_CHARS, modelLabel, type ClientCommand, type ModelChoice, type QueuedPrompt } from "@kecode/shared";
+import { useContext } from "react";
+import { userBubble } from "./Chat";
 import { IconClose, IconRename, IconTrash } from "./icons";
+import { useMobile } from "./mobile";
+import { ArtkUi } from "./seework/design";
+import { Ms } from "./seework/Ms";
 import { localModelLabel } from "./models";
 import { composerText as tx } from "./composerLocale";
 
 /**
- * رسائل تنتظر دورها فوق مربع الكتابة: كل رسالة بنصها والنموذج اللي بتنرسل به، وتتعدّل أو تنحذف.
- * الخادم يرسلها بالترتيب بعد كل دور؛ لو توقفت (خطأ أو إيقاف) يظهر «كمّل»، و«امسح الكل» يفضيها.
+ * رسائل تنتظر دورها آخر المحادثة: مثل أي رسالة وعليها ساعة، وتتعدّل أو تنحذف قبل ما تنرسل.
+ * الخادم يرسلها بالترتيب بعد كل دور؛ لو توقفت (خطأ أو إيقاف) يظهر «كمّل».
  */
 export function QueueList(props: {
   sessionId: string;
@@ -24,25 +29,15 @@ export function QueueList(props: {
   send: (cmd: ClientCommand) => boolean | void;
 }) {
   const [editing, setEditing] = useState<{ id: string; text: string; model: string } | null>(null);
+  const phone = useMobile();
+  const artk = useContext(ArtkUi);
   const off = !!props.disabled;
+  const why = props.paused ? tx("متوقفة؛ ما تنرسل لين تضغط «كمّل».", "Paused; nothing is sent until you press Resume.") : props.waitingFor ?? null;
+  const waits = why ?? tx("تنتظر دورها: توصل للوكيل بعد ما يخلص", "Waiting its turn: reaches the agent when it finishes");
   const label = (m?: string) => localModelLabel(m ?? "", modelLabel(m, props.models));
   if (!props.queue.length) return null;
   return (
     <section className="queue" aria-label={tx("رسائل في الانتظار", "Queued messages")}>
-      <div className="queue-head">
-        <strong>{tx(`في الانتظار · ${props.queue.length}`, `Queued · ${props.queue.length}`)}</strong>
-        <span className="muted small-text">
-          {props.paused ? tx("متوقفة؛ ما تنرسل لين تضغط «كمّل».", "Paused; nothing is sent until you press Resume.") : props.waitingFor ?? tx("تنرسل بالترتيب بعد ما يخلص الدور.", "Sent in order when the current turn ends.")}
-        </span>
-        {props.paused && (
-          <button type="button" className="btn small primary" disabled={off} title={props.disabled ?? undefined} onClick={() => props.send({ type: "queue-resume", sessionId: props.sessionId })}>
-            {tx("كمّل", "Resume")}
-          </button>
-        )}
-        <button type="button" className="btn small" disabled={off} onClick={() => props.send({ type: "queue-clear", sessionId: props.sessionId })}>
-          {tx("امسح الكل", "Clear queue")}
-        </button>
-      </div>
       <ol className="queue-list">
         {props.queue.map((q, i) =>
           editing?.id === q.id ? (
@@ -72,20 +67,44 @@ export function QueueList(props: {
             </li>
           ) : (
             <li key={q.id} className="queue-item">
-              <span className="queue-n mono">{i + 1}</span>
-              <span className="queue-text" dir="auto" title={q.text}>{q.from && <small className="muted">{tx(`من وكيل «${q.from.title}»: `, `From agent “${q.from.title}”: `)}</small>}{q.text}</span>
-              {q.files?.length ? <span className="queue-files muted small-text" title={q.files.map((f) => f.name).join(tx("، ", ", "))} aria-label={tx(`مرفقات: ${q.files.length}`, `Attachments: ${q.files.length}`)}>📎 {q.files.length}</span> : null}
-              {props.modelSupported && <span className="queue-model muted small-text" title={tx("النموذج اللي بتنرسل به", "The model it will be sent with")}>{label(q.model ?? props.model)}</span>}
+              <div data-sw-msg="user" className={userBubble(phone, artk)}>
+                {q.from && <p className="muted small-text" dir="auto">{tx(`من وكيل محادثة «${q.from.title}»`, `From the agent of chat “${q.from.title}”`)}</p>}
+                <p className="queue-text font-body text-body-md" dir="auto">{q.text}</p>
+                {q.files?.length ? (
+                  <p className="queue-files muted small-text">
+                    {q.files.map((f, n) => <span key={n}><Ms n="attach_file" className="text-[13px]" /> <bdi>{f.name}</bdi></span>)}
+                  </p>
+                ) : null}
+                {props.modelSupported && q.model && q.model !== (props.model ?? "default") && <p className="muted small-text">{tx("بنموذج ", "With ")}<bdi>{label(q.model)}</bdi></p>}
+              </div>
+              <span className="queue-wait" role="img" aria-label={waits} title={waits}><Ms n="schedule" className="text-[18px]" /></span>
+              <span className="queue-tools">
               <button type="button" className="icon-btn small" aria-label={tx(`تعديل: ${q.text.slice(0, 40)}`, `Edit: ${q.text.slice(0, 40)}`)} disabled={off} onClick={() => setEditing({ id: q.id, text: q.text, model: q.model ?? props.model ?? props.models[0]?.value ?? "" })}>
                 <IconRename size={15} />
               </button>
               <button type="button" className="icon-btn small" aria-label={tx(`إزالة: ${q.text.slice(0, 40)}`, `Remove: ${q.text.slice(0, 40)}`)} disabled={off} onClick={() => props.send({ type: "queue-remove", sessionId: props.sessionId, id: q.id })}>
                 <IconTrash size={15} />
               </button>
+              </span>
             </li>
           ),
         )}
       </ol>
+      {(why || props.queue.length > 1) && (
+        <div className="queue-foot">
+          {why && <span className="muted small-text" role="status">{why}</span>}
+          {props.paused && (
+            <button type="button" className="btn small primary" disabled={off} title={props.disabled ?? undefined} onClick={() => props.send({ type: "queue-resume", sessionId: props.sessionId })}>
+              {tx("كمّل", "Resume")}
+            </button>
+          )}
+          {props.queue.length > 1 && (
+            <button type="button" className="btn small" disabled={off} onClick={() => props.send({ type: "queue-clear", sessionId: props.sessionId })}>
+              {tx("امسح المنتظرة", "Clear waiting messages")}
+            </button>
+          )}
+        </div>
+      )}
       {editing && !props.queue.some((q) => q.id === editing.id) && (
         <p className="muted small-text">
           {tx("الرسالة اللي تعدّلها انرسلت.", "The message you were editing was already sent.")}

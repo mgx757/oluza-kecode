@@ -5,6 +5,7 @@ import { engineCaps, ENGINES, type ModelChoice, type QueuedPrompt } from "@kecod
 import { buildBlocks } from "../src/chatModel";
 import { FeedEntry } from "../src/Chat";
 import { Composer } from "../src/Composer";
+import { EngineModelPicker } from "../src/EngineModelPicker";
 import { QueueList } from "../src/Queue";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
@@ -43,9 +44,9 @@ describe("قائمة الانتظار في الواجهة", () => {
   it("كل رسالة بنصها ونموذجها وأزرار التعديل والإزالة، و«امسح الكل»", () => {
     stubLang("en");
     const html = renderToStaticMarkup(createElement(QueueList, base));
-    for (const t of ["Queued · 2", "Then add tests", "Opus", "And update the README", "Edit: Then add tests", "Remove: And update the README", "Clear queue", "Sent in order when the current turn ends.", "📎 2", "Attachments: 2"]) expect(html).toContain(t);
-    // الرسالة بدون نموذج تنرسل بنموذج الجلسة
-    expect(renderToStaticMarkup(createElement(QueueList, { ...base, model: "opus", queue: [queue[1]!] }))).toContain("Opus");
+    for (const t of ["Waiting its turn", "a.png", "Then add tests", "Opus", "And update the README", "Edit: Then add tests", "Remove: And update the README", "Clear waiting messages", "b.txt"]) expect(html).toContain(t);
+    // النموذج ينكتب بس لو يختلف عن نموذج المحادثة
+    expect(renderToStaticMarkup(createElement(QueueList, { ...base, model: "opus" }))).not.toContain("Opus");
     expect(html).not.toContain("Resume");
   });
 
@@ -75,18 +76,22 @@ describe("قائمة الانتظار في الواجهة", () => {
     expect(held).not.toMatch(/<textarea[^>]*disabled/);
   });
 
-  it("التوجيه: «وجّه الحين» (الافتراضي) و«بعد الدور» بس لمحرّك عنده caps.steer والدور شغّال", () => {
+  it("محرّك اشتراكه يحتاج مفتاح: صف يفتح مكانه تحت النماذج، ويختفي بعد الحفظ", () => {
     stubLang("ar");
-    const steer = composer({ busy: true, queueMode: true, onQueue: () => true, onSteer: async () => false, engine: "codex" });
-    expect(steer).toContain("وجّه الحين");
-    expect(steer).toContain("بعد الدور");
-    expect(steer).toMatch(/role="radio" aria-checked="true"[^>]*>وجّه الحين/);
-    // محرّك بدون توجيه (وكيل ACP): قائمة الانتظار بس، مثل قبل
+    const menu = (needsKey: boolean) => renderToStaticMarkup(createElement(EngineModelPicker, { engine: "opencode", engines: null, model: "default", models: MODELS, modelSupported: true, open: true, onOpenChange: () => {}, onPickEngine: () => {}, onPickModel: () => {}, needsKey }));
+    expect(menu(true)).toContain("عندك اشتراك OpenCode؟");
+    expect(menu(false)).not.toContain("عندك اشتراك");
+  });
+
+  it("الدور شغّال: ما فيه اختيار لوقت الإرسال في أي محرّك", () => {
+    stubLang("ar");
+    const steer = composer({ busy: true, queueMode: true, onQueue: () => true, onQueueFiles: async () => {}, engine: "codex" });
     const acp = composer({ busy: true, queueMode: true, onQueue: () => true, engine: "cursor" });
-    expect(acp).not.toContain("وجّه الحين");
-    expect(acp).not.toContain("بعد الدور");
-    // الجلسة مو شغّالة: ما فيه خيار
-    expect(composer({ onSteer: async () => false, engine: "codex" })).not.toContain("وجّه الحين");
+    for (const html of [steer, acp]) {
+      expect(html).not.toContain("وجّه الحين");
+      expect(html).not.toContain("بعد الدور");
+      expect(html).not.toContain('role="radio"');
+    }
     // القدرة نفسها: Codex وOpenCode بس (Claude ما يضمن الدمج، وACP ما فيه توجيه)
     expect(ENGINES.filter((e) => engineCaps(e.id).steer).map((e) => e.id)).toEqual(["codex", "opencode"]);
   });

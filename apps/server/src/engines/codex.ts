@@ -888,6 +888,8 @@ export class CodexAdapter implements EngineAdapter {
   }
 
   private onUsage({ turnId, tokenUsage }: ThreadTokenUsageUpdatedNotification) {
+    // last = آخر نداء للنموذج: هذا حجم السياق الحين
+    if (tokenUsage.last) this.host.onContext?.(tokenUsage.last.totalTokens, tokenUsage.modelContextWindow ?? undefined);
     // عند الاستئناف يرسل codex مجاميع الـ thread القديمة قبل أي دور منّا: هذي خط الأساس، ما تنحسب مرة ثانية
     if (!this.ourTurns.has(turnId)) {
       this.baseline = tokenUsage.total;

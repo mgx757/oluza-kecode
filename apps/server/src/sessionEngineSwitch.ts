@@ -65,6 +65,8 @@ export async function switchEngine(s: Session, engine: Engine, adapter: EngineAd
     s.usageBase = { ...s.usage, ...(adapter.reportsCost && s.usage.costUsd === undefined ? { costUsd: 0 } : {}) };
     s.usage = { ...s.usageBase };
     s.engineUsage = {};
+    s.context = undefined;
+    s.compactReady = false;
     s.status = "idle";
     s.saveMeta();
     s.emitLive({ type: "commands", sessionId: s.id, commands: [] });

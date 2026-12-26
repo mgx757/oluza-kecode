@@ -20,7 +20,7 @@ export function PackagesCard(props: { session: SessionInfo; disabled: string | n
     return (
       <section className="queue" aria-label={tx("حزم نسخة الجلسة", "Packages in the session copy")}>
         <div className="queue-head" role="status">
-          <strong>{tx("جاري تثبيت الحزم في النسخة", "Installing packages in the copy")}</strong>
+          <strong>{tx("جاري تثبيت الحزم", "Installing packages")}</strong>
           <span className="muted">{tx("رسائلك اللي في الانتظار تنرسل بعده.", "Queued messages are sent when it finishes.")}</span>
           <button type="button" className="btn small" onClick={() => send({ type: "stop-install", sessionId: id })}>
             {tx("إيقاف", "Stop")}
@@ -28,7 +28,7 @@ export function PackagesCard(props: { session: SessionInfo; disabled: string | n
         </div>
       </section>
     );
-  const choose = (packages: "link" | "install" | "never", cmd: ClientCommand) => {
+  const choose = (packages: "link" | "main" | "install" | "never", cmd: ClientCommand) => {
     if (remember) send({ type: "set-project-config", path: session.workspace?.originalDir ?? session.cwd, packages });
     send(cmd);
   };
@@ -48,7 +48,12 @@ export function PackagesCard(props: { session: SessionInfo; disabled: string | n
             {tx("اربط من المشروع الأصلي", "Link from the original project")}
           </button>
         )}
-        <button type="button" className={`btn small${install.linkable ? "" : " primary"}`} disabled={off} title={why} onClick={() => choose("install", { type: "install-packages", sessionId: id })}>
+        {install.shareCommand && (
+          <button type="button" className="btn small primary" disabled={off} title={why} onClick={() => choose("main", { type: "install-packages", sessionId: id, main: true })}>
+            {tx("ثبّت مرة في مشروعك واربط", "Install once in your project and link")}
+          </button>
+        )}
+        <button type="button" className={`btn small${install.linkable || install.shareCommand ? "" : " primary"}`} disabled={off} title={why} onClick={() => choose("install", { type: "install-packages", sessionId: id })}>
           {tx("ثبّت في النسخة", "Install in the copy")}
         </button>
         <button type="button" className="btn small" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => choose("never", { type: "dismiss-packages", sessionId: id })}>
@@ -63,7 +68,8 @@ export function PackagesCard(props: { session: SessionInfo; disabled: string | n
       </div>
       <small className="muted">
         {install.linkable && <>{tx("الربط فوري ويستخدم حزم مشروعك نفسها، فيحتاج نفس إصدار Node. ", "Linking is instant and uses your project's own packages, so it needs the same Node version. ")}</>}
-        {tx("التثبيت يشغّل سكربتات الحزم:", "Installing runs package scripts:")} <code dir="ltr" className="mono">{install.command}</code>
+        {install.shareCommand && <>{tx("مشروعك الأصلي ناقصه الحزم. تثبيتها فيه مرة يكفي كل محادثاته، بدون نسخة لكل محادثة. ", "Your original project is missing its packages. Installing them there once is enough for all its chats, with no copy per chat. ")}</>}
+        {tx("التثبيت يشغّل سكربتات الحزم:", "Installing runs package scripts:")} <code dir="ltr" className="mono">{install.shareCommand ?? install.command}</code>
       </small>
     </section>
   );

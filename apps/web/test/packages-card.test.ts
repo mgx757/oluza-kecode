@@ -30,6 +30,13 @@ describe("بطاقة حزم نسخة الجلسة", () => {
     expect(cannot).toContain("تذكّر اختياري لهذا المشروع");
   });
 
+  it("الأصل ناقصه الحزم: زر التثبيت فيه هو الأساسي، وأمره هو الظاهر", () => {
+    const share = html(session({ ...base, missing: true, shareCommand: "npm install --no-save" }));
+    expect(share).toMatch(/primary"[^>]*>ثبّت مرة في مشروعك واربط/);
+    expect(share).toContain("npm install --no-save");
+    expect(share).not.toMatch(/primary"[^>]*>ثبّت في النسخة/);
+  });
+
   it("وقت التثبيت: زر إيقاف بس. والجلسة المقطوعة تقفل الأزرار", () => {
     const running = html(session({ ...base, running: true }));
     expect(running).toContain("إيقاف");

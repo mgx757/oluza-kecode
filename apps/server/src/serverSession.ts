@@ -7,7 +7,7 @@ import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
 import { checkNodeVersion } from "./nodeInfo.js";
 import { dismissProblem, fixProblem } from "./problems.js";
-import { applyPackagesChoice, dismissPackages, linkPackages, relinkPackages } from "./packages.js";
+import { applyPackagesChoice, dismissPackages, linkPackages, planShared, relinkPackages } from "./packages.js";
 import { sendAfterPackages } from "./sessionTurns.js";
 import { reopenMerged } from "./sessionWorkspace.js";
 import { describeCopy, ProjectConfigError, readProjectConfig, writeProjectConfig } from "./projects.js";
@@ -193,6 +193,11 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     }
     case "prompt": {
       // steer: «وجّه الحين»؛ لو ما وصلت للدور ترجع للانتظار والتأكيد يقول queued
+      if (cmd.later === true) {
+        await s.queueWithFiles(cmd.text, cmd.attachments);
+        if (typeof cmd.clientId === "string") reply({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId, queued: true });
+        return;
+      }
       if (cmd.steer !== true) {
         await reopenMerged(s);
         await relinkPackages(s);
@@ -511,6 +516,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return dismissProblem(s, cmd.id);
     case "install-packages":
       // ينتظر نهاية التثبيت؛ النتيجة تُبث كحدث install-result وتنحفظ في السجل، والفشل المبكر يرجع كخطأ
+      if (cmd.main === true) {
+        const { plan, shared } = await planShared(s);
+        return s.installShared(plan, shared);
+      }
       return s.installPackages();
     case "stop-install":
       return s.stopInstall();

@@ -13,7 +13,7 @@ import { isRemoteMode } from "../deviceAuth";
 import { PhonePushSection } from "../PhonePush";
 import { EngineChoiceSection } from "../AutoEngine";
 import { OpenCodeSection } from "../OpenCodeKey";
-import { AgentProjectsSection, LargeReadsSection, AlertsSection, ApprovalDefaultSection, ClaudeExtrasSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
+import { AutoCompactSection, AgentProjectsSection, LargeReadsSection, AlertsSection, ApprovalDefaultSection, ClaudeExtrasSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
 import { OutputStyleSection } from "../OutputStyle";
 import { RemoteSection } from "../RemoteAccess";
 import { EngineCards } from "../EngineUi";
@@ -176,6 +176,7 @@ export function SwSettings(props: {
               <EngineChoiceSection preferences={props.preferences} engines={props.readyEngines ?? []} connected={props.connected} send={props.send} />
               <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <AgentProjectsSection preferences={props.preferences} connected={props.connected} send={props.send} />
+              <AutoCompactSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <LargeReadsSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <OutputStyleSection preferences={props.preferences} connected={props.connected} send={props.send} />
             </Legacy>

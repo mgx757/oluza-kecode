@@ -1,6 +1,7 @@
 import { useSeework } from "./seework/ui";
 import { Ms } from "./seework/Ms";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { contextPercent } from "./ContextCard";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, REMOTE_LIMITS, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, menuKeyAction, menuQuery, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
@@ -74,6 +75,8 @@ export function Composer(props: {
   onSend: (text: string, attachments: Attachment[]) => Promise<void>;
   /** يرسل /compact؛ غايب = المحرّك ما يدعمه، أو المحادثة فاضية */
   onCompact?: () => unknown;
+  /** حجم السياق، ينعرض في نافذة الضغط */
+  context?: SessionInfo["context"];
   /**
    * الوكيل شغّال أو الجلسة مشغولة مؤقتاً (دمج، تبديل محرّك) أو فيه رسائل منتظرة: الإرسال يضيف الرسالة لقائمة الانتظار
    * بدل ما ينمنع؛ false = ما انرسل الأمر
@@ -82,11 +85,10 @@ export function Composer(props: {
   /** الجلسة مشغولة مؤقتاً بعملية (دمج، تبديل محرّك): المحرّك ووضع التخطيط والجهد ما يتغيرون */
   held?: boolean;
   onQueue?: (text: string) => boolean | void;
-  /**
-   * «وجّه الحين» (المحرّك عنده caps.steer والدور شغّال): الرسالة تدخل الدور الشغّال. ينحل بعد تأكيد الخادم،
-   * بـ true لو ما لحقت الدور ورجعت لقائمة الانتظار. بدونها = قائمة الانتظار بس
-   */
-  onSteer?: (text: string, attachments: Attachment[]) => Promise<boolean>;
+  /** مثل onQueue لرسالة معها مرفقات؛ ينحل بعد تأكيد الخادم */
+  onQueueFiles?: (text: string, attachments: Attachment[]) => Promise<void>;
+  /** المحرّك له اشتراك يحتاج مفتاحاً، وما فيه مفتاح محفوظ */
+  needsKey?: boolean;
   onStop: () => void;
   onPickFolder: () => void;
   sessions?: SessionInfo[];
@@ -189,14 +191,6 @@ export function Composer(props: {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const queueing = !!props.queueMode && !!props.onQueue;
-  /** وقت الدور الشغّال: «وجّه الحين» (الافتراضي) أو «بعد الدور» (قائمة الانتظار) */
-  const [delivery, setDelivery] = useState<"steer" | "queue">("steer");
-  const steerable = !!props.onSteer && props.busy && !props.held;
-  const steerNow = steerable && delivery === "steer";
-  // كل دور جديد يبدأ بالافتراضي
-  useEffect(() => {
-    if (!props.busy) setDelivery("steer");
-  }, [props.busy]);
   // الاتصال مقطوع: الرسالة تنحفظ في صندوق الصادر وتنرسل لما يرجع (الانتظار والأوامر تحتاج الاتصال)
   const sendBlocked = sending || props.disabled || (props.offline && queueing) || (props.planMode && props.busy && !queueing);
   const canSend = (text.trim().length > 0 || files.length > 0) && !sendBlocked;
@@ -331,8 +325,7 @@ export function Composer(props: {
         return runKecode(route.name);
       }
       if (route.kind === "blocked") return setNotice(terminalOnlyMessage(engineToolName(props.engine)));
-      if (queueing && !steerNow) {
-        // المرفقات ما تنحفظ في الانتظار (حجمها)؛ النص بس
+      if (queueing && !(files.length && props.onQueueFiles)) {
         if (files.length) return setNotice(tx("المرفقات ما تنضاف للانتظار؛ أرسلها بعد ما يخلص الدور، أو شيلها وأضف النص.", "Attachments can't be queued; send them after the turn ends, or remove them to queue the text."));
         if (!raw.trim()) return;
         if (props.onQueue!(raw.trim()) === false) return setNotice(tx("ما انضافت للانتظار؛ تأكد من الاتصال.", "It wasn't queued; check the connection."));
@@ -348,10 +341,9 @@ export function Composer(props: {
       } catch (err) {
         return setNotice(tx(`تعذّر قراءة ملف: ${(err as Error).message}`, `Couldn't read a file: ${(err as Error).message}`));
       }
-      let queuedInstead = false;
       try {
         const body = raw.trim() || tx("شوف الملفات المرفقة.", "See the attached files.");
-        if (steerNow) queuedInstead = await props.onSteer!(body, attachments);
+        if (queueing) await props.onQueueFiles!(body, attachments);
         else await props.onSend(body, attachments);
       } catch (err) {
         // ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد: النص والمرفقات يبقون
@@ -361,7 +353,7 @@ export function Composer(props: {
       }
       setText("");
       setFiles([]);
-      setNotice(queuedInstead ? tx("ما لحقت الرسالة الدور، فانضافت لقائمة الانتظار.", "The message didn't reach the running turn, so it was queued.") : null);
+      setNotice(null);
     } finally {
       setSending(false);
       inputRef.current?.focus();
@@ -550,7 +542,7 @@ export function Composer(props: {
               </button>
               {compactOpen && (
                 <ComposerPopover id={compactId} role="dialog" aria-label={tx("ضغط السياق", "Compact context")}>
-                  <div className="composer-menu-title">{tx("ضغط السياق", "Compact context")}</div>
+                  <div className="composer-menu-title">{tx("ضغط السياق", "Compact context")}{contextPercent(props.context) !== null && ` · ${tx(`امتلى ${contextPercent(props.context)}%`, `${contextPercent(props.context)}% used`)}`}</div>
                   <p className="composer-compact-note">{tx("المحرّك يلخّص المحادثة ويكمل من الملخّص، فيقل الاستهلاك. رسائلك تبقى قدامك، بس الوكيل ممكن ينسى تفاصيل قديمة.", "The engine summarizes the chat and continues from the summary, which lowers usage. Your messages stay here, but the agent may forget older details.")}</p>
                   <button type="button" className="composer-menu-item" disabled={props.busy || props.held || props.offline || props.disabled} onClick={() => {
                     setCompactOpen(false);
@@ -562,7 +554,7 @@ export function Composer(props: {
           )}
         </div>
         <div className="composer-toolbar-center">
-          <EngineModelPicker engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
+          <EngineModelPicker needsKey={props.needsKey} engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
             !sw && props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />
           } />
           {sw && props.onLoadEffort && props.onPickEffort && <EffortPicker levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />}
@@ -580,19 +572,11 @@ export function Composer(props: {
             inputRef.current?.focus();
             void voice.toggle();
           }}>{sw ? <Ms n="mic" className="text-[17px]" /> : <IconMic size={17} />}</button>}
-          {showStop && steerable && (
-            <div className="steer-toggle" role="radiogroup" aria-label={tx("وقت إرسال الرسالة", "When to deliver the message")}>
-              <button type="button" role="radio" aria-checked={delivery === "steer"} className={delivery === "steer" ? "active" : ""} title={tx("الرسالة تدخل الدور الشغّال الحين", "The message joins the running turn now")} onClick={() => setDelivery("steer")}>{tx("وجّه الحين", "Steer now")}</button>
-              <button type="button" role="radio" aria-checked={delivery === "queue"} className={delivery === "queue" ? "active" : ""} title={tx("تنتظر في القائمة لين يخلص الدور", "Waits in the queue until the turn ends")} onClick={() => setDelivery("queue")}>{tx("بعد الدور", "After turn")}</button>
-            </div>
-          )}
-          {showStop && (queueing || steerNow) && (text.trim() || files.length > 0) && (
-            steerNow
-              ? <button type="button" className="composer-submit send steer" title={tx("وجّه الحين (Enter): الرسالة تدخل الدور الشغّال", "Steer now (Enter): the message joins the running turn")} aria-label={tx("وجّه الحين", "Steer now")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
-              : <button type="button" className="composer-submit send queue" title={tx("أضف للانتظار (Enter): تنرسل بعد ما يخلص الدور", "Queue (Enter): sent when the turn ends")} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
+          {showStop && queueing && (text.trim() || files.length > 0) && (
+            <button type="button" className="composer-submit send queue" title={tx("إرسال (Enter): تنتظر دورها، وتوصل للوكيل بعد ما يخلص", "Send (Enter): waits its turn and reaches the agent when it finishes")} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
           )}
           {/* SeeWork: زر واحد مثل التصميم؛ وقت الدور مع نص مكتوب ينعرض الإرسال بس، والإيقاف يرجع لما ينمسح النص */}
-          {sw && showStop && (queueing || steerNow) && (text.trim() || files.length > 0) ? null : showStop ? (
+          {sw && showStop && queueing && (text.trim() || files.length > 0) ? null : showStop ? (
             <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}>{sw ? <Ms n="stop" className="text-[15px]" /> : <IconStop size={16} />}</button>
           ) : (
             <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال (Enter)", "Offline: sent once the connection is back (Enter)") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>

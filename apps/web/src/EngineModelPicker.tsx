@@ -63,6 +63,8 @@ export function EngineModelPicker(props: {
   onPickEngine: (engine: Engine) => void;
   onPickModel: (model: string) => void;
   effortControl?: React.ReactNode;
+  /** اشتراك المحرّك يحتاج مفتاحاً ما انحفظ: صف تحت النماذج يفتح مكانه */
+  needsKey?: boolean;
 }) {
   const sw = useSeework();
   const agentRef = useRef<HTMLDivElement>(null);
@@ -163,6 +165,15 @@ export function EngineModelPicker(props: {
         {props.modelSupported && open && <ComposerPopover className="composer-popover-end">
           <div className="composer-menu-title">{tx("النموذج", "Models")}</div>
           <ModelColumn models={props.models} current={props.model || DEFAULT_MODEL} onPick={props.onPickModel} />
+          {props.needsKey && (
+            <button type="button" className="composer-key-row" onClick={() => {
+              onOpenChange(false);
+              openSettings("set-opencode");
+            }}>
+              <strong>{tx(`عندك اشتراك ${label}؟`, `Have an ${label} subscription?`)}</strong>
+              <span>{tx("أضف مفتاحه مرة وحدة وتطلع نماذجه هنا", "Add its key once and its models appear here")}</span>
+            </button>
+          )}
           {props.effortControl}
         </ComposerPopover>}
       </div>

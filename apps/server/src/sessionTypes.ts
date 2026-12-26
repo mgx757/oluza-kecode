@@ -37,6 +37,8 @@ export interface SessionOptions {
   handoffEnabled?: () => boolean;
   /** تنبيه قراءة الملفات الكبيرة مفعّل */
   warnLargeReads?: () => boolean;
+  /** الضغط التلقائي للسياق مفعّل (الإعداد العام) */
+  autoCompact?: () => boolean;
   /** تعليمات أسلوب الرد (outputStyle.ts)؛ "" = بدون */
   outputStyle?: () => string;
   /** مخزن الحفظ على القرص؛ بدونه الجلسة في الذاكرة فقط */

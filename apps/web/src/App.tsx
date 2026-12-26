@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { classifyEngineError, engineCaps, type PrFailure, ENGINES, needsTrustPrompt, taskKind, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu, canCompact } from "./commands";
+import { ContextCard } from "./ContextCard";
 import { onPushOpen, takeSessionParam } from "./pushClient";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { MemoryDialog } from "./MemoryDialog";
@@ -72,7 +73,7 @@ import { onOpenTasksRequest, openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import { hidesConnDot, useDesign } from "./seework/design";
-import { ApprovalDock, InspectorSlot } from "./seework/inspectorSlot";
+import { ApprovalDock, InspectorSlot, QuestionDock } from "./seework/inspectorSlot";
 import { ArtkUi } from "./seework/design";
 import { EmptyTurnSummary, TurnSummaryCard, latestSummary } from "./TurnSummary";
 import { isPendingApproval, pendingCardKeys } from "./chatModel";
@@ -647,6 +648,7 @@ export function App() {
       )}
       {active ? (
         <SessionView
+          autoCompact={server.preferences?.autoCompact}
           key={active.id}
           toolsSlot={mobile ? toolsSlot : undefined}
           outbox={outboxCtx}
@@ -665,7 +667,8 @@ export function App() {
           feed={feeds[active.id] ?? []}
           send={send}
           sendPrompt={server.sendPrompt}
-          steerPrompt={server.steerPrompt}
+          queuePrompt={server.queuePrompt}
+          needsKey={needsKey(active.engine, server.openCodeKey)}
           connected={connected}
           engines={engines}
           checking={checking}
@@ -1421,6 +1424,9 @@ function attachmentFile(a: Attachment): File {
   return new File([bytes], a.name, { type: a.mime });
 }
 
+/** المفتاح يتغيّر من الكمبيوتر بس، فما نعرض الصف على الجوال المربوط */
+const needsKey = (engine: string, key: { saved: boolean } | null) => !!engineCaps(engine).subscriptionKey && key?.saved === false && !isRemoteMode();
+
 export function SessionView(props: {
   /** الجوال: مكان أدوات الجلسة في الشريط العلوي (createPortal)؛ بدون قيمة = فوق المحادثة كما هي */
   toolsSlot?: HTMLElement | null;
@@ -1433,9 +1439,12 @@ export function SessionView(props: {
   feed: FeedItem[];
   send: Send;
   /** رسالة المستخدم: ينحل بعد تأكيد الخادم */
+  /** الضغط التلقائي للسياق مفعّل */
+  autoCompact?: boolean | undefined;
   sendPrompt: (sessionId: string, text: string, attachments: Attachment[]) => Promise<void>;
-  /** «وجّه الحين»: ينحل بـ true لو رجعت الرسالة لقائمة الانتظار */
-  steerPrompt?: (sessionId: string, text: string, attachments: Attachment[]) => Promise<boolean>;
+  /** رسالة بمرفقاتها تنتظر دورها */
+  queuePrompt?: (sessionId: string, text: string, attachments: Attachment[]) => Promise<void>;
+  needsKey?: boolean;
   /** الاتصال بالخادم مفتوح؛ غير كذا الإرسال والموافقات معطّلة */
   connected: boolean;
   engines: EnginesInfo | null;
@@ -1523,6 +1532,10 @@ export function SessionView(props: {
   /** ملخص الدور في لوحة «البيئة»، لما تكون مفتوحة */
   const panelSummary = useMemo(() => (inspectorSlot ? latestSummary(feed) : null), [inspectorSlot, feed]);
   const [approvalDockEl, setApprovalDockEl] = useState<HTMLDivElement | null>(null);
+  const [questionDockEl, setQuestionDockEl] = useState<HTMLDivElement | null>(null);
+  const onCompact = props.feed.length && canCompact(session.engine, props.commands) ? () => props.sendPrompt(session.id, "/compact", []) : undefined;
+  const questionKey = feed.find((it) => it.kind === "question" && it.state === "pending")?.key;
+  const questionDock = useMemo(() => (props.seework && questionDockEl && questionKey ? { slot: questionDockEl, key: questionKey } : null), [props.seework, questionDockEl, questionKey]);
   /** لوحة مهام المشروع (للمشاريع، مو للمحادثات السريعة) */
   const [showTasks, setShowTasks] = useState(false);
   const canTasks = !ws?.scratch && !!props.onStartTask;
@@ -1609,6 +1622,13 @@ export function SessionView(props: {
   };
   useEffect(() => follow(true), [feed.length, follow]);
   useEffect(() => toEnd(true), [lastMine, toEnd]);
+  // رسالة انضافت للانتظار تنعرض آخر المحادثة
+  const waiting = session.queue?.length ?? 0;
+  const hadWaiting = useRef(waiting);
+  useEffect(() => {
+    if (waiting > hadWaiting.current) toEnd(true);
+    hadWaiting.current = waiting;
+  }, [waiting, toEnd]);
   const growing = useCallback(() => follow(false), [follow]);
   // سطر «يفكّر» وتذييل الدور يطلعون ويختفون مع الحالة، بدون عنصر جديد في المحادثة
   useEffect(() => follow(false), [session.status, session.turnStartedAt, session.networkWait, session.quietSince, session.pendingPlan?.id, follow]);
@@ -1729,6 +1749,7 @@ export function SessionView(props: {
 
       <SeeworkUi.Provider value={!!props.seework}>
       <ApprovalDock.Provider value={artk && approvalDockEl ? { slot: approvalDockEl, keys: pendingCardKeys(feed, isPendingApproval) } : null}>
+      <QuestionDock.Provider value={questionDock}>
       <div className={props.seework ? "work sw-work" : "work"}>
         <section aria-label={tx("المحادثة", "Chat")} className={props.seework ? "chat sw-chat" : "chat"}>
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
@@ -1736,6 +1757,7 @@ export function SessionView(props: {
             {props.seework && <MessageRail items={railItems} view={viewRef} onJump={jumpTo} />}
             {inspectorSlot && createPortal(
               <>
+                <ContextCard session={session} auto={props.autoCompact ?? true} onCompact={onCompact} disabled={busy || offline || !!props.lost || !!workspaceOp || !!unusable || !!session.planMode} />
                 {panelSummary ? <TurnSummaryCard docked summary={panelSummary.summary} cwd={session.cwd} {...(panelSummary.earlier ? { note: tx("من دور سابق", "from an earlier turn") } : {})} /> : <EmptyTurnSummary />}
                 {showChanges && worktree && <SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />}
                 <EngineSwitches feed={feed} />
@@ -1785,6 +1807,19 @@ export function SessionView(props: {
                   send({ type: "plan-to-tasks", sessionId: session.id, planId: session.pendingPlan!.id });
                   setShowTasks(true);
                 } : undefined} />}
+              {session.queue?.length ? (
+                <QueueList
+                  sessionId={session.id}
+                  queue={session.queue}
+                  paused={session.queuePaused}
+                  model={session.model}
+                  models={props.models}
+                  modelSupported={!!ENGINES.find((e) => e.id === session.engine)?.models}
+                  disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null}
+                  waitingFor={workspaceOp ?? (session.install?.running ? tx("بعد تثبيت الحزم", "After packages are installed") : null) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null)}
+                  send={send}
+                />
+              ) : null}
               <div aria-hidden="true">
                 <div ref={spacerRef} />
                 <div ref={endRef} />
@@ -1804,19 +1839,7 @@ export function SessionView(props: {
             <UnmergedBar key={`unmerged-${session.id}`} session={session} send={send} mergeBlock={mergeBlock} onMerge={props.onRequestMerge} onOpenPr={worktree ? props.onOpenPr : undefined} onReview={worktree ? props.onReviewChanges : undefined} reviewed={props.reviewed} checks={checkState(feed, session.lastChecks)} prFailures={props.prFailures} onOpenChecks={worktree ? props.onOpenChecks : undefined} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null} />
             <PackagesCard key={`packages-${session.id}`} session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             <ProblemCard session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
-            {session.queue?.length ? (
-              <QueueList
-                sessionId={session.id}
-                queue={session.queue}
-                paused={session.queuePaused}
-                model={session.model}
-                models={props.models}
-                modelSupported={!!ENGINES.find((e) => e.id === session.engine)?.models}
-                disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null}
-                waitingFor={workspaceOp ?? (session.install?.running ? tx("بعد تثبيت الحزم", "After packages are installed") : null) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null)}
-                send={send}
-              />
-            ) : null}
+            {props.seework && <div ref={setQuestionDockEl} className="q-dock-slot empty:hidden" />}
             <Composer
               busy={busy}
               working={session.status === "running" && !offline && !props.lost}
@@ -1832,9 +1855,10 @@ export function SessionView(props: {
               scratch={!!ws?.scratch}
               engine={session.engine}
               onSend={(text, attachments) => props.sendPrompt(session.id, text, attachments)}
-              {...(props.feed.length && canCompact(session.engine, props.commands) ? { onCompact: () => props.sendPrompt(session.id, "/compact", []) } : {})}
-              // التوجيه بس لمحرّك يأكّد الاستلام داخل الدور؛ غيره قائمة الانتظار مثل قبل
-              onSteer={engineCaps(session.engine).steer && props.steerPrompt ? (text, attachments) => props.steerPrompt!(session.id, text, attachments) : undefined}
+              {...(onCompact ? { onCompact } : {})}
+              context={session.context}
+              onQueueFiles={props.queuePrompt ? (text, attachments) => props.queuePrompt!(session.id, text, attachments) : undefined}
+              needsKey={props.needsKey}
               onStop={() => send({ type: "interrupt", sessionId: session.id })}
               onPickFolder={props.onPickFolder}
               sessions={props.sessions}
@@ -1884,6 +1908,7 @@ export function SessionView(props: {
         )}
         {!props.seework && showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy || !!session.planMode} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
       </div>
+      </QuestionDock.Provider>
       </ApprovalDock.Provider>
       </SeeworkUi.Provider>
     </>

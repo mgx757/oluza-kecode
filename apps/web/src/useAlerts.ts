@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { prOutcome, type SessionInfo } from "@kecode/shared";
-import { createSoundGate, playTone, showNotification, type AlertKind, type AlertSettings } from "./alerts";
+import { createSoundGate, playTone, showNotification, type AlertSettings } from "./alerts";
 import { isBusy } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 import { composerText as tx } from "./composerLocale";
@@ -51,7 +51,8 @@ export function statusAlerts(prev: Map<string, SessionInfo["status"]>, sessions:
   for (const s of sessions) {
     const before = prev.get(s.id);
     // الإصلاح التلقائي شغّال: نهاية الدور مو نهاية الشغل، فننبّه لما تخلص الحلقة كلها
-    const status = s.fix && s.status === "idle" ? "running" : s.status;
+    // الضغط التلقائي يبدأ بعد ما خلص رد الوكيل ونبّهنا، فما ينحسب دوراً ثانياً
+    const status = s.compacting ? "idle" : s.fix && s.status === "idle" ? "running" : s.status;
     prev.set(s.id, status);
     if (!before || lost[s.id] || before === status) continue;
     if (isBusy(before) && !isBusy(status)) finished.push(s);
@@ -114,10 +115,10 @@ export function useAlerts(opts: {
   const latest = useRef(opts);
   latest.current = opts;
 
-  const sound = (kind: AlertKind) => {
+  const sound = () => {
     const s = latest.current.settings;
     // الإيقاف ما يستهلك البوابة
-    if (s.sound && gate.current.allow()) playTone(kind, s.volume);
+    if (s.sound && gate.current.allow()) playTone(s.volume);
   };
 
   const count = pendingCount(sessions, feeds, lost);
@@ -125,7 +126,7 @@ export function useAlerts(opts: {
     document.title = tabTitle(count);
   }, [count]);
 
-  // طلبات جديدة: صوت واحد للدفعة كلها، وإشعار لكل جلسة لو النافذة مو ظاهرة
+  // طلبات جديدة: إشعار لكل جلسة لو النافذة مو ظاهرة، بدون صوت (الصوت لرد الوكيل بس)
   useEffect(() => {
     const fresh: { sessionId: string; item: DecisionItem }[] = [];
     for (const [sessionId, feed] of Object.entries(feeds)) {
@@ -137,7 +138,6 @@ export function useAlerts(opts: {
       }
     }
     if (!fresh.length) return;
-    sound("request");
     const { settings: s, sessions: list, titleOf, onOpenSession } = latest.current;
     if (!s.notify || document.visibilityState === "visible") return;
     const notified = new Set<string>();
@@ -157,13 +157,13 @@ export function useAlerts(opts: {
     const quiet = quietAlerts(prevQuiet.current, sessions, lost);
     const prs = prAlerts(prevPr.current, sessions, lost);
     if (!finished.length && !waiting.length && !quiet.length && !prs.length) return;
-    sound(waiting.length || quiet.length || prs.some((s) => prOutcome(s.workspace?.pr?.status) === "failed") ? "request" : "done");
+    if (finished.length) sound();
     const { settings: st, titleOf, onOpenSession } = latest.current;
     if (!st.notify || document.visibilityState === "visible") return;
     for (const s of waiting) showNotification(titleOf(s), waitingLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
     for (const s of quiet) showNotification(titleOf(s), quietLabel(), `kecode-${s.id}`, () => onOpenSession(s.id));
     for (const s of prs) showNotification(titleOf(s), prLabel(s), `kecode-pr-${s.id}`, () => onOpenSession(s.id));
-    for (const s of finished) showNotification(titleOf(s), finishedLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
+    for (const s of finished) showNotification(titleOf(s), finishedLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id), !st.sound);
   }, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { count };

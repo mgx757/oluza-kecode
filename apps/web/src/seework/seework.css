@@ -139,8 +139,15 @@
 .sw-root .sw-chat .command-composer :is(.composer-toolbar-start, .composer-toolbar-center) { grid-row: 2 / 3; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; padding-top: 4px; }
 .sw-root .sw-chat .command-composer .composer-toolbar-start { grid-column: 1 / 2; padding-inline-start: 4px; }
 .sw-root .sw-chat .command-composer .composer-toolbar-center { grid-column: 2 / 3; justify-self: start; }
-/* لوحتين مفتوحتين ونافذة ضيقة: الأزرار تنزل سطر بدل ما تتراكب مع اسم المجلد */
-.sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-center { flex-wrap: wrap; }
+/* سطر واحد دايماً: اسم النموذج هو اللي ينقص، ولما يضيق المكان يختفي اسم المجلد ثم أسماء الأزرار (تبقى أيقوناتها) */
+.sw-root .sw-chat .command-composer .composer-toolbar-center { justify-self: stretch; }
+@container composer-stage (max-width: 640px) {
+  .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-sw-info { display: none; }
+  .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-center { grid-column: 2 / 4; }
+}
+@container composer-stage (max-width: 440px) {
+  .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar :is(.composer-engine, .composer-approval) .composer-selector-label { display: none; }
+}
 /* الاستدلال بدون غلاف، فعرضه 100% كان ياخذ سطر كامل ويكسر الأدوات 3 أسطر */
 .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-center > .composer-selector { inline-size: auto; }
 .sw-root .sw-chat .command-composer .composer-sw-info { grid-column: 3 / 4; grid-row: 2 / 3; padding: 4px 4px 0; justify-self: end; white-space: nowrap; }
@@ -238,7 +245,7 @@ html:lang(en) .sw-root .sw-legacy :is(h3, legend) { font-family: "IBM Plex Sans"
 /* اللمس داخل بطاقات المحادثة (الموافقة، والسؤال، والخطة، والتفويض): أزرار وخيارات وحقول 44px على الأقل (التصميم 36px) */
 .sw-root.sw-phone .sw-chat :is(button, label) { min-height: 44px; }
 .sw-root.sw-phone .sw-chat button { min-width: 44px; justify-content: center; }
-.sw-root.sw-phone .sw-chat :is(.tools-toggle, .activity-row-head) { justify-content: flex-start; }
+.sw-root.sw-phone .sw-chat :is(.tools-toggle, .activity-row-head, .q-dock-body button) { justify-content: flex-start; }
 .sw-root.sw-phone .sw-chat .composer-effort-pick .composer-popover button { justify-content: space-between; }
 .sw-root.sw-phone .sw-chat input:not([type="checkbox"], [type="radio"]) { min-height: 44px; }
 .sw-root.sw-phone .sw-chat label { align-items: center; }

@@ -697,6 +697,12 @@ export class AcpAdapter implements EngineAdapter {
     const replayed = ["user_message_chunk", "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"];
     if (this.replaying && replayed.includes(u.sessionUpdate)) return;
     if (!this.busy && replayed.includes(u.sessionUpdate)) return this.log.debug("تحديث من الوكيل خارج أي دور؛ تجاهلته", { data: { kind: u.sessionUpdate } });
+    // حجم السياق: وكلاء يبلّغون عنه مع الدور
+    if ((u.sessionUpdate as string) === "usage_update") {
+      const { used, size } = u as unknown as { used?: unknown; size?: unknown };
+      if (typeof used === "number") this.host.onContext?.(used, typeof size === "number" ? size : undefined);
+      return;
+    }
     switch (u.sessionUpdate) {
       case "agent_message_chunk": {
         if (this.thinking) this.flushThinking();

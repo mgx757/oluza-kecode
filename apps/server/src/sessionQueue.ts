@@ -3,6 +3,7 @@ import { MAX_QUEUE, MAX_QUEUED_CHARS, PLAN_READ_ONLY, type AgentSender, type Que
 import type { SavedAttachment } from "./engines/types.js";
 import { normalizeModel } from "./sessionSupport.js";
 import type { Session } from "./session.js";
+import { autoCompact } from "./sessionContext.js";
 
 export function queueChanged(s: Session) {
   s.saveMeta();
@@ -18,12 +19,13 @@ export function queuedText(s: Session, text: unknown): string {
 }
 
 /** يضيف رسالة لآخر القائمة ويرجع معرّفها؛ لو الجلسة فاضية تنرسل على طول. from = أرسلها وكيل محادثة ثانية */
-export function queueAdd(s: Session, text: unknown, model?: unknown, from?: AgentSender): string {
+export function queueAdd(s: Session, text: unknown, model?: unknown, from?: AgentSender, files?: SavedAttachment[]): string {
   if (s.queue.length >= MAX_QUEUE) throw new Error(`أقصى عدد ${MAX_QUEUE} رسالة في الانتظار.`);
   const item: QueuedPrompt = { id: randomUUID(), text: s.queuedText(text), createdAt: Date.now() };
   const m = normalizeModel(model);
   if (m) item.model = m;
   if (from) item.from = from;
+  if (files?.length) item.files = files.map(({ name, mime, path }) => ({ name, mime, path }));
   s.queue.push(item);
   s.log.info("أُضيفت رسالة لقائمة الانتظار", { data: { chars: item.text.length, queued: s.queue.length } });
   s.queueChanged();
@@ -69,6 +71,7 @@ export function queueResume(s: Session) {
 
 /** يرسل أول رسالة في القائمة لو الجلسة جاهزة؛ فشل الإرسال يرجعها مكانها ويوقف القائمة */
 export function drainQueue(s: Session) {
+  if (autoCompact(s)) return;
   if (!s.queue.length || s.queuePaused || s.queueBlocked) return;
   const next = s.queue.shift()!;
   s.draining = true;

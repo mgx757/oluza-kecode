@@ -238,7 +238,7 @@
 }
 
 @container composer-stage (max-width: 360px) {
-  .composer-selector-label { display: none; }
+  .composer-anchor:not(.composer-model) > .composer-selector > .composer-selector-label { display: none; }
   .composer-workspace-name { max-inline-size: 110px; }
 }
 
@@ -285,8 +285,25 @@
 .working .engine-setup { padding-inline: 14px; border-radius: 12px; }
 .engine-error-message .engine-setup { margin-inline-start: 8px; vertical-align: middle; }
 
-/* وقت الدور الشغّال: «وجّه الحين» أو «بعد الدور» */
-.steer-toggle { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: 9px; background: var(--composer-chip); }
-.steer-toggle button { block-size: 26px; padding-inline: 9px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-.steer-toggle button.active { background: var(--surface); color: var(--ink); }
-.steer-toggle button:focus-visible { outline: 2px solid var(--oluza); outline-offset: 1px; }
+/* سؤال الوكيل: نافذة صغيرة تطلع من مربع الكتابة، سؤال في كل صفحة */
+.q-dock-slot { display: flex; justify-content: center; margin-block-end: 8px; }
+.q-dock-slot:empty { display: none; }
+.q-dock { display: flex; flex-direction: column; gap: 10px; inline-size: min(100%, 480px); max-block-size: min(46vh, 360px); padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); box-shadow: var(--shadow); outline: none; transform-origin: 50% 100%; animation: q-dock-in 180ms cubic-bezier(.2, .8, .3, 1); }
+.q-dock-head { display: flex; align-items: center; gap: 8px; }
+.q-dock-head h3 { margin: 0; }
+.q-dots { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: auto; }
+.q-dot { inline-size: 18px; block-size: 18px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.q-dot::before { content: ""; display: block; inline-size: 7px; block-size: 7px; margin: auto; border-radius: 4px; background: color-mix(in srgb, var(--ink) 30%, transparent); transition: inline-size 150ms; }
+.q-dot.done::before { background: var(--success, var(--oluza)); }
+.q-dot.on::before { inline-size: 16px; background: var(--ink); }
+.q-dot:focus-visible { outline: 2px solid var(--oluza); border-radius: 6px; }
+.q-dock-body { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+.q-dock-body fieldset { margin: 0; padding: 0; border: 0; }
+.q-dock-body span[dir="auto"] { text-align: match-parent; }
+.sw-root .q-dock-body :is(button, label)[class*="border"] { padding-block: 5px; }
+.q-dock-foot { display: flex; align-items: center; gap: 8px; }
+.q-dock-gap { flex: 1; text-align: center; }
+.q-missing { padding: 2px 6px; border: 0; background: transparent; text-decoration: underline; cursor: pointer; }
+.q-docked { display: flex; align-items: center; gap: 6px; margin: 0; }
+@keyframes q-dock-in { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .q-dock { animation: none; } }

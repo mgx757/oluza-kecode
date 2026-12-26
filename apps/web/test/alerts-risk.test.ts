@@ -115,13 +115,11 @@ describe("الصوت", () => {
     expect(gate.allow()).toBe(false);
   });
 
-  it("نغمة الطلب غير نغمة الانتهاء، والانتهاء أخف، ومستوى 0 = صامت", () => {
-    const req = tonePlan("request", 1);
-    const done = tonePlan("done", 1);
-    expect(req.map((n) => n.freq)).not.toEqual(done.map((n) => n.freq));
-    expect(Math.max(...done.map((n) => n.gain))).toBeLessThan(Math.max(...req.map((n) => n.gain)));
-    expect(Math.max(...done.map((n) => n.dur))).toBeLessThanOrEqual(0.2);
-    expect(tonePlan("request", 0).every((n) => n.gain === 0)).toBe(true);
+  it("نغمة رد الوكيل قصيرة وهادئة، ومستوى 0 = صامت", () => {
+    const done = tonePlan(1);
+    expect(Math.max(...done.map((n) => n.gain))).toBeLessThanOrEqual(0.2);
+    expect(Math.max(...done.map((n) => n.at + n.dur))).toBeLessThanOrEqual(0.3);
+    expect(tonePlan(0).every((n) => n.gain === 0)).toBe(true);
   });
 
   describe("الإعداد في localStorage", () => {

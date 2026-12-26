@@ -10,7 +10,7 @@ import {
 import { detectInstall, detectRebuild, INSTALL_TIMEOUT_MS, runProcess, type InstallPlan, type RunningProc } from "./install.js";
 import { clearProblem, noteOutput } from "./problems.js";
 import { trustRoot } from "./projectTrust.js";
-import { protectOriginalPackages, unlinkPackages } from "./packages.js";
+import { linkShared, protectOriginalPackages, unlinkPackages, type SharedInstall } from "./packages.js";
 import { cancelDelegation, checkCanDelegate, runDelegation } from "./delegation.js";
 import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
 import { readTasks } from "./tasks.js";
@@ -243,6 +243,27 @@ export async function installPackages(s: Session): Promise<void> {
   await runPackages(s, plan, plan.command, plan.args, "اكتمل التثبيت بنجاح.");
 }
 
+/** تثبيت شغّال في مشروع أصلي: محادثة ثانية تطلبه تنتظر نفسه بدل ما يشتغلون اثنين على نفس المجلد */
+const sharedRuns = new Map<string, RunningProc>();
+
+/** يثبّت الحزم في المشروع الأصلي مرة وحدة، ثم يربط النسخة بها */
+export async function installShared(s: Session, plan: InstallPlan, shared: SharedInstall): Promise<void> {
+  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين.");
+  s.guardWorkspaceOp({ whileBusy: true });
+  let proc = sharedRuns.get(shared.dir);
+  if (!proc) {
+    s.log.info("بدأ تثبيت الحزم في المشروع الأصلي", { data: { command: shared.command } });
+    const mine = runProcess(plan.manager, shared.args, shared.dir);
+    proc = mine;
+    sharedRuns.set(shared.dir, mine);
+    void mine.done.finally(() => sharedRuns.delete(shared.dir));
+  }
+  await runPackages(s, plan, shared.command, shared.args, "", {
+    proc,
+    after: async () => ((await linkShared(s, plan)) ? "انثبتت الحزم في مشروعك الأصلي مرة وحدة، وارتبطت بها المحادثة." : "انثبتت الحزم في مشروعك الأصلي، بس ما ارتبطت بها المحادثة. ثبّتها في النسخة."),
+  });
+}
+
 /** زر «أعد بناء المكتبات»: لأي جلسة لها ملف lock، بنفس قواعد التثبيت */
 export async function rebuildPackages(s: Session): Promise<void> {
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
@@ -257,16 +278,18 @@ export async function rebuildPackages(s: Session): Promise<void> {
   await runPackages(s, plan, command, args, "انبنت المكتبات من جديد.");
 }
 
-async function runPackages(s: Session, plan: InstallPlan, command: string, args: readonly string[], done: string): Promise<void> {
+async function runPackages(s: Session, plan: InstallPlan, command: string, args: readonly string[], done: string, shared?: { proc: RunningProc; after: () => Promise<string> }): Promise<void> {
   const started = Date.now();
-  const proc = runProcess(plan.manager, args, plan.absDir);
+  const proc = shared?.proc ?? runProcess(plan.manager, args, plan.absDir);
   s.installProc = proc;
   s.emitLive({ type: "session", session: s.info() });
   const r = await proc.done;
   s.installProc = null;
   const ok = r.kind === "done" && r.code === 0;
+  // الجلسة ممكن تنقفل وهي تنتظر
+  const success = ok && shared && !s.closed ? await shared.after() : done;
   const message =
-    ok ? done
+    ok ? success
     : r.kind === "timeout" ? "تجاوز التثبيت المهلة (10 دقائق) فأوقفته."
     : r.kind === "stopped" ? "أُوقف التثبيت."
     : r.kind === "done" ? `فشل التثبيت (الكود ${r.code}).`
