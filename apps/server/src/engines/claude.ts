@@ -196,6 +196,20 @@ export class ClaudeAdapter implements EngineAdapter {
   private promptGeneration = 0;
   /** آخر modelUsage (تراكمي داخل العملية) لكل نموذج: نعرف منه أي نموذج اشتغل في كل دور */
   private lastModelUsage: Record<string, { cost: number; tokens: number }> = {};
+  private contextModel = "";
+  private contextUsed = 0;
+  private contextWindow: number | undefined;
+
+  /** استخدام آخر نداء للنموذج الرئيسي = حجم السياق الحين */
+  private noteContext(m: { model?: string; usage?: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } }) {
+    const u = m.usage;
+    const used = (u?.input_tokens ?? 0) + (u?.cache_read_input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0) + (u?.output_tokens ?? 0);
+    if (!used || !m.model || m.model === "<synthetic>") return;
+    if (m.model !== this.contextModel) this.contextWindow = undefined;
+    this.contextModel = m.model;
+    this.contextUsed = used;
+    this.host.onContext?.(used, this.contextWindow);
+  }
   /** آخر قائمة أوامر خام من SDK، وأوامر الطرفية اللي بلّغ عنها init: نعيد بناء القائمة لما يتغير أحدهما */
   private rawCommands: RawCommand[] = [];
   private skillSources = new Map<string, SkillSource>();
@@ -666,6 +680,7 @@ export class ClaudeAdapter implements EngineAdapter {
     }
 
     if (msg.type === "system" && msg.subtype === "compact_boundary") {
+      this.contextUsed = 0;
       this.host.onCompacted?.(msg.compact_metadata.pre_tokens, msg.compact_metadata.post_tokens);
       return null;
     }
@@ -724,6 +739,7 @@ export class ClaudeAdapter implements EngineAdapter {
 
     if (msg.type === "assistant") {
       this.reportSessionId(msg.session_id);
+      this.noteContext(msg.message);
       for (const block of msg.message.content) {
         if (block.type === "text" && block.text.trim()) {
           const text = this.options.planMode ? block.text.replace(PROPOSED_PLAN, "").trimEnd() : block.text;
@@ -767,6 +783,12 @@ export class ClaudeAdapter implements EngineAdapter {
       const ran: string[] = [];
       const next: typeof this.lastModelUsage = {};
       const perModel = Object.entries(msg.modelUsage ?? {});
+      // حجم السياق الأقصى للنموذج الرئيسي (مو نماذج الوكلاء الفرعيين)
+      const main = perModel.find(([key, m]) => key.replace(/\[.*\]$/, "") === this.contextModel || m.canonicalModel === this.contextModel)?.[1];
+      if (main?.contextWindow) {
+        this.contextWindow = main.contextWindow;
+        if (this.contextUsed) this.host.onContext?.(this.contextUsed, this.contextWindow);
+      }
       for (const [key, m] of perModel) {
         usage.inputTokens += m.inputTokens;
         usage.outputTokens += m.outputTokens;

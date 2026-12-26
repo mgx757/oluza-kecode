@@ -55,6 +55,9 @@ export interface ModelInfo {
   status?: "alpha" | "beta" | "deprecated" | "active";
   /** اختياري: النموذج الافتراضي في 2.4.4 ممكن يجي بدونه */
   variants?: { id: string }[];
+  /** السعر لكل مليون توكن (شرائح)؛ المجاني كله أصفار */
+  cost?: { input?: number; output?: number }[];
+  limit?: { context?: number; input?: number; output?: number };
 }
 
 export interface ProviderInfo {

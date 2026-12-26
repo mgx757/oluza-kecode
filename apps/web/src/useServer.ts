@@ -139,7 +139,7 @@ type FeedItemBase =
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
   | { kind: "error"; key: string; text: string; engineFailure?: true; errorCode?: string }
   /** action: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع والمحرّك شغّال بالقديمة) */
-  | { kind: "notice"; key: string; text: string; action?: "restart-engine" }
+  | { kind: "notice"; key: string; text: string; action?: "restart-engine"; compact?: true }
   /** انتقل سياق المحادثة لمحرّك جديد: text = النص اللي انرسل له بالضبط */
   | { kind: "handoff"; key: string; from: Engine; to: Engine; messages: number; chars: number; text: string; since?: true; /** النقل ما وصل (فشل الاستئناف) واستُبدل بنقل كامل */ superseded?: true };
 
@@ -252,7 +252,7 @@ export function reducer(state: State, action: Action): State {
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed.map((it) => (it.kind === "request" && it.key === e.id ? { ...it, exit } : it)) } };
     }
     case "notice":
-      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}) });
+      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}), ...(e.compact ? { compact: true as const } : {}) });
     case "history": {
       // نبني المحادثة من السجل المحفوظ بنفس المنطق، بدون لمس بيانات الجلسة (التكلفة الحالية تجي من حدث session)
       let replay = emptyState();
@@ -903,11 +903,11 @@ export function useServer() {
     return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments }).then(() => undefined);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** «وجّه الحين»: مثل sendPrompt، وينحل بـ true لو ما وصلت للدور ورجعت لقائمة الانتظار */
-  const steerPrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<boolean> => {
+  /** رسالة وقت الشغل ومعها مرفقات: مثل sendPrompt، بس تنتظر دورها */
+  const queuePrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<void> => {
     if (lostRef.current[sessionId]) return Promise.reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
-    if (queueOffline({ type: "prompt", sessionId, text, attachments, steer: true })) return Promise.resolve(false);
-    return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments, steer: true }).then((ack) => !!ack.queued);
+    if (queueOffline({ type: "prompt", sessionId, text, attachments, later: true })) return Promise.resolve();
+    return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments, later: true }).then(() => undefined);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
@@ -1061,7 +1061,7 @@ export function useServer() {
     startWithPrompt,
     outbox: outboxItems,
     dropOutbox,
-    steerPrompt,
+    queuePrompt,
     loadHistory,
     deleteSession,
     moveSession,

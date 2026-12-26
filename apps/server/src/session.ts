@@ -32,7 +32,8 @@ import {
   type UsageTotals,
   type WorkspaceInfo,
 } from "@kecode/shared";
-import { type RunningProc } from "./install.js";
+import { type InstallPlan, type RunningProc } from "./install.js";
+import type { SharedInstall } from "./packages.js";
 import { AgentProcs } from "./agentProcs.js";
 import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
@@ -127,6 +128,13 @@ export class Session {
   handoffEnabledFn: () => boolean = () => true;
   /** تنبيه الملفات الكبيرة: الإعداد العام يفعّله (server.ts) */
   largeReadsFn: () => boolean = () => false;
+  autoCompactFn: () => boolean = () => false;
+  /** حجم السياق عند المحرّك (sessionContext.ts) */
+  context: SessionInfo["context"];
+  /** دور الضغط التلقائي شغّال */
+  compacting = false;
+  /** خلص دور من بعد آخر ضغط تلقائي */
+  compactReady = false;
   outputStyleFn: () => string = () => "";
   /** جلسة بدون مخزن (اختبارات): أحداثها في الذاكرة عشان نقل السياق */
   memEvents: HistoryEvent[] = [];
@@ -332,6 +340,8 @@ export class Session {
     this.otherEngines = saved?.otherEngines ?? {};
     if (options.handoffEnabled) this.handoffEnabledFn = options.handoffEnabled;
     if (options.warnLargeReads) this.largeReadsFn = options.warnLargeReads;
+    if (options.autoCompact) this.autoCompactFn = options.autoCompact;
+    this.context = saved?.context;
     if (options.outputStyle) this.outputStyleFn = options.outputStyle;
     const hp = saved?.handoffPending;
     if (hp && hp.to === saved?.engine && isKnownEngine(hp.from) && typeof hp.until === "number" && (hp.since === undefined || typeof hp.since === "number")) this.handoffPending = hp;
@@ -596,6 +606,11 @@ export class Session {
 
   loadModels() { return turns.loadModels(this); }
 
+  credentialsChanged() {
+    if (this.closed || this.busy || this.inFlight) return;
+    void this.adapter.credentialsChanged?.().catch((err) => this.log.warn("تعذّر تشغيل المحرّك بالمفتاح الجديد", { err }));
+  }
+
   setEffort(value: unknown) { return turns.setEffort(this, value); }
 
   /** وضع الموافقات الحالي */
@@ -719,6 +734,7 @@ export class Session {
 
   /** يثبّت الحزم داخل النسخة بالأمر اللي عرضناه للمستخدم؛ يرجع عند انتهاء التثبيت، والنتيجة تنحفظ في السجل */
   installPackages(): Promise<void> { return checks.installPackages(this); }
+  installShared(plan: InstallPlan, shared: SharedInstall): Promise<void> { return checks.installShared(this, plan, shared); }
   rebuildPackages(): Promise<void> { return checks.rebuildPackages(this); }
 
   /** يوقف التثبيت الشغّال (العملية وأبناءها) */
@@ -786,7 +802,9 @@ export class Session {
   queuedText(text: unknown): string { return queue.queuedText(this, text); }
 
   /** يضيف رسالة لآخر القائمة؛ لو الجلسة فاضية تنرسل على طول */
-  queueAdd(text: unknown, model?: unknown, from?: AgentSender) { return queue.queueAdd(this, text, model, from); }
+  queueAdd(text: unknown, model?: unknown, from?: AgentSender, files?: SavedAttachment[]) { return queue.queueAdd(this, text, model, from, files); }
+  /** رسالة وقت الشغل بمرفقاتها: تنتظر دورها */
+  queueWithFiles(text: string, attachments: Attachment[] = []): Promise<void> { return turns.queueWithFiles(this, text, attachments); }
 
   queueUpdate(id: unknown, patch: { text?: unknown; model?: unknown }) { return queue.queueUpdate(this, id, patch); }
 

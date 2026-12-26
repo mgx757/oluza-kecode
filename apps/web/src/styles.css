@@ -932,6 +932,21 @@ html:lang(en) .path-end { text-align: left; }
 .env-live > * { flex: 2 1 0; min-block-size: 0; }
 .env-live > .env-changes { flex-grow: 3; }
 .env-live > .env-switches { flex: 0 1 auto; max-block-size: 34%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }
+.env-live > .env-context { flex: none; display: flex; flex-direction: column; gap: 7px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.env-context :is(header, footer) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.env-context strong { font-size: 13px; font-weight: 500; color: var(--ink); }
+.env-context-num { font-variant-numeric: tabular-nums; }
+.env-context-bar { block-size: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+.env-context-bar > span { display: block; block-size: 100%; border-radius: inherit; background: var(--success, var(--oluza)); transition: inline-size 300ms; }
+.env-context-bar[data-near] > span { background: var(--signal); }
+.env-context button { flex: none; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.env-context button:hover:enabled { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.env-context button:disabled { opacity: .5; cursor: default; }
+/* ضغط السياق في المحادثة: فاصل واضح بعرض السطر */
+.msg-compact { display: flex; align-items: center; gap: 10px; margin-block: 6px; color: var(--muted); font-size: 12.5px; }
+.msg-compact::before, .msg-compact::after { content: ""; flex: 1; block-size: 1px; background: var(--line); }
+.msg-compact > span { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 80%; text-align: center; }
+.msg-compact svg { flex: none; }
 .env-switches > strong { font-size: 13px; font-weight: 500; color: var(--ink); }
 .env-switches > * { flex: none; margin: 0; }
 :root[data-skin] .env-switches > .msg.notice { margin: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; text-align: start; }
@@ -1037,19 +1052,26 @@ html:lang(en) .path-end { text-align: left; }
 .unmerged-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 .unmerged-mark { flex: none; display: inline-flex; color: var(--muted); }
 
-/* رسائل في الانتظار فوق مربع الكتابة */
-.queue { margin-block-end: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+/* رسائل تنتظر دورها آخر المحادثة، بشكل رسالة المستخدم */
+.queue { display: flex; flex-direction: column; gap: 8px; }
 .packages-card .packages-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .packages-card small { overflow-wrap: anywhere; }
-.queue-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.queue-head .muted { flex: 1; min-width: 0; }
-.queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }
-.queue-item { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 8px; }
-.queue-item:hover { background: var(--surface); }
-.queue-n { color: var(--muted); font-size: 11px; min-width: 14px; text-align: center; }
-.queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-model { white-space: nowrap; }
-.queue-item.editing { display: block; }
+.queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.queue-item { display: flex; align-items: center; gap: 6px; }
+.queue-item p { margin: 0; }
+.queue-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.queue-files { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.queue-wait { flex: none; display: inline-flex; color: var(--muted); }
+.queue-tools { flex: none; display: inline-flex; opacity: 0; transition: opacity .12s; }
+.queue-item:hover .queue-tools, .queue-item:focus-within .queue-tools { opacity: 1; }
+@media (hover: none) { .queue-tools { opacity: 1; } }
+.queue-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.composer-key-row { display: flex; flex-direction: column; gap: 2px; inline-size: 100%; padding: 8px 10px; border: 0; border-block-start: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.key-steps { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; list-style: decimal; }
+.composer-key-row span { color: var(--muted); font-size: 12px; }
+.composer-key-row:hover { background: var(--surface); }
+.composer-key-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.queue-item.editing { display: block; max-inline-size: 640px; }
 .queue-edit { display: flex; flex-direction: column; gap: 6px; }
 .queue-edit textarea { width: 100%; resize: vertical; font: inherit; }
 .queue-edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }

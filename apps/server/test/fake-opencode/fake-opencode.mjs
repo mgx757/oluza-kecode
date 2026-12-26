@@ -300,6 +300,10 @@ const server = http.createServer(async (req, res) => {
   // والكتالوج يتحمّل بالخلفية: أول طلب للافتراضي يرجع null
   if (p === "/api/model/default" && flags.has("--empty-catalog") && !defaultAsked++) return json(res, 200, { data: null });
   if (p === "/api/model/default" && flags.has("--empty-catalog")) return json(res, 200, { data: { id: "seaglass-alpha-free", modelID: "seaglass-alpha-free", providerID: "opencode", type: "chat", name: "Seaglass Alpha Free" } });
+  // اتصال حساب محفوظ: المدفوع معروض ومفعّل، واستخدامه ممنوع بسياسة Kecode
+  const paid = { id: "kimi-k3", providerID: "opencode", name: "Kimi K3", enabled: true, variants: [], cost: [{ input: 4, output: 20 }] };
+  if (p === "/api/model" && flags.has("--account")) return json(res, 200, { location: { directory: cwd }, data: [paid, ...[["free-a", "Free A"], ["big-pickle", "Big Pickle"]].map(([id, name]) => ({ id, name, providerID: "opencode", enabled: true, variants: [], cost: [{ input: 0, output: 0 }] }))] });
+  if (p === "/api/model/default" && flags.has("--account")) return json(res, 200, { data: paid });
   if (p === "/api/model" && flags.has("--go")) return json(res, 200, { location: { directory: cwd }, data: [{ id: "kimi-k3", providerID: "opencode-go", name: "Kimi K3", variants: [] }, { id: "free", providerID: "opencode", name: "Free", variants: [] }] });
   if (p === "/api/model") return json(res, 200, { location: { directory: cwd }, data: [
     { id: "m1", providerID: "prov", name: "Model One", type: "chat", enabled: true, status: "active", variants: [{ id: "low" }, { id: "high" }, { id: "minimal" }] },

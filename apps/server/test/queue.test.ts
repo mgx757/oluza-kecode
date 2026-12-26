@@ -87,6 +87,25 @@ describe("قائمة انتظار الرسائل", () => {
     c.ws.close();
   });
 
+  it("رسالة معها ملف والوكيل شغّال: تنتظر آخر القائمة بملفها، وما تدخل الدور", async () => {
+    const c = await boot();
+    c.send({ type: "prompt", sessionId: c.id, text: "first" });
+    await waitFor(() => c.a.sent.length === 1 && c.info().status === "running", "الدور الأول شغّال");
+    c.send({ type: "queue-add", sessionId: c.id, text: "second" });
+    const file = { name: "note.txt", mime: "text/plain", dataBase64: Buffer.from("hi").toString("base64") };
+    c.send({ type: "prompt", sessionId: c.id, text: "with file", attachments: [file], later: true, clientId: "k1" });
+    await waitFor(() => c.got.some((e) => e.type === "prompt-ack" && e.clientId === "k1" && e.queued === true), "التأكيد");
+    await waitFor(() => c.info().queue?.length === 2, "اثنتين في الانتظار");
+    expect(c.info().queue!.map((q) => [q.text, q.files?.map((f) => f.name)])).toEqual([["second", undefined], ["with file", ["note.txt"]]]);
+    expect(c.a.sent).toEqual(["first"]);
+    c.a.host.onTurnDone({ isError: false });
+    await waitFor(() => c.a.sent.length === 2, "الثانية انرسلت");
+    c.a.host.onTurnDone({ isError: false });
+    await waitFor(() => c.a.sent.length === 3, "رسالة الملف انرسلت");
+    await waitFor(() => c.got.some((e) => e.type === "user-text" && e.text === "with file" && e.files?.[0]?.name === "note.txt"), "الملف مع الرسالة");
+    c.ws.close();
+  });
+
   it("الجلسة فاضية: الرسالة تنرسل على طول", async () => {
     const c = await boot();
     c.send({ type: "queue-add", sessionId: c.id, text: "now" });

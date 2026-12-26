@@ -64,6 +64,7 @@ export class PreferencesStore {
         agentChats: raw.agentChats !== false,
         shareClaudeExtras: raw.shareClaudeExtras !== false,
         delegationTimeoutMin: validValue("delegationTimeoutMin", raw.delegationTimeoutMin) ? raw.delegationTimeoutMin : DEFAULT_PREFERENCES.delegationTimeoutMin,
+        autoCompact: raw.autoCompact !== false,
         autoEngine: raw.autoEngine === true,
         judgeEngine: validValue("judgeEngine", raw.judgeEngine) ? raw.judgeEngine : "",
         warnLargeReads: raw.warnLargeReads !== false,

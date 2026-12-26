@@ -199,6 +199,8 @@ export interface EngineCaps {
   compact?: boolean;
   /** ملفاته فيها وكلاء، ونموذج لكل ملف، وأوامر للمشروع (toolkitEdit.ts) */
   agentFiles?: boolean;
+  /** نماذج اشتراكه تحتاج مفتاحاً محفوظاً في إعدادات Kecode */
+  subscriptionKey?: boolean;
   /**
    * أداة kecode_delegate: الوكيل نفسه يقدر يفوّض مهمة لمحرّك ثاني (Claude داخل العملية، وغيره عبر خادم MCP محلي).
    * التفويض لأي محرّك جاهز من الواجهة يشتغل بدونها
@@ -213,7 +215,7 @@ export const ENGINES: EngineInfo[] = [
   { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { compact: true, agentFiles: true, planMode: true, effort: "static", fallbackModels: true, trust: "claude", ownLogin: true, delegateTool: true } },
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { compact: true, planMode: true, effort: "static", preloadModels: true, steer: true, delegateTool: true } },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
-  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { delegateTool: true, planMode: true, effort: "static", trust: "project", steer: true } },
+  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { delegateTool: true, planMode: true, effort: "static", trust: "project", steer: true, subscriptionKey: true } },
   // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
   { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { delegateTool: true, planMode: true, effort: "dynamic" } },
   { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
@@ -1099,6 +1101,8 @@ export interface InstallInfo {
   missing?: boolean;
   /** نقدر نربطها من المشروع الأصلي (نفس ملف lock وحزمه موجودة) */
   linkable?: boolean;
+  /** الأصل ناقصه الحزم: الأمر اللي يثبّتها فيه مرة وحدة، وبعدها ترتبط بها النسخ */
+  shareCommand?: string;
   /** node_modules رابط لمجلد المشروع الأصلي */
   linked?: boolean;
 }
@@ -1134,8 +1138,8 @@ export type SessionProblem =
       gone?: true;
     };
 
-/** حزم النسخ الجديدة لكل مشروع: ask = بطاقة تسأل، link = اربط من الأصلي، install = ثبّت، never = لا تسأل */
-export const PACKAGES_CHOICES = ["ask", "link", "install", "never"] as const;
+/** حزم النسخ الجديدة لكل مشروع: ask = بطاقة تسأل، link = اربط من الأصلي، main = ولو ناقصه ثبّتها فيه مرة واربط، install = ثبّت في النسخة، never = لا تسأل */
+export const PACKAGES_CHOICES = ["ask", "link", "main", "install", "never"] as const;
 export type PackagesChoice = (typeof PACKAGES_CHOICES)[number];
 
 /** أوامر فحص المشروع (زر «شغّل الفحوص»): ما تنشغّل إلا بطلب المستخدم، أو بعد كل دور غيّر ملفات لو فعّل auto */
@@ -1366,6 +1370,10 @@ export const MAX_QUEUED_CHARS = 100_000;
 
 export interface SessionInfo {
   switchingEngine?: boolean;
+  /** حجم السياق بعد آخر رد، وأقصى حجم للنموذج (بالتوكن). غير موجود = المحرّك ما بلّغ عنه */
+  context?: { used: number; window?: number };
+  /** Kecode يضغط السياق الحين (تلقائي) */
+  compacting?: true;
   /** رسائل تنتظر دورها (بالترتيب) */
   queue?: QueuedPrompt[];
   /** الانتظار موقوف (بعد خطأ أو إيقاف أو فشل إرسال) لين يضغط المستخدم «كمّل» */
@@ -1619,6 +1627,8 @@ export type ServerEvent =
       text: string;
       /** restart-engine: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع وعملية المحرّك شغّالة بالقديمة) */
       action?: "restart-engine";
+      /** سطر عن ضغط السياق: ينعرض كفاصل واضح في المحادثة */
+      compact?: true;
     }
   /** رد على load-history: سجل الجلسة كاملاً من القرص، والواجهة تبني منه المحادثة بدل ما عندها */
   | { type: "history"; sessionId: string; events: HistoryEvent[]; /** آخر seq في الجلسة لحظة القراءة */ lastSeq?: number }
@@ -1730,6 +1740,8 @@ export type ServerEvent =
 
 /** إعدادات عامة على مستوى Kecode كله (مو لمشروع ولا جلسة) */
 export interface Preferences {
+  /** يضغط سياق المحادثة لحاله لما يقرب من حد النموذج */
+  autoCompact: boolean;
   /** نقل سياق المحادثة للمحرّك الجديد لما يتبدّل المحرّك (مفعّل افتراضياً) */
   handoff: boolean;
   /** وكيل الجلسة يقدر يفوّض مهمة لمحرّك ثاني بأداة kecode_delegate (كل طلب ببطاقة). يطبّق من تشغيل المحرّك الجاي */
@@ -1756,7 +1768,10 @@ export interface Preferences {
 export const OUTPUT_STYLES = ["default", "concise", "explain", "custom"] as const;
 export type OutputStyle = (typeof OUTPUT_STYLES)[number];
 export const MAX_OUTPUT_STYLE_TEXT = 2000;
-export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
+/** الضغط التلقائي يبدأ لما يوصل السياق هذي النسبة من حجم النموذج */
+export const AUTO_COMPACT_AT = 0.85;
+
+export const DEFAULT_PREFERENCES: Preferences = { autoCompact: true, handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
 
 /**
  * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
@@ -1854,7 +1869,8 @@ type ClientCommandBody =
    */
   | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean; packages?: PackagesChoice; policy?: ProjectPolicy }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
-  | { type: "install-packages"; sessionId: string }
+  /** main = في المشروع الأصلي ثم نربط النسخة به */
+  | { type: "install-packages"; sessionId: string; main?: true }
   /** يربط node_modules من المشروع الأصلي */
   | { type: "link-packages"; sessionId: string }
   | { type: "dismiss-packages"; sessionId: string }
@@ -1949,8 +1965,8 @@ type ClientCommandBody =
   | { type: "resolve-memory-proposal"; sessionId: string; id: string; accept: boolean }
   | { type: "save-summary"; sessionId: string }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
-  /** steer = وجّه الدور الشغّال الحين (المحرّك عنده caps.steer)؛ لو ما وصل ترجع الرسالة لقائمة الانتظار */
-  | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string; steer?: boolean }
+  /** later = تنتظر دورها في القائمة بمرفقاتها. steer = وجّه الدور الشغّال الحين (المحرّك عنده caps.steer)؛ لو ما وصل ترجع الرسالة لقائمة الانتظار */
+  | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string; steer?: boolean; later?: true }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
   | { type: "list-dir"; path?: string }
   /** نافذة اختيار مجلد أصلية من النظام (ويندوز فقط)؛ initial = مجلد تبدأ منه لو لسا موجود. الرد native-folder */
@@ -2975,7 +2991,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "skip-update": "local-only",
   "set-update-auto": "local-only",
   // التفويض يطفى من البعيد بس، ما يشتغل
-  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects" || c.key === "agentChats") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
+  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads" || c.key === "autoCompact") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects" || c.key === "agentChats") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
   // الطرفية = صدفة مباشرة على الكمبيوتر
   // يفتح برنامجاً على الجهاز ويوصل لخدماته المحلية
   "browser-open": "local-only",
@@ -3402,6 +3418,8 @@ const CATALOG: readonly Entry[] = [
   ["ما اكتمل فحصه", "its check hasn’t finished"],
   ["المجلد غير موجود: {0}", "The folder doesn’t exist: {0}"],
   ["انضغط سياق المحادثة.", "The conversation context was compacted."],
+  ["السياق وصل {0}%، فالوكيل يلخّص المحادثة الحين ويكمل من الملخّص.", "The context reached {0}%, so the agent is summarizing the chat now and will continue from the summary."],
+  ["ما انضغط السياق: {0}", "The context wasn’t compacted: {0}"],
   ["انضغط سياق المحادثة: من {0} إلى {1} توكن.", "The conversation context was compacted: from {0} to {1} tokens."],
   ["انضغط سياق المحادثة، وكان {0} توكن.", "The conversation context was compacted. It was {0} tokens."],
   ["ملف خوادم MCP تالف، فما نقدر نقراه.", "The MCP servers file is damaged and can't be read."],
@@ -3494,6 +3512,9 @@ const CATALOG: readonly Entry[] = [
   // ── التثبيت والفحوص والمراجعة ──
   ["تثبيت الحزم شغّال الحين.", "Package installation is already running."],
   ["اكتمل التثبيت بنجاح.", "Installation finished successfully."],
+  ["انثبتت الحزم في مشروعك الأصلي مرة وحدة، وارتبطت بها المحادثة.", "The packages were installed once in your original project, and this chat is linked to them."],
+  ["انثبتت الحزم في مشروعك الأصلي، بس ما ارتبطت بها المحادثة. ثبّتها في النسخة.", "The packages were installed in your original project, but this chat couldn’t be linked to them. Install them in the copy."],
+  ["ما نقدر نثبّت الحزم في المشروع الأصلي لهذي المحادثة: قائمة حزمه تختلف عن النسخة. ثبّتها في النسخة.", "The packages can’t be installed in the original project for this chat: its package list differs from the copy. Install them in the copy."],
   ["انبنت المكتبات من جديد.", "The packages were rebuilt."],
   ["خيار الحزم غير معروف.", "Unknown packages option."],
   ["ما نقدر نربط الحزم من المشروع الأصلي (تغيّر ملف lock أو ما عادت الحزم موجودة هناك). ثبّتها في النسخة.", "The packages can't be linked from the original project (the lock file changed, or they are no longer there). Install them in the copy."],
@@ -3688,8 +3709,9 @@ const CATALOG: readonly Entry[] = [
   ["ما فيه أمر تحديث لهذا المحرّك.", "This engine has no update command."],
   ["فيه أمر إعداد شغّال لهذا المحرّك؛ انتظره يخلص.", "A setup command is already running for this engine; wait for it to finish."],
   ["هذا الأمر يحتاج طرفية {0} نفسها.", "This command needs the {0} terminal itself."],
-  ["ما فيه جلسة {0} مفتوحة الحين؛ هذي آخر قيم معروفة.", "No {0} session is open right now; these are the last known values."],
-  ["افتح جلسة {0} لعرض حدود خطتها.", "Open a {0} session to see its plan limits."],
+  ["{0} مو جاهز الحين؛ هذي آخر قيم معروفة.", "{0} isn’t ready right now; these are the last known values."],
+  ["{0} مو جاهز. جهّزه من إعدادات المحرّكات عشان تطلع حدوده.", "{0} isn’t ready. Set it up in the engine settings to see its limits."],
+  ["{0} ما يعطي Kecode حدود خطته.", "{0} doesn’t give Kecode its plan limits."],
   ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
   ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],
   ["تعذّر جلب حدود {0}: {1}", "Couldn’t load {0} limits: {1}"],
@@ -3765,8 +3787,10 @@ const CATALOG: readonly Entry[] = [
   ["المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Sign in from a terminal the way the agent itself does, then press “Recheck”."],
   ["المجلد غير موجود: {0}", "The folder doesn't exist: {0}"],
   ["مفتاح OpenCode Go غير صحيح. انسخه كامل بدون مسافات.", "That OpenCode Go key isn’t valid. Copy the whole key, without spaces."],
-  ["OpenCode رفض مفتاح Go المحفوظ. احفظ مفتاح جديد من الإعدادات ثم ابدأ محادثة جديدة.", "OpenCode rejected the saved Go key. Save a new one in Settings, then start a new chat."],
+  ["OpenCode رفض مفتاح Go المحفوظ. احفظ مفتاح جديد من الإعدادات وأرسل رسالتك مرة ثانية.", "OpenCode rejected the saved Go key. Save a new one in Settings, then send your message again."],
   ["{0} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go. اختر نموذج من القائمة.", "{0} isn’t one of the models your OpenCode Go key unlocks. Choose a model from the list."],
+  ["{0} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go، فكمّلت المحادثة بـ {1}.", "Your OpenCode Go key doesn’t include {0}, so the chat continued with {1}."],
+  ["{0} يحتاج مفتاح OpenCode Go، فكمّلت المحادثة بـ {1}. احفظ المفتاح من الإعدادات عشان تستخدمه.", "{0} needs an OpenCode Go key, so the chat continued with {1}. Save the key in Settings to use it."],
   ["{0} يحتاج اشتراك OpenCode، وKecode ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.", "{0} needs an OpenCode subscription, and Kecode doesn’t use your account from the OpenCode app. Save an OpenCode Go key in Settings, or choose a free model from the list."],
   ["شرط بدء المهمة غير معروف.", "Unknown start condition for this task."],
   ["المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».", "A task that starts on its own can't use full access."],

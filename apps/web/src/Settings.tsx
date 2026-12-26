@@ -61,7 +61,7 @@ export function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onA
       <h3 id="set-alerts">{tx("التنبيهات", "Alerts")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={alerts.sound} onChange={(e) => onAlerts({ ...alerts, sound: e.target.checked })} />
-        {tx("صوت لما يوصل طلب موافقة أو سؤال، وصوت أخف لما تخلص الجلسة", "Play a sound when an approval or question arrives, and a softer one when a session finishes")}
+        {tx("صوت لما يخلص الوكيل ويرد عليك", "Play a sound when the agent finishes and replies")}
       </label>
       <div className="row volume-row">
         <label htmlFor="set-volume" className="muted small-text">
@@ -78,7 +78,7 @@ export function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onA
           onChange={(e) => onAlerts({ ...alerts, volume: Number(e.target.value) / 100 })}
           aria-valuetext={tx(`${Math.round(alerts.volume * 100)}٪`, `${Math.round(alerts.volume * 100)}%`)}
         />
-        <button type="button" className="btn small" disabled={!alerts.sound} onClick={() => playTone("request", alerts.volume)}>
+        <button type="button" className="btn small" disabled={!alerts.sound} onClick={() => playTone(alerts.volume)}>
           {tx("تجربة", "Test")}
         </button>
       </div>
@@ -415,6 +415,7 @@ export function SettingsDialog(props: {
         <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
         <AgentProjectsSection preferences={props.preferences} connected={props.connected} send={props.send} />
+        <AutoCompactSection preferences={props.preferences} connected={props.connected} send={props.send} />
         <LargeReadsSection preferences={props.preferences} connected={props.connected} send={props.send} />
         <OutputStyleSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
@@ -462,6 +463,21 @@ export function AgentProjectsSection(props: { preferences?: Preferences | null; 
         {tx("الوكيل يقدر يقرأ محادثات نفس المشروع ويراسل وكلاءها", "The agent can read other chats of the same project and message their agents")}
       </label>
       <p className="muted small-text">{tx("آخر الرسائل في المحادثة الثانية توصل للمحرّك اللي تكلمه، بدون سؤال. إرسال رسالة لها يحتاج موافقتك، إلا في الوصول الكامل. ينطبق من تشغيل المحرّك الجاي.", "The latest messages of the other chat go to the engine you are chatting with, without asking. Sending a message there needs your approval, except in full access. Applies the next time the engine starts.")}</p>
+    </section>
+  );
+}
+
+/** الضغط التلقائي لسياق المحادثة */
+export function AutoCompactSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
+  const p = props.preferences;
+  return (
+    <section aria-labelledby="set-auto-compact" className="field">
+      <h3 id="set-auto-compact">{tx("سياق المحادثة", "Chat context")}</h3>
+      <label className="check-row">
+        <input type="checkbox" checked={p?.autoCompact ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "autoCompact", value: e.target.checked })} />
+        {tx("اضغط السياق تلقائياً لما يقرب من حد النموذج", "Compact the context automatically when it gets close to the model's limit")}
+      </label>
+      <p className="muted small-text">{tx("الوكيل يلخّص المحادثة ويكمل من الملخّص، ويطلع لك سطر في المحادثة. رسائلك تبقى مكانها، بس الوكيل ممكن ينسى تفاصيل قديمة. لو طفّيته، المحرّك نفسه ممكن يضغط لما يمتلي السياق.", "The agent summarizes the chat and continues from the summary, and a line appears in the chat. Your messages stay, but the agent may forget older details. If you turn this off, the engine itself may still compact when the context is full.")}</p>
     </section>
   );
 }

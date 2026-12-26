@@ -26,6 +26,14 @@ export function saveOpenCodeKey(key: unknown): void {
   const text = typeof key === "string" ? key.trim() : "";
   if (!/^[\x21-\x7e]{16,400}$/.test(text)) throw new Error("مفتاح OpenCode Go غير صحيح. انسخه كامل بدون مسافات.");
   store.set(text);
+  version++;
 }
 
-export const deleteOpenCodeKey = (): void => store.delete();
+export function deleteOpenCodeKey(): void {
+  store.delete();
+  version++;
+}
+
+let version = 0;
+/** يزيد مع كل حفظ أو حذف: المحادثة تعرف إن خادمها اشتغل بمفتاح قديم بدون ما تقرأ المخزن */
+export const openCodeKeyVersion = (): number => version;

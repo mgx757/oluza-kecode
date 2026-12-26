@@ -63,7 +63,7 @@ export async function steer(s: Session, text: string, attachments: Attachment[] 
     if (s.closed) throw new Error("انتهت الجلسة.");
     const steer = s.adapter.steer;
     let delivered = false;
-    if (steer && engineCaps(s.engine).steer && s.busy && !s.restarting && revision === s.interruptRevision) {
+    if (steer && engineCaps(s.engine).steer && s.busy && !s.compacting && !s.restarting && revision === s.interruptRevision) {
       try {
         delivered = await steer.call(s.adapter, text, saved);
       } catch (err) {
@@ -83,6 +83,18 @@ export async function steer(s: Session, text: string, attachments: Attachment[] 
   });
   s.drainQueue();
   return result;
+}
+
+export async function queueWithFiles(s: Session, text: string, attachments: Attachment[] = []): Promise<void> {
+  if (!text.trim() && !attachments.length) throw new Error("الرسالة فاضية.");
+  const blocked = s.unusable ?? s.adapter.rejectInput?.(text, attachments.length) ?? null;
+  if (blocked) throw new Error(blocked);
+  await s.track(async () => {
+    const saved = await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
+    if (s.closed) throw new Error("انتهت الجلسة.");
+    s.queueAdd(text.trim() || "شوف الملفات المرفقة.", s.model, undefined, saved);
+  });
+  s.drainQueue();
 }
 
 /** رسالة توجيه ما وصلت: أول القائمة (كانت تبي تنرسل قبل اللي ينتظرون). بعد إيقاف القائمة توقف مثل الإيقاف العادي */

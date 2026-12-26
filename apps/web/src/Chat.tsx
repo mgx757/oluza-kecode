@@ -2,7 +2,7 @@ import { createContext, useContext, useDeferredValue, useEffect, useId, useLayou
 import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, currentActivity, feedWindowStart, foldActivity, isFailedCommand, isPendingApproval, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeActivity, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
-import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
+import { EngineIcon, IconCompress, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { bulkApprovable, cardKeyAction, extraCommandInput, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, submitsOnEnter, toggleOption, activeFiles, type Draft } from "./questionModel";
 import { formatSize } from "./attachments";
@@ -31,6 +31,9 @@ import { composerText as tx, serverText } from "./composerLocale";
 import { UndoDecision, queuedDecisionText, useQueuedDecision } from "./OutboxView";
 import { guardDecision, useArmed } from "./armDelay";
 import { useMobile } from "./mobile";
+import { createPortal } from "react-dom";
+import { QuestionPanel } from "./QuestionPanel";
+import { QuestionDock } from "./seework/inspectorSlot";
 import { useSeework } from "./seework/ui";
 import { ArtkUi } from "./seework/design";
 import { Ms } from "./seework/Ms";
@@ -921,6 +924,8 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
   const lock = useContext(ActionLock);
   const sub = useContext(SubAgent);
   const sw = useSeework();
+  const dock = useContext(QuestionDock);
+  const [page, setPage] = useState(0);
   useFocusWhenIdle(ref, pending);
   // نفس تسليح بطاقة الموافقة: سؤال طلع تحت المؤشر أو الإصبع ما يتجاوب أول 500ms (الخيار الواحد يرسل بضغطة)
   const armed = useArmed(pending, item.key);
@@ -973,17 +978,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
     // SeeWork: نفس البيانات والأحداث، بشكل بطاقة الموافقة. الجواب ينرسل بضغطة بس: الخيار (سؤال واحد باختيار واحد) أو «إرسال».
     // Enter في «إجابة أخرى» يرسل بس لو الحقل فيه نص (Enter في حقل فاضي ما يرسل شي)، وما فيه إرسال عند ترك الحقل
     const title = item.questions.length > 1 ? tx(`${num(item.questions.length)} أسئلة من الوكيل`, `${item.questions.length} questions from the agent`) : tx("سؤال من الوكيل", "Question from the agent");
-    return (
-      <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={`${SW_CARD} sw-bidi`} data-arming={pending && !armed ? "" : undefined}>
-        <header className="flex items-center justify-between gap-gutter-sm">
-          <div className="flex items-center gap-gutter-sm min-w-0">
-            <Ms n="help" className="text-[15px] text-warning" />
-            <h3 className={`${SW_TITLE} truncate`}>{title}</h3>
-          </div>
-          <span className={pending ? SW_BADGE.pending : item.state === "approved" ? SW_BADGE.done : SW_BADGE.neutral} role="status">{tx(...QUESTION_STATE_TEXT[item.state])}</span>
-        </header>
-        {sub && <div className={SW_LABEL}><SubAgentTag engine={sub} /></div>}
-        {item.questions.map((q, qi) => (
+    const question = (q: (typeof item.questions)[number], qi: number) => (
           <fieldset key={qi} className="min-w-0 space-y-gutter-sm" disabled={!pending || !!lock}>
             <legend className="mb-gutter-sm flex min-w-0 flex-wrap items-baseline gap-gutter-sm">
               {q.header && <span className={SW_CHIP} dir="auto">{q.header}</span>}
@@ -1019,13 +1014,16 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
                     className={SW_INPUT}
                     aria-label={tx(`إجابة أخرى: ${q.question}`, `Other answer: ${q.question}`)}
                     placeholder={tx("إجابة أخرى…", "Other answer…")}
-                    dir="auto"
+                    dir={drafts[qi].other ? "auto" : undefined}
                     value={drafts[qi].other}
                     onChange={(e) => update(qi, setOther(q, drafts[qi], e.target.value))}
                     onKeyDown={(e) => {
                       if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                       e.preventDefault();
-                      if (submitsOnEnter(!!ready, drafts[qi].other)) void submit(drafts);
+                      // في النافذة: Enter يروح للسؤال اللي بعده، وفي آخر سؤال يرسل
+                      if (dock && qi < item.questions.length - 1) {
+                        if (drafts[qi].other.trim()) setPage(qi + 1);
+                      } else if (submitsOnEnter(!!ready, drafts[qi].other)) void submit(drafts);
                     }}
                   />
                   {canAttach(q, drafts[qi]) && (
@@ -1067,7 +1065,46 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
               )
             )}
           </fieldset>
-        ))}
+        );
+    if (pending && dock) {
+      const files = <input ref={fileInput} type="file" multiple hidden onChange={(e) => {
+        addFiles(e.target.files);
+        e.target.value = "";
+      }} />;
+      return (
+        <>
+          <p id={`card-${item.key}`} className="q-docked muted small-text"><Ms n="help" className="text-[15px] text-warning" />{dock.key === item.key ? tx("الوكيل سألك: جاوب من النافذة فوق مربع الكتابة", "The agent asked you something: answer in the panel above the message box") : tx("سؤال ثاني من الوكيل يطلع بعد ما تجاوب الأول", "Another question appears after you answer the first one")}</p>
+          {dock.key === item.key && createPortal(
+            <QuestionPanel
+              panelRef={ref}
+              page={page}
+              answered={item.questions.map((q, i) => !!buildAnswers([q], [drafts[i]]))}
+              arming={!armed}
+              showSend={showSend}
+              canSend={!!ready && !lock && !sending}
+              onPage={setPage}
+              onSend={() => void submit(drafts)}
+              source={sub && <SubAgentTag engine={sub} />}
+              note={<>{files}{note && <p className={SW_LABEL} dir="auto">{note}</p>}{lock && <div className="approval-lock"><LockNote lock={lock} /></div>}</>}
+            >
+              {question(item.questions[page], page)}
+            </QuestionPanel>,
+            dock.slot,
+          )}
+        </>
+      );
+    }
+    return (
+      <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={`${SW_CARD} sw-bidi`} data-arming={pending && !armed ? "" : undefined}>
+        <header className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <Ms n="help" className="text-[15px] text-warning" />
+            <h3 className={`${SW_TITLE} truncate`}>{title}</h3>
+          </div>
+          <span className={pending ? SW_BADGE.pending : item.state === "approved" ? SW_BADGE.done : SW_BADGE.neutral} role="status">{tx(...QUESTION_STATE_TEXT[item.state])}</span>
+        </header>
+        {sub && <div className={SW_LABEL}><SubAgentTag engine={sub} /></div>}
+        {item.questions.map(question)}
         {pending && (
           <input
             ref={fileInput}
@@ -1304,7 +1341,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
     case "handoff":
       return <HandoffLine item={item} />;
     case "notice":
-      return item.action === "restart-engine" ? <RestartNotice text={item.text} onRestart={() => send({ type: "restart-engine", sessionId })} /> : <div className="msg notice">{serverText(item.text)}</div>;
+      return item.action === "restart-engine" ? <RestartNotice text={item.text} onRestart={() => send({ type: "restart-engine", sessionId })} /> : item.compact ? <div className="msg-compact" role="status"><span><IconCompress size={14} />{serverText(item.text)}</span></div> : <div className="msg notice">{serverText(item.text)}</div>;
     case "edit":
       return <EditCard item={item} cwd={props.cwd} engine={props.engine} worktree={worktree} sessionId={sessionId} nav={props.nav} send={send} />;
     case "install":
@@ -1558,6 +1595,9 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 }
 
 /* ===== SeeWork (seework_1): رسالة المستخدم ورد الوكيل بنفس markup التصميم ===== */
+/** شكل رسالة المستخدم؛ الرسالة اللي تنتظر دورها (Queue.tsx) بنفس الشكل */
+export const userBubble = (phone: boolean, artk: unknown) => `${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : artk ? "max-w-[78%] px-gutter-lg py-gutter-md rounded-2xl rounded-ss-sm shadow-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} ${artk ? "" : "rounded "}bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`;
+
 function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; running?: boolean; failure?: Extract<FeedItem, { kind: "error" }> | undefined; engine?: Engine; onRetry?: () => void; onRewind: () => void }) {
   const { item } = props;
   const phone = useMobile();
@@ -1568,7 +1608,7 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
   return (
     <div data-user-msg={item.key}>
     <div className="flex justify-start items-center gap-gutter-sm">
-      <div data-sw-msg="user" className={`group relative ${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : artk ? "max-w-[78%] px-gutter-lg py-gutter-md rounded-2xl rounded-ss-sm shadow-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} ${artk ? "" : "rounded "}bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`}>
+      <div data-sw-msg="user" className={`group relative ${userBubble(phone, artk)}`}>
         {item.from && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" dir="auto">{tx(`من وكيل محادثة «${item.from}»`, `From the agent of chat “${item.from}”`)}</p>}
         {item.steered && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</p>}
         <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty whitespace-pre-wrap" dir="auto">{item.text}</p>

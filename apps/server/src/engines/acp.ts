@@ -465,7 +465,7 @@ export class AcpAdapter implements EngineAdapter {
         conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.13" },
+          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.14" },
         }),
         INIT_TIMEOUT_MS,
         `${this.spec.label} ما رد على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,
@@ -697,6 +697,12 @@ export class AcpAdapter implements EngineAdapter {
     const replayed = ["user_message_chunk", "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"];
     if (this.replaying && replayed.includes(u.sessionUpdate)) return;
     if (!this.busy && replayed.includes(u.sessionUpdate)) return this.log.debug("تحديث من الوكيل خارج أي دور؛ تجاهلته", { data: { kind: u.sessionUpdate } });
+    // حجم السياق: وكلاء يبلّغون عنه مع الدور
+    if ((u.sessionUpdate as string) === "usage_update") {
+      const { used, size } = u as unknown as { used?: unknown; size?: unknown };
+      if (typeof used === "number") this.host.onContext?.(used, typeof size === "number" ? size : undefined);
+      return;
+    }
     switch (u.sessionUpdate) {
       case "agent_message_chunk": {
         if (this.thinking) this.flushThinking();

@@ -19,6 +19,7 @@ import { settleAfterTurn } from "./sessionUpdate.js";
 import { LiveText } from "./liveText.js";
 import { watchQuiet } from "./sessionQuiet.js";
 import type { Session } from "./session.js";
+import { compactDone, contextCompacted, noteContext } from "./sessionContext.js";
 
 /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
 export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
@@ -133,6 +134,8 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       if (usage) s.engineUsage = { ...s.engineUsage, ...definedOnly(usage) };
       s.usage = addUsage(s.usageBase, s.engineUsage);
       const { costUsd } = s.usage;
+      if (s.compacting) return compactDone(s, isError ? errorMessage ?? "انتهى الدور بخطأ." : undefined);
+      s.compactReady = !isError;
       // محاولة إكمال ما وصلت للشبكة: ما نكتب لها نهاية دور في المحادثة
       const retried = s.networkTries > 0;
       if (retried && resumeAfterNetwork(s, { ...result, errorMessage })) return;
@@ -173,6 +176,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       if (!active()) return live.clear();
       keepPartial();
       s.log.error("خطأ من المحوّل", { data: { message } });
+      s.compacting = false;
       clearNetworkWait(s);
       endFix(s);
       recordTurn(s, { message }, adapter.reportsCost);
@@ -190,6 +194,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       // عملية المحرّك طلعت ونحن ننتظر الشبكة: ترجع تشتغل مع رسالة الإكمال
       if (s.networkTimer) return;
       s.networkWait = false;
+      s.compacting = false;
       s.turnStartedAt = null;
       s.cancelAll("انتهت الجلسة.");
       if (s.status !== "error") s.setStatus("idle");
@@ -214,6 +219,15 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       if (active()) s.emit({ type: "models", engine: s.engine, models });
     },
 
+    onModelReplaced: (model, text) => {
+      if (!active()) return;
+      s.log.warn("النموذج المختار ما يشتغل؛ كمّلت المحادثة بغيره", { data: { from: s.model ?? "default", to: model } });
+      s.model = model;
+      s.saveMeta();
+      s.publish({ type: "notice", sessionId: s.id, text });
+      s.emitLive({ type: "session", session: s.info() });
+    },
+
     onEffortOptionsChanged: () => {
       if (!active()) return;
       const levels = s.adapter.effortOptions?.();
@@ -227,11 +241,16 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       s.emitLive({ type: "commands", sessionId: s.id, commands });
     },
 
+    onContext: (used, window) => {
+      if (active()) noteContext(s, used, window);
+    },
+
     onCompacted: (before, after) => {
       if (!active()) return;
       const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
       const text = !before ? "انضغط سياق المحادثة." : after ? `انضغط سياق المحادثة: من ${k(before)} إلى ${k(after)} توكن.` : `انضغط سياق المحادثة، وكان ${k(before)} توكن.`;
-      s.publish({ type: "notice", sessionId: s.id, text });
+      contextCompacted(s, after);
+      s.publish({ type: "notice", sessionId: s.id, compact: true, text });
     },
 
     onNotice: (text) => {

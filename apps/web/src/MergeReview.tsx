@@ -309,6 +309,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             <select className="input" aria-labelledby="set-packages" aria-describedby="packages-note" value={packages} onChange={(e) => setPackages(e.target.value as PackagesChoice)}>
               <option value="ask">{tx("اسألني كل مرة", "Ask me every time")}</option>
               <option value="link">{tx("اربطها من المشروع الأصلي", "Link them from the original project")}</option>
+              <option value="main">{tx("اربطها، ولو ناقصة ثبّتها في المشروع الأصلي مرة", "Link them, and if missing install once in the original project")}</option>
               <option value="install">{tx("ثبّتها في النسخة", "Install them in the copy")}</option>
               <option value="never">{tx("لا تسألني ولا تثبّت", "Don't ask or install")}</option>
             </select>
