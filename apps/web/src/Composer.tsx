@@ -1,7 +1,6 @@
 import { useSeework } from "./seework/ui";
 import { Ms } from "./seework/Ms";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { contextPercent } from "./ContextCard";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, REMOTE_LIMITS, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, menuKeyAction, menuQuery, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
@@ -13,11 +12,12 @@ import { ApprovalModePill } from "./ApprovalModeUi";
 import { EffortPicker, EffortSelector } from "./EffortSelector";
 import { ComposerPopover } from "./ComposerPopover";
 import { modelAction } from "./enginePicker";
-import { IconBrain, IconBranch, IconCheck, IconChevron, IconClose, IconCompress, IconFolder, IconMic, IconPaperclip, IconPlus, IconSend, IconStop } from "./icons";
+import { IconBrain, IconBranch, IconCheck, IconChevron, IconClose, IconFolder, IconMic, IconPaperclip, IconPlus, IconSend, IconStop } from "./icons";
 import { lsGet } from "./sessionUi";
 import { folderName, projectKey, visibleProjects } from "./sidebarModel";
 import { composerText as tx } from "./composerLocale";
 import { useVoiceDraft } from "./useVoiceDraft";
+import { useVoiceState, VoiceButton, VoiceStatus } from "./VoiceButton";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import type { ListPreferences } from "./titles";
 
@@ -56,6 +56,9 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** كم يبقى التنبيه اللي فوق المربع */
+const TOAST_MS = 3000;
+
 export function Composer(props: {
   busy: boolean;
   /** الوكيل يشتغل الحين: ألوان التصميم تمشي حول الإطار. انتظار موافقتك ما ينحسب شغل. بدون قيمة = مربع بلا محادثة */
@@ -73,10 +76,6 @@ export function Composer(props: {
   engine: Engine;
   /** ينحل بعد ما يأكّد الخادم استلام الرسالة؛ النص ما ينمسح قبلها، والرفض يبقيه مع رسالة الخطأ */
   onSend: (text: string, attachments: Attachment[]) => Promise<void>;
-  /** يرسل /compact؛ غايب = المحرّك ما يدعمه، أو المحادثة فاضية */
-  onCompact?: () => unknown;
-  /** حجم السياق، ينعرض في نافذة الضغط */
-  context?: SessionInfo["context"];
   /**
    * الوكيل شغّال أو الجلسة مشغولة مؤقتاً (دمج، تبديل محرّك) أو فيه رسائل منتظرة: الإرسال يضيف الرسالة لقائمة الانتظار
    * بدل ما ينمنع؛ false = ما انرسل الأمر
@@ -174,12 +173,16 @@ export function Composer(props: {
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const attachmentsRef = useRef<HTMLDivElement>(null);
-  const [compactOpen, setCompactOpen] = useState(false);
-  const compactRef = useRef<HTMLDivElement>(null);
-  const compactId = useId();
+  /** تنبيه يطلع فوق المربع ويختفي لحاله؛ n يعيده لو تكررت المحاولة */
+  const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  const flash = (text: string) => setToast((t) => ({ text, n: (t?.n ?? 0) + 1 }));
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [toast]);
   const attachmentMenuId = useId();
   useDismiss(attachmentsRef, attachmentsOpen, () => setAttachmentsOpen(false));
-  useDismiss(compactRef, compactOpen, () => setCompactOpen(false));
   /** قائمة الأوامر: كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
   const [cmdDismissed, setCmdDismissed] = useState(false);
   const [cmdActiveName, setCmdActiveName] = useState<string | null>(null);
@@ -191,15 +194,18 @@ export function Composer(props: {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const queueing = !!props.queueMode && !!props.onQueue;
+  const terminalOnly = terminalOnlyMessage(engineToolName(props.engine));
   // الاتصال مقطوع: الرسالة تنحفظ في صندوق الصادر وتنرسل لما يرجع (الانتظار والأوامر تحتاج الاتصال)
   const sendBlocked = sending || props.disabled || (props.offline && queueing) || (props.planMode && props.busy && !queueing);
   const canSend = (text.trim().length > 0 || files.length > 0) && !sendBlocked;
   const canAttach = !props.disabled && !sending;
   const remote = isRemoteMode();
-  const voice = useVoiceDraft(!canAttach, (transcript) => {
-    setText((current) => `${current}${current && !/\s$/.test(current) ? " " : ""}${transcript}`);
-  }, () => setNotice(tx("الإملاء المحلي غير متاح. يمكنك استخدام الإملاء من لوحة مفاتيح النظام.", "Local dictation is unavailable. You can use your system’s voice typing.")));
-  /** تطبيق سطح المكتب ما فيه إملاء محلي، فالزر يفتح إملاء ويندوز */
+  const addSpeech = (transcript: string) => setText((current) => `${current}${current && !/\s$/.test(current) ? " " : ""}${transcript}`);
+  /** على جهاز المستخدم: يسجّل ويحوّل لنص محلياً. من الجوال المربوط: إملاء المتصفح لو موجود */
+  const recorder = useVoiceState();
+  const ownVoice = recorder.supported && !remote;
+  const voice = useVoiceDraft(!canAttach, addSpeech, () => setNotice(tx("الإملاء المحلي غير متاح. يمكنك استخدام الإملاء من لوحة مفاتيح النظام.", "Local dictation is unavailable. You can use your system’s voice typing.")));
+  /** بديل لو التسجيل المحلي مو متاح: إملاء ويندوز */
   const systemVoice = bridge()?.voiceTyping;
   const engineInfo = ENGINES.find((e) => e.id === props.engine);
   const engineLabel = engineInfo?.label ?? props.engine;
@@ -324,7 +330,7 @@ export function Composer(props: {
         setNotice(null);
         return runKecode(route.name);
       }
-      if (route.kind === "blocked") return setNotice(terminalOnlyMessage(engineToolName(props.engine)));
+      if (route.kind === "blocked") return flash(terminalOnly);
       if (queueing && !(files.length && props.onQueueFiles)) {
         if (files.length) return setNotice(tx("المرفقات ما تنضاف للانتظار؛ أرسلها بعد ما يخلص الدور، أو شيلها وأضف النص.", "Attachments can't be queued; send them after the turn ends, or remove them to queue the text."));
         if (!raw.trim()) return;
@@ -346,6 +352,7 @@ export function Composer(props: {
         if (queueing) await props.onQueueFiles!(body, attachments);
         else await props.onSend(body, attachments);
       } catch (err) {
+        if ((err as Error).message === terminalOnly) return flash(terminalOnly);
         // ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد: النص والمرفقات يبقون
         return setNotice(err instanceof Error && "engineFailure" in err && err.engineFailure === true
           ? { message: err.message }
@@ -510,10 +517,12 @@ export function Composer(props: {
         </div>
       </div>
 
+      {toast && <div key={toast.n} className="composer-toast" role="status">{toast.text}</div>}
       {notice && <div className="composer-status composer-status-error" role="alert">
         {typeof notice === "string" ? <span>{notice}</span> : <EngineErrorMessage message={notice.message} engine={props.engine} context={notice.context} />}
         <button type="button" className="composer-dismiss" aria-label={tx("إغلاق التنبيه", "Dismiss status")} onClick={() => setNotice(null)}><IconClose size={13} /></button>
       </div>}
+      {ownVoice && <VoiceStatus owner={recorder.owner} />}
       {voice.active && <div className="composer-status" role="status">{tx("الإملاء الصوتي قيد التشغيل…", "Voice dictation is active…")}</div>}
 
       <div className="composer-toolbar">
@@ -535,23 +544,6 @@ export function Composer(props: {
           {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={props.planMode ? tx("تخطيط: الوكيل يقرأ ويخطط بس. اضغط للتعديل", "Plan: the agent only reads and plans. Select to edit") : tx("تعديل: الوكيل يعدّل الملفات. اضغط للتخطيط", "Edit: the agent changes files. Select to plan")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
             {sw ? <Ms n={props.planMode ? "lightbulb" : "edit"} className="text-[16px]" /> : <IconBrain size={16} />}
           </button>}
-          {props.onCompact && !props.planMode && (
-            <div className="composer-anchor" ref={compactRef}>
-              <button type="button" className="composer-tool" title={tx("ضغط السياق", "Compact context")} aria-label={tx("ضغط السياق", "Compact context")} aria-expanded={compactOpen} aria-controls={compactOpen ? compactId : undefined} disabled={props.disabled || props.offline || props.busy || props.held || sending} onClick={() => setCompactOpen(!compactOpen)}>
-                <IconCompress size={16} />
-              </button>
-              {compactOpen && (
-                <ComposerPopover id={compactId} role="dialog" aria-label={tx("ضغط السياق", "Compact context")}>
-                  <div className="composer-menu-title">{tx("ضغط السياق", "Compact context")}{contextPercent(props.context) !== null && ` · ${tx(`امتلى ${contextPercent(props.context)}%`, `${contextPercent(props.context)}% used`)}`}</div>
-                  <p className="composer-compact-note">{tx("المحرّك يلخّص المحادثة ويكمل من الملخّص، فيقل الاستهلاك. رسائلك تبقى قدامك، بس الوكيل ممكن ينسى تفاصيل قديمة.", "The engine summarizes the chat and continues from the summary, which lowers usage. Your messages stay here, but the agent may forget older details.")}</p>
-                  <button type="button" className="composer-menu-item" disabled={props.busy || props.held || props.offline || props.disabled} onClick={() => {
-                    setCompactOpen(false);
-                    void props.onCompact!();
-                  }}><span className="composer-menu-text">{tx("اضغط السياق الآن", "Compact now")}</span></button>
-                </ComposerPopover>
-              )}
-            </div>
-          )}
         </div>
         <div className="composer-toolbar-center">
           <EngineModelPicker needsKey={props.needsKey} engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
@@ -561,13 +553,14 @@ export function Composer(props: {
           {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
         </div>
         <div className="composer-toolbar-end">
-          {!voice.available && systemVoice && <button type="button" className="composer-tool" aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي من ويندوز (Win+H)", "Windows voice typing (Win+H)")} disabled={!canAttach} onClick={() => {
+          {ownVoice && <VoiceButton owner={recorder.owner} sw={!!sw} disabled={!canAttach} onText={(t) => { addSpeech(t); inputRef.current?.focus(); }} onNotice={setNotice} />}
+          {!ownVoice && !voice.available && systemVoice && <button type="button" className="composer-tool" aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي من ويندوز (Win+H)", "Windows voice typing (Win+H)")} disabled={!canAttach} onClick={() => {
             setNotice(null);
             // إملاء ويندوز يكتب في الحقل اللي عليه المؤشر
             inputRef.current?.focus();
             void systemVoice().catch(() => false).then((ok) => { if (!ok) setNotice(tx("ما انفتح الإملاء. اضغط Win+H وأنت في مربع الكتابة.", "Voice typing didn't open. Press Win+H while in the message box.")); });
           }}>{sw ? <Ms n="mic" className="text-[17px]" /> : <IconMic size={17} />}</button>}
-          {voice.available && <button type="button" className="composer-tool" aria-pressed={voice.active} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي", "Voice dictation")} disabled={!canAttach} onClick={() => {
+          {!ownVoice && voice.available && <button type="button" className="composer-tool" aria-pressed={voice.active} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي", "Voice dictation")} disabled={!canAttach} onClick={() => {
             setNotice(null);
             inputRef.current?.focus();
             void voice.toggle();

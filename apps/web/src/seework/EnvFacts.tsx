@@ -10,10 +10,12 @@ const short = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` 
 
 /**
  * أول لوحة «البيئة» في كل التصاميم: الأرقام الأربعة في سطر.
- * قيمة ما وصلت تنعرض «—»، فما يتحرك اللي تحتها لما توصل
+ * تطلع مع أول استهلاك يبلّغ عنه المحرّك
  */
 export function EnvFacts({ session: s }: { session: SessionInfo }) {
-  const cost = s.usage?.costUsd;
+  const u = s.usage;
+  const cost = u?.costUsd;
+  if (!u || !(u.inputTokens || u.outputTokens || u.cacheReadTokens || cost)) return null;
   const number = (label: string, value: string, full = value) => (
     <div className={`${CELL} px-1 py-1.5 text-center`}>
       <dt className={LABEL}>{label}</dt>
@@ -24,9 +26,9 @@ export function EnvFacts({ session: s }: { session: SessionInfo }) {
   return (
     <dl className="m-0 shrink-0 space-y-gutter-sm" aria-label={L.envTitle}>
       <div className="grid grid-cols-4 gap-gutter-xs">
-        {tokens(L.envInput, s.usage?.inputTokens ?? 0)}
-        {tokens(L.envOutput, s.usage?.outputTokens ?? 0)}
-        {tokens(L.envCache, s.usage?.cacheReadTokens ?? 0)}
+        {tokens(L.envInput, u.inputTokens ?? 0)}
+        {tokens(L.envOutput, u.outputTokens ?? 0)}
+        {tokens(L.envCache, u.cacheReadTokens ?? 0)}
         {number(L.cost, cost === undefined ? "—" : `$${cost.toFixed(2)}`)}
       </div>
     </dl>

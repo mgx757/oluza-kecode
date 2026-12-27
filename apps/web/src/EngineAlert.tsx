@@ -1,0 +1,46 @@
+import { ENGINES, type EngineErrorKind, type EngineStatus } from "@kecode/shared";
+import { composerText as tx } from "./composerLocale";
+import { askInAppLogin, canLoginInApp } from "./engineSetupStore";
+import { openSettings } from "./settingsNav";
+
+/** مشكلة المحرّك بجملة قصيرة، للشريط والجرس وبطاقة المحرّك. null = ما فيه شي يستاهل تنبيه */
+export function engineTrouble(s: EngineStatus | undefined): string | null {
+  if (!s) return null;
+  const name = ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
+  if (s.signedOut) return tx(`انسجّل خروج ${name}. سجّل الدخول عشان يرد.`, `${name} was signed out. Sign in so it can reply.`);
+  return s.issue ? issueText(name, s.issue.kind) : null;
+}
+
+function issueText(name: string, kind: EngineErrorKind): string | null {
+  switch (kind) {
+    case "quota_limit":
+      return tx(`وصل ${name} حد الاستهلاك في خطتك. استخدم محرّك ثاني لين يتجدد.`, `${name} reached your plan's usage limit. Use another engine until it resets.`);
+    case "rate_limit":
+      return tx(`${name} يستقبل طلبات كثيرة الحين. انتظر دقيقة وحاول.`, `${name} is getting too many requests. Wait a minute and try again.`);
+    case "connection_failed":
+      return tx(`${name} ما قدر يتصل بخدمته. تأكد من النت.`, `${name} couldn't reach its service. Check your internet connection.`);
+    case "provider_unavailable":
+      return tx(`خدمة ${name} متعطلة الحين، مو من جهازك.`, `The ${name} service is down right now. It isn't your computer.`);
+    default:
+      return null;
+  }
+}
+
+/** يفتح حل المشكلة: تسجيل الدخول من داخل Kecode، أو إدارة المحرّكات */
+export function fixEngine(engine: EngineStatus["engine"]): void {
+  if (canLoginInApp(engine)) askInAppLogin(engine);
+  else openSettings("set-eng");
+}
+
+/** فوق صندوق الرسالة: يطلع أول ما تعرف المراقبة إن دخول محرّك المحادثة انلغى، قبل ما ترسل */
+export function EngineAlert({ status }: { status: EngineStatus | undefined }) {
+  if (!status?.signedOut) return null;
+  return (
+    <section className="queue packages-card engine-alert" role="status">
+      <p>{engineTrouble(status)}</p>
+      <button type="button" className="btn small primary" onClick={() => fixEngine(status.engine)}>
+        {canLoginInApp(status.engine) ? tx("تسجيل الدخول", "Sign in") : tx("إعداد", "Set up")}
+      </button>
+    </section>
+  );
+}

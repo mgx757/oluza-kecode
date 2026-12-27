@@ -7,10 +7,10 @@
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODES, ENGINES, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type WorkLimits } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type WorkLimits } from "@kecode/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
-import { groupProjects, projectDir, projectKey } from "../sidebarModel";
+import { groupProjects, projectKey } from "../sidebarModel";
 import { linkTargets, taskSessions, taskStatus } from "../Tasks";
 import { modeText } from "../ApprovalModeUi";
 import { isRemoteMode } from "../deviceAuth";
@@ -32,7 +32,8 @@ const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.la
 
 type Filter = "all" | "todo" | "progress" | "approval" | "done";
 type Column = "todo" | "progress" | "done";
-type Row = { task: ProjectTask; scope: string; project: string; sessionId: string; session?: SessionInfo; attempts: SessionInfo[]; column: Column; approval: boolean; running: boolean };
+/** dir = مجلد اللوحة؛ general = لوحة «عام» اللي ما لها مشروع */
+type Row = { task: ProjectTask; scope: string; dir: string; general?: true; project: string; sessionId: string; session?: SessionInfo; attempts: SessionInfo[]; column: Column; approval: boolean; running: boolean };
 export type StartTaskOptions = { background?: boolean; attempt?: boolean };
 const waitingOnUser = (s: SessionInfo) => s.status === "awaiting-approval" || s.status === "awaiting-answer";
 
@@ -70,10 +71,16 @@ export function SwTasks(props: {
     }
     return out;
   }, [projects, props.lost]);
-  const anchorIds = [...anchors.values()].map((s) => s.id).join(",");
+  // لوحة «عام» ما لها مشروع، فأوامرها تمر عبر أي محادثة
+  const general = useMemo(() => [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity).find((x) => !props.lost[x.id]), [props.sessions, props.lost]);
+  const boards = [
+    ...projects.filter((p) => anchors.has(p.key)).map((p) => ({ key: p.key, name: p.name, sessionId: anchors.get(p.key)!.id })),
+    ...(general ? [{ key: GENERAL_BOARD, name: L.generalBoard, sessionId: general.id, general: true as const }] : []),
+  ];
+  const anchorIds = boards.map((b) => b.sessionId).join(",");
   useEffect(() => {
     if (!props.connected) return;
-    for (const s of anchors.values()) props.send({ type: "get-tasks", sessionId: s.id });
+    for (const b of boards) props.send({ type: "get-tasks", sessionId: b.sessionId, ...("general" in b ? { general: true } : {}) });
   }, [anchorIds, props.connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const byId = useMemo(() => Object.fromEntries(props.sessions.map((s) => [s.id, s])), [props.sessions]);
@@ -81,20 +88,21 @@ export function SwTasks(props: {
     const out: Row[] = [];
     for (const [scope, info] of Object.entries(props.tasks)) {
       if (!info) continue;
+      const isGeneral = scope === GENERAL_BOARD;
       const key = projectKey(info.dir);
-      const anchor = anchors.get(key);
+      const anchor = isGeneral ? general : anchors.get(key);
       if (!anchor) continue;
-      const project = projects.find((p) => p.key === key)?.name ?? info.dir;
+      const project = isGeneral ? L.generalBoard : (projects.find((p) => p.key === key)?.name ?? info.dir);
       for (const task of info.tasks) {
         const status = taskStatus(task, byId);
         const attempts = taskSessions(task, byId);
         const session = (task.sessionId ? byId[task.sessionId] : undefined) ?? attempts[0];
         const approval = status !== "done" && attempts.some(waitingOnUser);
-        out.push({ task, scope, project, sessionId: anchor.id, ...(session ? { session } : {}), attempts, column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running" });
+        out.push({ task, scope, dir: info.dir, ...(isGeneral ? { general: true as const } : {}), project, sessionId: anchor.id, ...(session ? { session } : {}), attempts, column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running" });
       }
     }
     return out.sort((a, b) => a.task.createdAt - b.task.createdAt);
-  }, [props.tasks, anchors, projects, byId]);
+  }, [props.tasks, anchors, general, projects, byId]);
 
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<"board" | "list">(() => {
@@ -115,10 +123,9 @@ export function SwTasks(props: {
   };
   const [adding, setAdding] = useState(false);
   const [scheduling, setScheduling] = useState(false);
-  const scheduleProjects: ScheduleProject[] = projects.flatMap((p) => {
-    const anchor = anchors.get(p.key);
-    const info = Object.values(props.schedules ?? {}).find((x) => x && projectKey(x.dir) === p.key);
-    return anchor ? [{ key: p.key, name: p.name, sessionId: anchor.id, ...(info ? { info } : {}) }] : [];
+  const scheduleProjects: ScheduleProject[] = boards.map((b) => {
+    const info = "general" in b ? props.schedules?.[GENERAL_BOARD] : Object.values(props.schedules ?? {}).find((x) => x && projectKey(x.dir) === b.key);
+    return { ...b, ...(info ? { info } : {}) };
   });
   const schedulesPanel = (
     <SchedulesPanel projects={scheduleProjects} engines={props.readyEngines ?? []} {...(props.modelFor ? { modelFor: props.modelFor } : {})} creating={scheduling && scheduleProjects.length > 0} off={!props.connected} send={props.send} onOpenSession={props.onOpenSession} onCloseForm={() => setScheduling(false)} />
@@ -133,26 +140,26 @@ export function SwTasks(props: {
   const actions = {
     start: (r: Row) => {
       const s = byId[r.sessionId];
-      if (s) props.onStartTask(r.task, projectDir(s), s.engine);
+      if (s) props.onStartTask(r.task, r.dir, s.engine);
     },
     background: (r: Row) => {
       const s = byId[r.sessionId];
-      if (s) props.onStartTask(r.task, projectDir(s), s.engine, { background: true });
+      if (s) props.onStartTask(r.task, r.dir, s.engine, { background: true });
     },
     tryEngines: (r: Row, engines: Engine[]) => {
       const s = byId[r.sessionId];
-      if (s) for (const engine of engines) props.onStartTask(r.task, projectDir(s), engine, { background: true, attempt: true });
+      if (s) for (const engine of engines) props.onStartTask(r.task, r.dir, engine, { background: true, attempt: true });
     },
     readyEngines: props.readyEngines ?? [],
     linkTargets: (r: Row) => linkTargets(r.task, rows.filter((x) => x.scope === r.scope).map((x) => x.task), byId),
     before: (r: Row) => rows.find((x) => x.scope === r.scope && x.task.id === r.task.after?.task),
     link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "ask" | "partial" }) =>
-      props.send({ type: "link-task", sessionId: r.sessionId, id: r.task.id, after: { ...after, lang: isEnglish() ? "en" : "ar", ...(props.modelFor?.(after.engine) ? { model: props.modelFor(after.engine) } : {}) } }),
-    unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, id: r.task.id, after: null }),
-    limit: (r: Row, limits: WorkLimits) => props.send({ type: "limit-task", sessionId: r.sessionId, id: r.task.id, limits }),
-    done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, done: !r.task.doneAt }),
-    edit: (r: Row, title: string, detail: string) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, title, detail }),
-    remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, id: r.task.id }),
+      props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: { ...after, lang: isEnglish() ? "en" : "ar", ...(props.modelFor?.(after.engine) ? { model: props.modelFor(after.engine) } : {}) } }),
+    unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: null }),
+    limit: (r: Row, limits: WorkLimits) => props.send({ type: "limit-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, limits }),
+    done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, done: !r.task.doneAt }),
+    edit: (r: Row, title: string, detail: string) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, title, detail }),
+    remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
     compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
   };
@@ -194,16 +201,16 @@ export function SwTasks(props: {
               {tab("done", L.done)}
             </div>
             <div className="flex items-center gap-gutter-xs">
-            <button type="button" title={anchors.size ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!anchors.size || off} onClick={() => setScheduling((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
+            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
               <Ms n="schedule" className="text-[15px]" />
               <span>{L.schedule}</span>
             </button>
-            <button type="button" title={anchors.size ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!anchors.size || off} onClick={() => setAdding((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
+            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
               <Ms n="add" className="text-[15px]" />
               <span>{L.newTask}</span>
             </button>
             </div>
-            {adding && <AddTask projects={projects.filter((p) => anchors.has(p.key)).map((p) => ({ key: p.key, name: p.name, sessionId: anchors.get(p.key)!.id }))} send={props.send} onClose={() => setAdding(false)} />}
+            {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
           </div>
           {schedulesPanel}
           <section aria-label={L.tasks} className="space-y-gutter-sm">
@@ -228,14 +235,14 @@ export function SwTasks(props: {
             <button type="button" title={view === "board" ? L.listView : L.boardView} aria-label={L.listView} aria-pressed={view === "list"} onClick={toggleView} className={`inline-flex size-8 items-center justify-center rounded ${view === "list" ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
               <Ms n="format_list_bulleted" className="text-[16px]" />
             </button>
-            <button type="button" title={anchors.size ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-expanded={scheduling} disabled={!anchors.size || off} onClick={() => setScheduling((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="schedule" className="text-[16px]" />
             </button>
-            <button type="button" title={anchors.size ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-expanded={adding} disabled={!anchors.size || off} onClick={() => setAdding((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="add" className="text-[16px]" />
             </button>
           </div>
-          {adding && <AddTask projects={projects.filter((p) => anchors.has(p.key)).map((p) => ({ key: p.key, name: p.name, sessionId: anchors.get(p.key)!.id }))} send={props.send} onClose={() => setAdding(false)} />}
+          {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
         </div>
 
         {schedulesPanel}
@@ -604,7 +611,7 @@ function CardActions(props: { row: Row; off: boolean; actions: Actions }) {
   );
 }
 
-function AddTask(props: { projects: Array<{ key: string; name: string; sessionId: string }>; send: (cmd: ClientCommand) => boolean | void; onClose: () => void }) {
+function AddTask(props: { projects: Array<{ key: string; name: string; sessionId: string; general?: true }>; send: (cmd: ClientCommand) => boolean | void; onClose: () => void }) {
   const [project, setProject] = useState(props.projects[0]?.key ?? "");
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
@@ -628,7 +635,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
     const t = title.trim();
     if (!t || !target) return;
     const d = detail.trim();
-    if (props.send({ type: "add-tasks", sessionId: target.sessionId, tasks: [{ title: t, ...(d ? { detail: d } : {}) }] }) !== false) props.onClose();
+    if (props.send({ type: "add-tasks", sessionId: target.sessionId, ...(target.general ? { general: true as const } : {}), tasks: [{ title: t, ...(d ? { detail: d } : {}) }] }) !== false) props.onClose();
   };
   return (
     <form

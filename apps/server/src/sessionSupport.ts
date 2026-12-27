@@ -41,7 +41,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Prom
 }
 
 /** يظهر في سجل جلسة كان فيها دور شغّال لما توقف الخادم */
-export const INTERRUPTED_NOTICE = "انقطع الدور بسبب إعادة تشغيل الخادم.";
+export { INTERRUPTED_NOTICE } from "@kecode/shared";
 /** يظهر لما المحرّك ما لقى جلسته السابقة وبدأ جلسة جديدة */
 export const RESUME_FAILED_NOTICE =
   "ذاكرة المحادثة السابقة ما انحفظت عند المحرّك، فبدأت جلسة جديدة في نفس المجلد. السجل المعروض هنا باقي، لكن المحرّك ما يتذكّر ما قبل هذا السطر.";

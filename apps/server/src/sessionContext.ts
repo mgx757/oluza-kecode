@@ -1,4 +1,4 @@
-import { AUTO_COMPACT_AT, engineCaps } from "@kecode/shared";
+import { engineCaps } from "@kecode/shared";
 import type { Session } from "./session.js";
 
 /**
@@ -27,8 +27,9 @@ const canCompact = (s: Session) => !!engineCaps(s.engine).compact || s.commandsC
 /** يبدأ الضغط لو السياق وصل الحد والجلسة فاضية. true = بدأ، فالرسائل المنتظرة تنرسل بعده */
 export function autoCompact(s: Session): boolean {
   const c = s.context;
-  if (!s.compactReady || !c?.window || c.used / c.window < AUTO_COMPACT_AT) return false;
-  if (!s.autoCompactFn() || s.status !== "idle" || s.queueBlocked || s.planning || s.unusable || s.stopRequested || !canCompact(s)) return false;
+  const at = s.autoCompactFn();
+  if (!at || !s.compactReady || !c?.window || (c.used / c.window) * 100 < at) return false;
+  if (s.status !== "idle" || s.queueBlocked || s.planning || s.unusable || s.stopRequested || !canCompact(s)) return false;
   // مرة لكل دور: لو ما نفع الضغط ما نعيده لين يخلص دور جديد
   s.compactReady = false;
   const pct = Math.min(100, Math.round((c.used / c.window) * 100));

@@ -38,6 +38,8 @@ export function UnmergedBar(props: {
   reviewed?: boolean;
   checks?: CheckState;
   onOpenChecks?: () => void;
+  /** إعداد الفحوص في لوحة «البيئة»، فما نكرره هنا */
+  setupInPanel?: boolean;
   prFailures?: PrFailure[];
   send: (cmd: ClientCommand) => void;
 }) {
@@ -88,9 +90,9 @@ export function UnmergedBar(props: {
               {checks === "passed" && <IconCheck size={14} />}
               {checksLabel}
             </button>
-            <button type="button" className="icon-btn small" aria-label={tx("إعداد الفحوص", "Set up checks")} title={tx("إعداد الفحوص", "Set up checks")} onClick={props.onOpenChecks}>
+            {!props.setupInPanel && <button type="button" className="icon-btn small" aria-label={tx("إعداد الفحوص", "Set up checks")} title={tx("إعداد الفحوص", "Set up checks")} onClick={props.onOpenChecks}>
               <IconSettings size={14} />
-            </button>
+            </button>}
           </span>
         ))}
         {props.onMerge && (

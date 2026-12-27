@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import { DEFAULT_PREFERENCES, type Preferences, type SessionInfo } from "@kecode/shared";
 import { ContextCard, contextPercent } from "../src/ContextCard";
 import { QuestionPanel } from "../src/QuestionPanel";
 import { FeedEntry } from "../src/Chat";
@@ -35,7 +35,7 @@ describe("نافذة السؤال", () => {
 
 describe("السياق في الواجهة", () => {
   const session = (extra: Partial<SessionInfo>) => ({ id: "a", engine: "codex", status: "idle", ...extra }) as SessionInfo;
-  const card = (s: SessionInfo, auto = true) => renderToStaticMarkup(createElement(ContextCard, { session: s, auto, onCompact: () => {}, disabled: false }));
+  const card = (s: SessionInfo, prefs: Partial<Preferences> = {}) => renderToStaticMarkup(createElement(ContextCard, { session: s, preferences: { ...DEFAULT_PREFERENCES, ...prefs }, connected: true, send: () => true, onCompact: () => {}, disabled: false }));
 
   it("النسبة والحد، ومتى ينضغط", () => {
     expect(contextPercent({ used: 50, window: 200 })).toBe(25);
@@ -43,9 +43,14 @@ describe("السياق في الواجهة", () => {
     const near = card(session({ context: { used: 172_000, window: 200_000 } }));
     expect(near).toContain('aria-valuenow="86"');
     expect(near).toContain("data-near");
-    expect(near).toContain("ينضغط لحاله عند 85%");
-    expect(card(session({ context: { used: 20_000, window: 200_000 } }), false)).toContain("10%");
-    expect(card(session({}))).toContain("يظهر مع الرد الجاي");
+    expect(near).toContain('<option value="85" selected="">85%</option>');
+    // نسبة أعلى يختارها المستخدم، والمطفّي ما له علامة
+    expect(card(session({ context: { used: 172_000, window: 200_000 } }), { autoCompactAt: 90 })).not.toContain("data-near");
+    expect(card(session({ context: { used: 20_000, window: 200_000 } }), { autoCompact: false })).toContain('<option value="off" selected="">');
+    // ما يطلع قبل ما يكبر عن 1%
+    expect(card(session({}))).toBe("");
+    expect(card(session({ context: { used: 2_000, window: 200_000 } }))).toBe("");
+    expect(card(session({ context: { used: 3_000, window: 200_000 } }))).toContain("env-context");
     expect(card(session({ compacting: true, status: "running", context: { used: 1, window: 2 } }))).toContain("جاري ضغط السياق");
   });
 

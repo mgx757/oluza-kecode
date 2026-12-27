@@ -23,7 +23,7 @@ afterEach(async () => {
   for (const d of [dir, dataDir]) rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 });
 
-function setup(auto = true) {
+function setup(auto = true, at = 85) {
   const events: ServerEvent[] = [];
   const adapter = new FakeAdapter();
   const sent: string[] = [];
@@ -32,7 +32,7 @@ function setup(auto = true) {
     sent.push(text);
     return (send as (...a: unknown[]) => void)(text, ...rest);
   };
-  const s = new Session(dir, (e) => events.push(e), "claude-code", adapter, { workspace: { mode: "direct", originalDir: dir, git: false }, autoCompact: () => auto });
+  const s = new Session(dir, (e) => events.push(e), "claude-code", adapter, { workspace: { mode: "direct", originalDir: dir, git: false }, autoCompact: () => (auto ? at : 0) });
   sessions.push(s);
   const done = (isError = false) => adapter.host.onTurnDone({ isError, ...(isError ? { errorMessage: "boom" } : {}) });
   const lines = () => events.flatMap((e) => (e.type === "notice" && e.compact ? [e.text] : []));

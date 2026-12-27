@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, type Preferences } from "@kecode/shared";
+import { AUTO_COMPACT_RANGE, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, type Preferences } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -12,6 +12,7 @@ export const preferencesFile = () => path.join(userDataDir(), "preferences.json"
 /** قيمة صالحة للإعداد: المهلة عدد صحيح بالدقائق ضمن المدى، والحَكَم محرّك نعرفه أو فاضي، والباقي true/false */
 function validValue<K extends keyof Preferences>(key: K, value: unknown): value is Preferences[K] {
   if (key === "delegationTimeoutMin") return typeof value === "number" && Number.isInteger(value) && value >= DELEGATION_TIMEOUT_RANGE.min && value <= DELEGATION_TIMEOUT_RANGE.max;
+  if (key === "autoCompactAt") return typeof value === "number" && Number.isInteger(value) && value >= AUTO_COMPACT_RANGE.min && value <= AUTO_COMPACT_RANGE.max;
   if (key === "outputStyle") return (OUTPUT_STYLES as readonly unknown[]).includes(value);
   if (key === "outputStyleText") return typeof value === "string" && value.length <= MAX_OUTPUT_STYLE_TEXT;
   if (key === "judgeEngine") return value === "" || isKnownEngine(value);
@@ -62,9 +63,11 @@ export class PreferencesStore {
         allowAgentDelegation: raw.allowAgentDelegation !== false,
         agentListsProjects: raw.agentListsProjects !== false,
         agentChats: raw.agentChats !== false,
+        agentApp: raw.agentApp !== false,
         shareClaudeExtras: raw.shareClaudeExtras !== false,
         delegationTimeoutMin: validValue("delegationTimeoutMin", raw.delegationTimeoutMin) ? raw.delegationTimeoutMin : DEFAULT_PREFERENCES.delegationTimeoutMin,
         autoCompact: raw.autoCompact !== false,
+        autoCompactAt: validValue("autoCompactAt", raw.autoCompactAt) ? raw.autoCompactAt : DEFAULT_PREFERENCES.autoCompactAt,
         autoEngine: raw.autoEngine === true,
         judgeEngine: validValue("judgeEngine", raw.judgeEngine) ? raw.judgeEngine : "",
         warnLargeReads: raw.warnLargeReads !== false,

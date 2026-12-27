@@ -74,27 +74,18 @@ importers:
       '@fluentui/react-icons':
         specifier: ^2.0.347
         version: 2.0.347(react@18.3.1)
-      '@fontsource/alexandria':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource/ibm-plex-sans':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource/ibm-plex-sans-arabic':
-        specifier: ^5.3.0
-        version: 5.3.0
+      '@fontsource/google-sans':
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/jetbrains-mono':
         specifier: ^5.3.0
         version: 5.3.0
-      '@fontsource/readex-pro':
-        specifier: ^5.3.1
-        version: 5.3.1
+      '@fontsource/montserrat':
+        specifier: 6.0.0
+        version: 6.0.0
       '@fontsource/red-hat-mono':
         specifier: ^5.3.1
         version: 5.3.1
-      '@fontsource/space-grotesk':
-        specifier: ^5.3.0
-        version: 5.3.0
       '@kecode/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -678,26 +669,17 @@ packages:
     peerDependencies:
       react: '>=16.8.0 <20.0.0'
 
-  '@fontsource/alexandria@5.3.1':
-    resolution: {integrity: sha512-4dSkUYNMUm0b2Nzr4wqTBI5YL3G3vlKvjA3hSdHB6Cn2iC+dLJdOQ9JnD2mkjP6tm00H20aXMpQYHqPCChtO8g==}
-
-  '@fontsource/ibm-plex-sans-arabic@5.3.0':
-    resolution: {integrity: sha512-ZZ4g+JDgQY0NqSh4o0MNWU1sHQmtcee1g++aKAwyJvZxnT5y51JXsN1cIXnaQaMd40dcbK6QFYa+Z1LbaiNuqA==}
-
-  '@fontsource/ibm-plex-sans@5.3.1':
-    resolution: {integrity: sha512-hoPG0UApEs3Ih291ylTaf0nRsX8XJOC6xixDJrjyycEUtsNaEG7u4d2YSljBtxfeMtyBJYITGZXq2ssa1J4nQA==}
+  '@fontsource/google-sans@6.0.0':
+    resolution: {integrity: sha512-mow1H7r9LRyjLw7JGnUHXBccChg3R+eZ8CrkszbRxAkptoN0yIiqZtRuB5b19F1gPXB7kbomypIvEYODAlzerQ==}
 
   '@fontsource/jetbrains-mono@5.3.0':
     resolution: {integrity: sha512-fqDfB5I9f1p1TV486aUgB9t8zP84P0O1FtQR5Ol9vjwPy+S+EIGlVYm1cvj2W5shcZMTg2nZFdVMoH5wFu8a1A==}
 
-  '@fontsource/readex-pro@5.3.1':
-    resolution: {integrity: sha512-uZZ7CV8z6CEWTXjVvNrhZ1PADbvXdZ3ZlPZxD3YZkEKvEMGVuw+IAW+tW5tH9eGWrYm6Tch0KUK3Ac6JeagEiQ==}
+  '@fontsource/montserrat@6.0.0':
+    resolution: {integrity: sha512-Xnge6RUY6niS727HstRx/dF7uBni82rzmVHiZ+zJC51fZ2hgOqU8Geppb3jkzI0oP18uIs+FzD1WSKUMvHBDcw==}
 
   '@fontsource/red-hat-mono@5.3.1':
     resolution: {integrity: sha512-ewJJJjI17rLigzVLubUK46rE7zwArQRuklFFS5NC01lAk5OZ5r03krGSY1ijHLG/SBK76qottHSH/KKgN1Ej1Q==}
-
-  '@fontsource/space-grotesk@5.3.0':
-    resolution: {integrity: sha512-ksnGizDPXIDuvqcTYTSrmZ+evx9sDlS8rp7+42BQ7wU+spt3twEoXfbJz672C+5CLg6VeUQwRy5RXshWb67LcQ==}
 
   '@griffel/core@1.21.4':
     resolution: {integrity: sha512-Pt6tjaBCOYYC76L7U5yl3r+UqOGXEbeskvYuqUsUzaVQR2ueoMErA2+bRjvVPFr8NvvhPVU+QNBqd9Deg5st2A==}
@@ -3175,19 +3157,13 @@ snapshots:
       react: 18.3.1
       tslib: 2.9.1
 
-  '@fontsource/alexandria@5.3.1': {}
-
-  '@fontsource/ibm-plex-sans-arabic@5.3.0': {}
-
-  '@fontsource/ibm-plex-sans@5.3.1': {}
+  '@fontsource/google-sans@6.0.0': {}
 
   '@fontsource/jetbrains-mono@5.3.0': {}
 
-  '@fontsource/readex-pro@5.3.1': {}
+  '@fontsource/montserrat@6.0.0': {}
 
   '@fontsource/red-hat-mono@5.3.1': {}
-
-  '@fontsource/space-grotesk@5.3.0': {}
 
   '@griffel/core@1.21.4':
     dependencies:

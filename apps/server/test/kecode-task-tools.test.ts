@@ -135,10 +135,14 @@ describe("schedule_task", () => {
   });
 });
 
-it("المحادثة السريعة بدون مشروع ما لها هالأدوات", async () => {
+it("المحادثة السريعة بدون مشروع: مهامها ومواعيدها في لوحة «عام»", async () => {
   const names = (s: Session) => kecodeToolsFor(s)!.tools.map((t) => t.name);
   expect(names(open())).toEqual(expect.arrayContaining(["add_tasks", "schedule_task"]));
   const quick = open({ scratch: true });
-  expect(names(quick)).not.toContain("add_tasks");
-  expect((await call(quick, "add_tasks", { tasks: [{ title: "x" }] })).isError).toBe(true);
+  expect(names(quick)).toEqual(expect.arrayContaining(["add_tasks", "schedule_task"]));
+  expect((await call(quick, "add_tasks", { tasks: [{ title: "زر بطان" }] })).text).toContain("general board");
+  expect((await call(quick, "schedule_task", { title: "Water the plants", time: "09:00" })).isError).toBe(false);
+  expect(readTasks("general").map((t) => t.title)).toEqual(["زر بطان"]);
+  expect(readSchedules("general").map((x) => x.title)).toEqual(["Water the plants"]);
+  expect(readTasks(scope())).toEqual([]);
 });

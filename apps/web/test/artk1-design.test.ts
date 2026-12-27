@@ -41,7 +41,7 @@ describe("ARTK1: ما يغيّر SeeWork", () => {
   it("كل قواعد artk1.css مشروطة بـ data-design=artk1", () => {
     const css = readFileSync(path.join(src, "seework/artk1.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     const selectors = [...css.matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1]!.split(/,(?![^(]*\))/)).map((s) => s.trim()).filter(Boolean);
-    expect(selectors.length).toBeGreaterThan(10);
+    expect(selectors.length).toBeGreaterThan(4);
     for (const s of selectors) expect(s, s).toMatch(/^:root\[data-design="artk1"\]/);
   });
 

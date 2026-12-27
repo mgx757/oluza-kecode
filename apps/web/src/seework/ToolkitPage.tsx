@@ -1,11 +1,12 @@
 /** مركز التخصيص: المهارات والوكلاء والأوامر وخوادم MCP والإضافات المركّبة للمحرّكات، للمستخدم وللمشروع المختار */
 import { useCallback, useEffect, useState } from "react";
-import type { ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@kecode/shared";
+import type { AppConnectorState, ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@kecode/shared";
 import { isRemoteMode } from "../deviceAuth";
 import { FIGMA_MCP, McpDialog } from "../McpDialog";
 import { serverText } from "../composerLocale";
 import { ToolkitDialog, type ToolkitOpened, type ToolkitSaved } from "../ToolkitDialog";
 import { EngineIcon } from "../icons";
+import { ConnectedApps } from "./ConnectedApps";
 import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
@@ -32,6 +33,7 @@ export function SwToolkit(props: {
   data: { dir?: string; items: ToolkitItem[] } | null;
   projects: { dir: string; name: string }[];
   current?: string;
+  apps?: AppConnectorState[] | null;
   opened?: ToolkitOpened;
   saved?: ToolkitSaved;
   connected: boolean;
@@ -70,6 +72,7 @@ export function SwToolkit(props: {
           <h1 className={`font-title text-title-lg ${TS}`}>{L.toolkit}</h1>
           <p className={`font-body text-body-md ${TV}`}>{L.toolkitSub}</p>
         </header>
+        {canEdit && <ConnectedApps apps={props.apps ?? null} connected={connected} send={send} />}
         <div className="flex flex-wrap gap-gutter-sm">
           <input type="search" dir="auto" aria-label={L.toolkitSearch} placeholder={L.toolkitSearch} value={query} onChange={(e) => setQuery(e.target.value)} className={`${FIELD} flex-1 min-w-40`} />
           <select aria-label={L.toolkitProject} value={dir} onChange={(e) => setDir(e.target.value)} className={`${FIELD} max-w-full`}>

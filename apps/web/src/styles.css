@@ -18,8 +18,8 @@
   /* ارتفاع منطقة الشعار في القائمة الجانبية = ارتفاع الشريط العلوي، فخطّاهما على سطر واحد */
   --chrome-h: 64px;
   --shadow: 0 12px 32px rgb(0 0 0 / 0.35);
-  --font: "IBM Plex Sans Arabic", "Space Grotesk", Tahoma, sans-serif;
-  --font-brand: "Space Grotesk", sans-serif;
+  --font: "SeeWork Text", Tahoma, sans-serif;
+  --font-brand: "SeeWork Text", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   color-scheme: dark;
 }
@@ -1004,12 +1004,20 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .env-live > * { flex: 2 1 0; min-block-size: 0; }
 .env-live > .turn-summary { flex: var(--env-summary, 2 1 0); }
 .env-live > .env-changes { flex-grow: 3; min-block-size: 132px; }
-.env-live > .env-switches { flex: var(--env-switches, 0 1 auto); max-block-size: 60%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }
+/* سطر تبديل المحرّك بدون ملفات */
+.env-live > .env-changes[data-empty] { flex: none; min-block-size: 0; }
+.env-changes[data-empty] > .env-scroll { display: none; }
+.env-live > .turn-tools { flex: none; margin: 0; padding-block-start: 10px; border-block-start: 1px solid var(--line); }
+.env-live > .turn-tools:first-child { padding-block-start: 0; border: 0; }
 .env-live > .env-context { flex: none; display: flex; flex-direction: column; gap: 7px; font-size: 12px; line-height: 1.5; color: var(--muted); }
-.env-context :is(header, footer) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.env-context header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .env-context strong { font-size: 13px; font-weight: 500; color: var(--ink); }
 .env-context-num { font-variant-numeric: tabular-nums; }
-.env-context-bar { block-size: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+.env-context-bar { position: relative; block-size: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
+.env-context-bar > i { position: absolute; inset-block: 0; inline-size: 2px; background: var(--ink); opacity: .55; }
+.env-context-auto { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.env-context-auto select { inline-size: auto; min-block-size: 0; block-size: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.env-context-auto option { background: var(--raised); color: var(--ink); }
 .env-context-bar > span { display: block; block-size: 100%; border-radius: inherit; background: var(--success, var(--oluza)); transition: inline-size 300ms; }
 .env-context-bar[data-near] > span { background: var(--signal); }
 .env-context-side { display: inline-flex; align-items: center; gap: 8px; }
@@ -1022,9 +1030,6 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .msg-compact::before, .msg-compact::after { content: ""; flex: 1; block-size: 1px; background: var(--line); }
 .msg-compact > span { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 80%; text-align: center; }
 .msg-compact svg { flex: none; }
-.env-switches > strong { font-size: 13px; font-weight: 500; color: var(--ink); }
-.env-switches > * { flex: none; margin: 0; }
-:root[data-skin] .env-switches > .msg.notice { margin: 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 12px; text-align: start; }
 
 /* رسالة ما وصلها رد: علامة حمراء جنبها، والسبب بالضغط */
 .msg-failed { flex: none; display: inline-flex; align-items: center; justify-content: center; inline-size: 32px; block-size: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--danger); cursor: pointer; }
@@ -1035,7 +1040,7 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .msg-failed-why p + p { margin-block-start: 6px; }
 .msg-failed:not(.warn):hover { background: var(--del-bg); }
 .msg-failed:focus-visible { outline: 2px solid var(--danger); outline-offset: 1px; }
-.msg-failed-why { max-inline-size: 78%; margin-block-start: 8px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: 12px; font-size: 13px; line-height: 1.6; color: var(--ink); }
+.msg-failed-why { scroll-margin-block: 16px; max-inline-size: 78%; margin-block-start: 8px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: 12px; font-size: 13px; line-height: 1.6; color: var(--ink); }
 
 /* فهرس الرسائل: ثابت في نص الشاشة على طرف المحادثة، والقائمة تنفتح بالماوس */
 [data-user-msg] { scroll-margin-block-start: 16px; }
@@ -1058,7 +1063,6 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .msg-rail-list [data-on] button { color: var(--ink); font-weight: 500; }
 .env-scroll { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .env-changes > .env-scroll { flex: 1 1 0; }
-.turn-summary-none { margin: 0; padding-inline: 4px; font-size: 12px; line-height: 19px; }
 .turn-summary.docked .turn-summary-head { flex: none; justify-content: space-between; padding-block-start: 12px; padding-inline: 4px; border-block-start: 1px solid var(--line); }
 .turn-summary.docked .turn-summary-head strong { font-size: 13px; font-weight: 500; }
 .turn-summary.docked .turn-summary-body { padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 19px; }
@@ -1112,7 +1116,6 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .pr-review-field { display: grid; gap: 4px; margin-block: 10px; }
 .pr-review-field input, .pr-review-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .pr-review-field textarea { resize: vertical; }
-.composer-compact-note { margin: 0; padding: 4px 10px 8px; max-width: 280px; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .mcp-steps { margin: 0 0 10px; padding-inline-start: 20px; display: grid; gap: 6px; list-style: decimal; }
 .pr-review-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 8px; }
 .pr-review-foot a { color: inherit; text-decoration: underline; }
@@ -1134,14 +1137,20 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 
 /* رسائل تنتظر دورها آخر المحادثة، بشكل رسالة المستخدم */
 .queue { display: flex; flex-direction: column; gap: 8px; }
-.packages-card .packages-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.packages-card small { overflow-wrap: anywhere; }
+.packages-card { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-block-end: 8px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); }
+.packages-text { flex: 1 1 260px; min-inline-size: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.6; }
+.packages-text strong { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.packages-kind { display: inline-block; margin-inline-start: 4px; padding: 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 9%, transparent); font-family: var(--mono, monospace); font-size: 12px; font-weight: 500; }
+.packages-actions { flex: none; display: flex; align-items: center; gap: 6px; }
 .queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .queue-item { display: flex; align-items: center; gap: 6px; }
 .queue-item p { margin: 0; }
 .queue-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .queue-files { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .queue-wait { flex: none; display: inline-flex; color: var(--muted); }
+.queue-resume { flex: none; display: inline-grid; place-items: center; inline-size: 32px; block-size: 32px; padding: 0; border: 0; border-radius: 999px; background: var(--chat-send, var(--ink)); color: var(--chat-send-ink, var(--surface)); cursor: pointer; }
+.queue-resume:disabled { opacity: .5; cursor: default; }
+.queue-resume:focus-visible { outline: 2px solid var(--chat-focus, var(--ink)); outline-offset: 2px; }
 .queue-tools { flex: none; display: inline-flex; opacity: 0; transition: opacity .12s; }
 .queue-item:hover .queue-tools, .queue-item:focus-within .queue-tools { opacity: 1; }
 @media (hover: none) { .queue-tools { opacity: 1; } }

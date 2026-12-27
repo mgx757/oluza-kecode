@@ -52,6 +52,8 @@ export type ApprovalRequest = { origin?: { sessionId?: string; subagentId?: stri
       input: Record<string, unknown>;
       /** كتابة في طرفية شغّالة، مو أمر جديد */
       stdin?: true;
+      /** بطاقة دايماً، حتى في الوصول الكامل (حذف ما يرجع من التطبيق نفسه) */
+      always?: true;
       /**
        * معرّف استدعاء الأداة عند المحرّك (tool_use_id في Claude، itemId في Codex).
        * نفس المعرّف يرجع في host.onToolDone لما تنتهي الأداة، فيربط Session الموافقة بنهاية التنفيذ

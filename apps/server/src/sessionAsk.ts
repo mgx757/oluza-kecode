@@ -108,7 +108,8 @@ export async function askApproval(s: Session, req: ApprovalRequest, ctx: Approva
     s.publish({ type: "question-request", sessionId: s.id, id, questions, ...tag });
   } else if (req.kind === "tool") {
     const waiter = s.waiters.get(id);
-    if (waiter) waiter.auto = { kind: "tool", tool, input };
+    // بدون auto ما تنقبل لحالها، حتى لو تغيّر وضع الموافقات والبطاقة مفتوحة
+    if (waiter && !req.always) waiter.auto = { kind: "tool", tool, input };
     announced = true;
     s.publish({ type: "tool-request", sessionId: s.id, request: { id, tool: req.tool, input }, ...tag });
   }

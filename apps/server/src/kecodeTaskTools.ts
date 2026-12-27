@@ -4,6 +4,8 @@ import type { KecodeToolResult, KecodeToolSpec } from "./engines/types.js";
 import { redactSecrets } from "./log.js";
 import { nextSlot, readSchedules, saveSchedule } from "./schedules.js";
 import type { Session } from "./session.js";
+import { boardName, pickBoard } from "./agentApp.js";
+import { boardOf, isGeneral } from "./taskBoards.js";
 import { addTasks, MAX_TASK_TITLE, readTasks, taskSessions, TasksError } from "./tasks.js";
 
 /**
@@ -23,12 +25,13 @@ const WHEN = "Use it only when the user asks for it in this chat, in any languag
 const NOT_THE_PROJECT = "\"Tasks\", \"the Tasks page\", \"المهام\" and \"قسم المهام\" mean Kecode's own Tasks page, even when this project is itself an app with tasks. Don't look for tasks in the project's code, database or running server unless the user names that app.";
 const DETAIL = "What to do, written for an agent that has not seen this chat: files, commands and what done looks like.";
 
-/** للمشاريع بس: المحادثة السريعة ما لها لوحة مهام */
-export const taskToolSpecs = (s: Session): KecodeToolSpec[] => (s.memory.dir ? [
+const where = (s: Session) => `Optional: another project's name or folder, or "general" for something that belongs to no project, such as a personal reminder or errand. Default: ${isGeneral(boardOf(s)) ? "general, because this chat has no project" : "this chat's project"}.`;
+
+export const taskToolSpecs = (s: Session): KecodeToolSpec[] => [
   {
     name: ADD_TASKS,
     description: [
-      "Add tasks to this project's Tasks page in Kecode. They are saved for later: the user starts, edits or deletes them there.",
+      "Add tasks to the Tasks page in Kecode. They are saved for later: the user starts, edits or deletes them there.",
       "When the user asks to add a task (\"add a task\", \"add two tasks: ...\", \"put this on the board\", \"remind me to do this later\", \"أضف مهمة\", \"ضيف لي مهمة\", \"سجّل مهمة\"), call this right away, before reading files. What follows describes the task to save, not work to do now, so don't start on it unless the user also asks for that.",
       NOT_THE_PROJECT,
       WHEN,
@@ -37,6 +40,7 @@ export const taskToolSpecs = (s: Session): KecodeToolSpec[] => (s.memory.dir ? [
     inputSchema: {
       type: "object",
       properties: {
+        project: { type: "string", description: where(s) },
         tasks: {
           type: "array",
           description: `The tasks, in order (up to ${MAX_PER_CALL}).`,
@@ -68,6 +72,7 @@ export const taskToolSpecs = (s: Session): KecodeToolSpec[] => (s.memory.dir ? [
     inputSchema: {
       type: "object",
       properties: {
+        project: { type: "string", description: where(s) },
         title: { type: "string", description: `Short title in the user's language, up to ${MAX_TASK_TITLE} characters.` },
         detail: { type: "string", description: DETAIL },
         time: { type: "string", description: "Local time on the user's computer, 24-hour HH:MM. Keep the minutes the user said: \"9 ونص\" or half past nine in the morning is 09:30, \"9 وربع\" is 09:15, \"9 إلا ربع\" is 08:45." },
@@ -79,7 +84,7 @@ export const taskToolSpecs = (s: Session): KecodeToolSpec[] => (s.memory.dir ? [
       additionalProperties: false,
     },
   },
-] : []);
+];
 
 const ok = (text: string): KecodeToolResult => ({ text, isError: false });
 const fail = (text: string): KecodeToolResult => ({ text, isError: true });
@@ -92,8 +97,9 @@ const localTime = (at: number) => {
 };
 
 export function addTasksTool(s: Session, args: Record<string, unknown>): KecodeToolResult {
-  const { scope, dir } = s.memory;
-  if (!dir) return fail("This chat has no project, so it has no Tasks page.");
+  const board = pickBoard(s, args.project);
+  if (typeof board === "string") return fail(board);
+  const { scope, dir } = board;
   const items = Array.isArray(args.tasks) ? args.tasks : [];
   if (!items.length) return fail("tasks must be a non-empty array of { title, detail? }.");
   if (items.length > MAX_PER_CALL) return fail(`Add up to ${MAX_PER_CALL} tasks at a time.`);
@@ -111,9 +117,9 @@ export function addTasksTool(s: Session, args: Record<string, unknown>): KecodeT
     const added = addTasks(scope, dir, fresh).slice(-fresh.length);
     s.log.info("أضاف الوكيل مهام من المحادثة", { data: { added: added.length, skipped } });
     s.publish({ type: "tasks-added", sessionId: s.id, id: randomUUID(), tasks: added.map(({ id, title }) => ({ id, title })) });
-    s.delegationDeps?.tasksChanged?.(s);
+    s.delegationDeps?.tasksChanged?.(board, s);
     return ok([
-      `Added to the project's Tasks page (not started):`,
+      `Added to the Tasks page, on ${boardName(board)} (not started):`,
       ...added.map((t) => `- ${t.title}`),
       ...(skipped ? [`${skipped} already there as open tasks, not added again.`] : []),
       "The user sees a card with these and can edit or delete them on the Tasks page. Confirm briefly; don't start them.",
@@ -125,9 +131,10 @@ export function addTasksTool(s: Session, args: Record<string, unknown>): KecodeT
 }
 
 export function scheduleTaskTool(s: Session, args: Record<string, unknown>, now = Date.now()): KecodeToolResult {
-  const { scope, dir } = s.memory;
-  if (!dir) return fail("This chat has no project, so it has no Tasks page.");
-  if (readTasks(scope).some((t) => t.schedule && taskSessions(t).includes(s.id))) return fail("This chat was started by a schedule, so it can't create another one. Tell the user, who can add it on the Tasks page.");
+  const board = pickBoard(s, args.project);
+  if (typeof board === "string") return fail(board);
+  const { scope, dir } = board;
+  if (s.schedule || readTasks(scope).some((t) => t.schedule && taskSessions(t).includes(s.id))) return fail("This chat was started by a schedule, so it can't create another one. Tell the user, who can add it on the Tasks page.");
   const title = text(args.title);
   if (!title) return fail("title is required.");
   const time = typeof args.time === "string" ? args.time.trim().replace(/^(\d):/, "0$1:") : "";
@@ -158,7 +165,7 @@ export function scheduleTaskTool(s: Session, args: Record<string, unknown>, now 
     const next = nextSlot(saved, now);
     s.log.info("أضاف الوكيل مهمة مجدولة من المحادثة", { data: { days: days.length, engine, approvals: saved.approvalMode } });
     s.publish({ type: "tasks-added", sessionId: s.id, id: randomUUID(), tasks: [], schedule: { id: saved.id, title: saved.title, time, days, engine, approvalMode: saved.approvalMode } });
-    s.delegationDeps?.tasksChanged?.(s);
+    s.delegationDeps?.tasksChanged?.(board, s);
     return ok([
       `Scheduled "${saved.title}": ${days.length === 7 ? "every day" : days.map((d) => DAYS[d]).join(", ")} at ${time} (this computer's time), with ${ENGINES.find((e) => e.id === engine)?.label ?? engine}.`,
       ...(next ? [`Next run: ${localTime(next)}. It is ${localTime(now)} now.`] : []),

@@ -2,9 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { ENGINE_SWITCH_PREFIX } from "@kecode/shared";
-import { failedPrompts, isEngineSwitch } from "../src/chatLayout";
-import { EngineSwitches, Feed } from "../src/Chat";
+import { ENGINE_SWITCH_PREFIX, INTERRUPTED_NOTICE } from "@kecode/shared";
+import { engineSwitched, failedPrompts, isEngineSwitch } from "../src/chatLayout";
+import { Feed } from "../src/Chat";
 import { currentMessage, MessageRail } from "../src/MessageRail";
 import { edges } from "../src/seework/ScrollStrip";
 import { SeeworkUi } from "../src/seework/ui";
@@ -36,17 +36,29 @@ describe("فشل المحرّك قبل أي رد", () => {
   });
 });
 
+describe("انقطاع الدور بسبب إعادة التشغيل", () => {
+  const cut = notice("n", INTERRUPTED_NOTICE);
+  it("علامة على آخر رسالة بدل سطر، وتروح أول ما يكمل الشغل", () => {
+    const f = failedPrompts([user("u1"), reply("r"), cut]);
+    expect([...f.warnings]).toEqual([["u1", [INTERRUPTED_NOTICE]]]);
+    expect([...f.hidden]).toEqual(["n"]);
+    const html = chat([user("u1", "سؤال"), cut]);
+    expect(html).toContain("msg-failed warn");
+    expect(html).not.toContain("انقطع الدور");
+    for (const next of [user("u2"), reply("r2")]) {
+      const after = failedPrompts([user("u1"), cut, next]);
+      expect(after.warnings.size).toBe(0);
+      expect([...after.hidden]).toEqual(["n"]);
+    }
+  });
+});
+
 describe("تبديل المحرّك", () => {
   it("في لوحة البيئة، مو وسط الرسائل", () => {
     expect([switched, notice("n", "الجلسة استُؤنفت"), user("u")].map(isEngineSwitch)).toEqual([true, false, false]);
     expect(chat([switched, user("u", "سؤال")])).not.toContain("ينتقل له سياق");
-    expect(renderToStaticMarkup(createElement(EngineSwitches, { feed: [switched, user("u")] }))).toContain("ينتقل له سياق");
-    // بعد ما ينتقل السياق يبقى السطر المختصر بس
-    const moved = { kind: "handoff", key: "h", from: "codex", to: "claude-code", messages: 1, chars: 1, text: "" } as FeedItem;
-    const after = renderToStaticMarkup(createElement(EngineSwitches, { feed: [switched, user("u"), moved] }));
-    expect(after).not.toContain("ينتقل له سياق");
-    expect(after).toContain("<details");
-    expect(renderToStaticMarkup(createElement(EngineSwitches, { feed: [user("u")] }))).toBe("");
+    const moved = (from: string, to: string) => ({ kind: "handoff", key: "h", from, to, messages: 1, chars: 1, text: "" }) as FeedItem;
+    expect([[switched], [moved("codex", "claude-code")], [moved("codex", "codex")], [user("u")]].map(engineSwitched)).toEqual([true, true, false, false]);
   });
 });
 

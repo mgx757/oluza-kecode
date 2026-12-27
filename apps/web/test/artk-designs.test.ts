@@ -48,6 +48,18 @@ const contrast = (a: Rgb, b: Rgb) => {
 };
 
 const THEMED = ["artk2", "artk4"];
+describe("شكل المحادثة", () => {
+  it("مكتوب مرة وحدة في chat.css، والتصاميم تعطي ألوان بس", () => {
+    expect(read("src/seework/chat.css")).toContain('[data-sw-msg="user"]');
+    for (const design of ["artk1", "artk2", "artk4"]) {
+      const css = read(`src/seework/${design}.css`).replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/\.sw-chat|data-sw-msg|\.command-composer|\.sw-prose|\.unmerged-bar|\.pending-approval|\.env-live/.test(m[1]!)) continue;
+        expect(m[2]!.split(";").map((d) => d.trim()).filter((d) => d && !d.startsWith("--run-")), `${design}: ${m[1]!.trim()}`).toEqual([]);
+      }
+    }
+  });
+});
 describe.each([...THEMED, ...PALETTES])("%s: الألوان والأشكال", (design) => {
   it("كل القواعد مشروطة بالتصميم، فما تغيّر غيره", () => {
     const own = design.includes(":");
@@ -85,9 +97,10 @@ describe.each([...THEMED, ...PALETTES])("%s: الألوان والأشكال", (
   });
 });
 
-it("التصاميم ما تتشابه: اللون والخلفية والزوايا وخط العناوين", () => {
+it("التصاميم ما تتشابه: اللون والخلفية والزوايا، والخط واحد للكل", () => {
   const pick = (design: string, name: string) => rules(design).map((r) => new RegExp(`--sw-${name}:\\s*([^;]+)`).exec(r.body)?.[1]).find(Boolean);
-  for (const name of ["dark-primary", "dark-background", "r-lg", "font-head"]) {
+  for (const d of THEMED) expect(pick(d, "font-head") ?? "", d).toContain('"SeeWork Text"');
+  for (const name of ["dark-primary", "dark-background", "r-lg"]) {
     const values = THEMED.map((d) => pick(d, name));
     expect(values.every(Boolean), name).toBe(true);
     expect(new Set(values).size, `${name}: ${values.join(" | ")}`).toBe(THEMED.length);
@@ -113,7 +126,7 @@ it("إطار ARTK4: كتابته مقروءة عليه وعلى بطاقاته،
   expect(Math.min(...low)).toBeGreaterThanOrEqual(4.5);
   for (const c of AVATAR_COLORS) expect(contrast([255, 255, 255], hexRgb(c)), c).toBeGreaterThanOrEqual(4.5);
   // رسالتك بيضاء على بنفسجي ثابت
-  const bubble = /\[data-sw-msg="user"\] \{[^}]*background: (#[0-9a-f]{6})/.exec(css)![1]!;
+  const bubble = /--chat-bubble: (#[0-9a-f]{6})/.exec(css)![1]!;
   expect(contrast([255, 255, 255], hexRgb(bubble))).toBeGreaterThanOrEqual(4.5);
 });
 
@@ -152,7 +165,7 @@ describe("أنماط ARTK2", () => {
   it.each(PALETTES)("%s يعطي كل متغيّرات Mocha في كل وضع، فما يبقى لون بنّي تحته", (design) => {
     for (const extra of ["", '[data-glass="on"]', '[data-theme="light"]', '[data-theme="light"][data-glass="on"]']) {
       expect(vars("artk2", extra).size, extra).toBeGreaterThan(10);
-      expect([...vars("artk2", extra)].filter((v) => !vars(design, extra).has(v)), extra).toEqual([]);
+      expect([...vars("artk2", extra)].filter((v) => !v.startsWith("--chat-") && !vars(design, extra).has(v)), extra).toEqual([]);
     }
     // وألوان Mocha المكتوبة مباشرة على العناصر: الشريط العائم وإطار مربع الكتابة
     const direct = (d: string) => rules(d).filter((r) => /#[0-9a-f]{6}/.test(r.body)).flatMap((r) => r.selectors).filter((s) => s.startsWith(rootOf(d))).map((s) => s.slice(rootOf(d).length));

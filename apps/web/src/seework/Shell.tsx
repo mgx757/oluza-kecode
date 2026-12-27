@@ -3,9 +3,11 @@
  * markup منقول من التصميم كما هو (نفس كلاسات Tailwind)، مربوط ببيانات Kecode الحقيقية.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ENGINES, isMerged, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type Engine, type EngineStatus, type SessionInfo } from "@kecode/shared";
+import { engineTrouble, fixEngine } from "../EngineAlert";
 import type { FeedItem, TasksInfo } from "../useServer";
 import type { ListEntryPreference, ListPreferences } from "../titles";
+import { hideProject, onHiddenChange, readHidden } from "../appControl";
 import { isScratch, relTime, visibleProjects, type Project } from "../sidebarModel";
 import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import type { Theme } from "../theme";
@@ -57,8 +59,10 @@ const RAIL_BOTTOM: Array<{ page: SwPage; icon: MsName; label: string }> = [
 
 export interface SwNotice {
   id: string;
-  /** غايب = إشعار إصدار جديد: يفتح لوحة التحديث */
+  /** بدون محادثة ولا محرّك = إشعار إصدار جديد: يفتح لوحة التحديث */
   sessionId?: string;
+  /** محرّك يحتاج انتباه: يفتح تسجيل دخوله أو إعداده */
+  engine?: Engine;
   tone: "warning" | "success";
   title: string;
   detail: string;
@@ -93,9 +97,17 @@ export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, Fe
 export const updateNotice = (version: string | null): SwNotice[] =>
   version ? [{ id: `update:${version}`, tone: "success", title: L.updateNotice(version), detail: L.updateNoticeDetail }] : [];
 
-/** الضغط على تنبيه: محادثته، أو لوحة التحديث */
+/** محرّك انسجّل خروجه أو وقف بمشكلة من محادثة حقيقية. المعرّف فيه وقت المشكلة، فالجديدة تطلع كتنبيه جديد */
+export const engineNotices = (statuses: EngineStatus[] = []): SwNotice[] =>
+  statuses.flatMap((s) => {
+    const title = engineTrouble(s);
+    return title ? [{ id: `engine:${s.engine}:${s.signedOut ? "out" : s.issue?.at}`, engine: s.engine, tone: "warning" as const, title, detail: L.engineNoticeDetail }] : [];
+  });
+
+/** الضغط على تنبيه: محادثته، أو المحرّك، أو لوحة التحديث */
 export function openNotice(props: Pick<ShellProps, "onSelectSession" | "onOpenUpdate">, n: SwNotice) {
   if (n.sessionId) props.onSelectSession(n.sessionId);
+  else if (n.engine) fixEngine(n.engine);
   else props.onOpenUpdate?.();
 }
 
@@ -338,22 +350,11 @@ function readOpen(): Record<string, boolean> {
   }
 }
 
-const HIDDEN_KEY = "kecode.hiddenProjects";
-
-/** المشاريع المزالة من القائمة (نفس مفتاح درج الجوال): المشروع يرجع لو صارت له جلسة جديدة */
-function readHidden(): Record<string, string[]> {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "{}");
-    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string[]>) : {};
-  } catch {
-    return {};
-  }
-}
-
 /** بيانات الشجرة (المشاريع، والمثبّتة، والمحادثات المستقلة) مشتركة بين هيكل SeeWork وARTK1 */
 export function useTreeModel(props: ShellProps) {
   const [open, setOpen] = useState(readOpen);
   const [hidden, setHidden] = useState(readHidden);
+  useEffect(() => onHiddenChange(setHidden), []);
   const pinned = (s: SessionInfo) => !!props.sessionPreferences[s.id]?.pinned;
   const projects = useMemo(
     () =>
@@ -364,13 +365,7 @@ export function useTreeModel(props: ShellProps) {
   );
   const removeProject = (p: Project) => {
     if (!window.confirm(L.removeProject(p.name))) return;
-    const next = { ...hidden, [p.key]: p.sessions.map((s) => s.id) };
-    setHidden(next);
-    try {
-      localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
-    } catch {
-      /* التخزين ممنوع */
-    }
+    hideProject(p.key, p.sessions.map((s) => s.id));
   };
   const pinnedList = props.sessions.filter(pinned);
   const chats = props.sessions.filter((s) => isScratch(s) && !pinned(s));

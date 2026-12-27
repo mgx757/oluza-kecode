@@ -19,22 +19,22 @@ describe("بطاقة حزم نسخة الجلسة", () => {
     expect(showPackagesCard(session({ ...base, running: true }, true))).toBe(true);
   });
 
-  it("زر الربط وملاحظة إصدار Node يطلعون لما ينفع الربط بس، والأمر ظاهر قبل التثبيت", () => {
+  it("«استدعاء» يطلع لما ينفع الربط بس، ونوع الحزم في العنوان، والأمر على الزر قبل التثبيت", () => {
     const can = html(session({ ...base, missing: true, linkable: true }));
-    expect(can).toContain("اربط من المشروع الأصلي");
+    expect(can).toMatch(/primary"[^>]*>استدعاء/);
+    expect(can).toMatch(/packages-kind">npm</);
     expect(can).toContain("نفس إصدار Node");
     expect(can).toContain("npm ci");
     const cannot = html(session({ ...base, missing: true }));
-    expect(cannot).not.toContain("اربط من المشروع الأصلي");
-    expect(cannot).toContain("ثبّت في النسخة");
-    expect(cannot).toContain("تذكّر اختياري لهذا المشروع");
+    expect(cannot).not.toContain("استدعاء");
+    expect(cannot).toMatch(/primary"[^>]*>تثبيت/);
   });
 
-  it("الأصل ناقصه الحزم: زر التثبيت فيه هو الأساسي، وأمره هو الظاهر", () => {
+  it("الأصل ناقصه الحزم: «استدعاء» يثبّت فيه مرة ويربط، وأمر كل زر عليه", () => {
     const share = html(session({ ...base, missing: true, shareCommand: "npm install --no-save" }));
-    expect(share).toMatch(/primary"[^>]*>ثبّت مرة في مشروعك واربط/);
-    expect(share).toContain("npm install --no-save");
-    expect(share).not.toMatch(/primary"[^>]*>ثبّت في النسخة/);
+    expect(share).toMatch(/primary"[^>]*title="[^"]*npm install --no-save"[^>]*>استدعاء/);
+    expect(share).toMatch(/title="[^"]*npm ci"[^>]*>تثبيت/);
+    expect(share).not.toMatch(/primary"[^>]*>تثبيت/);
   });
 
   it("وقت التثبيت: زر إيقاف بس. والجلسة المقطوعة تقفل الأزرار", () => {

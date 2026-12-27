@@ -1,8 +1,9 @@
-import type { ClaudeAuthInfo, Engine, EngineStatus, GitStatus, ServerEvent } from "@kecode/shared";
+import type { ClaudeAuthInfo, Engine, EngineErrorKind, EngineStatus, GitStatus, ServerEvent } from "@kecode/shared";
 import { ENGINES } from "@kecode/shared";
 import { NO_KEY_MESSAGE, type ClaudeAuth } from "./claudeAuth.js";
 import type { CustomAcpAgents } from "./engines/acp-custom.js";
 import { gitProblem } from "./engines/check.js";
+import { isSignInError, type Verdict } from "./engineWatch.js";
 import { scope } from "./log.js";
 import { markEngineFailure } from "./session.js";
 
@@ -26,7 +27,12 @@ export function applyClaudeAuth(statuses: EngineStatus[], auth: Pick<ClaudeAuth,
   });
 }
 
+/** يطلع في بطاقة المحرّك والتنبيه لما ينلغى دخوله وهو يقول «متصل» */
+export const SIGNED_OUT_MESSAGE = "انسجّل خروج هذا المحرّك أو انتهى دخوله. سجّل الدخول من جديد.";
+
 export interface EngineChecksDeps {
+  /** يسأل المحرّك فعلياً هل دخوله يشتغل. بدونه إعادة الفحص تصدّق الأداة */
+  verify?: (engine: Engine) => Promise<Verdict>;
   checkEngines: () => Promise<EngineStatus[]>;
   checkGit: () => Promise<GitStatus>;
   checkCustomEngine: (engine: Engine) => Promise<EngineStatus | null>;
@@ -46,17 +52,86 @@ export class EngineChecks {
   inflight: Promise<Extract<ServerEvent, { type: "engines-status" }>> | null = null;
   /** نتيجة الفحص الخام؛ حالة Claude تنحسب منها حسب طريقة الاتصال، وتتحدّث لما يتغيّر المفتاح أو الطريقة بدون فحص جديد */
   rawStatuses: EngineStatus[] = [];
-  /** محرّكات رفضت التشغيل لأنها تحتاج دخول بعد آخر فحص؛ إعادة الفحص تمسحها (المستخدم سجّل دخول وضغط إعادة الفحص) */
+  /** محرّكات رفضت التشغيل لأنها تحتاج دخول؛ تنمسح بدخول جديد، أو دور ناجح، أو إعادة فحص تتحقق فعلياً */
   readonly loginFailures = new Map<Engine, string>();
-  readonly withLoginFailures = (statuses: EngineStatus[]) =>
-    statuses.map((s) => (s.state === "ready" && this.loginFailures.has(s.engine) ? { ...s, state: "needs-login" as const, message: this.loginFailures.get(s.engine) } : s));
-  readonly markNeedsLogin = (engine: Engine, message: string) => {
-    if (this.loginFailures.get(engine) === message) return;
-    this.loginFailures.set(engine, message);
-    checkLog.warn("المحرّك يحتاج تسجيل دخول؛ حالته «يحتاج تسجيل دخول» لين إعادة الفحص", { engine });
+  /** آخر مشكلة لكل محرّك من محادثة حقيقية */
+  private readonly issues = new Map<Engine, { kind: EngineErrorKind; at: number }>();
+  /** آخر مرة رد المحرّك فعلياً */
+  private readonly proven = new Map<Engine, number>();
+  readonly provenRecently = (engine: Engine, ms = 30 * 60_000) => Date.now() - (this.proven.get(engine) ?? 0) < ms;
+  readonly withLoginFailures = (statuses: EngineStatus[]): EngineStatus[] =>
+    statuses.map((s) => {
+      const failed = this.loginFailures.has(s.engine);
+      const issue = this.issues.get(s.engine);
+      if (s.state === "ready" && failed) return { ...s, state: "needs-login" as const, message: this.loginFailures.get(s.engine), signedOut: true as const };
+      // الأداة نفسها قالت «مو مسجّل» بعد ما كانت تشتغل في هذا التشغيل
+      if (s.state === "needs-login" && (failed || this.wasReady.has(s.engine))) return { ...s, signedOut: true as const };
+      return s.state === "ready" && issue ? { ...s, issue } : s;
+    });
+  private readonly wasReady = new Set<Engine>();
+  private publish(): void {
+    for (const s of this.rawStatuses) if (s.state === "ready") this.wasReady.add(s.engine);
     if (!this.enginesEvent) return;
     this.enginesEvent = { ...this.enginesEvent, statuses: this.withLoginFailures(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
     this.deps.broadcast(this.enginesEvent);
+  }
+
+  /** فشل محرّك في محادثة: نشخّصه ونحدّث حالته بدون ما ينتظر أحد يفتح الإعدادات */
+  readonly noteFailure = (engine: Engine, kind: EngineErrorKind | undefined) => {
+    if (!kind) return;
+    // OpenCode: الخطأ غالباً عن مفتاح نموذج واحد، والنماذج المجانية تبقى تشتغل. Claude بمفتاح API: المفتاح من الإعدادات
+    if (kind === "invalid_credentials" && engine === "opencode") return;
+    if (isSignInError(kind)) return engine === "claude-code" && this.deps.auth.info().mode !== "claudeLogin" ? undefined : this.markNeedsLogin(engine, SIGNED_OUT_MESSAGE);
+    if (kind === "missing_dependency" || kind === "unsupported_version" || kind === "startup_failed" || kind === "engine_stopped") return void this.recheckOne(engine);
+    if (kind !== "quota_limit" && kind !== "rate_limit" && kind !== "connection_failed" && kind !== "provider_unavailable") return;
+    this.issues.set(engine, { kind, at: Date.now() });
+    this.publish();
+  };
+
+  /** المحرّك رد: أي حالة قديمة انتهت */
+  readonly noteSuccess = (engine: Engine) => {
+    this.proven.set(engine, Date.now());
+    const changed = this.loginFailures.delete(engine);
+    if (this.issues.delete(engine) || changed) this.publish();
+  };
+
+  /** دخول جديد: ننسى الفشل القديم */
+  readonly signedIn = (engine: Engine) => void this.loginFailures.delete(engine);
+
+  /** المستخدم سجّل خروجه بنفسه من Kecode: ما نطلّع له تنبيه */
+  readonly signedOutByUser = (engine: Engine) => {
+    this.loginFailures.delete(engine);
+    this.wasReady.delete(engine);
+  };
+
+  /** يعيد فحص محرّك واحد ويبث نتيجته */
+  readonly recheckOne = async (engine: Engine): Promise<void> => {
+    const recheck = this.deps.recheckEngine;
+    if (!recheck) return;
+    await (this.inflight ?? this.initialCheck).catch(() => null);
+    const status = await recheck(engine).catch((err: unknown) => {
+      checkLog.warn("تعذّرت إعادة فحص المحرّك", { engine, err });
+      return null;
+    });
+    if (!status || !this.rawStatuses.some((s) => s.engine === engine)) return;
+    this.rawStatuses = this.rawStatuses.map((s) => (s.engine === engine ? status : s));
+    this.publish();
+  };
+
+  /** يسأل المحرّك نفسه: «متصل» من الأداة ما تكفي */
+  readonly verifyOne = async (engine: Engine, trustUnknown = false): Promise<void> => {
+    const verdict = await this.deps.verify?.(engine).catch(() => "unknown" as const);
+    if (verdict === "ok") return this.noteSuccess(engine);
+    if (verdict === "signed-out") return this.noteFailure(engine, "invalid_credentials");
+    if (trustUnknown && this.loginFailures.delete(engine)) this.publish();
+  };
+
+  readonly markNeedsLogin = (engine: Engine, message: string) => {
+    if (this.loginFailures.get(engine) === message) return;
+    this.loginFailures.set(engine, message);
+    this.proven.delete(engine);
+    checkLog.warn("المحرّك يحتاج تسجيل دخول؛ حالته «يحتاج تسجيل دخول» لين دخول جديد", { engine });
+    this.publish();
   };
   // git يُفحص مع المحرّكات: بدونه نسخ الجلسات تتعطل وتشتغل الجلسات مباشرة في المجلد
   readonly runEngineCheck = () =>
@@ -64,9 +139,12 @@ export class EngineChecks {
       .then(([checked, git]) => {
         const statuses = checked.map((s) => this.keepLastReady(s));
         this.rawStatuses = statuses;
-        this.loginFailures.clear();
+        // اللي انلغى دخوله تقول أداته «متصل»: نبقيه لين نتحقق منه فعلياً بعد الرد. بدون تحقق نصدّق الأداة
+        if (this.deps.verify) for (const engine of this.loginFailures.keys()) void this.verifyOne(engine, true);
+        else this.loginFailures.clear();
+        for (const s of statuses) if (s.state === "ready") this.wasReady.add(s.engine);
         for (const s of statuses) if (s.slow) void this.recheckSlow(s.engine);
-        return (this.enginesEvent = { type: "engines-status", statuses: applyClaudeAuth(statuses, this.deps.auth), checkedAt: Date.now(), git });
+        return (this.enginesEvent = { type: "engines-status", statuses: this.withLoginFailures(applyClaudeAuth(statuses, this.deps.auth)), checkedAt: Date.now(), git });
       })
       .finally(() => (this.inflight = null)));
   /** محرّك كان جاهز وفحصه الجديد ما رد في وقته: يبقى جاهز لين تطلع نتيجة إعادة الفحص. اللي رفض التشغيل بسبب الدخول ما نعتمد جاهزيته القديمة */
@@ -101,17 +179,13 @@ export class EngineChecks {
   /** المفتاح أو الطريقة تغيّروا: نعيد حساب حالة Claude ونبثها */
   readonly refreshClaudeStatus = () => {
     this.deps.broadcast({ type: "claude-auth", info: this.deps.authInfo?.() ?? this.deps.auth.info() });
-    if (!this.enginesEvent) return;
-    this.enginesEvent = { ...this.enginesEvent, statuses: this.withLoginFailures(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
-    this.deps.broadcast(this.enginesEvent);
+    this.publish();
   };
   /** يشيل حالة محرّك من نتيجة الفحص (وكيل مضاف انحذف أو ينفحص من جديد) ويبثها */
   readonly dropStatus = (engine: Engine) => {
     this.rawStatuses = this.rawStatuses.filter((s) => s.engine !== engine);
     this.loginFailures.delete(engine);
-    if (!this.enginesEvent) return;
-    this.enginesEvent = { ...this.enginesEvent, statuses: this.withLoginFailures(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
-    this.deps.broadcast(this.enginesEvent);
+    this.publish();
   };
   /** وكيل مضاف انضاف أو تعدّل: «جاري الفحص» له، ثم فحصه وحده (بدون إعادة فحص كل المحرّكات) */
   readonly recheckCustom = async (engine: Engine) => {
@@ -121,9 +195,7 @@ export class EngineChecks {
     const status = await this.deps.checkCustomEngine(engine).catch((err: unknown) => ({ engine, state: "error" as const, message: (err as Error).message }));
     if (!status || !this.deps.agents.list().some((a) => a.id === engine)) return;
     this.rawStatuses = [...this.rawStatuses.filter((s) => s.engine !== engine), status];
-    if (!this.enginesEvent) return;
-    this.enginesEvent = { ...this.enginesEvent, statuses: this.withLoginFailures(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
-    this.deps.broadcast(this.enginesEvent);
+    this.publish();
   };
   readonly currentGitProblem = async () => {
     await this.initialCheck;
