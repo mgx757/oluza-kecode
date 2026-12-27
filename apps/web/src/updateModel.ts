@@ -24,6 +24,10 @@ export interface UpdaterBridge {
 export const updaterBridge = (): UpdaterBridge | undefined =>
   typeof window === "undefined" ? undefined : (window as Window & { seework?: SeeWorkBridge }).seework?.updater;
 
+/** الإصدار اللي ينزل لحاله: أحدث من الحالي، ومنشورة بصمته، والمستخدم ما طفّى التنزيل التلقائي */
+export const autoDownloadTarget = (info: UpdateInfo | null | undefined): { version: string; sha256: string } | null =>
+  info?.available && info.autoDownload && info.latest?.sha256 ? { version: info.latest.version, sha256: info.latest.sha256 } : null;
+
 /** سبب فشل التحديث بكلام مفهوم */
 export function updateErrorText(code: string | undefined): string {
   switch (code) {

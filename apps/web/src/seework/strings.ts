@@ -125,6 +125,7 @@ export const L = catalog({
   mergeNotesNotice: (n: number) => tx(n === 1 ? "ملاحظة للذاكرة تنتظر قرارك" : `ملاحظات للذاكرة تنتظر قرارك: ${n}`, n === 1 ? "A memory note is waiting for you" : `Memory notes waiting for you: ${n}`),
   updateNotice: (version: string) => tx(`إصدار جديد من SeeWork: ${version}`, `New SeeWork version: ${version}`),
   updateNoticeDetail: ["اضغط للتفاصيل والتحديث", "Click for details and to update"],
+  updateReadyDetail: ["نزل وجاهز. اضغط لتثبيته", "Downloaded and ready. Click to install"],
   stuckNotice: (engine: string) => tx(`ممكن يكون معلّق: ${engine}`, `May be stuck: ${engine}`),
   approvalNeeded: (engine: string) => tx(`موافقة مطلوبة: ${engine}`, `Approval needed: ${engine}`),
 

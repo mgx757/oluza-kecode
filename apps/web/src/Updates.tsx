@@ -1,10 +1,42 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ClientCommand, EngineStatus, UpdateInfo } from "@seework/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import { Ms } from "./seework/Ms";
 import { CopyButton } from "./EngineUi";
 import { Modal } from "./Modal";
-import { checkedAtText, openReleasePage, outdatedEngines, releaseDate, updateErrorText, updaterBridge, type UpdaterState } from "./updateModel";
+import { autoDownloadTarget, checkedAtText, openReleasePage, outdatedEngines, releaseDate, updateErrorText, updaterBridge, type UpdaterState } from "./updateModel";
+
+/** حالة التنزيل في عملية سطح المكتب؛ idle في المتصفح والجوال */
+function useUpdaterState(): UpdaterState {
+  const updater = updaterBridge();
+  const [state, setState] = useState<UpdaterState>({ phase: "idle" });
+  useEffect(() => {
+    if (!updater) return;
+    let live = true;
+    const off = updater.onChange((s) => setState(s));
+    void updater.state().then((s) => live && s && setState(s), () => {});
+    return () => {
+      live = false;
+      off();
+    };
+  }, [updater]);
+  return state;
+}
+
+/** ينزّل الإصدار الجديد في الخلفية ويرجّع رقمه لما يجهز للتثبيت. اللي أوقفه المستخدم أو رفضه الفحص ما ينعاد لحاله، وانقطاع الاتصال ينعاد مع التحقق الجاي */
+export function useAutoDownload(info: UpdateInfo | null): string | null {
+  const state = useUpdaterState();
+  const tried = useRef("");
+  const target = autoDownloadTarget(info);
+  useEffect(() => {
+    const updater = updaterBridge();
+    if (!updater || !target) return;
+    if (tried.current === target.version && !(state.phase === "error" && state.error === "network")) return;
+    tried.current = target.version;
+    void updater.download(target.version, target.sha256);
+  }, [target?.version, info?.checkedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  return state.phase === "ready" ? state.version ?? null : null;
+}
 
 /**
  * لوحة الإصدار الجديد: تنفتح بس لما يضغط المستخدم سطر «إصدار جديد» أو «عرض» في الإعدادات (ما تنفتح لحالها).
@@ -23,17 +55,7 @@ export function UpdatePanel(props: {
   const [openFailed, setOpenFailed] = useState(false);
   const old = outdatedEngines(props.engines);
   const updater = updaterBridge();
-  const [state, setState] = useState<UpdaterState>({ phase: "idle" });
-  useEffect(() => {
-    if (!updater) return;
-    let live = true;
-    const off = updater.onChange((s) => setState(s));
-    void updater.state().then((s) => live && s && setState(s), () => {});
-    return () => {
-      live = false;
-      off();
-    };
-  }, [updater]);
+  const state = useUpdaterState();
   if (!latest) return null;
   const date = releaseDate(latest.publishedAt);
   // بدون SHA256 منشور ما نقدر نتحقق من الملف، فيبقى التنزيل من الصفحة
@@ -178,6 +200,16 @@ export function UpdatesSection(props: { info: UpdateInfo | null; connected: bool
       <label className="check-row">
         <input type="checkbox" checked={info?.autoCheck ?? true} disabled={offline} onChange={(e) => props.send({ type: "set-update-auto", enabled: e.target.checked })} />
         {tx("تحقق تلقائيًا من وجود إصدار جديد (كل 6 ساعات)", "Automatically check for a new version (every 6 hours)")}
+      </label>
+      {updaterBridge() && (
+        <label className="check-row">
+          <input type="checkbox" checked={info?.autoDownload ?? true} disabled={offline} onChange={(e) => props.send({ type: "set-update-options", autoDownload: e.target.checked })} />
+          {tx("نزّل الإصدار الجديد تلقائيًا، والتثبيت بضغطة منك", "Download new versions automatically; you choose when to install")}
+        </label>
+      )}
+      <label className="check-row">
+        <input type="checkbox" checked={info?.beta ?? false} disabled={offline} onChange={(e) => props.send({ type: "set-update-options", beta: e.target.checked })} />
+        {tx("استقبل النسخ التجريبية", "Get beta versions")}
       </label>
       {info && (
         <p className="muted small-text" role="status">

@@ -1011,6 +1011,7 @@ export async function startServer({
     if (cmd.type === "check-updates") return void (await updates.check());
     if (cmd.type === "skip-update") return void updates.skip(cmd.version);
     if (cmd.type === "set-update-auto") return void updates.setAuto(cmd.enabled === true);
+    if (cmd.type === "set-update-options") return void updates.setOptions(cmd);
     if (cmd.type === "set-preference") return void preferences.set(cmd.key, cmd.value);
 
     if (cmd.type === "get-engine-stats") return reply({ type: "engine-stats", ...engineStats(cmd.days) });

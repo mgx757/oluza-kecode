@@ -34,6 +34,28 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("النسخ التجريبية والتنزيل التلقائي", () => {
+  const list = async (url: string) => (url.includes("per_page") ? json(200, [release("0.4.0-beta.9", { prerelease: true }), release("0.4.0-beta.10", { prerelease: true }), release("0.3.0")]) : json(200, release("0.3.0")));
+
+  it("نسخة نهائية: التجريبي مقفول، ولما ينفتح ياخذ أحدث رقم، ولما ينقفل يختفي", async () => {
+    const { c } = checker(list);
+    expect((await c.check()).latest?.version).toBe("0.3.0");
+    c.setOptions({ beta: true });
+    expect((await c.check()).latest?.version).toBe("0.4.0-beta.10");
+    c.setOptions({ beta: false });
+    expect((await c.check()).latest?.version).toBe("0.3.0");
+  });
+
+  it("اللي على نسخة تجريبية يستقبل اللي بعدها بدون ما يغيّر شي، ولو طفّاها ينحفظ اختياره", async () => {
+    const file = tmpFile();
+    const { c } = checker(list, { current: "0.4.0-beta.9", file });
+    expect(await c.check()).toMatchObject({ beta: true, autoDownload: true, available: true, latest: { version: "0.4.0-beta.10" } });
+    c.setOptions({ beta: false, autoDownload: false });
+    expect(c.info().latest).toBeUndefined();
+    expect(checker(list, { current: "0.4.0-beta.9", file }).c.info()).toMatchObject({ beta: false, autoDownload: false, available: false });
+  });
+});
+
 describe("UpdateChecker", () => {
   it("إصدار أحدث: available مع الرقم والتاريخ والملاحظات بدون سطر SHA، والـ SHA منفصل", async () => {
     const { c, f } = checker(async () => json(200, release("0.3.0")));

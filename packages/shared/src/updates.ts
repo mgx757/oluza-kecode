@@ -17,7 +17,7 @@ function parseVersion(v: string): { nums: number[]; pre: string } | null {
 
 /**
  * يقارن إصدارين x.y.z: سالب لو a أقدم. يقبل نصاً حوله كلام (مثل «codex-cli 0.162.1»)،
- * والإصدار التجريبي أقدم من نفس الرقم بدون لاحقة (1.0.0-beta.1 < 1.0.0)، ولاحقتين تتقارنان أبجدياً.
+ * والإصدار التجريبي أقدم من نفس الرقم بدون لاحقة (1.0.0-beta.1 < 1.0.0)، ولاحقتين تتقارنان جزء بجزء والأرقام كأرقام (beta.9 < beta.10).
  */
 export function compareVersions(a: string, b: string): number {
   const x = parseVersion(a), y = parseVersion(b);
@@ -29,7 +29,18 @@ export function compareVersions(a: string, b: string): number {
   if (p === q) return 0;
   if (!p) return 1;
   if (!q) return -1;
-  return p < q ? -1 : 1;
+  const [m, n] = [p.split("."), q.split(".")];
+  for (let i = 0; i < Math.max(m.length, n.length); i++) {
+    const [c, d] = [m[i], n[i]];
+    if (c === d) continue;
+    if (c === undefined) return -1;
+    if (d === undefined) return 1;
+    const [e, f] = [/^\d+$/.test(c), /^\d+$/.test(d)];
+    if (e && f) return Number(c) - Number(d);
+    if (e !== f) return e ? -1 : 1;
+    return c < d ? -1 : 1;
+  }
+  return 0;
 }
 
 /** إصدار تجريبي (فيه لاحقة بعد x.y.z مثل -beta أو -rc) */
@@ -78,11 +89,15 @@ export interface UpdateInfo {
   current: string;
   /** التحقق التلقائي (بعد 30 ثانية من التشغيل ثم كل 6 ساعات) */
   autoCheck: boolean;
+  /** تطبيق سطح المكتب ينزّل الإصدار الجديد لحاله؛ التثبيت يبقى بضغطة من المستخدم */
+  autoDownload: boolean;
+  /** يستقبل الإصدارات التجريبية (-beta و-rc) */
+  beta: boolean;
   /** فيه تحقق شغّال الحين */
   checking: boolean;
   /** آخر تحقق نجح (ملي ثانية) */
   checkedAt?: number;
-  /** آخر إصدار نهائي معروف، ولو كان أقدم أو نفس الحالي */
+  /** آخر إصدار معروف (تجريبي لو beta شغّال)، ولو كان أقدم أو نفس الحالي */
   latest?: UpdateRelease;
   /** latest أحدث من الحالي وما تخطّاه المستخدم */
   available: boolean;

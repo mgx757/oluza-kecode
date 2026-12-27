@@ -7,7 +7,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const RELEASES_REPO = "mgx757/seework-releases";
-const VERSION = /^\d+\.\d+\.\d+$/;
+// نفس صيغ العلامات في scripts/release-notes.mjs
+const VERSION = /^\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const MAX_BYTES = 1024 * 1024 * 1024;
 /** ما وصل شي لهذي المدة: نوقف التنزيل */
@@ -16,10 +17,14 @@ const IDLE_MS = 60_000;
 const installerUrl = (version) => `https://github.com/${RELEASES_REPO}/releases/download/v${version}/SeeWork-Setup.exe`;
 
 function isNewer(version, current) {
-  const a = version.split(".").map(Number);
-  const b = (/^\d+\.\d+\.\d+/.exec(current)?.[0] ?? "0.0.0").split(".").map(Number);
-  for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i];
-  return current.includes("-"); // 1.0.0 أحدث من 1.0.0-beta
+  // [x, y, z, درجة، رقم]: beta ثم rc ثم النهائي، فـ 1.0.0 أحدث من 1.0.0-beta.10، وهو أحدث من beta.9
+  const parts = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-([a-z]+)\.?(\d+)?)?/.exec(v) ?? [];
+    return [Number(m[1] ?? 0), Number(m[2] ?? 0), Number(m[3] ?? 0), !m[4] ? 2 : m[4] === "rc" ? 1 : 0, Number(m[5] ?? 0)];
+  };
+  const [a, b] = [parts(version), parts(current)];
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+  return false;
 }
 
 /** توقيع Authenticode لملف: الحالة والموقّع. المسار يمر بمتغيّر بيئة، فما ينقرأ كأمر */

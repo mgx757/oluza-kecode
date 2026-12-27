@@ -232,6 +232,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "check-updates": "remote",
   "skip-update": "local-only",
   "set-update-auto": "local-only",
+  "set-update-options": "local-only",
   // التفويض يطفى من البعيد بس، ما يشتغل
   "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads" || c.key === "autoCompact") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects" || c.key === "agentChats" || c.key === "agentApp") && c.value === false) || ((c.key === "delegationTimeoutMin" || c.key === "autoCompactAt") && typeof c.value === "number") },
   // الطرفية = صدفة مباشرة على الكمبيوتر

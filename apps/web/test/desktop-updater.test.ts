@@ -112,12 +112,14 @@ describe("التحديث من داخل تطبيق ويندوز", () => {
 
   it("إصدار أقدم أو صيغة غلط أو نسخة تطوير: ما يطلب شي من الشبكة", async () => {
     const t = await make();
-    for (const version of ["0.2.0", "0.1.9", "../x", "0.3.0/../../evil", "0.3.0-beta", ""]) {
+    for (const version of ["0.2.0", "0.1.9", "../x", "0.3.0/../../evil", "0.3.0-beta", "0.3.0-beta.1/../x", "0.2.0-beta.9", ""]) {
       expect(await t.updater.download({ version, sha256: SHA })).toMatchObject({ phase: "error", error: "unsupported" });
     }
     expect(await t.updater.download({ version: "0.3.0" })).toMatchObject({ error: "checksum" });
     expect(t.asked).toEqual([]);
     expect([mod.isNewer("0.10.0", "0.9.9"), mod.isNewer("1.0.0", "1.0.0-beta.1"), mod.isNewer("1.0.0", "1.0.0")]).toEqual([true, true, false]);
+    // التجريبي: الرقم يتقارن كرقم، وbeta قبل rc قبل النهائي
+    expect([mod.isNewer("1.0.0-beta.10", "1.0.0-beta.9"), mod.isNewer("1.0.0-rc.1", "1.0.0-beta.20"), mod.isNewer("1.0.0-beta.9", "1.0.0-beta.10"), mod.isNewer("1.0.0-beta.1", "1.0.0")]).toEqual([true, true, false, false]);
     mkdirSync(dir, { recursive: true });
     const dev = mod.createUpdater({ supported: false, currentVersion: "0.2.0", currentExe: "app.exe", dir, quit: () => {} });
     expect(await dev.download({ version: "0.3.0", sha256: SHA })).toMatchObject({ error: "unsupported" });

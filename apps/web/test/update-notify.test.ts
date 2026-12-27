@@ -14,6 +14,8 @@ const SHA = "c".repeat(64);
 const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
   current: "0.2.0",
   autoCheck: true,
+  autoDownload: true,
+  beta: false,
   checking: false,
   checkedAt: Date.UTC(2026, 11, 10, 9, 0),
   latest: { version: "0.3.0", publishedAt: "2026-12-10T08:00:00Z", notes: "### جديد\n- شي <img src=x onerror=alert(1)>", url: PAGE, sha256: SHA },

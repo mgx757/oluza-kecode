@@ -19,6 +19,8 @@ const MAX_NOTES_CHARS = 20_000;
 const MAX_SKIPPED = 50;
 
 const LATEST_URL = `https://api.github.com/repos/${RELEASES_REPO}/releases/latest`;
+/** releases/latest ما يرجّع التجريبي، فنقرا آخر الإصدارات ونختار الأحدث */
+const RECENT_URL = `https://api.github.com/repos/${RELEASES_REPO}/releases?per_page=20`;
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 /** السطر اللي يضيفه CI لآخر الملاحظات (scripts/release-notes.mjs) */
 const SHA_LINE_RE = /^SHA256 \(SeeWork-Setup\.exe\): ([0-9a-f]{64})\s*$/m;
@@ -29,6 +31,8 @@ export const updatesFile = () => path.join(userDataDir(), "updates.json");
 interface Saved {
   v: 1;
   autoCheck: boolean;
+  autoDownload: boolean;
+  beta: boolean;
   checkedAt?: number;
   latest?: UpdateRelease;
   skipped: string[];
@@ -41,8 +45,6 @@ export interface UpdateCheckerOptions {
   fetch?: typeof fetch;
   /** ملف الحالة؛ الافتراضي updatesFile() */
   file?: string;
-  /** الإصدارات التجريبية (-beta/-rc) مستبعدة افتراضياً */
-  includePrereleases?: boolean;
   now?: () => number;
 }
 
@@ -78,7 +80,6 @@ export class UpdateChecker {
   private readonly current: string;
   private readonly fetchImpl: typeof fetch;
   private readonly file: string;
-  private readonly includePre: boolean;
   private readonly now: () => number;
   private state: Saved;
   private error: string | undefined;
@@ -90,7 +91,6 @@ export class UpdateChecker {
     this.current = opts.currentVersion;
     this.fetchImpl = opts.fetch ?? fetch;
     this.file = opts.file ?? updatesFile();
-    this.includePre = opts.includePrereleases ?? false;
     this.now = opts.now ?? Date.now;
     this.state = this.load();
   }
@@ -102,11 +102,15 @@ export class UpdateChecker {
   }
 
   info(): UpdateInfo {
-    const { latest, skipped, checkedAt, autoCheck } = this.state;
+    const { skipped, checkedAt, autoCheck, autoDownload, beta } = this.state;
+    // إصدار تجريبي محفوظ من قبل ما يطفّي المستخدم الخيار: ما ينعرض
+    const latest = this.state.latest && (beta || !isPrereleaseVersion(this.state.latest.version)) ? this.state.latest : undefined;
     const available = !!latest && compareVersions(latest.version, this.current) > 0 && !skipped.includes(latest.version);
     return {
       current: this.current,
       autoCheck,
+      autoDownload,
+      beta,
       checking: !!this.inflight,
       ...(checkedAt ? { checkedAt } : {}),
       ...(latest ? { latest } : {}),
@@ -172,10 +176,25 @@ export class UpdateChecker {
     return this.emit();
   }
 
+  setOptions(o: { autoDownload?: unknown; beta?: unknown }): UpdateInfo {
+    const switched = typeof o.beta === "boolean" && o.beta !== this.state.beta;
+    if (typeof o.autoDownload === "boolean") this.state.autoDownload = o.autoDownload;
+    if (typeof o.beta === "boolean") this.state.beta = o.beta;
+    this.save();
+    log.info("تغيّرت خيارات التحديث", { data: { autoDownload: this.state.autoDownload, beta: this.state.beta } });
+    if (switched) {
+      // تحقق شغّال بالخيار القديم: نعيده بعده
+      const running = this.inflight;
+      void (running ? running.then(() => this.check()) : this.check());
+    }
+    return this.emit();
+  }
+
   private async fetchLatest(): Promise<UpdateInfo> {
+    const beta = this.state.beta;
     let res: Response;
     try {
-      res = await this.fetchImpl(LATEST_URL, {
+      res = await this.fetchImpl(beta ? RECENT_URL : LATEST_URL, {
         headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": `SeeWork/${this.current}` },
         signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
       });
@@ -205,7 +224,10 @@ export class UpdateChecker {
       log.warn("رد GitHub مو JSON صالح", { data: { reason: clip((err as Error).message, 200) } });
       return this.fail("رد GitHub غير صالح.");
     }
-    const release = parseRelease(body, this.includePre);
+    const release = (Array.isArray(body) ? body : [body])
+      .map((r) => parseRelease(r, beta))
+      .filter((r) => r !== null)
+      .sort((x, y) => compareVersions(y.version, x.version))[0];
     if (!release) {
       log.info("آخر إصدار منشور مسودة أو تجريبي أو غير صالح؛ تجاهلناه");
       return this.succeed(this.state.latest);
@@ -234,13 +256,17 @@ export class UpdateChecker {
   }
 
   private load(): Saved {
-    const fresh: Saved = { v: 1, autoCheck: true, skipped: [] };
+    // اللي ركّب نسخة تجريبية يستقبل اللي بعدها، إلا لو طفّاها
+    const onBeta = isPrereleaseVersion(this.current);
+    const fresh: Saved = { v: 1, autoCheck: true, autoDownload: true, beta: onBeta, skipped: [] };
     try {
       const raw = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Saved>;
       const latest = raw.latest && typeof raw.latest.version === "string" && VERSION_RE.test(raw.latest.version) && isAllowedReleaseUrl(raw.latest.url) ? raw.latest : undefined;
       return {
         v: 1,
         autoCheck: raw.autoCheck !== false,
+        autoDownload: raw.autoDownload !== false,
+        beta: typeof raw.beta === "boolean" ? raw.beta : onBeta,
         ...(typeof raw.checkedAt === "number" ? { checkedAt: raw.checkedAt } : {}),
         ...(latest ? { latest } : {}),
         skipped: Array.isArray(raw.skipped) ? raw.skipped.filter((v): v is string => typeof v === "string" && VERSION_RE.test(v)).slice(-MAX_SKIPPED) : [],

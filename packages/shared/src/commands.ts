@@ -279,6 +279,8 @@ type ClientCommandBody =
   | { type: "skip-update"; version: string }
   /** تشغيل أو إيقاف التحقق التلقائي؛ الرد updates */
   | { type: "set-update-auto"; enabled: boolean }
+  /** تنزيل التحديث تلقائياً، واستقبال الإصدارات التجريبية (تغييرها يعيد التحقق)؛ الناقص ما يتغيّر */
+  | { type: "set-update-options"; autoDownload?: boolean; beta?: boolean }
   /** يغيّر إعداداً عاماً (Preferences)؛ الخادم يبث preferences للجميع */
   | { type: "set-preference"; key: keyof Preferences; value: boolean | number | string }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
