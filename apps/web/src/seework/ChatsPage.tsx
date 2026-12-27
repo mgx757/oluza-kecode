@@ -2,7 +2,7 @@
  * صفحة «المحادثات»: كل محادثاتك من كل المشاريع، الأحدث أولاً ومقسومة بالأيام، مع بحث وتصفية (ينتظرك، يعمل).
  * الصف نفسه حق صفحة المشروع (ProjectChatRow)، ومعه اسم المشروع وسبب الانتظار.
  */
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { isMerged, type SessionInfo } from "@seework/shared";
 import { num } from "../sessionUi";
 import { bucketByDay, bucketLabel, isScratch, projectDir } from "../sidebarModel";
@@ -41,6 +41,30 @@ export function filterChats(sessions: readonly SessionInfo[], filter: ChatFilter
     .filter((s) => (filter === "all" || (filter === "needs" ? !isRunning(s) && !!needsWhy(s) : isRunning(s))) && (!q || text(s).toLowerCase().includes(q)));
 }
 
+/** زر البحث ثابت، والخانة تتفرّع منه بنفس حركة زر ربط GitHub. إقفالها يمسح البحث */
+function ChatSearch(props: { term: string; onTerm: (t: string) => void }) {
+  const [open, setOpen] = useState(!!props.term);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    props.onTerm("");
+    setOpen(false);
+    button.current?.focus();
+  };
+  return (
+    <div className="gh-box">
+      <button ref={button} type="button" title={L.searchChats} aria-label={L.searchChats} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} className="gh-connect">
+        <span className="gh-connect-in gh-only"><Ms n="search" className="text-[18px]" /></span>
+      </button>
+      {open && (
+        <div role="search" className="gh-form at-end" onKeyDown={(e) => e.key === "Escape" && close()}>
+          <input type="text" autoFocus dir="auto" value={props.term} onChange={(e) => props.onTerm(e.target.value)} placeholder={L.searchChats} aria-label={L.searchChats} className={`gh-input font-body text-body-md ${TS}`} />
+          <button type="button" title={L.closeSearch} aria-label={L.closeSearch} onClick={close} className={`shrink-0 inline-flex size-8 items-center justify-center rounded-full ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}><Ms n="close" className="text-[16px]" /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SwChats(props: {
   sessions: SessionInfo[];
   activeId?: string | null;
@@ -69,28 +93,22 @@ export function SwChats(props: {
   const card = artk ? "rounded-xl" : "rounded-md";
   const filters: Array<[ChatFilter, string]> = [["all", L.all], ["needs", L.waitingForYou], ["running", L.running]];
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto">
-      <div className={`mx-auto w-full max-w-[880px] space-y-gutter-md ${phone ? "p-gutter-md" : "px-gutter-xl py-gutter-lg"}`}>
-        <header className="flex items-center justify-between gap-gutter-md">
-          <h1 className={`m-0 font-headline text-headline-md ${TS}`}>{L.chats}</h1>
-          <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNew} className={`inline-flex shrink-0 items-center justify-center ${phone ? "size-11" : "size-9"} ${round} bg-light-primary dark:bg-dark-primary font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90`}>
-            <Ms n="add" className="text-[20px]" />
-          </button>
-        </header>
-        <div className="flex flex-wrap items-center gap-gutter-sm">
-          <label className={`flex min-w-[12rem] flex-1 items-center gap-gutter-sm ${phone ? "h-11" : "h-9"} px-gutter-sm ${round} border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low`}>
-            <Ms n="search" className={`text-[16px] shrink-0 ${TV}`} />
-            <input type="search" value={term} onChange={(e) => { setTerm(e.target.value); setLimit(PAGE); }} placeholder={L.searchChats} aria-label={L.searchChats} className={`min-w-0 flex-1 border-0 bg-transparent p-0 font-body text-body-md ${TS} focus:outline-none`} style={{ outline: "none" }} />
-          </label>
-          <div role="group" aria-label={L.filterChats} className="flex items-center gap-1">
-            {filters.map(([f, label]) => {
-              const n = f === "all" ? 0 : count(f);
-              return (
-                <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setLimit(PAGE); }} className={`${phone ? "h-11" : "h-9"} px-gutter-md ${round} border font-label text-label-md transition-colors ${filter === f ? `border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : `border-transparent ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}`}>
-                  {label}{n > 0 && <span className="ms-1 tabular-nums">{num(n)}</span>}
-                </button>
-              );
-            })}
+    <div data-sw-page="" className={`flex-1 min-h-0 overflow-y-auto ${phone ? "p-gutter-md" : "px-gutter-xl py-gutter-lg"}`}>
+      <h1 className="sr-only">{L.chats}</h1>
+      <div className="mx-auto w-full max-w-[1160px] space-y-gutter-lg">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterChats}>
+            {filters.map(([f, label]) => (
+              <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => { setFilter(f); setLimit(PAGE); }} className={filter === f ? `rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-md py-gutter-xs font-label text-label-sm ${TS}` : `rounded-sm px-gutter-md py-gutter-xs font-label text-label-sm ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>
+                {label} ({num(count(f))})
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-gutter-xs">
+            <ChatSearch term={term} onTerm={(t) => { setTerm(t); setLimit(PAGE); }} />
+            <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNew} className={`inline-flex shrink-0 items-center justify-center ${phone ? "size-11" : "size-9"} ${round} bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90`}>
+              <Ms n="add" className="text-[20px]" />
+            </button>
           </div>
         </div>
         {shown.length === 0 && (

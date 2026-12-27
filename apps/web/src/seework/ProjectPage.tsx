@@ -79,7 +79,7 @@ export function SwProjectPage(props: {
   const name = props.name ?? baseName(props.dir);
   const round = artk ? "rounded-lg" : "rounded-sm";
   const card = artk ? "rounded-xl" : "rounded-md";
-  const width = artk ? "max-w-[880px]" : "max-w-6xl";
+  const width = "max-w-[1160px]";
 
   return (
     <main className="flex-1 min-w-0 flex flex-col bg-light-surface dark:bg-dark-surface">

@@ -129,17 +129,35 @@
 .gh-form { position: absolute; z-index: 1; inset-block: 0; inset-inline-end: calc(100% - 22px); display: flex; align-items: center; gap: 2px; inline-size: min(400px, 44vw); padding-inline: 6px 28px; border: 1.5px solid color-mix(in srgb, var(--seework) 60%, var(--line)); border-radius: 999px; background: var(--raised); box-shadow: 0 6px 24px color-mix(in srgb, var(--seework) 18%, transparent); animation: gh-open .42s cubic-bezier(.2, 1.2, .3, 1); }
 .gh-form > * { animation: gh-in .25s .18s ease-out backwards; }
 .gh-input { flex: 1; min-inline-size: 0; block-size: 100%; padding-inline: 12px; border: 0; background: transparent; }
-.gh-input:focus { outline: none; }
+.gh-input:is(:focus, :focus-visible) { outline: none !important; box-shadow: none !important; }
 .gh-form:focus-within { border-color: var(--seework); }
 .gh-input::placeholder { color: var(--muted); }
 @media (max-width: 900px) {
   .gh-form { inset-block: calc(100% + 10px) auto; inset-inline: 0 auto; block-size: 42px; inline-size: min(340px, 82vw); padding-inline: 6px; animation-name: gh-drop; }
   .gh-form::before { content: ""; position: absolute; inset-block-start: -12px; inset-inline-start: 26px; block-size: 11px; border-inline-start: 1.5px solid var(--seework); }
+  /* الزر عند آخر الشاشة: الخانة تمتد لأولها بدل ما تطلع برا */
+  .sw-root:not(.sw-phone) .gh-form, .gh-form.at-end { inset-inline: auto 0; inline-size: min(340px, 100vw - 100px); }
+  .sw-root:not(.sw-phone) .gh-form::before, .gh-form.at-end::before { inset-inline: auto 17px; }
 }
 @keyframes gh-turn { to { --gh-turn: 360deg; } }
 @keyframes gh-open { from { inline-size: 44px; opacity: .4; } }
 @keyframes gh-drop { from { opacity: 0; transform: translateY(-14px) scale(.94); } }
 @keyframes gh-in { from { opacity: 0; } }
+
+.gh-connect-in.gh-only { inline-size: 33px; padding: 0; justify-content: center; }
+
+/* مكان شريط التمرير محجوز في كل الصفحات، فما تتحرك أطرافها بين صفحة وثانية */
+.sw-root:not(.sw-phone) :is(main.overflow-y-auto, [data-sw-page]) { scrollbar-gutter: stable; }
+
+/* الشريط الجانبي: الأيقونات تكبر حول الماوس، والاسم ينفتح من الزر */
+[data-rail-hover] button > :not(.absolute) { transition: scale .16s cubic-bezier(.2, .9, .3, 1.2); }
+.rail-hint { position: fixed; z-index: 70; pointer-events: none; display: inline-flex; align-items: center; block-size: 36px; padding-inline: 16px; border: 1.5px solid color-mix(in srgb, var(--seework) 55%, var(--line)); border-radius: 999px; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: 0 8px 26px rgb(0 0 0 / .28); }
+.rail-hint[data-side="left"] { translate: 0 -50%; transform-origin: right center; animation: rail-left .26s cubic-bezier(.2, 1.1, .3, 1); }
+.rail-hint[data-side="right"] { translate: 0 -50%; transform-origin: left center; animation: rail-right .26s cubic-bezier(.2, 1.1, .3, 1); }
+.rail-hint[data-side="below"] { translate: -50% 0; animation: rail-below .22s ease-out; }
+@keyframes rail-left { from { opacity: 0; clip-path: inset(0 0 0 100% round 999px); transform: translateX(14px); } to { clip-path: inset(-30px round 999px); } }
+@keyframes rail-right { from { opacity: 0; clip-path: inset(0 100% 0 0 round 999px); transform: translateX(-14px); } to { clip-path: inset(-30px round 999px); } }
+@keyframes rail-below { from { opacity: 0; transform: translateY(-8px) scale(.9); } }
 
 /* زر التحديث فوق «المزيد» */
 .sw-update { color: var(--seework) !important; background: color-mix(in srgb, var(--seework) 16%, transparent) !important; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--seework) 55%, transparent); animation: update-glow 2.4s ease-in-out infinite; }
@@ -148,7 +166,8 @@
 .about-update details { inline-size: 100%; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-ring, .hero-agent, .chat-hero .hero-line, .gh-connect, .gh-form, .gh-form > *, .sw-update { animation: none !important; }
+  .hero-ring, .hero-agent, .chat-hero .hero-line, .gh-connect, .gh-form, .gh-form > *, .sw-update, .rail-hint { animation: none !important; }
+  [data-rail-hover] button > * { scale: none !important; transition: none !important; }
   .chat-hero .hero-line { background-position: 50% 0; }
 }
 

@@ -226,7 +226,7 @@ export function SwTasks(props: {
   if (artk) {
     return (
       <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-        <div className="mx-auto max-w-[880px] space-y-gutter-lg">
+        <div className="mx-auto max-w-[1160px] space-y-gutter-lg">
           <div className="relative flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
             <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterTasks}>
               {tab("all", L.all)}
@@ -263,7 +263,7 @@ export function SwTasks(props: {
   }
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-      <div className="max-w-6xl mx-auto space-y-gutter-lg">
+      <div className="max-w-[1160px] mx-auto space-y-gutter-lg">
         <div className="relative flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
           <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterTasks}>
             {tab("all", L.all)}

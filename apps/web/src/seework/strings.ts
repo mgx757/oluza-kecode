@@ -31,6 +31,7 @@ export const L = catalog({
   settings: ["الإعدادات", "Settings"],
   activityLog: ["سجل النشاط", "Activity log"],
   about: ["حول", "About"],
+  closeSearch: ["إقفال البحث", "Close search"],
   aboutSub: ["التحديثات ومعلومات التطبيق", "Updates and app information"],
   updatesRow: ["التحديثات", "Updates"],
   updateNow: ["حدّث الحين", "Update now"],

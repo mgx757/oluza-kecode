@@ -28,7 +28,7 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
   );
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-      <div className="mx-auto max-w-[720px] space-y-gutter-lg">
+      <div className="mx-auto max-w-[1160px] space-y-gutter-lg">
         <header className="flex items-center gap-gutter-md">
           <SeeWorkIcon size={52} label="" />
           <div>

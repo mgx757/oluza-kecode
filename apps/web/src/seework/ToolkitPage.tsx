@@ -73,7 +73,7 @@ export function SwToolkit(props: {
   const project = !!items?.some((i) => i.scope === "project");
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-      <div className="max-w-4xl mx-auto space-y-gutter-md">
+      <div className="max-w-[1160px] mx-auto space-y-gutter-md">
         <h1 className={`font-title text-title-lg ${TS}`}>{L.toolkit}</h1>
         {canEdit && (
           <div role="group" aria-label={L.toolkit} className={`grid grid-cols-2 gap-gutter-xs rounded-xl border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low p-1`}>

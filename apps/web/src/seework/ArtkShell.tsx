@@ -23,6 +23,7 @@ import { bridge, HIDDEN_PAGES, MENU_ROW, navOn, Notifications, openNotice, Proje
 import { groupProjects } from "../sidebarModel";
 import { serverText } from "../composerLocale";
 import { ChatMenu, RenameField, UpdateButton } from "./artkShared";
+import { RailHover } from "./RailHover";
 
 /* ===== كلاسات التصميم (ARTK1) ===== */
 const HDR_BTN = "inline-flex size-8 items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -330,7 +331,7 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
   );
   return (
     <aside aria-label={L.unifiedSidebar} data-sw-glass="tree" className={`w-60 shrink-0 ${PANEL}`}>
-      <nav aria-label={L.sections} className={`p-gutter-sm flex items-center gap-1 border-b ${HAIR}`}>
+      <nav aria-label={L.sections}><RailHover axis="x" className={`p-gutter-sm flex items-center gap-1 border-b ${HAIR}`}>
         <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNewChat} className={NAV_BTN}>
           <Ms n="add_comment" className="text-[18px] text-light-primary dark:text-dark-primary" />
         </button>
@@ -338,7 +339,7 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
           <Ms n="search" className="text-[18px]" />
         </button>
         {NAV.filter((n) => artkShown(n.page)).map(nav)}
-      </nav>
+      </RailHover></nav>
       <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
         {(pinnedProjects.length > 0 || pinnedList.length > 0) && (
           <section aria-label={L.pinnedChats} className="space-y-gutter-xs">

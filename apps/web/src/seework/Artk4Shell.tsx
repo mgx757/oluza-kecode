@@ -18,6 +18,7 @@ import { bridge, navOn, useTreeModel, WindowControls, type ShellProps } from "./
 import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, ThemeButton, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { chatState, type ChatState } from "./chatState";
+import { RailHover } from "./RailHover";
 import { ScrollStrip, tabWidth } from "./ScrollStrip";
 import { avatarColors, entryChat, initials, railGroups, type RailGroup } from "./artk4Projects";
 
@@ -71,7 +72,7 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
     if (current && activeId) last.current[current.key] = activeId;
   }, [current?.key, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="w-[68px] shrink-0 flex flex-col items-center">
+    <RailHover className="w-[68px] shrink-0 flex flex-col items-center">
       <button type="button" title={L.allProjects} aria-label={L.allProjects} onClick={() => props.onPage("projects")} className={`h-14 w-full shrink-0 inline-flex items-center justify-center`} data-sw-logo=""><SeeWorkIcon size={36} label="" /></button>
       <nav aria-label={L.projectRail} data-artk4-rail="" className="flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-gutter-sm py-1">
         {props.groups.map((g) => {
@@ -99,7 +100,7 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
         <UpdateButton update={props.update} className={FRAME_BTN} />
         <MoreMenu {...props} beside className={FRAME_BTN}><Ms n="menu" className="text-[18px]" /></MoreMenu>
       </nav>
-    </div>
+    </RailHover>
   );
 }
 
