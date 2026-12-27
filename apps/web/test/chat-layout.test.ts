@@ -31,8 +31,11 @@ describe("فشل المحرّك قبل أي رد", () => {
     const html = chat([user("u1", "سؤال"), error("e1")]);
     expect(html).toContain("msg-failed");
     expect(html).not.toContain("engine-error-message");
-    expect(chat([user("u1", "سؤال"), reply("r"), error("e1")])).toContain("engine-error-message");
-    expect(chat([user("u1", "سؤال"), error("e1")], false)).toContain("engine-error-message");
+    // فشل بعد ما بدأ الوكيل: علامة مكان ما توقف، والسبب مقفول لين تضغطها
+    for (const page of [chat([user("u1", "سؤال"), reply("r"), error("e1")]), chat([user("u1", "سؤال"), error("e1")], false)]) {
+      expect(page).toContain("alert-mark");
+      expect(page).not.toContain("engine-error-message");
+    }
   });
 });
 

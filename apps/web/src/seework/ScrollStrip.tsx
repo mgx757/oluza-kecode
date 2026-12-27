@@ -9,6 +9,14 @@ import { L } from "./strings";
 /** أقل من كذا ضغطة مو سحب */
 const DRAG_PX = 6;
 
+/** ثمان تبويبات تعبّي العرض، ومن التاسع يبدأ التمرير. الأقل من ثمان بنفس العرض */
+export const TABS_ON_SCREEN = 8;
+/** عرض التبويب من عرض الشريط (cqi)؛ gap بين التبويبات، وafter = اللي جنبها في نفس الشريط (زر محادثة جديدة) */
+export const tabWidth = (count: number, gap: number, after: number): string => {
+  const arrows = count > TABS_ON_SCREEN ? 2 * 36 : 0;
+  return `max(88px, calc((100cqi - ${gap * (TABS_ON_SCREEN - 1) + after + arrows}px) / ${TABS_ON_SCREEN}))`;
+};
+
 export function edges(el: { scrollLeft: number; scrollWidth: number; clientWidth: number }): { over: boolean; start: boolean; end: boolean } {
   const at = Math.abs(el.scrollLeft);
   const max = el.scrollWidth - el.clientWidth;
@@ -72,7 +80,7 @@ export function ScrollStrip(props: {
     </button>
   );
   return (
-    <div className="sw-nodrag min-w-0 flex items-center">
+    <div className="sw-nodrag min-w-0 flex items-center [&>button]:shrink-0">
       {at.over && arrow(-1, L.tabsBefore, at.start)}
       <div
         ref={strip}

@@ -51,6 +51,7 @@ import "./seework/palettes.css";
 import "./seework/seework.css";
 import "./seework/glass.css";
 import "./seework/chat.css";
+import { AlertMark } from "./AlertMark";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import { useBrowserView } from "./BrowserPanel";
@@ -289,17 +290,20 @@ export function App() {
   const chatContent = (
     <>
         {(localError || lastError) && (
-        <div className="app-error" role="alert">
-          {localError
-            ? <EngineErrorMessage kind={localError.kind} engine={localError.engine} />
-            : lastError?.engineFailure
-              ? <EngineErrorMessage message={lastError.message} />
-              : <span>{serverText(lastError?.message)}</span>}
-          {localError && (
-            <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Dismiss")} onClick={start.clearLocalError}>
-              <IconClose size={16} />
-            </button>
-          )}
+        // محرّك رفض يبدأ بعد ضغطتك: السبب مفتوح لأنه رد عليها. غيره علامة بس
+        <div className="app-error" key={localError ? `${localError.engine}:${localError.kind}` : lastError?.message}>
+          <AlertMark open={!!localError} label={tx("فيه مشكلة: عرض السبب", "There’s a problem: show why")}>
+            {localError
+              ? <EngineErrorMessage kind={localError.kind} engine={localError.engine} />
+              : lastError?.engineFailure
+                ? <EngineErrorMessage message={lastError.message} />
+                : <p>{serverText(lastError?.message)}</p>}
+            {localError && (
+              <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Dismiss")} onClick={start.clearLocalError}>
+                <IconClose size={16} />
+              </button>
+            )}
+          </AlertMark>
         </div>
       )}
       {active ? (

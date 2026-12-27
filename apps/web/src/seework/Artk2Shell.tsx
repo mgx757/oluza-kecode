@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@seework/shared";
 import { Ms } from "./Ms";
-import { IconGlobe } from "../icons";
+import { IconGlobe, SeeWorkIcon } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { ariaShortcut, shortcutLabel } from "../shortcuts";
@@ -17,7 +17,7 @@ import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
 import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, useChatMenu, useSearchKey } from "./artkShared";
 import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
-import { ScrollStrip } from "./ScrollStrip";
+import { ScrollStrip, tabWidth } from "./ScrollStrip";
 
 const ROUND = `inline-flex size-9 shrink-0 items-center justify-center rounded-full ${MUTED} ${HOVER} disabled:opacity-40 disabled:pointer-events-none`;
 const ROUND_ON = "inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container";
@@ -108,28 +108,29 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
   const shown = tabs.flatMap((id) => props.sessions.find((s) => s.id === id) ?? []);
   return (
     <header data-sw-glass="bar" className={`relative z-20 h-14 shrink-0 px-gutter-md flex items-center gap-gutter-sm${frameless ? " sw-drag" : ""}`}>
-      <button type="button" aria-label={L.allProjects} title={L.allProjects} data-artk2-logo="" onClick={() => props.onPage("projects")} className="size-9 shrink-0 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-display text-title-md inline-flex items-center justify-center">S</button>
+      <button type="button" aria-label={L.allProjects} title={L.allProjects} data-artk2-logo="" onClick={() => props.onPage("projects")} className="size-9 shrink-0 inline-flex items-center justify-center"><SeeWorkIcon size={34} label="" /></button>
       <div className="flex items-center" role="group" aria-label={L.navHistory}>
         <button type="button" title={L.back} aria-label={L.back} disabled={!props.canBack} className={ROUND} onClick={props.onBack}><Ms n="chevron_right" className="text-[18px] ms-flip" /></button>
         <button type="button" title={L.forward} aria-label={L.forward} disabled={!props.canForward} className={ROUND} onClick={props.onForward}><Ms n="chevron_left" className="text-[18px] ms-flip" /></button>
       </div>
+      <div className="flex-1 min-w-0 flex items-center gap-gutter-xs [container-type:inline-size]">
       <ScrollStrip strip={strip} label={L.openChats} mark="data-artk2-tabs" buttonClass={ROUND} className="flex items-center gap-gutter-xs">
         {shown.map((s) => {
           const on = onChat && s.id === activeId;
           const title = props.titleOf(s);
           const state = chatState(s);
           return (
-            <div key={s.id} onAuxClick={(e) => e.button === 1 && close(s.id)} onContextMenu={chatMenu.on(s)} className={`group relative h-9 flex items-center rounded-full ps-gutter-md shrink-0 w-44 ${renaming === s.id && !on ? "pe-gutter-md" : on ? "pe-1 bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `pe-1 ${MUTED} ${HOVER}`}`}>
+            <div key={s.id} onAuxClick={(e) => e.button === 1 && close(s.id)} onContextMenu={chatMenu.on(s)} style={{ width: tabWidth(shown.length, 4, 40) }} className={`group relative h-9 flex items-center rounded-full ps-gutter-sm xl:ps-gutter-md shrink-0 ${renaming === s.id && !on ? "pe-gutter-md" : on ? "pe-gutter-sm bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `pe-1 ${MUTED} ${HOVER}`}`}>
               {renaming === s.id ? (
                 <RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(null)} className={`flex-1 min-w-0 h-7 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} />
               ) : (
                 <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="h-full flex-1 min-w-0 flex items-center gap-gutter-sm">
                   <span className={`size-2 shrink-0 rounded-full ${DOT[state]}`} aria-hidden="true" />
-                  <span className="truncate font-label text-label-lg"><bdi>{title}</bdi></span>
+                  <span dir="auto" className="truncate font-label text-label-lg">{title}</span>
                   {state !== "idle" && <span className="sr-only">{stateLabel(state)}</span>}
                 </button>
               )}
-              <button type="button" title={L.closeTab(title)} aria-label={L.closeTab(title)} onClick={() => close(s.id)} className={`size-6 shrink-0 inline-flex items-center justify-center rounded-full ${on ? "ms-1 hover:bg-black/10 dark:hover:bg-white/10" : TAB_CLOSE}`}>
+              <button type="button" title={L.closeTab(title)} aria-label={L.closeTab(title)} onClick={() => close(s.id)} className={`size-6 shrink-0 inline-flex items-center justify-center rounded-full ${TAB_CLOSE}`}>
                 <Ms n="close" className="text-[13px]" />
               </button>
             </div>
@@ -138,7 +139,7 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
       </ScrollStrip>
       {chatMenu.menu}
       <button type="button" title={L.newChat} aria-label={L.newChat} className={ROUND} onClick={props.onNewChat}><Ms n="add" className="text-[19px]" /></button>
-      <div className="flex-1" />
+      </div>
       <ChatTools {...props} />
       <NoticeBell {...props} className={ROUND} />
       <ThemeButton theme={props.theme} onTheme={props.onTheme} className={ROUND} />

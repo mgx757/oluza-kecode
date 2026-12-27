@@ -79,5 +79,8 @@ describe("المتابعة لآخر المحادثة", () => {
     expect(stickAfterScroll({ top: 900, height: 2000 }, { top: 1100, height: 2000, view: 500 })).toBeNull();
     // المحتوى قصر (بطاقة انطوت): مو المستخدم اللي طلع
     expect(stickAfterScroll({ top: 1500, height: 2600 }, { top: 1300, height: 2300, view: 500 })).toBeNull();
+    // المحادثة تنفتح والمستخدم ما لمسها: تمرير لفوق مو منه، فما يوقف المتابعة
+    expect(stickAfterScroll({ top: 900, height: 2000 }, { top: 300, height: 2600, view: 400 }, true)).toBeNull();
+    expect(stickAfterScroll({ top: 900, height: 2000 }, { top: 300, height: 2600, view: 400 })).toBe(false);
   });
 });

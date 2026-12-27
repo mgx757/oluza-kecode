@@ -1,6 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+// الخطأ خلف علامة «!»: نعرضه مفتوح عشان نشوف أزراره
+vi.mock("../src/AlertMark", () => ({ AlertMark: (p: { children: unknown }) => p.children }));
 import { Feed } from "../src/Chat";
 import { retryableError } from "../src/TurnStatus";
 import type { FeedItem } from "../src/useServer";
