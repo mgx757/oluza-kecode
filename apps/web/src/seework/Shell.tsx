@@ -70,8 +70,8 @@ export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, Fe
 }
 
 /** إشعار إصدار جديد في الجرس؛ version من notifyVersion (null = ما فيه، أو تأجّل) */
-export const updateNotice = (version: string | null): SwNotice[] =>
-  version ? [{ id: `update:${version}`, tone: "success", title: L.updateNotice(version), detail: L.updateNoticeDetail }] : [];
+export const updateNotice = (version: string | null, ready = false): SwNotice[] =>
+  version ? [{ id: `update:${version}${ready ? ":ready" : ""}`, tone: "success", title: L.updateNotice(version), detail: ready ? L.updateReadyDetail : L.updateNoticeDetail }] : [];
 
 /** محرّك انسجّل خروجه أو وقف بمشكلة من محادثة حقيقية. المعرّف فيه وقت المشكلة، فالجديدة تطلع كتنبيه جديد */
 export const engineNotices = (statuses: EngineStatus[] = []): SwNotice[] =>

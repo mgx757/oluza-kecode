@@ -11,7 +11,7 @@ import { IconClose } from "./icons";
 import { turnMark } from "./delivery";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { PairRequestDialog, RemoteIndicator } from "./RemoteAccess";
-import { UpdatePanel } from "./Updates";
+import { UpdatePanel, useAutoDownload } from "./Updates";
 import { notifyVersion, remindLaterVersion, setRemindLater } from "./updateModel";
 import { lastModel, modelsFor } from "./models";
 import { activeWorktree, lsGet, lsSet } from "./sessionUi";
@@ -105,6 +105,7 @@ export function App() {
   /** «ذكّرني لاحقاً» لإصدار: الإشعار يختفي لين إعادة التشغيل */
   const [remindLater, setRemindLaterState] = useState(remindLaterVersion);
   const updateVersion = notifyVersion(server.updates, remindLater);
+  const updateReady = useAutoDownload(server.updates);
   /** صفحة الاستهلاك؛ sessionId = فُتحت بـ /usage من جلسة (صف الجلسة ومشروعها) */
   const [usageOpen, setUsageOpen] = useState<{ sessionId?: string } | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
@@ -469,7 +470,7 @@ export function App() {
           design={design}
           onDesign={setDesign}
           tasks={server.tasks}
-          notices={[...(mobile ? [] : [...updateNotice(updateVersion), ...engineNotices(server.engines?.statuses)]), ...pendingNotices(list, feeds, lost, titleOf)]}
+          notices={[...(mobile ? [] : [...updateNotice(updateVersion, updateReady === updateVersion), ...engineNotices(server.engines?.statuses)]), ...pendingNotices(list, feeds, lost, titleOf)]}
           onOpenUpdate={() => setUpdateOpen(true)}
           chatTools={active && swPage === "chat" ? {
             changes: showChanges,

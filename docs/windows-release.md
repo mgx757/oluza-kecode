@@ -8,6 +8,32 @@
 - `pnpm desktop:build` يبني النسخة الموقّعة في `.desktop-release/signed/`. شغّله من Windows مع `WIN_CSC_LINK` و`WIN_CSC_KEY_PASSWORD` لشهادة PFX، أو `SEEWORK_SIGN_CERT_SHA1` لاختيار شهادة مزوّدة بمفتاح خاص من مخزن شهادات Windows. يتحقق البناء من أن توقيع Authenticode موثوق وله طابع زمني.
 - في GitHub، استخدم بيئة `windows-signing` مع `WIN_CSC_LINK` لشهادة PFX مرمّزة بـ Base64 و`WIN_CSC_KEY_PASSWORD` لكلمة مرورها. قَيّد البيئة بعلامات الإصدار `v*` حسب سياسة المستودع. عند رفع علامة إصدار، يرفع CI المثبّت الموقّع إلى نتائج التشغيل بعد اجتياز الاختبارات والفحص والتحقق من التوقيع. بعدها ينشر الإصدار في المستودع العام `mgx757/seework-releases` (القسم التالي).
 
+### اختيار الشهادة
+
+من 1 يونيو 2023 لازم المفتاح الخاص يكون في جهاز آمن أو خدمة سحابية، والشركات ما عاد تعطي ملف PFX لشهادة جديدة ([شرح SSL.com](https://www.ssl.com/guide/which-digital-certificates-require-a-hardware-token-or-hsm/)). يعني `WIN_CSC_LINK` يصلح لشهادة قديمة بس، والجديدة تمشي على `SEEWORK_SIGN_CERT_SHA1`: برنامج الشركة يعرض الشهادة في مخزن ويندوز، والبناء يختارها ببصمتها.
+
+| الخيار | يناسب | انتبه |
+|---|---|---|
+| [SSL.com](https://ssl.com/products/software-integrity/code-signing/iv/) مع eSigner | فرد أو شركة، ويشتغل من CI | اشتراك التوقيع السحابي [له سعر لحاله](https://ssl.com/guide/esigner-pricing-for-code-signing/) غير الشهادة |
+| [Certum](https://shop.certum.eu/code-signing.html) مع SimplySign | فرد أو شركة، والتوقيع من جهازك | شهادة Open Source للمشاريع المفتوحة بس |
+| [Azure Artifact Signing](https://learn.microsoft.com/windows/apps/package-and-deploy/code-signing-options) | شركات أمريكا وكندا والاتحاد الأوروبي وبريطانيا | الأفراد في أمريكا وكندا بس. ويحتاج إعداد توقيع مختلف في `prepare.cjs` |
+| [SignPath Foundation](https://signpath.org/terms) | مشروع برخصة مفتوحة معتمدة | مجاني، والناشر يطلع باسمهم مو باسمك |
+
+تأكد من الشركة قبل الدفع إنها تقبل التحقق من بلدك. وأي شهادة جديدة ممكن يطلع معها تحذير SmartScreen لين تنبني سمعتها.
+
+### التوقيع والنشر من جهازك
+
+لشهادة تحتاج تأكيد منك مع كل توقيع. افتح برنامج الشركة وسجّل دخولك، ثم:
+
+```powershell
+$env:SEEWORK_SIGN_CERT_SHA1 = '<بصمة الشهادة، 40 حرف>'
+pnpm desktop:build
+pwsh scripts/publish-release.ps1 -Tag v1.0.0 -DryRun   # يفحص بس
+pwsh scripts/publish-release.ps1 -Tag v1.0.0           # ينشر
+```
+
+السكربت يرفض المثبّت لو توقيعه غير صالح أو بدون ختم وقت، وينشر بحساب `gh` المسجّل في جهازك. لا ترفع علامة `v*` لنفس الإصدار، لأن CI بيحاول يوقّع وينشر هو كمان.
+
 ## نشر الإصدار العام وإشعار التحديث
 
 إصدارات التطبيق ما تنقرأ من مستودع الكود، عشان تشتغل حتى لو صار خاص. لذلك ينشر CI كل إصدار في المستودع العام `mgx757/seework-releases`، والتطبيق يقرأ `releases/latest` منه بدون أي token. التطبيق يشعر المستخدم بالإصدار الجديد، ويقدر ينزّله ويثبّته من داخله (التفاصيل تحت).
@@ -16,7 +42,7 @@
 
 1. يحسب SHA256 للمثبّت ويكتبه في `SeeWork-Setup.exe.sha256`.
 2. يشغّل `scripts/release-notes.mjs`، وهو يرفض النشر لو العلامة مو بصيغة `vX.Y.Z` أو `vX.Y.Z-beta.N` أو `vX.Y.Z-rc.N`، أو لو رقمها يختلف عن `version` في `package.json`، أو لو ما فيه قسم `## [X.Y.Z]` في `CHANGELOG.md`.
-3. ينشئ GitHub Release بنفس اسم العلامة ويرفع عليه `SeeWork-Setup.exe` و`SeeWork-Setup.exe.sha256`، والملاحظات هي قسم الإصدار من `CHANGELOG.md` ومعه سطر SHA256. العلامات اللي فيها `-beta` أو `-rc` تُنشر كـ prerelease، والتطبيق يتجاهلها، و`releases/latest` ما يرجّعها أصلًا.
+3. ينشئ GitHub Release بنفس اسم العلامة ويرفع عليه `SeeWork-Setup.exe` و`SeeWork-Setup.exe.sha256`، والملاحظات هي قسم الإصدار من `CHANGELOG.md` ومعه سطر SHA256. العلامات اللي فيها `-beta` أو `-rc` تُنشر كـ prerelease، وما توصل إلا للي على نسخة تجريبية أو فعّل «استقبل النسخ التجريبية».
 
 لو فشل التوقيع أو التحقق منه ما يُنشأ إصدار. ولو فشلت خطوة النشر نفسها (token منتهي مثلًا)، يبقى المثبّت الموقّع في نتائج التشغيل: جدّد الـ token وأعد تشغيل الـ job.
 
@@ -28,7 +54,7 @@
 - توقيع Authenticode صالح وعليه ختم وقت.
 - لو النسخة المثبّتة موقّعة: الموقّع (Subject) نفسه بالضبط. تغيير اسم صاحب الشهادة يعني إن المستخدمين يثبّتون ذاك الإصدار يدوياً مرة وحدة.
 
-الإصدارات التجريبية (`-beta` و`-rc`) ما تنزل من هنا. ولأن الشرط توقيع صالح، التحديث من داخل التطبيق ما يشتغل قبل توفر شهادة.
+الإصدار الجديد ينزل لحاله في الخلفية ويتحقق منه، والتثبيت دايماً بضغطة من المستخدم. يتطفّى من الإعدادات ← التحديثات. ولأن الشرط توقيع صالح، التحديث من داخل التطبيق ما يشتغل قبل توفر شهادة.
 
 ### قبل أول إصدار
 
@@ -53,7 +79,7 @@
 2. **Resource owner**: `mgx757`. **Expiration**: تاريخ محدد (90 يوم مثلًا). لا تختار «No expiration».
 3. **Repository access**: «Only select repositories»، واختر `mgx757/seework-releases` **فقط**.
 4. **Permissions** ← Repository permissions ← **Contents: Read and write**. ما تحتاج غيرها (Metadata: Read تنضاف تلقائيًا).
-5. انسخ الـ token، وأضفه في المستودع الخاص: Settings ← Environments ← `windows-signing` ← Environment secrets ← Add secret، بالاسم `SEEWORK_RELEASES_TOKEN`. **لا تضيفه** في Repository secrets: البيئة مقيّدة بعلامات `v*`، فما يوصل للـ token أي فرع أو طلب دمج.
+5. انسخ الـ token، وأضفه في مستودع الكود: Settings ← Environments ← `windows-signing` ← Environment secrets ← Add secret، بالاسم `SEEWORK_RELEASES_TOKEN`. **لا تضيفه** في Repository secrets: البيئة مقيّدة بعلامات `v*`، فما يوصل للـ token أي فرع أو طلب دمج.
 6. لا تحطه في الكود ولا في التطبيق. التطبيق يقرأ المستودع العام بدون مصادقة.
 
 **التجديد**
