@@ -16,6 +16,8 @@ const PRIVILEGES = { standard: true, secure: true, supportFetchAPI: true };
 function useExistingData(app) {
   const now = app.getPath("userData");
   const old = path.join(app.getPath("appData"), OLD_NAME);
+  // مجلد محدد يدوياً (--user-data-dir) يبقى مثل ما طُلب، ولا نفتح به البيانات الحقيقية
+  if (path.dirname(now) !== path.dirname(old)) return;
   if (!existsSync(path.join(now, "data")) && existsSync(path.join(old, "data"))) app.setPath("userData", old);
 }
 

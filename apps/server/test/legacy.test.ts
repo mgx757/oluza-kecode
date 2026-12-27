@@ -96,6 +96,16 @@ describe("تطبيق سطح المكتب", () => {
     expect(b.setPath).not.toHaveBeenCalled();
   });
 
+  it("مجلد محدد يدوياً ما يتحوّل للبيانات القديمة", () => {
+    const root = tmp();
+    mkdirSync(path.join(root, OLD, "data"), { recursive: true });
+    const a = app(root);
+    a.setPath("userData", path.join(tmp(), "SeeWork"));
+    a.setPath.mockClear();
+    legacy.useExistingData(a);
+    expect(a.setPath).not.toHaveBeenCalled();
+  });
+
   it("فشل نقل إعدادات الواجهة ما يوقف التشغيل، ويرجع يحاول المرة الجاية", async () => {
     const root = tmp();
     mkdirSync(path.join(root, OLD, "data"), { recursive: true });
