@@ -22,7 +22,7 @@
 - [x] **2. أساس المحرّكات:** Provider Core (تعريف كل محرّك في مكان واحد بدل ذكر اسمه في ملفات كثيرة)، ثم GitHub Copilot وKiro جاهزين، ثم اختبارات Provider Replay
 - [x] **3. فرق للمستخدم:** تحديد عنصر في المتصفح والتعليق عليه، ثم GitHub Issues (تحويل Issue لمهمة)
 - [x] **4. توسّع العملاء:** Codex بمفتاح API، ومخزن أسرار للمشاريع
-- [ ] **5. تنظيف داخلي:** فصل الحالة والاتصال عن React على دفعات، وتقسيم `packages/shared`
+- [x] **5. تنظيف داخلي:** فصل الحالة والاتصال عن React، وتقسيم `packages/shared`. `packages/shared` صار 23 ملف، والاتصال وحالته في `serverClient.ts` و`feedState.ts` بدون React، وعرض المحادثة في `SessionView.tsx`، وخطوات بدء المحادثة في `startRules.ts` و`useStartChat.ts`، ونوافذها في `StartDialogs.tsx` و`SessionDialogs.tsx`
 
 **بعد 1.0:** Typed Authenticated RPC، ثم SDK للتوسعات، ثم SSH والأجهزة المتعددة وسياسات المؤسسات. وACP v2 لما يثبت.
 

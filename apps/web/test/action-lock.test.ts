@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { emptyUsage, type AskQuestion, type SessionInfo } from "@seework/shared";
-import { SessionView } from "../src/App";
+import { SessionView } from "../src/SessionView";
 import { FeedEntry } from "../src/Chat";
 import { ACK_TIMEOUT_MESSAGE, LOST_BEFORE_ACK_MESSAGE, NOT_SENT_MESSAGE, OFFLINE_MESSAGE, PromptTracker, sendIfOpen } from "../src/promptAck";
 import type { Decision, FeedItem } from "../src/useServer";
