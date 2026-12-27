@@ -469,7 +469,7 @@ export class AcpAdapter implements EngineAdapter {
         conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.18" },
+          clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.19" },
         }),
         INIT_TIMEOUT_MS,
         `${this.spec.label} ما رد على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,
