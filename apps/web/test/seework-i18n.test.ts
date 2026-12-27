@@ -39,7 +39,7 @@ const BILINGUAL: Record<string, string[]> = {
   "TrustDialog.tsx": ["MCP_STATE_LABEL", "HOOK_WHEN", "TrustDialog"],
   "CodeList.tsx": ["KIND"],
   "updateModel.ts": ["checkedAtText"],
-  "useServer.ts": ["LOST_MESSAGE", "DELETE_UNCONFIRMED_MESSAGE", "event"],
+  "feedState.ts": ["LOST_MESSAGE", "DELETE_UNCONFIRMED_MESSAGE", "event"],
   "Workspace.tsx": ["STATUS_LETTERS", "STATUS_NAMES", "SHELL_NOTE"],
 };
 /** الكتالوج نفسه، وصفحة معاينة التصميم (وضع التطوير بس) */
