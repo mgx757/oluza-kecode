@@ -6,7 +6,8 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { ENGINES, isMerged, type SessionInfo } from "@kecode/shared";
-import type { FeedItem } from "../useServer";
+import type { EngineStatsData, FeedItem } from "../useServer";
+import { EngineResults } from "./EngineResults";
 import { folderName, isScratch, projectDir } from "../sidebarModel";
 import { requestCommand, requestPath } from "../risk";
 import { EngineIcon } from "../icons";
@@ -153,6 +154,9 @@ export function SwActivity(props: {
   titleOf: (s: SessionInfo) => string;
   loadHistory: (id: string) => void;
   onOpen: (page: SwPage, sessionId?: string) => void;
+  stats: EngineStatsData | null;
+  connected: boolean;
+  onStats: (days: number) => void;
 }) {
   const recent = useMemo(() => [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity), [props.sessions]);
   const load = () => {
@@ -194,6 +198,8 @@ export function SwActivity(props: {
             </button>
           </div>
         </div>
+
+        {filter === "agents" && <EngineResults stats={props.stats} connected={props.connected} onLoad={props.onStats} />}
 
         {groups.map((g) => (
           <section key={g.label} aria-label={g.label} className="space-y-gutter-xs">

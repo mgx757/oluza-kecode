@@ -15,7 +15,7 @@ import {
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
-import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, isSensitiveRead, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
+import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, isSensitiveRead, modelLabel, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { importTranscript, ownRemoteSettings, syncClaudeConfig } from "../claudeConfig.js";
 import { stderrLevel } from "../log.js";
@@ -120,6 +120,8 @@ class PromptQueue implements AsyncIterable<SDKUserMessage> {
  * رد Claude لما resume يشير لجلسة غير موجودة: نتيجة error_during_execution قبل رسالة init.
  * (جرّبناه فعلياً مع SDK 0.3.x: errors = ["No conversation found with session ID: …"])
  */
+/** رد Claude لنموذج ما يشمله الاشتراك، ووصفه في قائمة النماذج */
+const NEEDS_CREDITS = /usage credits/i;
 const RESUME_NOT_FOUND = /no conversation found/i;
 
 type Usage = Required<EngineUsage>;
@@ -190,6 +192,8 @@ export class ClaudeAdapter implements EngineAdapter {
   private model: string | undefined;
   /** تغيّر النموذج والعملية شغّالة: يُطبَّق بـ setModel قبل الرسالة الجاية */
   private modelPending = false;
+  /** النموذج اللي تشتغل به العملية فعلاً: نرجع له لو انرفض الجديد */
+  private appliedModel: string | undefined;
   private effortPending = false;
   /** Prompts wait for the session settings queued ahead of them. */
   private gate: Promise<void> | null = null;
@@ -277,6 +281,11 @@ export class ClaudeAdapter implements EngineAdapter {
     this.model = options.model;
   }
 
+  private nameOf(model: string | undefined) {
+    const name = modelLabel(model, this.models);
+    return model && model !== DEFAULT_MODEL ? name : "النموذج الافتراضي";
+  }
+
   /** يطبّق من الرسالة الجاية: العملية الشغّالة تاخذ setModel قبلها، والجديدة تبدأ بالنموذج في خياراتها */
   setModel(model: string | undefined) {
     this.model = model;
@@ -338,16 +347,26 @@ export class ClaudeAdapter implements EngineAdapter {
     const promptGeneration = this.promptGeneration;
     this.modelPending = false;
     this.effortPending = false;
+    const applied = this.appliedModel;
     const work = (this.gate ?? Promise.resolve()).then(async () => {
       if (q !== this.q) return;
       let modelApplied = true;
       if (updateModel) {
         try {
           await q.setModel(model);
+          this.appliedModel = model;
           this.log.info("تغيّر النموذج", { data: { model: model ?? DEFAULT_MODEL } });
         } catch (err) {
           modelApplied = false;
           this.log.warn("تعذّر تغيير النموذج؛ الرسالة تكمل بالنموذج السابق", { err, data: { model } });
+          // ما نكمّل بنموذج ثاني بصمت: الاسم في الشريط يرجع للي يرد فعلاً، والسبب عند الرسالة
+          if (q === this.q) {
+            if (this.model === model) this.model = applied;
+            const [from, to] = [this.nameOf(model), this.nameOf(applied)];
+            this.host.onModelReplaced?.(applied ?? DEFAULT_MODEL, NEEDS_CREDITS.test(err instanceof Error ? err.message : String(err))
+              ? `${from} مدفوع وخارج اشتراكك في Claude، فكمّلت المحادثة بـ ${to}. يشتغل لو عندك رصيد استخدام إضافي في حسابك.`
+              : `ما قدرت أشغّل ${from}، فكمّلت المحادثة بـ ${to}.`);
+          }
         }
       }
       if (updateEffort) {
@@ -525,6 +544,7 @@ export class ClaudeAdapter implements EngineAdapter {
     }
     this.resuming = !!resume;
     this.modelPending = false;
+    this.appliedModel = this.model;
     this.effortPending = this.options.effort !== undefined;
     this.lastModelUsage = {};
     // تعليمات المشروع (CLAUDE.md، وAGENTS.md الموحّد لكل الوكلاء) ثم ذاكرة المشروع من Kecode
@@ -827,8 +847,10 @@ export class ClaudeAdapter implements EngineAdapter {
     this.modelsRequest = q.supportedModels().then((list) => {
       const models: ModelChoice[] = list.filter((m) => m.value).map((m) => ({
         value: m.value,
-        label: m.displayName || m.value,
+        // «Opus» لحاله ما يقول أي إصدار: نكتبه من المعرّف الكامل
+        label: m.value !== DEFAULT_MODEL && m.resolvedModel && !/\d/.test(m.displayName ?? "") ? modelLabel(m.resolvedModel, []) : m.displayName || m.value,
         ...(m.description ? { description: m.description } : {}),
+        ...(NEEDS_CREDITS.test(m.description ?? "") ? { paid: true as const } : {}),
         ...(m.resolvedModel ? { resolved: m.resolvedModel } : {}),
         ...(m.supportedEffortLevels && m.supportsEffort !== false
           ? { supportedEfforts: m.supportedEffortLevels.filter(isReasoningEffort) } : {}),

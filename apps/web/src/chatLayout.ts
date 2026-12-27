@@ -1,6 +1,6 @@
 /** ترتيب صفحة المحادثة: وش ينعرض برّا الرسائل، والرسالة الجديدة تبدأ من أعلى الشاشة. */
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { ENGINE_SWITCH_PREFIX } from "@kecode/shared";
+import { ENGINE_SWITCH_PREFIX, MODEL_FALLBACK_TEXT } from "@kecode/shared";
 import type { FeedItem } from "./useServer";
 
 type FailedItem = Extract<FeedItem, { kind: "error" }>;
@@ -8,23 +8,35 @@ type FailedItem = Extract<FeedItem, { kind: "error" }>;
 /** تبديل المحرّك ونقل السياق: مكانهم لوحة «البيئة»، مو وسط الرسائل */
 export const isEngineSwitch = (it: FeedItem) => it.kind === "handoff" || (it.kind === "notice" && !it.action && it.text.startsWith(ENGINE_SWITCH_PREFIX));
 
+/** تنبيه من المحرّك (نموذج تبدّل، إعداد ما اشتغل). المحادثات القديمة محفوظة بدون العلامة، فنعرف تبديل النموذج من نصه */
+const isWarning = (it: FeedItem): boolean => it.kind === "notice" && !it.action && !it.compact && (!!it.warn || it.text.includes(MODEL_FALLBACK_TEXT));
+
 /**
  * رسالة فشل المحرّك قبل ما يسوي أي شي لها: الخطأ علامة جنبها بدل بطاقة كاملة.
  * لو بدأ الوكيل يشتغل ثم فشل، الخطأ يبقى مكانه في المحادثة.
  */
-export function failedPrompts(feed: readonly FeedItem[]): { byUser: Map<string, FailedItem>; hidden: Set<string> } {
+export function failedPrompts(feed: readonly FeedItem[]): { byUser: Map<string, FailedItem>; warnings: Map<string, string[]>; hidden: Set<string> } {
   const byUser = new Map<string, FailedItem>();
+  const warnings = new Map<string, string[]>();
+  let lastUser: string | null = null;
   const hidden = new Set<string>();
   let user: string | null = null;
   for (const it of feed) {
-    if (it.kind === "user") user = it.steered ? null : it.key;
+    if (it.kind === "user") lastUser = it.key;
+    if (it.kind === "notice" && isWarning(it)) {
+      // تنبيه قبل أول رسالة يبقى سطر: ما فيه رسالة نعلّقه عليها
+      if (!lastUser) continue;
+      const list = warnings.get(lastUser) ?? [];
+      if (!list.includes(it.text)) warnings.set(lastUser, [...list, it.text]);
+      hidden.add(it.key);
+    } else if (it.kind === "user") user = it.steered ? null : it.key;
     else if (it.kind === "error" && it.engineFailure) {
       if (!user) continue;
       byUser.set(user, it);
       hidden.add(it.key);
     } else if (it.kind !== "notice" && it.kind !== "handoff" && it.kind !== "turn") user = null;
   }
-  return { byUser, hidden };
+  return { byUser, warnings, hidden };
 }
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;

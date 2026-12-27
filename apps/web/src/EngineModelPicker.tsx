@@ -34,9 +34,10 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
         <button key={m.value} type="button" role="menuitemradio" data-nav aria-checked={m.value === props.current} tabIndex={m.value === props.current ? 0 : -1} className="composer-menu-item" onClick={() => props.onPick(m.value)}>
           <span className="composer-menu-text">
             {m.label}
+            {m.paid && <small className="model-paid">{tx("مدفوع وخارج اشتراكك، يحتاج رصيد إضافي", "Paid, outside your plan. Needs extra credits")}</small>}
             {m.description && <small className="muted model-desc"><bdi>{m.description}</bdi></small>}
           </span>
-          <span className="menu-check">{m.value === props.current && <IconCheck />}</span>
+          <span className="menu-check">{m.paid && <span className="engine-warn"><IconWarn size={16} /></span>}{m.value === props.current && <IconCheck />}</span>
         </button>
       ))}
     </div>

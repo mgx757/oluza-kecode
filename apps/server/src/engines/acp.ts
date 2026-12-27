@@ -298,9 +298,12 @@ export class AcpAdapter implements EngineAdapter {
         body = `[Kecode] The user rejected earlier requests with these reasons:\n${notes}\n\n${body}`;
       }
       // نقل السياق بعد تبديل المحرّك: قبل رسالة المستخدم، بعد ما انحسم الاستئناف
-      const handoff = this.options.handoff?.() ?? "";
+      // أمر من أوامر الوكيل لازم يبقى أول النص، فالسياق والتعليمات تنتظر أول رسالة عادية
+      // (من شكله: قائمة الأوامر ممكن توصل بعد أول رسالة، والمسار مثل /home/x مو أمر)
+      const command = /^\/[\w:.-]+(\s|$)/.test(text);
+      const handoff = command ? "" : this.options.handoff?.() ?? "";
       if (handoff) body = `${handoff}\n\n${body}`;
-      if (this.memorySentTo !== sessionId) {
+      if (!command && this.memorySentTo !== sessionId) {
         this.memorySentTo = sessionId;
         const memory = this.options.memory?.() ?? "";
         if (memory) body = `[Kecode project memory]\n${memory}\n[End of project memory]\n\n${body}`;
@@ -465,7 +468,7 @@ export class AcpAdapter implements EngineAdapter {
         conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.14" },
+          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.15" },
         }),
         INIT_TIMEOUT_MS,
         `${this.spec.label} ما رد على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,

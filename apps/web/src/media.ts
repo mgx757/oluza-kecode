@@ -1,4 +1,4 @@
-import { STORED_MEDIA, mediaType, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { STORED_MEDIA, fileType, mediaType, type ClientCommand, type FileKind, type ServerEvent } from "@kecode/shared";
 import { interimReplies } from "./chatModel";
 import { parseInline, parseMarkdown, type Inline, type MdBlock } from "./markdownModel";
 import type { FeedItem } from "./useServer";
@@ -7,7 +7,7 @@ import type { FeedItem } from "./useServer";
 
 export interface MediaRef {
   path: string;
-  kind: "image" | "video";
+  kind: FileKind;
   /** يتغيّر لو تغيّر الملف بعد ما انعرض (نفس المسار تولّد من جديد) */
   rev: string;
   /** مذكور في النص بس وما نعرف إنه موجود: لو ما انلقى ما يطلع شي */
@@ -15,10 +15,10 @@ export interface MediaRef {
 }
 
 /**
- * مسار صورة أو فيديو على الجهاز من رابط في الرد، أو null. صورة على الإنترنت ترجع null وتبقى رابطاً: تحميلها لحالها
+ * مسار ملف على الجهاز من رابط في الرد، أو null. صورة على الإنترنت ترجع null وتبقى رابطاً: تحميلها لحالها
  * يخلي أي نص قرأه الوكيل يرسل بيانات من جهازك داخل عنوان الصورة
  */
-export function localMedia(href: string): string | null {
+export function localFile(href: string): string | null {
   let p = href.trim();
   if (/^[a-z][a-z0-9+.-]+:/i.test(p) && !/^file:/i.test(p)) return null;
   // «‎//host/x.png» رابط شبكة بدون بروتوكول
@@ -27,13 +27,19 @@ export function localMedia(href: string): string | null {
   if (!/^file:/i.test(p)) {
     try { p = decodeURIComponent(p); } catch { /* ٪ من اسم الملف نفسه */ }
   }
-  return mediaType(p) ? p : null;
+  return fileType(p) ? p : null;
+}
+
+/** نفس الشي لصورة أو فيديو بس */
+export function localMedia(href: string): string | null {
+  const p = localFile(href);
+  return p && mediaType(p) ? p : null;
 }
 
 /** صورة مكتوبة داخل الرد نفسه (data:)، بالأنواع اللي ما فيها سكربتات */
 export const inlineImage = (href: string) => /^data:image\/(?:png|jpeg|gif|webp|avif);base64,[A-Za-z0-9+/=]+$/.test(href);
 
-const BARE = /(?:[A-Za-z]:)?[\p{L}\p{N}_.~@+\-\\/]*[\p{L}\p{N}_\-]\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp4|m4v|mov|webm|ogv)(?![\p{L}\p{N}_\\/-]|\.\p{L})/giu;
+const BARE = /(?:[A-Za-z]:)?[\p{L}\p{N}_.~@+\-\\/]*[\p{L}\p{N}_\-]\.(?:png|jpe?g|gif|webp|avif|bmp|svg|mp4|m4v|mov|webm|ogv|pdf|mp3|wav|m4a|ogg|flac|txt|md|csv|tsv|json|html?|xml|ya?ml|log|srt|vtt|ics|docx?|xlsx?|pptx?|od[tsp]|rtf|epub|psd|zip|rar|7z|tar|gz)(?![\p{L}\p{N}_\\/-]|\.\p{L})/giu;
 
 export interface Mentions {
   /** صور ![]() تنعرض مكانها في الرد */
@@ -47,10 +53,10 @@ function scan(text: string): Mentions {
   const inline = (nodes: Inline[]) => {
     for (const n of nodes) {
       if (n.t === "a") {
-        const p = localMedia(n.href);
-        if (p) (n.img ? out.embedded : out.named).push(p);
+        const p = localFile(n.href);
+        if (p) (n.img && mediaType(p) ? out.embedded : out.named).push(p);
       } else if (n.t === "code") {
-        const p = localMedia(n.text);
+        const p = localFile(n.text);
         if (p && !/[<>|*?"]/.test(p)) out.named.push(p);
       } else if (n.t === "text") out.named.push(...(n.text.match(BARE) ?? []));
       else if ("kids" in n) inline(n.kids);
@@ -70,7 +76,7 @@ const scanned = new WeakMap<FeedItem, Mentions>();
 /** الرد ما يتغيّر بعد ما يوصل، فينقرأ مرة وحدة مهما كبرت المحادثة */
 export function mentionsOf(item: Extract<FeedItem, { kind: "assistant" }>): Mentions {
   let m = scanned.get(item);
-  if (!m) scanned.set(item, (m = /\.\w{3,4}/.test(item.text) ? scan(item.text) : { embedded: [], named: [] }));
+  if (!m) scanned.set(item, (m = /\.\w{2,5}/.test(item.text) ? scan(item.text) : { embedded: [], named: [] }));
   return m;
 }
 
@@ -89,10 +95,18 @@ export function turnMedia(feed: readonly FeedItem[], cwd: string): { turns: Map<
   const folded = interimReplies(feed);
   let found = new Map<string, MediaRef>();
   let embedded = new Set<string>();
+  /** ملفات نصية تغيّرت في الدور: ما تطلع إلا لو الوكيل ذكرها في رده، عشان تعديل الكود ما يملا المحادثة */
+  let written = new Map<string, MediaRef>();
   const add = (path: string, rev: string, from: "engine" | "changed" | "named") => {
-    const type = mediaType(path);
+    const type = fileType(path);
     if (!type) return;
     const id = sameFileKey(path, cwd);
+    if (type.kind === "text") {
+      if (from === "changed") written.set(id, { path, kind: type.kind, rev, quiet: true });
+      const ready = from === "named" && written.get(id);
+      if (ready) found.set(id, ready);
+      return;
+    }
     // ذكره في الرد بعد ما ولّده ما يغيّر شي؛ وتوليده مرة ثانية يحدّثه
     if (from === "named" && found.has(id)) return;
     found.set(id, { path, kind: type.kind, rev, ...(from === "engine" ? {} : { quiet: true as const }) });
@@ -101,6 +115,7 @@ export function turnMedia(feed: readonly FeedItem[], cwd: string): { turns: Map<
   const reset = () => {
     found = new Map();
     embedded = new Set();
+    written = new Map();
   };
   for (const it of feed) {
     if (it.kind === "user") { if (!it.steered) reset(); }
@@ -139,12 +154,24 @@ export function replyRevs(feed: readonly FeedItem[]): { of: Map<string, string>;
   return { of, live };
 }
 
+/** يحفظ ملفاً جاهزاً في مجلد التنزيلات */
+export function saveFile(url: string, name: string) {
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
 export const mediaName = (path: string) => (path.startsWith(STORED_MEDIA) ? "" : path.split(/[\\/]/).pop() ?? path);
 
 /* ===== التحميل ===== */
 
 /** فيديو أكبر من كذا ينتظر ضغطة: ممكن يكون الجهاز جوالاً على بيانات */
 export const AUTO_VIDEO_BYTES = 20 * 1024 * 1024;
+/** غير الصور والفيديو: أكبر من كذا ينتظر ضغطة */
+export const AUTO_FILE_BYTES = 4 * 1024 * 1024;
 /** صور ما عادت ظاهرة تبقى جاهزة لحد هذا الحجم */
 const IDLE_BYTES = 64 * 1024 * 1024;
 const PARALLEL = 3;
@@ -152,7 +179,7 @@ const REPLY_MS = 20_000;
 
 export type MediaState =
   | { state: "loading"; percent: number }
-  /** فيديو كبير ينتظر ضغطة */
+  /** فيديو أو ملف كبير ينتظر ضغطة */
   | { state: "held"; size: number }
   | { state: "ready"; url: string; size: number }
   | { state: "missing" | "failed" }
@@ -255,7 +282,7 @@ export class MediaStore {
         e.parts = [];
         this.finish(e, { state: "ready", url, size: c.size });
       } else if (!bytes.length) this.finish(e, { state: "failed" });
-      else if (c.size > AUTO_VIDEO_BYTES && c.mime.startsWith("video/") && !e.wanted) this.finish(e, { state: "held", size: c.size });
+      else if (!e.wanted && !c.mime.startsWith("image/") && c.size > (c.mime.startsWith("video/") ? AUTO_VIDEO_BYTES : AUTO_FILE_BYTES)) this.finish(e, { state: "held", size: c.size });
       else {
         this.set(e, { state: "loading", percent: Math.floor((e.got / c.size) * 100) });
         this.ask(e);

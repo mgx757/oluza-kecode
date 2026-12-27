@@ -133,6 +133,8 @@ async function runScript(sid, text) {
   const r = { interrupted: false, steers: [] };
   running.set(sid, r);
   emit("session.execution.started", { sessionID: sid });
+  const memoryEnd = "[End of project memory]\n\n";
+  if (text.startsWith("[Kecode project memory]")) text = text.slice(text.indexOf(memoryEnd) + memoryEnd.length);
   const prompt = text.startsWith("[Workspace instructions from AGENTS.md]") ? text.slice(text.indexOf("[End of workspace instructions]\n\n") + "[End of workspace instructions]\n\n".length) : text;
   const body = prompt.startsWith("[Kecode plan mode]") ? prompt.slice(prompt.indexOf("\n\n") + 2) : prompt;
   let ord = 0;

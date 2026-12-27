@@ -1,4 +1,5 @@
 import { DEFAULT_MODEL, engineCaps, FALLBACK_MODELS, MODEL_ID, type Engine, type ModelChoice } from "@kecode/shared";
+import { agentDefaults } from "./agentDefaults";
 import { lsGet, lsSet } from "./sessionUi";
 import { composerText as tx } from "./composerLocale";
 
@@ -10,8 +11,10 @@ const LAST_MODEL_KEY = "kecode.model";
  */
 const keyFor = (engine?: Engine) => (!engine || engine === "claude-code" ? LAST_MODEL_KEY : `${LAST_MODEL_KEY}.${engine}`);
 
-/** آخر نموذج اختاره المستخدم لهذا المحرّك (الافتراضي لنافذة «جلسة جديدة») */
+/** نموذج المحادثة الجديدة: المحدد في إعدادات الوكيل، وإلا آخر نموذج اختاره المستخدم له (الافتراضي لنافذة «جلسة جديدة») */
 export const lastModel = (engine?: Engine) => {
+  const fixed = agentDefaults(engine ?? "claude-code").model;
+  if (fixed) return fixed;
   const m = lsGet(keyFor(engine));
   return m && MODEL_ID.test(m) ? m : DEFAULT_MODEL;
 };

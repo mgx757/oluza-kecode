@@ -74,6 +74,18 @@ function setup(opts: { flags?: string[]; resumeId?: string; approvalMode?: Appro
 }
 
 describe("ACP: التشغيل والرد", () => {
+  it("أمر / كأول رسالة يوصل كما هو، والتعليمات تجي مع أول رسالة عادية بعده", async () => {
+    const t = setup();
+    await t.session.send("/review src");
+    await t.idleAfterTurn();
+    await t.session.send("hello");
+    await t.idleAfterTurn(2);
+    const texts = t.reqs("session/prompt").map((r) => r.params.prompt[0].text as string);
+    expect(texts[0]).toBe("/review src");
+    expect(texts[1]).toContain("[Kecode project memory]");
+    expect(texts[1].endsWith("hello")).toBe(true);
+  });
+
   it("initialize بقدرات fs بدون terminal، والنص يتجمّع رسالة وحدة، والتفكير والأوامر توصل", async () => {
     const t = setup();
     await t.session.send("hello");

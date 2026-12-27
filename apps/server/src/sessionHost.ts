@@ -5,7 +5,7 @@ import { clip } from "./log.js";
 import type { EngineAdapter, EngineHost } from "./engines/types.js";
 import { askApproval } from "./sessionAsk.js";
 import { delegationIdle } from "./delegation.js";
-import { RESUME_FAILED_NOTICE, addUsage, definedOnly } from "./sessionSupport.js";
+import { RESUME_FAILED_NOTICE, addUsage, definedOnly, normalizeModel } from "./sessionSupport.js";
 import { classifyEngineError } from "@kecode/shared";
 import { clearNetworkWait, engineNetwork, networkAlive, resumeAfterNetwork } from "./sessionNetwork.js";
 import { endFix } from "./sessionFix.js";
@@ -222,9 +222,9 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     onModelReplaced: (model, text) => {
       if (!active()) return;
       s.log.warn("النموذج المختار ما يشتغل؛ كمّلت المحادثة بغيره", { data: { from: s.model ?? "default", to: model } });
-      s.model = model;
+      s.model = normalizeModel(model);
       s.saveMeta();
-      s.publish({ type: "notice", sessionId: s.id, text });
+      s.publish({ type: "notice", sessionId: s.id, warn: true, text });
       s.emitLive({ type: "session", session: s.info() });
     },
 
@@ -256,7 +256,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     onNotice: (text) => {
       if (!active() || s.projectNotices.has(text)) return;
       s.projectNotices.add(text);
-      s.publish({ type: "notice", sessionId: s.id, text });
+      s.publish({ type: "notice", sessionId: s.id, warn: true, text });
     },
 
     onResumeFailed: (reason) => {
@@ -264,7 +264,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       s.log.warn("تعذّر استئناف جلسة المحرّك؛ بدأت جلسة جديدة في نفس المجلد", { data: { reason: clip(reason, 200) } });
       s.engineSessionId = undefined;
       s.saveMeta();
-      s.publish({ type: "notice", sessionId: s.id, text: RESUME_FAILED_NOTICE });
+      s.publish({ type: "notice", sessionId: s.id, warn: true, text: RESUME_FAILED_NOTICE });
       // كنا بننقل الفرق بس لأن الجلسة تُستأنف: فشل الاستئناف، فننقل السياق كامل لأول رسالة (أو لإعادة إرسالها)
       const armed = s.handoffPending ?? s.handoffSent;
       if (armed?.since !== undefined) {

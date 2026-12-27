@@ -705,6 +705,10 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     await t.session.send("/review src");
     await t.idleAfterTurn();
     expect(t.requests("POST", /\/command$/)[0].body).toMatchObject({ name: "review", text: "src" });
+    // التعليمات ما تنلصق في معطيات الأمر؛ تجي مع أول رسالة عادية بعده
+    await t.session.send("say:x");
+    await t.idleAfterTurn(2);
+    expect(t.requests("POST", /\/prompt$/)[0].body.text).toContain("[Kecode project memory]");
   });
 
   it("حدود الخطة: null لما OpenCode ما يبلّغ، ونوافذ OpenCode Go لما يبلّغ", async () => {

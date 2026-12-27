@@ -308,6 +308,18 @@ button:disabled { opacity: 0.45; cursor: default; }
 .rich p { margin: 0 0 16px; white-space: pre-wrap; }
 .rich p:last-child { margin-bottom: 0; }
 .code-block { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 22px; overflow-x: auto; margin: 4px 0 12px; text-align: left; }
+.reply-block { margin: 4px 0 14px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--canvas-inset, var(--raised)); }
+.reply-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 12px; padding-inline-end: 6px; border-block-end: 1px solid var(--line); background: var(--panel, var(--surface)); color: var(--muted); font-size: 12px; }
+.reply-block-tools { display: inline-flex; gap: 2px; }
+.reply-block-tools button { display: inline-grid; place-items: center; inline-size: 28px; block-size: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; }
+.reply-block-tools button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.reply-block-tools button:focus-visible { outline: 2px solid var(--oluza); outline-offset: -2px; }
+:root .reply-block pre.code-block.code-block { margin: 0; border: 0; border-radius: 0; background: transparent; }
+.reply-block-text { padding: 12px 14px; }
+.sw-root .sw-prose .reply-block-text p, .reply-block-text p { margin: 0; font-size: 14px; line-height: 1.8; white-space: pre-wrap; }
+.reply-block-edit { display: block; box-sizing: border-box; inline-size: 100%; min-block-size: 64px; max-block-size: 60vh; padding: 12px 14px; border: 0; outline: none; resize: none; background: transparent; color: var(--ink); font: 13px/1.7 var(--mono, monospace); tab-size: 2; }
+.reply-block.draft .reply-block-edit { font: inherit; font-size: 14px; line-height: 1.8; }
+.reply-block:focus-within:has(.reply-block-edit) { border-color: var(--oluza); }
 .inline-code { background: var(--raised); border-radius: 4px; padding: 1px 5px; font-size: 14px; }
 
 /* رد الوكيل المنسّق (Markdown.tsx). الاتجاه على كل كتلة، فكل المسافات منطقية (start/end) */
@@ -316,6 +328,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .md > :last-child { margin-block-end: 0; }
 .md p { margin: 0 0 12px; }
 .md .md-h { margin: 20px 0 8px; color: var(--ink); font-weight: 650; line-height: 1.45; text-align: start; }
+/* «وش فيه: …»: العنوان أكبر وعريض، وكلامه تحته بخط عادي */
+.md .md-label, .sw-root .sw-prose .md .md-label { margin: 16px 0 2px; font-size: 16px; line-height: 1.6; font-weight: 650; color: var(--ink); }
+.md > .md-label:first-child { margin-block-start: 0; }
 .md .md-h1 { font-size: 1.25em; }
 .md .md-h2 { font-size: 1.15em; }
 .md .md-h3 { font-size: 1.05em; }
@@ -768,7 +783,20 @@ html:lang(en) .path-end { text-align: left; }
 .usage-page .modal-body { display: flex; flex-direction: column; gap: 20px; }
 .usage-page h3 { margin: 0 0 8px; font-size: 14px; }
 .usage-bar { display: flex; align-items: center; gap: 12px; }
-.usage-bar .btn { gap: 6px; }
+.usage-bar .btn { gap: 8px; }
+.usage-bar .usage-refresh { display: inline-flex; align-items: center; min-block-size: 38px; padding-inline: 16px; font-size: 14px; font-weight: 600; }
+:root[data-skin] .usage-page .modal-head .icon-btn.icon-btn, :root .usage-page .modal-head .icon-btn { border: 0; background: none; }
+.model-paid { display: block; color: var(--amber, #b7791f); font-size: 12px; }
+.agent-settings .modal-body { display: flex; flex-direction: column; gap: 18px; }
+.agent-settings .field { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+:root[data-skin] .agent-settings select { inline-size: 100%; min-block-size: 40px; border: 1px solid var(--line); border-radius: 10px; }
+.agent-modes { border: 0; padding: 0; }
+.agent-modes legend { padding: 0; margin-block-end: 8px; }
+.agent-mode { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.agent-mode:has(:checked) { border-color: var(--oluza); }
+.agent-mode input { margin: 0; accent-color: var(--oluza); }
+.agent-mode span { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
+.agent-mode strong { font-size: 14px; font-weight: 600; }
 .usage-sec { display: flex; flex-direction: column; gap: 8px; }
 .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .plan-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
@@ -815,8 +843,16 @@ html:lang(en) .path-end { text-align: left; }
 .memory-dialog textarea, .memory-search { width: 100%; box-sizing: border-box; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }
 .memory-dialog select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
 .memory-add { display: flex; flex-direction: column; gap: 8px; }
-.memory-kind { font-size: 13px; color: var(--muted); }
-.memory-section h3 { margin: 4px 0 6px; font-size: 14px; }
+.memory-add-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.memory-kinds { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; }
+.memory-kinds button { display: inline-flex; align-items: center; gap: 6px; block-size: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.memory-kinds button:hover { color: var(--ink); }
+.memory-kinds button[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+.memory-kinds button:focus-visible { outline: 2px solid var(--oluza); outline-offset: -2px; }
+.memory-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.memory-foot bdi { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.memory-section h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 14px; }
+.memory-section h3 small { font-weight: 400; font-size: 12px; color: var(--muted); }
 .memory-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .memory-item { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
 .memory-item form { display: grid; gap: 6px; }
@@ -909,29 +945,66 @@ html:lang(en) .path-end { text-align: left; }
 /* صور وفيديوهات المحادثة */
 .media-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 12px; }
 .media-grid > .media-item, .media-grid > .media-more { margin-block-end: 16px; }
-.media-item { display: inline-flex; flex-direction: column; gap: 6px; min-inline-size: 0; max-inline-size: 100%; vertical-align: top; }
+.media-item { position: relative; display: inline-flex; flex-direction: column; gap: 6px; min-inline-size: 0; max-inline-size: 100%; vertical-align: top; }
 .media-item:not(.ready) { padding: 10px 14px; border: 1px dashed var(--line); border-radius: 10px; }
 .media-open { display: block; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: zoom-in; max-inline-size: 100%; }
 .media-open:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
-.media-open img, .media-item video, .media-inline { display: block; max-inline-size: 100%; max-block-size: 380px; inline-size: auto; block-size: auto; border-radius: 10px; background: var(--raised); object-fit: contain; }
-.media-item video { inline-size: min(560px, 100%); }
+.media-open img, .media-item video, .media-inline { display: block; max-inline-size: 100%; max-block-size: 520px; inline-size: auto; block-size: auto; border-radius: 10px; background: var(--raised); object-fit: contain; }
+.media-item video { inline-size: min(680px, 100%); }
 /* أكثر من ملف: مصغّرات بارتفاع واحد */
 .media-grid:has(> .media-item ~ .media-item) .media-open img { max-block-size: 200px; }
 .media-name { align-self: flex-start; max-inline-size: min(260px, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 16px; color: var(--muted); }
+/* الاسم والتنزيل فوق الصورة نفسها، بدون خلفية */
+.media-item.ready[data-media="image"] > .media-name { position: absolute; inset-block-end: 8px; inset-inline-start: 12px; max-inline-size: calc(100% - 24px); color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .85); pointer-events: none; }
+.media-save { flex: none; display: inline-grid; place-items: center; inline-size: 34px; block-size: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; }
+.media-save:disabled { opacity: .4; cursor: default; }
+.media-save:focus-visible { outline: 2px solid var(--signal); }
+.media-item.ready > .media-save { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; color: #fff; filter: drop-shadow(0 1px 3px rgb(0 0 0 / .85)); }
+.media-file { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; inline-size: min(360px, 100%); padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+.media-file-slot { display: inline-block; max-inline-size: 100%; margin-block-end: 12px; }
+.media-file-open { flex: 1; min-inline-size: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; text-align: start; }
+button.media-file-open:enabled { cursor: pointer; }
+button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.media-file-text { min-inline-size: 0; display: flex; flex-direction: column; }
+.media-file-text bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 20px; }
+.media-file-text small { font-size: 11px; line-height: 16px; color: var(--muted); }
+.media-file audio { order: 3; inline-size: 100%; block-size: 36px; }
+.modal.media-doc { inline-size: min(1000px, 94vw); block-size: 90vh; }
+.media-doc iframe { flex: 1; inline-size: 100%; border: 0; background: #fff; }
+.media-doc pre { flex: 1; margin: 0; padding: 16px 20px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.7 var(--mono, monospace); }
 .media-note { font-size: 13px; line-height: 20px; color: var(--muted); }
 .media-probe { inline-size: 1px; block-size: 1px; }
-.modal.media-zoom { inline-size: fit-content; max-inline-size: min(1200px, 94vw); }
-.media-zoom img { display: block; max-inline-size: 100%; max-block-size: 80vh; margin-inline: auto; object-fit: contain; }
+:root .modal.media-zoom.media-zoom { position: relative; inline-size: auto; max-inline-size: 96vw; max-block-size: none; border: 0; border-radius: 14px; background: transparent; box-shadow: none; }
+:root .media-zoom .modal-head { position: absolute; inset-block-start: 0; inset-inline: 0; z-index: 1; padding: 10px 14px; border: 0; background: none; color: #fff; }
+:root .media-zoom .modal-head h2 { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 22px; color: #fff; text-shadow: 0 1px 4px rgb(0 0 0 / .85); }
+:root[data-skin] .media-zoom .modal-head .icon-btn.icon-btn, :root .media-zoom .modal-head button { border: 0; background: none; color: #fff; filter: drop-shadow(0 1px 3px rgb(0 0 0 / .85)); }
+/* عرض الصورة من نسبتها: كبيرة حتى لو الأصل صغير، وما تطلع عن الشاشة */
+.media-zoom img { display: block; inline-size: min(1100px, 92vw, calc(84vh * var(--ar, 1.5))); block-size: auto; border-radius: 14px; }
 .turn-summary { border: 1px solid var(--line); border-radius: 10px; background: var(--raised); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; }
 .turn-summary-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 /* في لوحة «البيئة»: عنوان فوق وبطاقة تحته، مثل باقي أقسامها */
 .turn-summary-body { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
 .turn-summary.docked { padding: 0; border: 0; border-radius: 0; background: transparent; gap: 4px; }
 /* الأقسام اللي بياناتها تزيد: لكل قسم مكان وطول ثابت في اللوحة، والزيادة تتمرّر داخله. شاشة قصيرة: اللوحة نفسها تتمرّر */
+/* فاصل ينسحب: خط رفيع، ومساحة الإمساك أوسع منه */
+.drag-bar { position: relative; z-index: 6; flex: none; touch-action: none; }
+.drag-bar[data-axis="x"], .env-live > .drag-bar[data-axis="x"] { inline-size: 0; cursor: col-resize; }
+.env-live > .drag-bar[data-axis="y"] { flex: none; block-size: 5px; margin-block: -4px; cursor: row-resize; }
+/* ما بعده قسم: ما فيه شي ينسحب */
+.env-live > .drag-bar:last-child { display: none; }
+.drag-bar::before { content: ""; position: absolute; }
+.drag-bar[data-axis="x"]::before { inset-block: 0; inset-inline: -5px; }
+.drag-bar[data-axis="y"]::before { inset-inline: 0; inset-block: -4px; }
+.drag-bar::after { content: ""; position: absolute; border-radius: 2px; background: color-mix(in srgb, var(--ink) 25%, transparent); transition: background 120ms; }
+.drag-bar[data-axis="x"]::after { inset-inline: -2px; inset-block: calc(50% - 20px); }
+.drag-bar[data-axis="y"]::after { inset-block: 1px; inset-inline: calc(50% - 18px); }
+.drag-bar:is(:hover, [data-on], :focus-visible)::after { background: var(--oluza); }
+.drag-bar:focus { outline: none; }
 .env-live { flex: 1 0 0; min-block-size: 300px; display: flex; flex-direction: column; gap: 10px; }
 .env-live > * { flex: 2 1 0; min-block-size: 0; }
-.env-live > .env-changes { flex-grow: 3; }
-.env-live > .env-switches { flex: 0 1 auto; max-block-size: 34%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }
+.env-live > .turn-summary { flex: var(--env-summary, 2 1 0); }
+.env-live > .env-changes { flex-grow: 3; min-block-size: 132px; }
+.env-live > .env-switches { flex: var(--env-switches, 0 1 auto); max-block-size: 60%; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--line); font-size: 12px; line-height: 1.6; color: var(--muted); }
 .env-live > .env-context { flex: none; display: flex; flex-direction: column; gap: 7px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .env-context :is(header, footer) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .env-context strong { font-size: 13px; font-weight: 500; color: var(--ink); }
@@ -939,7 +1012,9 @@ html:lang(en) .path-end { text-align: left; }
 .env-context-bar { block-size: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 14%, transparent); overflow: hidden; }
 .env-context-bar > span { display: block; block-size: 100%; border-radius: inherit; background: var(--success, var(--oluza)); transition: inline-size 300ms; }
 .env-context-bar[data-near] > span { background: var(--signal); }
-.env-context button { flex: none; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); font: inherit; cursor: pointer; }
+.env-context-side { display: inline-flex; align-items: center; gap: 8px; }
+.env-context-side b { font-weight: 600; color: var(--ink); }
+.env-context button { flex: none; display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
 .env-context button:hover:enabled { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .env-context button:disabled { opacity: .5; cursor: default; }
 /* ضغط السياق في المحادثة: فاصل واضح بعرض السطر */
@@ -953,7 +1028,12 @@ html:lang(en) .path-end { text-align: left; }
 
 /* رسالة ما وصلها رد: علامة حمراء جنبها، والسبب بالضغط */
 .msg-failed { flex: none; display: inline-flex; align-items: center; justify-content: center; inline-size: 32px; block-size: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--danger); cursor: pointer; }
-.msg-failed:hover { background: var(--del-bg); }
+.msg-failed.warn { color: var(--signal); }
+.msg-failed.warn:hover { background: color-mix(in srgb, var(--signal) 14%, transparent); }
+.msg-failed-why.warn { border-color: color-mix(in srgb, var(--signal) 45%, transparent); }
+.msg-failed-why p { margin: 0; }
+.msg-failed-why p + p { margin-block-start: 6px; }
+.msg-failed:not(.warn):hover { background: var(--del-bg); }
 .msg-failed:focus-visible { outline: 2px solid var(--danger); outline-offset: 1px; }
 .msg-failed-why { max-inline-size: 78%; margin-block-start: 8px; padding: 10px 14px; border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent); border-radius: 12px; font-size: 13px; line-height: 1.6; color: var(--ink); }
 
@@ -1005,7 +1085,7 @@ html:lang(en) .path-end { text-align: left; }
 
 /* طلع المستخدم يقرأ: زر يرجّعه لآخر المحادثة، فوق مربع الكتابة */
 .chat-to-end-slot { position: relative; height: 0; }
-.chat-to-end { position: absolute; bottom: 12px; left: 0; right: 0; width: fit-content; margin-inline: auto; z-index: 5; min-height: 32px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); padding: 4px 14px; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.chat-to-end { position: absolute; bottom: 12px; left: 0; right: 0; width: fit-content; margin-inline: auto; z-index: 5; inline-size: 64px; block-size: 28px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); padding: 0; color: var(--ink); cursor: pointer; }
 .chat-to-end:hover { border-color: var(--ink); }
 
 /* تعديلات في نسخة الجلسة ما انضمت للمشروع */
@@ -1117,6 +1197,7 @@ html:lang(en) .path-end { text-align: left; }
 
 /* سطر نقل السياق: النص اللي انرسل ينفتح تحته */
 .msg.handoff summary { cursor: pointer; }
+.handoff-facts { margin: 6px 0 0; }
 .handoff-text { margin: 8px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
 
 /* التفويض بين المحرّكات (وكيل فرعي داخل الجلسة) */
@@ -1157,3 +1238,5 @@ html:lang(en) .path-end { text-align: left; }
 :root .diff-body.wrap .diff-row code { min-width: 0; overflow-wrap: anywhere; }
 .diff-more { padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--signal); }
 .sensitive-badge { display: inline-block; flex: none; align-self: start; margin-inline: 4px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 18px; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+/* الحقل الفاضي: النص المؤقت باتجاه الصفحة، مو dir=auto */
+:root[dir="rtl"] .memory-dialog :is(input, textarea):placeholder-shown { direction: rtl; }

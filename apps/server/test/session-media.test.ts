@@ -43,9 +43,11 @@ describe("أي ملف ينعرض", () => {
     const file = path.join(project, "out", "a.png");
     for (const p of ["out/a.png", "./out/a.png", file, pathToFileURL(file).href]) expect(resolveMedia([project], p), p).toMatch(/a\.png$/);
     if (process.platform === "win32") expect(resolveMedia([project], file.replace(/^([A-Za-z]):/, "/$1").replace(/\\/g, "/"))).toMatch(/a\.png$/);
-    writeFileSync(path.join(project, "notes.txt"), "x");
-    for (const p of ["notes.txt", "out", "", "out/none.png", ".env", "a.constructor"]) expect(resolveMedia([project], p), p).toBeNull();
+    writeFileSync(path.join(project, "notes.unknownext"), "x");
+    for (const p of ["notes.unknownext", "out", "", "out/none.png", ".env", "a.constructor"]) expect(resolveMedia([project], p), p).toBeNull();
     expect(mediaType("x.MP4")).toEqual({ kind: "video", mime: "video/mp4" });
+    writeFileSync(path.join(project, "report.pdf"), "x");
+    expect(resolveMedia([project], "report.pdf")).toBe(path.join(project, "report.pdf"));
   });
 
   it("ملف برا المجلد أو على الشبكة ما ينفتح، حتى عن طريق رابط داخل المجلد", () => {

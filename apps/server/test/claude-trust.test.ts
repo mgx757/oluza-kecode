@@ -169,7 +169,8 @@ describe("Claude الحقيقي على خادم وهمي: الثقة بالمج�
       expect(s.info().pendingPlan?.text).toBe("Review the changes");
       const tools = JSON.parse(fake.bodies[0]).tools.map((t: { name: string }) => t.name);
       expect(tools).toContain("Read");
-      expect(tools.every((name: string) => ["Read", "Glob", "Grep", "AskUserQuestion"].includes(name))).toBe(true);
+      // DeferredToolPlaceholder: عنصر فاضي من Claude Code نفسه («never call this tool»)، ما ينفّذ شي
+      expect(tools.filter((name: string) => !["Read", "Glob", "Grep", "AskUserQuestion", "DeferredToolPlaceholder"].includes(name))).toEqual([]);
       for (const file of ["bash-ran.txt", "write.txt"]) expect(existsSync(path.join(dir, file))).toBe(false);
       for (const suffix of ["mcp-v1", "proj-hook", "proj-pretool"]) expect(has(`planning-${suffix}`)).toBe(false);
     } finally {

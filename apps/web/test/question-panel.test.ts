@@ -15,12 +15,13 @@ const panel = (page: number, answered: boolean[], showSend = true) =>
 describe("نافذة السؤال", () => {
   it("كل سؤال في صفحة: رجوع والتالي، والإرسال في الأخيرة بس", () => {
     const first = panel(0, [false, false, false]);
-    expect(first).toContain("سؤال 1 من 3");
-    expect(first).toContain("التالي");
+    expect(first).toContain("1 من 3");
+    expect(first).not.toContain("سؤال 1 من 3");
+    expect(first).toContain('aria-label="التالي"');
     expect(first).not.toContain(">إرسال<");
-    expect(first).toMatch(/<button[^>]*disabled=""[^>]*>.*?رجوع/);
+    expect(first).toMatch(/<button(?=[^>]*disabled="")(?=[^>]*aria-label="رجوع")/);
     const last = panel(2, [true, false, true]);
-    expect(last).not.toContain("التالي");
+    expect(last).not.toContain('aria-label="التالي"');
     expect(last).toContain("باقي السؤال 2");
     expect(last).toMatch(/<button[^>]*disabled=""[^>]*>إرسال</);
     expect(panel(2, [true, true, true])).not.toMatch(/<button[^>]*disabled=""[^>]*>إرسال</);
@@ -29,7 +30,6 @@ describe("نافذة السؤال", () => {
   it("سؤال واحد باختيار واحد: بدون شريط تحت", () => {
     const one = panel(0, [false], false);
     expect(one).not.toContain("<footer");
-    expect(one).toContain("سؤال من الوكيل");
   });
 });
 
@@ -44,7 +44,7 @@ describe("السياق في الواجهة", () => {
     expect(near).toContain('aria-valuenow="86"');
     expect(near).toContain("data-near");
     expect(near).toContain("ينضغط لحاله عند 85%");
-    expect(card(session({ context: { used: 20_000, window: 200_000 } }), false)).toContain("امتلى 10%");
+    expect(card(session({ context: { used: 20_000, window: 200_000 } }), false)).toContain("10%");
     expect(card(session({}))).toContain("يظهر مع الرد الجاي");
     expect(card(session({ compacting: true, status: "running", context: { used: 1, window: 2 } }))).toContain("جاري ضغط السياق");
   });

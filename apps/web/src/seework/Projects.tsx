@@ -104,7 +104,7 @@ export function SwProjects(props: {
                   <div className="flex items-center gap-gutter-xs">
                     <PinButton pinned={isPinned(p)} onClick={() => props.onPin(p.key)} className="size-7 rounded-sm" />
                     <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={() => props.onSettings(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
-                      <Ms n="settings" className="text-[14px]" />
+                      <Ms n="settings" className="text-[18px]" />
                     </button>
                   </div>
                 </div>
@@ -203,7 +203,7 @@ function ArtkProjects(props: {
                   <div className="flex items-center gap-gutter-xs">
                     <PinButton pinned={props.isPinned(p)} onClick={() => props.onPin(p.key)} className="size-7 rounded-md" />
                     <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={() => props.onSettings(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-md ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-                      <Ms n="more_horiz" className="text-[15px]" />
+                      <Ms n="settings" className="text-[18px]" />
                     </button>
                   </div>
                 </div>

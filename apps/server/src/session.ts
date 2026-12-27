@@ -51,7 +51,7 @@ import type { CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunc
 import { trustRoot } from "./projectTrust.js";
 import type { Emit, EngineState, ProjectLaunchFn, SessionOptions, Waiter } from "./sessionTypes.js";
 export type { ProjectLaunchFn, SessionOptions } from "./sessionTypes.js";
-import { memoryScope } from "./projectMemory.js";
+import { chatMemoryScope, memoryScope } from "./projectMemory.js";
 import {
   WORKSPACE_MISSING_MESSAGE,
   WORKSPACE_ENDED_MESSAGE,
@@ -406,7 +406,7 @@ export class Session {
    */
   takeHandoff(): string { return sw.takeHandoff(this); }
 
-  switchEngine(engine: Engine, adapter: EngineAdapter, model: unknown, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">) { return sw.switchEngine(this, engine, adapter, model, project); }
+  switchEngine(engine: Engine, adapter: EngineAdapter, model: unknown, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">, effort?: ReasoningEffort) { return sw.switchEngine(this, engine, adapter, model, project, effort); }
 
   /** إعدادات المشروع لتشغيل جديد لعملية المحرّك؛ أي فشل = بدونها (أأمن من إننا نوقف الجلسة) */
   projectLaunch(): ProjectLaunch | null { return sw.projectLaunch(this); }
@@ -835,10 +835,10 @@ export class Session {
   /** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
   createPr(draftId: unknown, title: unknown, body: unknown, gh: GhRunner, allow?: unknown): Promise<{ url: string; existed: boolean }> { return ws.createPr(this, draftId, title, body, gh, allow); }
 
-  /** ذاكرة المشروع: مفتاحها المجلد الأصلي (النسخ وجلسات /clear تشترك فيه)، والمحادثات السريعة لها ذاكرة وحدة */
+  /** ذاكرة المشروع: مفتاحها المجلد الأصلي (النسخ وجلسات /clear تشترك فيه)، والمحادثة خارج المشاريع لها ذاكرتها */
   get memory(): { scope: string; dir: string | null } {
     const dir = this.workspace.scratch ? null : this.workspace.originalDir;
-    return { scope: memoryScope(dir), dir };
+    return { scope: this.workspace.scratch ? chatMemoryScope(this.id) : memoryScope(dir), dir };
   }
 
   /** نص الذاكرة لتعليمات المحرّك عند تشغيله؛ ملخص الجلسة نفسها ما ينضاف (عندها سياقها) */

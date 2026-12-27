@@ -47,7 +47,8 @@ describe("بطاقات SeeWork: كل بطاقة تنرسم بشكل التصمي
     const old = { question: "q-card", questionAnswered: "q-card", plan: "plan-card", delegationRequest: "approval-description", delegationBlock: "delegation-card" } as const;
     for (const [name, make] of Object.entries(cards) as [keyof typeof cards, () => ReactElement][]) {
       const html = sw(make());
-      expect(html, name).toContain("bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md");
+      // السؤال بعد الجواب نص في المحادثة، بدون بطاقة
+      if (name !== "questionAnswered") expect(html, name).toContain("bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md");
       const classes = [...html.matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(" "));
       expect(classes, name).not.toContain(old[name]);
       expect(classes, name).not.toContain("edit-card");
@@ -63,8 +64,9 @@ describe("بطاقات SeeWork: كل بطاقة تنرسم بشكل التصمي
     // ما فيه إرسال عند ترك الحقل
     expect(html).not.toMatch(/onblur/i);
     const done = sw(cards.questionAnswered());
-    expect(done).toContain("تمت الإجابة");
-    expect(done).toMatch(/aria-pressed="true"[^>]*>(?:(?!<\/button>)[\s\S])*src\/ فقط/);
+    expect(done).toContain("src/ فقط");
+    expect(done).not.toContain("كود التطبيق بس");
+    expect(done).not.toContain("<button");
     expect(done).not.toContain("إجابة أخرى…");
   });
 

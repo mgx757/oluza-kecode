@@ -1,8 +1,8 @@
 /**
  * أذونات Chromium في نافذة سطح المكتب. بدون معالج، Electron يوافق على كل طلب (كاميرا، موقع…) بدون ما يسأل.
- * نسمح بس لأصلنا (kecode://app)، وبس: الإشعارات، والمايك (صوت فقط)، والكتابة للحافظة. كل شي ثاني مرفوض.
+ * نسمح بس لأصلنا (kecode://app)، وبس: الإشعارات، والمايك (صوت فقط)، والكتابة للحافظة، وتكبير الفيديو لكامل الشاشة. كل شي ثاني مرفوض.
  */
-const PLAIN = new Set(["notifications", "clipboard-sanitized-write"]);
+const PLAIN = new Set(["notifications", "clipboard-sanitized-write", "fullscreen"]);
 
 /** أصلنا: kecode://app (URL.origin يرجّع "null" للمخططات المخصصة، فنقارن المخطط والمضيف) */
 function isAppUrl(url) {

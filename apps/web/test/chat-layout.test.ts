@@ -41,6 +41,11 @@ describe("تبديل المحرّك", () => {
     expect([switched, notice("n", "الجلسة استُؤنفت"), user("u")].map(isEngineSwitch)).toEqual([true, false, false]);
     expect(chat([switched, user("u", "سؤال")])).not.toContain("ينتقل له سياق");
     expect(renderToStaticMarkup(createElement(EngineSwitches, { feed: [switched, user("u")] }))).toContain("ينتقل له سياق");
+    // بعد ما ينتقل السياق يبقى السطر المختصر بس
+    const moved = { kind: "handoff", key: "h", from: "codex", to: "claude-code", messages: 1, chars: 1, text: "" } as FeedItem;
+    const after = renderToStaticMarkup(createElement(EngineSwitches, { feed: [switched, user("u"), moved] }));
+    expect(after).not.toContain("ينتقل له سياق");
+    expect(after).toContain("<details");
     expect(renderToStaticMarkup(createElement(EngineSwitches, { feed: [user("u")] }))).toBe("");
   });
 });

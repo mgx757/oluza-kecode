@@ -286,23 +286,32 @@
 .engine-error-message .engine-setup { margin-inline-start: 8px; vertical-align: middle; }
 
 /* سؤال الوكيل: نافذة صغيرة تطلع من مربع الكتابة، سؤال في كل صفحة */
-.q-dock-slot { display: flex; justify-content: center; margin-block-end: 8px; }
+.q-dock-slot { margin-block-end: 4px; }
 .q-dock-slot:empty { display: none; }
-.q-dock { display: flex; flex-direction: column; gap: 10px; inline-size: min(100%, 480px); max-block-size: min(46vh, 360px); padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--raised); box-shadow: var(--shadow); outline: none; transform-origin: 50% 100%; animation: q-dock-in 180ms cubic-bezier(.2, .8, .3, 1); }
-.q-dock-head { display: flex; align-items: center; gap: 8px; }
-.q-dock-head h3 { margin: 0; }
-.q-dots { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: auto; }
-.q-dot { inline-size: 18px; block-size: 18px; padding: 0; border: 0; background: transparent; cursor: pointer; }
-.q-dot::before { content: ""; display: block; inline-size: 7px; block-size: 7px; margin: auto; border-radius: 4px; background: color-mix(in srgb, var(--ink) 30%, transparent); transition: inline-size 150ms; }
-.q-dot.done::before { background: var(--success, var(--oluza)); }
-.q-dot.on::before { inline-size: 16px; background: var(--ink); }
-.q-dot:focus-visible { outline: 2px solid var(--oluza); border-radius: 6px; }
-.q-dock-body { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* بعرض مربع الكتابة وملتصقة فيه: فاصل رفيع، والزوايا المتقابلة صغيرة، فتبان قطعتين من شكل واحد */
+.q-dock { display: flex; flex-direction: column; gap: 12px; inline-size: 100%; padding: 14px 16px 10px; border: 1px solid var(--line); border-radius: 20px 20px 6px 6px; background: var(--raised); box-shadow: var(--shadow); outline: none; transform-origin: 50% 100%; animation: q-dock-in 180ms cubic-bezier(.2, .8, .3, 1); }
+.composer:has(.q-dock) .command-composer { border-start-start-radius: 6px !important; border-start-end-radius: 6px !important; }
+/* كل الخيارات ظاهرة. التمرير بس لو البطاقة أطول من الشاشة نفسها */
+.q-dock-body { max-block-size: calc(100dvh - 260px); overflow-y: auto; }
 .q-dock-body fieldset { margin: 0; padding: 0; border: 0; }
 .q-dock-body span[dir="auto"] { text-align: match-parent; }
 .sw-root .q-dock-body :is(button, label)[class*="border"] { padding-block: 5px; }
 .q-dock-foot { display: flex; align-items: center; gap: 8px; }
-.q-dock-gap { flex: 1; text-align: center; }
+.q-dock-gap { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.q-arrow { display: inline-grid; place-items: center; inline-size: 56px; block-size: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; }
+.q-arrow:hover:enabled { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.q-arrow:disabled { opacity: .3; cursor: default; }
+.q-arrow:focus-visible { outline: 2px solid var(--oluza); outline-offset: 1px; }
+:root[dir="rtl"] .q-long-arrow:not(.back), :root[dir="ltr"] .q-long-arrow.back { transform: scaleX(-1); }
+/* الخيارات بدون خلفية؛ المختار إطاره أوضح */
+:root[data-skin] .sw-root .q-dock .q-choice { background: transparent; }
+:root[data-skin] .sw-root .q-dock :is(input:not([type="radio"], [type="checkbox"]), textarea) { background: transparent; }
+:root[data-skin] .sw-root .q-dock .q-choice:hover:enabled, :root[data-skin] .sw-root .q-dock label.q-choice:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+:root[data-skin] .sw-root .q-dock .q-choice:is([aria-pressed="true"], :has(input:checked)) { border-color: color-mix(in srgb, var(--ink) 45%, transparent); }
+.q-answered { display: flex; flex-direction: column; gap: 10px; }
+.q-answered p { margin: 0; overflow-wrap: anywhere; }
+.q-answered-q { font-size: 13px; line-height: 1.6; color: var(--muted); }
+.q-answered-a { font-size: 14px; line-height: 1.7; color: var(--ink); }
 .q-missing { padding: 2px 6px; border: 0; background: transparent; text-decoration: underline; cursor: pointer; }
 .q-docked { display: flex; align-items: center; gap: 6px; margin: 0; }
 @keyframes q-dock-in { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }

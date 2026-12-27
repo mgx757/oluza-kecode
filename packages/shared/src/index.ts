@@ -62,6 +62,8 @@ export interface AskQuestion {
 export const MULTI_ANSWER_SEPARATOR = ", ";
 
 /** بداية كل ملاحظات تبديل المحرّك (sessionEngineSwitch.ts): الواجهة تعرضها في لوحة «البيئة» بدل المحادثة */
+/** تنبيهات تبديل النموذج المحفوظة قبل علامة warn */
+export const MODEL_FALLBACK_TEXT = "فكمّلت المحادثة بـ";
 export const ENGINE_SWITCH_PREFIX = "تم تبديل المحرّك إلى ";
 
 /** حد طول الجواب الواحد (الإجابة الحرة) */
@@ -331,7 +333,7 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
   { name: "model", description: "اختيار النموذج للرسائل الجاية", descriptionEn: "Choose the model for the next messages" },
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
-  { name: "memory", description: "ذاكرة المشروع: القرارات والأعراف والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
+  { name: "memory", description: "ذاكرة المشروع: القرارات والقواعد والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
   { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
   { name: "pr", description: "مراجعة أي طلب دمج (PR) على GitHub برابطه", descriptionEn: "Review any GitHub pull request by its link" },
   { name: "export", description: "تصدير المحادثة: ملخص أو كاملة، كملف Markdown أو HTML", descriptionEn: "Export the chat: a summary or all of it, as a Markdown or HTML file" },
@@ -502,6 +504,8 @@ export interface ModelChoice {
   /** المعرّف الكامل اللي تشير له القيمة (مثل claude-sonnet-5)، لربط اسم النموذج في التكلفة بالاسم المعروض */
   resolved?: string;
   supportedEfforts?: ReasoningEffort[];
+  /** ما يشمله الاشتراك: يشتغل برصيد إضافي بس */
+  paid?: true;
 }
 
 export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
@@ -731,6 +735,24 @@ export const MEDIA_TYPES: Readonly<Record<string, { kind: "image" | "video"; mim
 export function mediaType(file: string): { kind: "image" | "video"; mime: string } | null {
   const ext = /\.([a-z0-9]{2,4})$/i.exec(file)?.[1]?.toLowerCase();
   return ext && Object.hasOwn(MEDIA_TYPES, ext) ? MEDIA_TYPES[ext]! : null;
+}
+
+export type FileKind = "image" | "video" | "audio" | "pdf" | "text" | "file";
+
+const plain = { kind: "text", mime: "text/plain" } as const;
+const binary = { kind: "file", mime: "application/octet-stream" } as const;
+/** ملفات غير الصور والفيديو يسلّمها الوكيل. النصي ينقرأ نصاً دايماً (حتى HTML)، والباقي ينحفظ بس */
+const FILE_TYPES: Readonly<Record<string, { kind: FileKind; mime: string }>> = {
+  pdf: { kind: "pdf", mime: "application/pdf" },
+  mp3: { kind: "audio", mime: "audio/mpeg" }, wav: { kind: "audio", mime: "audio/wav" }, m4a: { kind: "audio", mime: "audio/mp4" }, ogg: { kind: "audio", mime: "audio/ogg" }, flac: { kind: "audio", mime: "audio/flac" },
+  txt: plain, md: plain, csv: plain, tsv: plain, json: plain, html: plain, htm: plain, xml: plain, yaml: plain, yml: plain, log: plain, srt: plain, vtt: plain, ics: plain,
+  doc: binary, docx: binary, xls: binary, xlsx: binary, ppt: binary, pptx: binary, odt: binary, ods: binary, odp: binary, rtf: binary, epub: binary, psd: binary, ai: binary, zip: binary, rar: binary, "7z": binary, tar: binary, gz: binary,
+};
+
+/** نوع أي ملف نعرضه أو نحفظه من المحادثة، أو null */
+export function fileType(file: string): { kind: FileKind; mime: string } | null {
+  const ext = /\.([a-z0-9]{2,5})$/i.exec(file)?.[1]?.toLowerCase();
+  return mediaType(file) ?? (ext && Object.hasOwn(FILE_TYPES, ext) ? FILE_TYPES[ext]! : null);
 }
 
 /** أكبر ملف ينعرض داخل المحادثة */
@@ -1629,6 +1651,8 @@ export type ServerEvent =
       action?: "restart-engine";
       /** سطر عن ضغط السياق: ينعرض كفاصل واضح في المحادثة */
       compact?: true;
+      /** تنبيه من المحرّك: ينعرض علامة «!» جنب رسالة المستخدم، مو سطر في المحادثة */
+      warn?: true;
     }
   /** رد على load-history: سجل الجلسة كاملاً من القرص، والواجهة تبني منه المحادثة بدل ما عندها */
   | { type: "history"; sessionId: string; events: HistoryEvent[]; /** آخر seq في الجلسة لحظة القراءة */ lastSeq?: number }
@@ -1799,6 +1823,8 @@ type ClientCommandBody =
       trust?: { decision: TrustDecision; root?: string; mcp?: Record<string, boolean>; hooks?: Record<string, boolean> };
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
+      /** مستوى التفكير من إعدادات الوكيل؛ بدون قيمة = افتراضي النموذج */
+      effort?: ReasoningEffort;
       planMode?: boolean;
       /**
        * تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة.
@@ -1828,7 +1854,7 @@ type ClientCommandBody =
   | { type: "forget-trust"; root: string; engine?: TrustEngine }
   /** يعيد تشغيل عملية المحرّك (بعد تغيّر إعدادات المشروع)؛ المحادثة تكمل بنفس الذاكرة */
   | { type: "restart-engine"; sessionId: string }
-  | { type: "switch-engine"; sessionId: string; engine: Engine; model?: string }
+  | { type: "switch-engine"; sessionId: string; engine: Engine; model?: string; effort?: ReasoningEffort }
   /** يغيّر وضع الموافقات للجلسة؛ ينحفظ معها، والطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
   | { type: "set-plan-mode"; sessionId: string; enabled: boolean }
@@ -3789,6 +3815,8 @@ const CATALOG: readonly Entry[] = [
   ["مفتاح OpenCode Go غير صحيح. انسخه كامل بدون مسافات.", "That OpenCode Go key isn’t valid. Copy the whole key, without spaces."],
   ["OpenCode رفض مفتاح Go المحفوظ. احفظ مفتاح جديد من الإعدادات وأرسل رسالتك مرة ثانية.", "OpenCode rejected the saved Go key. Save a new one in Settings, then send your message again."],
   ["{0} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go. اختر نموذج من القائمة.", "{0} isn’t one of the models your OpenCode Go key unlocks. Choose a model from the list."],
+  ["{0} مدفوع وخارج اشتراكك في Claude، فكمّلت المحادثة بـ {1}. يشتغل لو عندك رصيد استخدام إضافي في حسابك.", "{0} is paid and outside your Claude subscription, so the chat continued with {1}. It works if your account has extra usage credits."],
+  ["ما قدرت أشغّل {0}، فكمّلت المحادثة بـ {1}.", "Couldn’t switch to {0}, so the chat continued with {1}."],
   ["{0} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go، فكمّلت المحادثة بـ {1}.", "Your OpenCode Go key doesn’t include {0}, so the chat continued with {1}."],
   ["{0} يحتاج مفتاح OpenCode Go، فكمّلت المحادثة بـ {1}. احفظ المفتاح من الإعدادات عشان تستخدمه.", "{0} needs an OpenCode Go key, so the chat continued with {1}. Save the key in Settings to use it."],
   ["{0} يحتاج اشتراك OpenCode، وKecode ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.", "{0} needs an OpenCode subscription, and Kecode doesn’t use your account from the OpenCode app. Save an OpenCode Go key in Settings, or choose a free model from the list."],

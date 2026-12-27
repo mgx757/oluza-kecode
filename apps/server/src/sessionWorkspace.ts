@@ -28,7 +28,7 @@ import { applyPackagesChoice, packagesPrompt } from "./packages.js";
 import { acceptCheckFiles, autoChecksBlocked } from "./checkGuard.js";
 import { moveBase } from "./sessionUpdate.js";
 import { LARGE_READS_PROMPT } from "./fileReads.js";
-import { memoryPrompt, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
+import { memoryPrompt, readMemory, removeChatMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
 import type { Session } from "./session.js";
 
 /**
@@ -84,6 +84,7 @@ export async function deleteSession(s: Session, confirmFiles?: number): Promise<
   s.workspaceOp = null;
   s.store?.remove(s.id);
   rmSync(s.uploadsDir, { recursive: true, force: true });
+  if (s.workspace.scratch) removeChatMemory(s.id);
   rmSync(cleanConfigDir(s.id), { recursive: true, force: true });
   // المحادثة السريعة: مجلدها المؤقت ينحذف معها، إلا لو جلسة ثانية (بعد /clear) لسا تستخدمه
   if (ws.scratch && isScratchPath(ws.originalDir)) {

@@ -4,6 +4,7 @@ import { classifyEngineError, engineCaps, type PrFailure, ENGINES, needsTrustPro
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu, canCompact } from "./commands";
 import { ContextCard } from "./ContextCard";
+import { DragBar } from "./DragBar";
 import { onPushOpen, takeSessionParam } from "./pushClient";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { MemoryDialog } from "./MemoryDialog";
@@ -12,6 +13,7 @@ import { ReviewBar, ReviewDialog, reviewEngines } from "./Review";
 import { ExportDialog } from "./ExportDialog";
 import { NO_PR_COMMENTS, PrComments, PrReviewDialog, type PrCommentResult } from "./PrReview";
 import { FullAccessDialog } from "./ApprovalModeUi";
+import { startEffort } from "./agentDefaults";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
 import { ActionLock, EngineSwitches, Feed } from "./Chat";
@@ -346,7 +348,7 @@ export function App() {
     if (!pick) rememberEngine(engine);
     startingPick.current = pick;
     startedAt.current = Date.now();
-    send({ type: "start-session", cwd: "", scratch: true, engine, approvalMode: defaultApprovalMode(), ...(withModel ? { model: lastModel(engine) } : {}) });
+    send({ type: "start-session", cwd: "", scratch: true, engine, approvalMode: defaultApprovalMode(engine), ...startEffort(engine), ...(withModel ? { model: lastModel(engine) } : {}) });
   };
 
   const startSession = (dir: string, engine: Engine = quickEngine()) => {
@@ -395,7 +397,8 @@ export function App() {
       cwd: directStart.dir,
       engine,
       ...(withModel ? { model } : {}),
-      approvalMode: directStart.approvalMode ?? defaultApprovalMode(),
+      approvalMode: directStart.approvalMode ?? defaultApprovalMode(engine),
+      ...startEffort(engine),
       ...(directStart.planMode ? { planMode: true } : {}),
     };
     // الرسالة الأولى (صفحة المشروع) تروح مع الأمر نفسه
@@ -558,7 +561,7 @@ export function App() {
     const engine = projEngine ?? auto?.engine ?? quickEngine();
     const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
     const model = projModel ?? lastModel(engine);
-    const mode = projMode ?? defaultApprovalMode();
+    const mode = projMode ?? defaultApprovalMode(engine);
     const plan = engineCaps(engine).planMode ? projPlan : undefined;
     const notStarted = () => new Error(tx("ما بدأت المحادثة. حاول مرة ثانية", "The chat didn't start. Try again"));
     return (
@@ -703,7 +706,7 @@ export function App() {
             [active.id]: change(current[active.id] ?? { text: "", files: [], sending: false }),
           }))}
           onPickEngine={(engine) => {
-            if (engineReady(engine)) send({ type: "switch-engine", sessionId: active.id, engine, model: lastModel(engine) });
+            if (engineReady(engine)) send({ type: "switch-engine", sessionId: active.id, engine, model: lastModel(engine), ...startEffort(engine) });
           }}
           sessions={list}
           commands={server.commands[active.id]}
@@ -728,7 +731,7 @@ export function App() {
             const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
             startingPick.current = pick;
             startedAt.current = Date.now();
-            send({ type: "start-session", cwd: projectDir(active), engine, approvalMode: defaultApprovalMode(), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
+            send({ type: "start-session", cwd: projectDir(active), engine, approvalMode: defaultApprovalMode(engine), ...startEffort(engine), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
           }}
           onOpenSettings={() => setSettingsOpen(true)}
           models={modelsFor(active.engine, modelsByEngine)}
@@ -973,7 +976,7 @@ export function App() {
                   if (!opts?.background) startingPick.current = pick;
                   const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
                   if (!opts?.background) startedAt.current = Date.now();
-                  send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(), task: taskStart(task, !!opts?.attempt), ...(withModel ? { model: lastModel(engine) } : {}) });
+                  send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(engine), ...startEffort(engine), task: taskStart(task, !!opts?.attempt), ...(withModel ? { model: lastModel(engine) } : {}) });
                   if (!opts?.background) goPage("chat");
                 }}
               />
@@ -1010,16 +1013,9 @@ export function App() {
                 sessions={list}
                 lost={lost}
                 connected={connected}
-                stats={server.engineStats}
-                onStats={(days) => send({ type: "get-engine-stats", days })}
-                defaultMode={defaultApprovalMode()}
+                modelsOf={(e) => modelsFor(e, modelsByEngine)}
                 onRecheck={() => send({ type: "check-engines" })}
                 onAddAgent={() => openSettings("set-acp")}
-                onSettings={() => openSettings("set-eng")}
-                onQuickChat={(engine) => {
-                  startQuickChat(engine);
-                  goPage("chat");
-                }}
               />
             )
             : swPage === "settings" ? (
@@ -1056,6 +1052,9 @@ export function App() {
                 lost={lost}
                 titleOf={titleOf}
                 loadHistory={loadHistory}
+                stats={server.engineStats}
+                connected={connected}
+                onStats={(days) => send({ type: "get-engine-stats", days })}
                 onOpen={(page, id) => {
                   if (id) setActiveId(id);
                   goPage(page);
@@ -1139,7 +1138,7 @@ export function App() {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel, starting.engine);
             rememberEngine(starting.engine);
-            const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, approvalMode: defaultApprovalMode(), ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) };
+            const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, approvalMode: defaultApprovalMode(starting.engine), ...startEffort(starting.engine), ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) };
             setStarting(null);
             // نافذة الثقة حسب قدرة المحرّك: claude = إعدادات Claude مع MCP، project = إعدادات المشروع (OpenCode)
             const trustKind = engineCaps(starting.engine).trust;
@@ -1659,7 +1658,7 @@ export function SessionView(props: {
         </button>
       )}
       {props.onOpenMemory && (
-        <button type="button" className="icon-btn" aria-label={tx("ذاكرة المشروع", "Project memory")} title={tx("ذاكرة المشروع (/memory)", "Project memory (/memory)")} onClick={() => props.onOpenMemory?.()}>
+        <button type="button" className="icon-btn" aria-label={ws?.scratch ? tx("ذاكرة المحادثة", "Chat memory") : tx("ذاكرة المشروع", "Project memory")} title={ws?.scratch ? tx("ذاكرة المحادثة (/memory)", "Chat memory (/memory)") : tx("ذاكرة المشروع (/memory)", "Project memory (/memory)")} onClick={() => props.onOpenMemory?.()}>
           <IconBrain size={18} />
         </button>
       )}
@@ -1759,7 +1758,9 @@ export function SessionView(props: {
               <>
                 <ContextCard session={session} auto={props.autoCompact ?? true} onCompact={onCompact} disabled={busy || offline || !!props.lost || !!workspaceOp || !!unusable || !!session.planMode} />
                 {panelSummary ? <TurnSummaryCard docked summary={panelSummary.summary} cwd={session.cwd} {...(panelSummary.earlier ? { note: tx("من دور سابق", "from an earlier turn") } : {})} /> : <EmptyTurnSummary />}
+                <DragBar name="env-summary" axis="y" of="previous" min={64} rest={150} label={tx("اسحب لتغيير الارتفاع، وضغطتين ترجّعه", "Drag to change the height, double-click to reset")} />
                 {showChanges && worktree && <SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />}
+                {feed.some(isEngineSwitch) && <DragBar name="env-switches" axis="y" of="next" min={48} rest={200} label={tx("اسحب لتغيير الارتفاع، وضغطتين ترجّعه", "Drag to change the height, double-click to reset")} />}
                 <EngineSwitches feed={feed} />
               </>,
               inspectorSlot,
@@ -1830,8 +1831,8 @@ export function SessionView(props: {
           <footer className="composer">
             {away && (
               <div className="chat-to-end-slot">
-                <button type="button" className="chat-to-end" onClick={() => toEnd(true)}>
-                  ↓ {tx("آخر المحادثة", "Latest messages")}
+                <button type="button" className="chat-to-end" aria-label={tx("آخر المحادثة", "Latest messages")} title={tx("آخر المحادثة", "Latest messages")} onClick={() => toEnd(true)}>
+                  <svg width="26" height="12" viewBox="0 0 26 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m2 2 11 8 11-8" /></svg>
                 </button>
               </div>
             )}
@@ -1891,6 +1892,9 @@ export function SessionView(props: {
           )}
         </section>
 
+        {showBrowser && !isRemoteMode() && (
+          <DragBar name="browser-size" axis="x" of="next" min={280} rest={330} label={tx("اسحب لتغيير العرض، وضغطتين ترجّعه", "Drag to change the width, double-click to reset")} />
+        )}
         {showBrowser && !isRemoteMode() && (
           <BrowserPanel key={session.id} sessionId={session.id} send={send} connected={props.connected} chatText={() => JSON.stringify(feed.slice(-150))} onReport={props.onDraftChange && ((text) => props.onDraftChange!((d) => ({ ...d, text: d.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text })))} onClose={() => browserStore.patch(session.id, { open: false })} />
         )}

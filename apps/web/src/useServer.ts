@@ -139,7 +139,7 @@ type FeedItemBase =
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
   | { kind: "error"; key: string; text: string; engineFailure?: true; errorCode?: string }
   /** action: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع والمحرّك شغّال بالقديمة) */
-  | { kind: "notice"; key: string; text: string; action?: "restart-engine"; compact?: true }
+  | { kind: "notice"; key: string; text: string; action?: "restart-engine"; compact?: true; warn?: true }
   /** انتقل سياق المحادثة لمحرّك جديد: text = النص اللي انرسل له بالضبط */
   | { kind: "handoff"; key: string; from: Engine; to: Engine; messages: number; chars: number; text: string; since?: true; /** النقل ما وصل (فشل الاستئناف) واستُبدل بنقل كامل */ superseded?: true };
 
@@ -252,7 +252,7 @@ export function reducer(state: State, action: Action): State {
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed.map((it) => (it.kind === "request" && it.key === e.id ? { ...it, exit } : it)) } };
     }
     case "notice":
-      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}), ...(e.compact ? { compact: true as const } : {}) });
+      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}), ...(e.compact ? { compact: true as const } : {}), ...(e.warn ? { warn: true as const } : {}) });
     case "history": {
       // نبني المحادثة من السجل المحفوظ بنفس المنطق، بدون لمس بيانات الجلسة (التكلفة الحالية تجي من حدث session)
       let replay = emptyState();
