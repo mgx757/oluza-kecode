@@ -12,13 +12,16 @@ const stubStorage = () => {
 };
 
 describe("وضع الموافقات في الواجهة", () => {
-  it("defaults to manual and displays the mode supplied by the session", () => {
+  it("new chats start with partial access, unless the agent's settings say otherwise", () => {
     const data = stubStorage();
-    expect(defaultApprovalMode()).toBe("ask");
-    data["seework.approvalMode"] = "partial";
-    expect(defaultApprovalMode()).toBe("ask");
-    data["seework.approvalMode"] = "yolo";
-    expect(defaultApprovalMode()).toBe("ask");
+    expect(defaultApprovalMode()).toBe("partial");
+    expect(defaultApprovalMode("codex")).toBe("partial");
+    data["seework.agentDefaults"] = JSON.stringify({ codex: { mode: "ask" }, opencode: { mode: "yolo" } });
+    expect(defaultApprovalMode("codex")).toBe("ask");
+    expect(defaultApprovalMode("opencode")).toBe("partial");
+  });
+
+  it("saved chats keep their own mode: none saved means they always asked", () => {
     expect(sessionMode({})).toBe("ask");
     expect(sessionMode({ approvalMode: "partial" })).toBe("partial");
     expect(sessionMode({ approvalMode: "full" })).toBe("full");

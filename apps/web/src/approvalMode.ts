@@ -4,9 +4,12 @@ import { lsGet, lsSet } from "./sessionUi";
 
 const ACK_KEY = "seework.fullAccessAck";
 
+/** المحادثات الجديدة بس. المحفوظة بدون وضع كانت «يسأل دائماً»، وتبقى عليه (DEFAULT_APPROVAL_MODE) */
+export const NEW_CHAT_MODE: ApprovalMode = "partial";
+
 /** الوضع الافتراضي للجلسات الجديدة (من إعدادات الوكيل) */
 export function defaultApprovalMode(engine?: Engine): ApprovalMode {
-  return (engine && agentDefaults(engine).mode) ?? DEFAULT_APPROVAL_MODE;
+  return (engine && agentDefaults(engine).mode) ?? NEW_CHAT_MODE;
 }
 
 export const sessionMode = (s: Pick<SessionInfo, "approvalMode">): ApprovalMode =>

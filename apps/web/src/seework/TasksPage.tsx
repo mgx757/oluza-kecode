@@ -399,7 +399,7 @@ function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   // الافتراضي: أقرب مهمة قبلها في اللوحة
   const [task, setTask] = useState((targets.filter((t) => t.createdAt < r.task.createdAt).at(-1) ?? targets[0])?.id ?? "");
   const [engine, setEngine] = useState<Engine | "">(engines[0] ?? "");
-  const [mode, setMode] = useState<"ask" | "partial">("ask");
+  const [mode, setMode] = useState<"ask" | "partial">("partial");
   const [when, setWhen] = useState<"" | TaskCondition>("");
   const problem = !targets.length ? L.linkNone : !engines.length ? L.noReadyEngines : null;
   // التركيز يدخل النافذة: أزرار البطاقة تختفي بدون مرور أو تركيز، والنافذة داخلها
