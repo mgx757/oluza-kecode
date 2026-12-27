@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { APPROVAL_MODES, DEFAULT_MODEL, ENGINES, type ClientCommand, type Engine, type TaskSchedule } from "@kecode/shared";
+import { APPROVAL_MODES, DEFAULT_MODEL, ENGINES, type ClientCommand, type Engine, type TaskSchedule } from "@seework/shared";
 import { modeText } from "../ApprovalModeUi";
 import { composerText as tx, isEnglish, serverText } from "../composerLocale";
 import { EngineIcon } from "../icons";

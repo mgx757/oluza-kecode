@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { VoiceState } from "@kecode/shared";
+import type { VoiceState } from "@seework/shared";
 import { userDataDir } from "../src/datadir.js";
 import { checkWav, cleanTranscript, Voice, type VoiceDeps } from "../src/voice.js";
 

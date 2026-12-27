@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClientCommand, ServerEvent, UpdateInfo } from "@kecode/shared";
+import type { ClientCommand, ServerEvent, UpdateInfo } from "@seework/shared";
 import { Sidebar } from "../src/Sidebar";
 import { UpdatePanel, UpdatesSection } from "../src/Updates";
 import { notifyVersion, openReleasePage, outdatedEngines, updateErrorText } from "../src/updateModel";
@@ -25,7 +25,7 @@ const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
 /** نافذة وهمية: window.open وجسر preload اختياري */
 const fakeWindow = (bridge?: (url: string) => Promise<boolean>) => {
   const open = vi.fn();
-  return { win: { open, ...(bridge ? { kecode: { openReleasePage: bridge } } : {}) } as unknown as Window, open };
+  return { win: { open, ...(bridge ? { seework: { openReleasePage: bridge } } : {}) } as unknown as Window, open };
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -34,7 +34,7 @@ describe("فتح صفحة الإصدار", () => {
   it("رابط من دومين آخر أو مستودع ثاني: ما ينفتح شي، لا عبر Electron ولا window.open", async () => {
     const bridge = vi.fn(async () => true);
     const { win, open } = fakeWindow(bridge);
-    for (const url of ["https://evil.example/mgx757/seework-releases/releases", "https://github.com/mgx757/oluza-kecode/releases", "http://github.com/mgx757/seework-releases", "javascript:alert(1)"]) {
+    for (const url of ["https://evil.example/mgx757/seework-releases/releases", "https://github.com/mgx757/seework/releases", "http://github.com/mgx757/seework-releases", "javascript:alert(1)"]) {
       expect(await openReleasePage(url, win)).toBe(false);
     }
     expect(bridge).not.toHaveBeenCalled();
@@ -121,7 +121,7 @@ describe("قسم التحديثات في الإعدادات", () => {
 
   it("مطفي: المربع غير محدد؛ وأثناء التحقق الزر معطّل؛ والخطأ ينعرض نصاً", () => {
     expect(render(info({ autoCheck: false }))).not.toMatch(/type="checkbox" checked=""/);
-    expect(render(info({ checking: true }))).toMatch(/disabled="">جارٍ التحقق…/);
+    expect(render(info({ checking: true }))).toMatch(/aria-label="جارٍ التحقق…" disabled=""/);
     expect(render(info({ error: "ما فيه اتصال بالإنترنت أو GitHub ما يرد." }))).toContain("ما فيه اتصال بالإنترنت");
     expect(render(info({ checkedAt: undefined, available: false, latest: undefined }))).toContain("ما صار تحقق بعد");
   });
@@ -147,7 +147,7 @@ describe("التحديث من داخل التطبيق", () => {
 
   it("زر «نزّل التحديث» في التطبيق المثبّت بس، وبشرط إن بصمة الملف منشورة", () => {
     expect(html()).not.toContain("نزّل التحديث");
-    vi.stubGlobal("window", { kecode: { updater } });
+    vi.stubGlobal("window", { seework: { updater } });
     try {
       const withSha = info();
       expect(html({ ...withSha, latest: { ...withSha.latest!, sha256: SHA } })).toContain("نزّل التحديث");

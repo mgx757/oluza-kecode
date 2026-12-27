@@ -3,7 +3,7 @@
  * الصف نفسه حق صفحة المشروع (ProjectChatRow)، ومعه اسم المشروع وسبب الانتظار.
  */
 import { useContext, useState } from "react";
-import { isMerged, type SessionInfo } from "@kecode/shared";
+import { isMerged, type SessionInfo } from "@seework/shared";
 import { num } from "../sessionUi";
 import { bucketByDay, bucketLabel, isScratch, projectDir } from "../sidebarModel";
 import { ArtkUi } from "./design";

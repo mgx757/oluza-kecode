@@ -4,17 +4,17 @@
  * الألوان والخط والزوايا في artk2.css، والبيانات والأفعال نفسها من ShellProps.
  */
 import { useEffect, useRef, useState } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { Ms } from "./Ms";
 import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
-import { EnvFacts } from "./EnvFacts";
+import { ariaShortcut, shortcutLabel } from "../shortcuts";
 import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, ChatMenu, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, useSearchKey } from "./artkShared";
+import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, useChatMenu, useSearchKey } from "./artkShared";
 import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
 import { ScrollStrip } from "./ScrollStrip";
@@ -67,7 +67,8 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
   // null = ما انحفظ شي بعد: المثبّتة والأحدث
   const [saved, setSaved] = useState(readTabs);
   const tabs = saved ?? startTabs(props.sessions, pinned, onChat ? activeId : null);
-  const [renaming, setRenaming] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const chatMenu = useChatMenu(props, setRenaming);
   const change = (next: string[]) => {
     setSaved(next);
     saveTabs(next);
@@ -87,7 +88,7 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
     if (next !== tabs) change(next);
     // المحادثة المفتوحة بس هي اللي تضيف تبويب؛ إقفاله ما يرجّعه
   }, [activeId, onChat, known, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setRenaming(false), [activeId]);
+  useEffect(() => setRenaming(null), [activeId]);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = strip.current;
@@ -107,7 +108,7 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
   const shown = tabs.flatMap((id) => props.sessions.find((s) => s.id === id) ?? []);
   return (
     <header data-sw-glass="bar" className={`relative z-20 h-14 shrink-0 px-gutter-md flex items-center gap-gutter-sm${frameless ? " sw-drag" : ""}`}>
-      <button type="button" aria-label={L.allProjects} title={L.allProjects} data-artk2-logo="" onClick={() => props.onPage("projects")} className="size-9 shrink-0 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-display text-title-md inline-flex items-center justify-center">K</button>
+      <button type="button" aria-label={L.allProjects} title={L.allProjects} data-artk2-logo="" onClick={() => props.onPage("projects")} className="size-9 shrink-0 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-display text-title-md inline-flex items-center justify-center">S</button>
       <div className="flex items-center" role="group" aria-label={L.navHistory}>
         <button type="button" title={L.back} aria-label={L.back} disabled={!props.canBack} className={ROUND} onClick={props.onBack}><Ms n="chevron_right" className="text-[18px] ms-flip" /></button>
         <button type="button" title={L.forward} aria-label={L.forward} disabled={!props.canForward} className={ROUND} onClick={props.onForward}><Ms n="chevron_left" className="text-[18px] ms-flip" /></button>
@@ -118,11 +119,11 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
           const title = props.titleOf(s);
           const state = chatState(s);
           return (
-            <div key={s.id} onAuxClick={(e) => e.button === 1 && close(s.id)} className={`group relative h-9 flex items-center rounded-full ps-gutter-md ${on ? "shrink-0 pe-1 bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `min-w-[6.5rem] pe-gutter-md ${MUTED} ${HOVER}`}`}>
-              {on && renaming ? (
-                <RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(false)} className={`w-40 h-7 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} />
+            <div key={s.id} onAuxClick={(e) => e.button === 1 && close(s.id)} onContextMenu={chatMenu.on(s)} className={`group relative h-9 flex items-center rounded-full ps-gutter-md ${renaming === s.id && !on ? "shrink-0 pe-gutter-md" : on ? "shrink-0 pe-1 bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `min-w-[6.5rem] pe-gutter-md ${MUTED} ${HOVER}`}`}>
+              {renaming === s.id ? (
+                <RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(null)} className={`w-40 h-7 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} />
               ) : (
-                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(true)} className="h-full min-w-0 max-w-[13rem] flex items-center gap-gutter-sm">
+                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="h-full min-w-0 max-w-[13rem] flex items-center gap-gutter-sm">
                   <span className={`size-2 shrink-0 rounded-full ${DOT[state]}`} aria-hidden="true" />
                   <span className="truncate font-label text-label-lg"><bdi>{title}</bdi></span>
                   {state !== "idle" && <span className="sr-only">{stateLabel(state)}</span>}
@@ -135,8 +136,7 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
           );
         })}
       </ScrollStrip>
-      {/* برّا الشريط المتمرّر عشان ما تنقص قائمته */}
-      {onChat && props.active && <ChatMenu {...props} session={props.active} className={ROUND} onRename={() => { if (tabs.includes(props.active!.id)) setRenaming(true); }} />}
+      {chatMenu.menu}
       <button type="button" title={L.newChat} aria-label={L.newChat} className={ROUND} onClick={props.onNewChat}><Ms n="add" className="text-[19px]" /></button>
       <div className="flex-1" />
       <ChatTools {...props} />
@@ -186,7 +186,7 @@ function Dock(props: ShellProps & { onSearch: () => void }) {
   return (
     <div className="relative z-10 shrink-0 ps-gutter-md pe-gutter-xs pb-gutter-md flex items-center">
       <nav aria-label={L.sections} data-artk2-dock="" className={`flex flex-col items-center gap-0.5 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container p-1.5`}>
-        <button type="button" title={`${L.allChats} (Ctrl+K)`} aria-label={L.allChats} aria-haspopup="dialog" aria-keyshortcuts="Control+K" data-artk2-search="" className={DOCK_BTN} onClick={props.onSearch}>
+        <button type="button" title={`${L.allChats} (${shortcutLabel("search")})`} aria-label={L.allChats} aria-haspopup="dialog" aria-keyshortcuts={ariaShortcut("search")} data-artk2-search="" className={DOCK_BTN} onClick={props.onSearch}>
           <Ms n="search" className="text-[18px]" />
         </button>
         {sep}
@@ -208,7 +208,6 @@ function EnvSheet(props: { session: SessionInfo; onClose: () => void; slotRef: (
           <h2 className={`m-0 font-title text-title-md ${INK}`}>{L.envTitle}</h2>
           <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className={`inline-flex size-7 items-center justify-center rounded-full ${MUTED} ${HOVER}`}><Ms n="close" className="text-[15px]" /></button>
         </div>
-        <EnvFacts session={props.session} />
         <div ref={props.slotRef} className="env-live empty:hidden" />
       </div>
     </aside>

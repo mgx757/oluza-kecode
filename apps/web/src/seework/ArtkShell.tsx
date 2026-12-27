@@ -5,7 +5,7 @@
  * نفس بيانات هيكل SeeWork (Shell.tsx) ونفس الألوان؛ الاختلاف في الترتيب والأشكال بس.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ENGINES, isMerged, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type SessionInfo } from "@seework/shared";
 import { activeLang, selectLang } from "../locale";
 import { lsGet, lsSet } from "../sessionUi";
 import { relTime } from "../sidebarModel";
@@ -15,7 +15,7 @@ import { Ms } from "./Ms";
 import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
-import { EnvFacts } from "./EnvFacts";
+import { ariaShortcut, isSearchKey, shortcutLabel } from "../shortcuts";
 import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi, DEFAULT_DESIGN } from "./design";
 import { DesignRow } from "./DesignRow";
@@ -71,7 +71,7 @@ export function ArtkShell(props: ShellProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (isSearchKey(e)) {
         e.preventDefault();
         setSearchOpen(true);
       }
@@ -192,7 +192,7 @@ function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () 
 
 const MENU_ICON = "text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant";
 
-/** صف محادثة في القائمة الجانبية: زر ⋯ يفتح قائمة (تثبيت، إعادة تسمية، حذف). الحذف يمر بنافذة التأكيد المعتادة */
+/** صف محادثة في القائمة الجانبية: الزر الأيمن (أو Shift+F10) يفتح قائمة (تثبيت، إعادة تسمية، حذف). الحذف يمر بنافذة التأكيد المعتادة */
 function ChatRow(props: {
   session: SessionInfo;
   icon: MsName;
@@ -210,7 +210,7 @@ function ChatRow(props: {
   // ما ينحذف وهو يبدّل محرّكه أو فيه عملية على نسخته (نفس شرط القائمة القديمة)
   const deleteDisabled = !!props.session.workspaceOp || !!props.session.switchingEngine;
   return (
-    <div ref={wrap} className={`group relative flex items-center gap-1 rounded-lg ${on ? "bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm" : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"} ps-gutter-sm pe-1 py-1`}>
+    <div ref={wrap} onContextMenu={(e) => { if (renaming) return; e.preventDefault(); setMenu(true); }} className={`group relative flex items-center gap-1 rounded-lg ${on ? "bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm" : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"} ps-gutter-sm pe-1 py-1`}>
       {renaming ? (
         <form
           className="flex-1 min-w-0 flex items-center gap-gutter-sm"
@@ -236,15 +236,10 @@ function ChatRow(props: {
           />
         </form>
       ) : (
-        <button type="button" data-session={props.session.id} aria-current={on ? "page" : undefined} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
+        <button ref={trigger} type="button" data-session={props.session.id} aria-current={on ? "page" : undefined} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
           {on ? <span className="size-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true" /> : <Ms n={icon} className={`text-[13px] shrink-0${icon === "push_pin" ? " text-light-primary dark:text-dark-primary" : ""}`} />}
           <span className={on ? "flex-1 truncate font-body text-body-sm font-medium text-light-on-surface dark:text-dark-on-surface" : "flex-1 truncate font-body text-body-sm"}>{title}</span>
           {hasUnmerged(props.session) && <UnmergedMark />}
-        </button>
-      )}
-      {!renaming && (
-        <button ref={trigger} type="button" title={L.optionsFor(title)} aria-label={L.optionsFor(title)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100 bg-light-surface-container-high dark:bg-dark-surface-container-high" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} shrink-0 inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-all`}>
-          <Ms n="more_horiz" className="text-[14px]" />
         </button>
       )}
       {menu && (
@@ -339,7 +334,7 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
         <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNewChat} className={NAV_BTN}>
           <Ms n="add_comment" className="text-[18px] text-light-primary dark:text-dark-primary" />
         </button>
-        <button type="button" title={`${L.search} (Ctrl+K)`} aria-label={L.search} aria-keyshortcuts="Control+K" onClick={props.onSearch} className={NAV_BTN}>
+        <button type="button" title={`${L.search} (${shortcutLabel("search")})`} aria-label={L.search} aria-keyshortcuts={ariaShortcut("search")} onClick={props.onSearch} className={NAV_BTN}>
           <Ms n="search" className="text-[18px]" />
         </button>
         {NAV.filter((n) => artkShown(n.page)).map(nav)}
@@ -472,9 +467,9 @@ function UserMenu(props: ShellProps) {
       )}
       <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full px-gutter-sm py-1.5 rounded-lg flex items-center justify-between gap-gutter-sm text-start hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container transition-colors duration-state-change">
         <span className="inline-flex items-center gap-gutter-sm min-w-0">
-          <span className="size-7 shrink-0 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary inline-flex items-center justify-center font-label text-label-sm" aria-hidden="true">K</span>
+          <span className="size-7 shrink-0 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary inline-flex items-center justify-center font-label text-label-sm" aria-hidden="true">S</span>
           <span className="min-w-0 flex flex-col">
-            <span className="truncate font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" dir="ltr">Kecode</span>
+            <span className="truncate font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" dir="ltr">SeeWork</span>
             <span className="truncate font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.userMenuSub}</span>
           </span>
         </span>
@@ -495,7 +490,6 @@ export function ArtkInspector(props: { session: SessionInfo; onClose: () => void
             <Ms n="close" className="text-[14px]" />
           </button>
         </div>
-        <EnvFacts session={props.session} />
         {/* ملخص الدور وتعديلات الوكيل: المحادثة ترسمها هنا (portal)، وكل قسم يتمرّر داخله */}
         <div ref={props.slotRef} className="env-live empty:hidden" />
       </div>

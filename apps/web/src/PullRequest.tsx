@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ClientCommand } from "@kecode/shared";
+import type { ClientCommand } from "@seework/shared";
 import { Modal } from "./Modal";
 import { CodeList } from "./CodeList";
 import { PackageList } from "./PackageList";

@@ -4,7 +4,7 @@ import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { Readable } from "node:stream";
-import type { AppConnectorId, AppConnectorState } from "@kecode/shared";
+import type { AppConnectorId, AppConnectorState } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import type { McpLaunch } from "./engines/types.js";
@@ -208,8 +208,8 @@ export class Connectors {
       creds = manual ? { clientId: manual, ...(client?.secret?.trim() ? { clientSecret: client.secret.trim() } : {}) } : old ? { clientId: old.clientId, ...(old.clientSecret ? { clientSecret: old.clientSecret } : {}) } : await this.register(spec, redirect);
     } catch (err) {
       server.close();
-      log.warn("الخدمة رفضت تسجيل Kecode", { data: { app: id, reason: err instanceof OAuthError ? err.code : "network" } });
-      throw new Error(err instanceof OAuthError ? "الخدمة ما قبلت ربط Kecode مباشرة. أنشئ عميلاً في حسابك عندهم وأدخل رقمه." : "ما قدرنا نوصل للخدمة. تأكد من النت.");
+      log.warn("الخدمة رفضت تسجيل SeeWork", { data: { app: id, reason: err instanceof OAuthError ? err.code : "network" } });
+      throw new Error(err instanceof OAuthError ? "الخدمة ما قبلت ربط SeeWork مباشرة. أنشئ عميلاً في حسابك عندهم وأدخل رقمه." : "ما قدرنا نوصل للخدمة. تأكد من النت.");
     }
     const url = new URL(spec.authorize);
     for (const [k, v] of Object.entries({ response_type: "code", client_id: creds.clientId, redirect_uri: redirect, state, code_challenge: b64(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256", ...(spec.scope ? { scope: spec.scope } : {}), ...(spec.register ? { resource: spec.servers[0].url } : {}), ...spec.extra })) url.searchParams.set(k, v);
@@ -230,7 +230,7 @@ export class Connectors {
       // صفحة ثانية في المتصفح تقدر تفتح هذا العنوان: بدون الرمز الصحيح ما نسوي شي
       if (at.pathname !== "/callback" || got.length !== state.length || !timingSafeEqual(Buffer.from(got), Buffer.from(state))) return void res.writeHead(404).end();
       const code = at.searchParams.get("code");
-      const page = (ok: boolean) => res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", connection: "close" }).end(`<!doctype html><meta charset="utf-8"><title>Kecode</title><body dir="rtl" style="font:18px system-ui;text-align:center;padding:20vh 16px">${ok ? "تم الربط. ارجع لـ Kecode." : "ما كمل الربط. ارجع لـ Kecode وأعد المحاولة."}</body>`);
+      const page = (ok: boolean) => res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", connection: "close" }).end(`<!doctype html><meta charset="utf-8"><title>SeeWork</title><body dir="rtl" style="font:18px system-ui;text-align:center;padding:20vh 16px">${ok ? "تم الربط. ارجع لـ SeeWork." : "ما كمل الربط. ارجع لـ SeeWork وأعد المحاولة."}</body>`);
       finish();
       if (!code) {
         page(false);
@@ -283,7 +283,7 @@ export class Connectors {
     const res = await this.fetch(spec.register!, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ client_name: "Kecode", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }),
+      body: JSON.stringify({ client_name: "SeeWork", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }),
       redirect: "error",
       signal: AbortSignal.timeout(CALL_MS),
     });
@@ -376,14 +376,14 @@ export class Connectors {
       }
     } catch (err) {
       if (!(err instanceof OAuthError)) throw err;
-      return void res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("The sign-in for this app ended. Ask the user to connect it again from Customize in Kecode.");
+      return void res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("The sign-in for this app ended. Ask the user to connect it again from Customize in SeeWork.");
     }
     const out: Record<string, string> = {};
     for (const h of ["content-type", "mcp-session-id", "mcp-protocol-version", "cache-control", "retry-after"]) {
       const v = upstream.headers.get(h);
       if (v) out[h] = v;
     }
-    // 401 يخلي المحرّك يفتح دخوله الخاص: الدخول هنا من Kecode بس
+    // 401 يخلي المحرّك يفتح دخوله الخاص: الدخول هنا من SeeWork بس
     res.writeHead(upstream.status === 401 ? 403 : upstream.status, out);
     if (!upstream.body) return void res.end();
     const body = Readable.fromWeb(upstream.body as never);

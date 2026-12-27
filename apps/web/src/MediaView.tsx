@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ClientCommand, FileKind } from "@kecode/shared";
+import type { ClientCommand, FileKind } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { Modal } from "./Modal";
 import { MediaStore, mediaName, mediaStore, saveFile, type MediaRef, type MediaState } from "./media";

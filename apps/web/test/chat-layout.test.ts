@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { ENGINE_SWITCH_PREFIX, INTERRUPTED_NOTICE } from "@kecode/shared";
+import { ENGINE_SWITCH_PREFIX, INTERRUPTED_NOTICE } from "@seework/shared";
 import { engineSwitched, failedPrompts, isEngineSwitch } from "../src/chatLayout";
 import { Feed } from "../src/Chat";
 import { currentMessage, MessageRail } from "../src/MessageRail";

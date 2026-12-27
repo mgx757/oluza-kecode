@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { MAX_TERMINALS_PER_SESSION, type Engine, type EngineSetupAction, type ServerEvent } from "@kecode/shared";
+import { MAX_TERMINALS_PER_SESSION, type Engine, type EngineSetupAction, type ServerEvent } from "@seework/shared";
 import { resolveCommand } from "./engines/check.js";
 import { scope } from "./log.js";
 import { killProcessTree, trackProcess } from "./procs.js";
@@ -67,14 +67,14 @@ export function setupShell(command: string, platform: NodeJS.Platform = process.
 }
 
 /**
- * بيئة الصدفة: نفس بيئة الخادم، بدون متغيرات Kecode (KECODE_ وVITE_KECODE_)، وبدون أي متغيّر قيمته رمز الاتصال،
+ * بيئة الصدفة: نفس بيئة الخادم، بدون متغيرات SeeWork (SEEWORK_ وVITE_SEEWORK_)، وبدون أي متغيّر قيمته رمز الاتصال،
  * وبدون متغيرات npm/pnpm الموروثة لو الخادم شغّال من pnpm (تخرّب أوامر pnpm داخل الطرفية).
  */
 export function terminalEnv(source: NodeJS.ProcessEnv, secrets: readonly string[]): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(source)) {
     if (v === undefined) continue;
-    if (/^(VITE_)?KECODE_/i.test(k)) continue;
+    if (/^(VITE_)?SEEWORK_/i.test(k)) continue;
     if (/^(npm_|pnpm_|INIT_CWD$)/i.test(k)) continue;
     if (secrets.some((s) => s && v.includes(s))) continue;
     env[k] = v;
@@ -130,7 +130,7 @@ export interface TerminalOpenExtra {
   /** بدل الصدفة الافتراضية */
   shell?: { file: string; args: string[] };
   setup?: TerminalSetup;
-  /** بيئة الخادم بعد تعديلها (دخول Claude في مجلد Kecode)؛ نفس تنظيف بيئة الطرفيات ينطبق عليها. الافتراضي process.env */
+  /** بيئة الخادم بعد تعديلها (دخول Claude في مجلد SeeWork)؛ نفس تنظيف بيئة الطرفيات ينطبق عليها. الافتراضي process.env */
   env?: NodeJS.ProcessEnv;
   /** بعد خروج الصدفة (لحالها أو بالقتل)، مرة وحدة */
   onExit?: (code: number | null) => void;

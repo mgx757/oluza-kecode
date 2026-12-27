@@ -1,5 +1,5 @@
 /**
- * Kecode بالخلفية على ويندوز: أيقونة جنب الساعة، إقفال النافذة يخفيها والخادم يكمل (الوكلاء والوصول من
+ * SeeWork بالخلفية على ويندوز: أيقونة جنب الساعة، إقفال النافذة يخفيها والخادم يكمل (الوكلاء والوصول من
  * الجوال)، و«يبدأ مع ويندوز» بدون نافذة. التطبيق يشتغل في جلسة المستخدم نفسه، فيشوف تسجيلات الدخول
  * (Codex في ~/.codex أو مخزن بيانات الدخول، Claude، Cursor) وساندبوكس Codex يشتغل طبيعي؛ خدمة ويندوز ما تشوفها.
  *
@@ -39,23 +39,23 @@ const startedHidden = (argv) => argv.includes(HIDDEN_ARG);
 
 const STRINGS = {
   ar: {
-    tooltip: "Kecode: يشتغل بالخلفية",
-    open: "فتح Kecode",
+    tooltip: "SeeWork: يشتغل بالخلفية",
+    open: "فتح SeeWork",
     keepRunning: "يبقى شغّال لما تقفل النافذة",
     startAtLogin: "يبدأ مع ويندوز",
     startAtLoginInstalled: "يبدأ مع ويندوز (في النسخة المثبّتة بس)",
-    quit: "خروج من Kecode",
-    hintTitle: "Kecode ما زال شغّال",
+    quit: "خروج من SeeWork",
+    hintTitle: "SeeWork ما زال شغّال",
     hintBody: "الوكلاء يكملون بالخلفية. افتحه من الأيقونة جنب الساعة، أو اطلع منه من قائمتها.",
   },
   en: {
-    tooltip: "Kecode: running in the background",
-    open: "Open Kecode",
+    tooltip: "SeeWork: running in the background",
+    open: "Open SeeWork",
     keepRunning: "Keep running when the window closes",
     startAtLogin: "Start with Windows",
     startAtLoginInstalled: "Start with Windows (installed app only)",
-    quit: "Quit Kecode",
-    hintTitle: "Kecode is still running",
+    quit: "Quit SeeWork",
+    hintTitle: "SeeWork is still running",
     hintBody: "Agents keep working in the background. Open it from the icon by the clock, or quit from its menu.",
   },
 };
@@ -147,7 +147,7 @@ function createBackground(deps) {
       event.preventDefault();
       win.hide();
       if (!settings.trayHintShown) {
-        // أول مرة بس: تنبيه إن Kecode ما طلع، عشان ما ينحسب إنه انقفل والوكلاء وقفوا
+        // أول مرة بس: تنبيه إن SeeWork ما طلع، عشان ما ينحسب إنه انقفل والوكلاء وقفوا
         tray.displayBalloon?.({ title: t.hintTitle, content: t.hintBody, iconType: "info" });
         settings = { ...settings, trayHintShown: true };
         save();

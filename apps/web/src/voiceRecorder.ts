@@ -1,7 +1,7 @@
-import { MAX_VOICE_SECONDS, type ClientCommand, type ServerEvent, type VoiceState } from "@kecode/shared";
+import { MAX_VOICE_SECONDS, type ClientCommand, type ServerEvent, type VoiceState } from "@seework/shared";
 
 /**
- * المايك: يسجّل في النافذة، ويرسل الصوت لخادم Kecode على نفس الجهاز يحوّله لنص (voice.ts). ما يطلع لأي خدمة.
+ * المايك: يسجّل في النافذة، ويرسل الصوت لخادم SeeWork على نفس الجهاز يحوّله لنص (voice.ts). ما يطلع لأي خدمة.
  * MediaRecorder ثم فك الصوت بعد ما يخلص: سياسة الصفحة تمنع معالجات الصوت المضمّنة (AudioWorklet من blob).
  */
 const RATE = 16_000;

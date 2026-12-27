@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import type { McpDraft, ToolkitItem } from "@kecode/shared";
+import type { McpDraft, ToolkitItem } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { systemKeyStore, type SecretStore } from "./claudeAuth.js";
 import { userDataDir } from "./datadir.js";
@@ -9,7 +9,7 @@ import { scope } from "./log.js";
 
 /**
  * خوادم MCP اللي يضيفها المستخدم من صفحة التخصيص (من الكمبيوتر بس)، وتوصل لـ Claude وCodex في المحادثات الجديدة.
- * - Claude عند Kecode له مجلد إعداد خاص، فخوادم ~/.claude.json ما توصله؛ وما نكتب في ملفات المحرّكات.
+ * - Claude عند SeeWork له مجلد إعداد خاص، فخوادم ~/.claude.json ما توصله؛ وما نكتب في ملفات المحرّكات.
  * - المفاتيح في مخزن كلمات المرور حق النظام، وmcp.json فيه أسماءها بس.
  */
 const log = scope("server");
@@ -80,7 +80,7 @@ function checkUrl(raw: string): string {
 
 export function addMcp(d: McpDraft): void {
   const name = String(d.name ?? "").trim();
-  if (!NAME.test(name) || name === "kecode") throw new Error("اسم الخادم حروف إنجليزية صغيرة وأرقام وشرطات بس، مثل figma.");
+  if (!NAME.test(name) || name === "seework") throw new Error("اسم الخادم حروف إنجليزية صغيرة وأرقام وشرطات بس، مثل figma.");
   const servers = read();
   if (servers.some((s) => s.name === name)) throw new Error("فيه خادم بنفس الاسم. احذفه أول أو اختر اسم ثاني.");
   if (servers.length >= MAX_SERVERS) throw new Error("وصلت الحد الأعلى لخوادم MCP.");

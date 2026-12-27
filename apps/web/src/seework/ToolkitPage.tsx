@@ -1,12 +1,13 @@
 /** مركز التخصيص: المهارات والوكلاء والأوامر وخوادم MCP والإضافات المركّبة للمحرّكات، للمستخدم وللمشروع المختار */
 import { useCallback, useEffect, useState } from "react";
-import type { AppConnectorState, ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@kecode/shared";
+import type { AppConnectorState, ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@seework/shared";
 import { isRemoteMode } from "../deviceAuth";
 import { FIGMA_MCP, McpDialog } from "../McpDialog";
 import { serverText } from "../composerLocale";
 import { ToolkitDialog, type ToolkitOpened, type ToolkitSaved } from "../ToolkitDialog";
 import { EngineIcon } from "../icons";
 import { ConnectedApps } from "./ConnectedApps";
+import { Ms } from "./Ms";
 import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
@@ -20,6 +21,8 @@ const kindLabel = (k: ToolkitKind) => ({ skill: L.toolkitSkills, agent: L.toolki
 
 const editable = (k: ToolkitKind): k is ToolkitEditable => k === "skill" || k === "agent" || k === "command";
 const BTN = `shrink-0 rounded border ${BOV} px-gutter-sm py-gutter-xs font-label text-label-md ${TS} disabled:opacity-50`;
+
+const EDIT = `shrink-0 inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-50`;
 
 /** حق المشروع أول، ثم بالاسم */
 export function toolkitRows(items: readonly ToolkitItem[], kind: ToolkitKind, query: string): ToolkitItem[] {
@@ -114,7 +117,7 @@ export function SwToolkit(props: {
                 </div>
                 {i.model && <span className={CHIP}><bdi>{i.model}</bdi></span>}
                 {i.off && <span className={CHIP}>{L.toolkitOff}</span>}
-                <span className={CHIP}>{i.outside ? L.toolkitOutside : i.scope === "project" ? L.toolkitThis : L.toolkitUser}</span>
+                {(i.outside || i.scope === "project") && <span className={CHIP}>{i.outside ? L.toolkitOutside : L.toolkitThis}</span>}
                 {canEdit && i.own && (removing === i.name ? (
                   <>
                     <button type="button" className={BTN} disabled={!connected} onClick={() => send({ type: "remove-mcp", name: i.name })}>{L.toolkitRemoveSure}</button>
@@ -127,7 +130,7 @@ export function SwToolkit(props: {
                   </>
                 ))}
                 {canEdit && editable(i.kind) && (
-                  <button type="button" className={BTN} disabled={!connected} aria-label={`${L.toolkitEdit} ${i.name}`} onClick={() => setDialog({ kind: i.kind as ToolkitEditable, item: i })}>{L.toolkitEdit}</button>
+                  <button type="button" className={EDIT} disabled={!connected} title={L.toolkitEdit} aria-label={`${L.toolkitEdit} ${i.name}`} onClick={() => setDialog({ kind: i.kind as ToolkitEditable, item: i })}><Ms n="edit" className="text-[18px]" /></button>
                 )}
               </li>
             ))}

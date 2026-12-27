@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { RELEASES_REPO, compareVersions, isAllowedReleaseUrl, isPrereleaseVersion, type UpdateInfo, type UpdateRelease } from "@kecode/shared";
+import { RELEASES_REPO, compareVersions, isAllowedReleaseUrl, isPrereleaseVersion, type UpdateInfo, type UpdateRelease } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { clip, scope } from "./log.js";
@@ -21,7 +21,7 @@ const MAX_SKIPPED = 50;
 const LATEST_URL = `https://api.github.com/repos/${RELEASES_REPO}/releases/latest`;
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 /** السطر اللي يضيفه CI لآخر الملاحظات (scripts/release-notes.mjs) */
-const SHA_LINE_RE = /^SHA256 \(Kecode-Setup\.exe\): ([0-9a-f]{64})\s*$/m;
+const SHA_LINE_RE = /^SHA256 \(SeeWork-Setup\.exe\): ([0-9a-f]{64})\s*$/m;
 
 /** ملف الحالة: updates.json داخل مجلد البيانات */
 export const updatesFile = () => path.join(userDataDir(), "updates.json");
@@ -35,7 +35,7 @@ interface Saved {
 }
 
 export interface UpdateCheckerOptions {
-  /** إصدار Kecode الشغّال */
+  /** إصدار SeeWork الشغّال */
   currentVersion: string;
   /** يُستبدل في الاختبارات */
   fetch?: typeof fetch;
@@ -61,7 +61,7 @@ export function parseRelease(raw: unknown, includePrereleases = false): UpdateRe
   }
   const body = typeof r.body === "string" ? r.body.replace(/\r\n/g, "\n") : "";
   // SHA256: من digest حق الملف في GitHub لو موجود، وإلا من السطر اللي يكتبه CI في الملاحظات
-  const asset = Array.isArray(r.assets) ? (r.assets as Record<string, unknown>[]).find((a) => a?.name === "Kecode-Setup.exe") : undefined;
+  const asset = Array.isArray(r.assets) ? (r.assets as Record<string, unknown>[]).find((a) => a?.name === "SeeWork-Setup.exe") : undefined;
   const digest = typeof asset?.digest === "string" ? /^sha256:([0-9a-f]{64})$/.exec(asset.digest)?.[1] : undefined;
   const sha256 = digest ?? SHA_LINE_RE.exec(body)?.[1];
   const notes = clip(body.replace(SHA_LINE_RE, "").trim(), MAX_NOTES_CHARS);
@@ -176,7 +176,7 @@ export class UpdateChecker {
     let res: Response;
     try {
       res = await this.fetchImpl(LATEST_URL, {
-        headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": `Kecode/${this.current}` },
+        headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": `SeeWork/${this.current}` },
         signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
       });
     } catch (err) {

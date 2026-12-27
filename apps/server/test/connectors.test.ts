@@ -3,7 +3,7 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppConnectorId } from "@kecode/shared";
+import type { AppConnectorId } from "@seework/shared";
 import { CONNECTOR_SPECS, Connectors } from "../src/connectors.js";
 import { userDataDir } from "../src/datadir.js";
 

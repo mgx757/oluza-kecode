@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { Sidebar } from "../src/Sidebar";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -32,7 +32,7 @@ const renderSidebar = (sessions: SessionInfo[] = []) =>
 
 describe("القائمة درج الجوال بس", () => {
   it("درج مقفول: بدون مقبض تغيير العرض ولا زر الطي ولا الشريط المطوي", () => {
-    stubStorage({ "kecode.sidebar.collapsed": "1", "kecode.sidebar.width": "400" });
+    stubStorage({ "seework.sidebar.collapsed": "1", "seework.sidebar.width": "400" });
     const html = renderSidebar();
     expect(html).toContain('class="sidebar drawer"');
     expect(html).toContain('role="dialog"');
@@ -47,7 +47,7 @@ describe("أسفل القائمة: بلا بطاقة مستخدم", () => {
   it("حول ثم الإعدادات آخر شي، بلا صورة ولا اسم", () => {
     stubStorage({});
     const html = renderSidebar();
-    const about = html.indexOf('aria-label="حول Kecode"');
+    const about = html.indexOf('aria-label="حول SeeWork"');
     const settings = html.indexOf('aria-label="الإعدادات"');
     expect(about).toBeGreaterThan(-1);
     expect(about).toBeLessThan(settings);
@@ -83,7 +83,7 @@ describe("الحالات الفارغة", () => {
   });
 
   it("مسار المشروع في تلميح صف المشروع", () => {
-    stubStorage({ "kecode.sidebar.open": JSON.stringify({ "d:/pa": true }) });
+    stubStorage({ "seework.sidebar.open": JSON.stringify({ "d:/pa": true }) });
     const s = { id: "a", cwd: "D:\pa", engine: "claude-code", status: "idle", usage: {}, createdAt: 0, lastActivity: 1, workspace: { mode: "direct", originalDir: "D:\pa", git: false } } as unknown as SessionInfo;
     const html = renderToStaticMarkup(
       createElement(Sidebar, { drawer: { open: false, onClose: () => {} }, sessions: [s], activeId: "a", lost: {}, connected: true, titleOf: () => "عنوان طويل جداً للجلسة", onSelect: () => {}, onNewSession: () => {}, onQuickChat: () => {}, onPickFolder: () => {}, onDeleteSession: () => {}, sessionPreferences: {}, projectPreferences: {}, onSessionPreference: () => {}, onProjectPreference: () => {}, onOpenSettings: () => {} }),

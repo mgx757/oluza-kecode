@@ -13,7 +13,7 @@ const put = (file: string, text: string) => {
 vi.mock("../src/claudeConfig.js", async (original) => ({ ...(await original<object>()), sharedClaudeDir: () => path.join(root, "home", ".claude") }));
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-toolkit-"));
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-toolkit-"));
   vi.stubEnv("CODEX_HOME", path.join(root, "codex"));
 });
 afterEach(() => {

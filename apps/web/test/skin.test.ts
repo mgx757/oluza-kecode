@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { initSkin } from "../src/skin";
 
 function browser(saved?: string, bridge?: { setWindowStyle: (style: string) => Promise<boolean> }) {
-  const values = new Map(saved ? [["kecode.skin", saved]] : []);
-  vi.stubGlobal("window", { location: new URL("http://localhost/?skin=v2"), ...(bridge ? { kecode: bridge } : {}) });
+  const values = new Map(saved ? [["seework.skin", saved]] : []);
+  vi.stubGlobal("window", { location: new URL("http://localhost/?skin=v2"), ...(bridge ? { seework: bridge } : {}) });
   vi.stubGlobal("document", { documentElement: { dataset: { theme: "light" } as Record<string, string> } });
   vi.stubGlobal("localStorage", {
     getItem: (key: string) => values.get(key) ?? null,
@@ -20,7 +20,7 @@ describe("SeeWork is the only skin", () => {
     initSkin();
     expect(document.documentElement.dataset).toEqual({ theme: "light", skin: "seework" });
     // saved classic or v2 choices are migrated to seework
-    expect(values.get("kecode.skin")).toBe("seework");
+    expect(values.get("seework.skin")).toBe("seework");
   });
 
   it("asks the desktop window for the frameless SeeWork style", () => {

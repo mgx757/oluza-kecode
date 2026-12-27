@@ -11,7 +11,7 @@ describe("الروابط الخارجية", () => {
     expect(externalHref("https://github.com/o/r/pull/1")).toBe("https://github.com/o/r/pull/1");
     expect(externalHref("http://localhost:3000/")).toBe("http://localhost:3000/");
     expect(externalHref("mailto:a@example.com")).toBe("mailto:a@example.com");
-    for (const bad of ["javascript:alert(1)", " JavaScript:alert(1)", "java\tscript:alert(1)", "file:///C:/Windows/system32/calc.exe", "data:text/html,<script>1</script>", "vbscript:x", "kecode://app/", "//evil.example", "/relative", "", null, undefined, 5]) {
+    for (const bad of ["javascript:alert(1)", " JavaScript:alert(1)", "java\tscript:alert(1)", "file:///C:/Windows/system32/calc.exe", "data:text/html,<script>1</script>", "vbscript:x", "seework://app/", "//evil.example", "/relative", "", null, undefined, 5]) {
       expect(externalHref(bad), String(bad)).toBeUndefined();
     }
   });

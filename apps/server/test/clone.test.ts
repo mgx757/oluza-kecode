@@ -3,13 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkCloneBranch, checkCloneFolderName, parseCloneProgress, redactRepoUrl, redactUrlsInText, repoNameFromUrl, validateRepoUrl } from "@kecode/shared";
-import { CloneManager, GIT_MISSING, checkTarget, cloneArgs, cloneErrorMessage, prepareClone, type CloneChild, type CloneEvent, type CloneSpawn } from "../src/clone.js";
+import { checkCloneBranch, checkCloneFolderName, parseCloneProgress, redactRepoUrl, redactUrlsInText, repoNameFromUrl, validateRepoUrl } from "@seework/shared";
+import { CloneManager, GIT_MISSING, checkTarget, cloneArgs, cloneErrorMessage, moveFolder, prepareClone, type CloneChild, type CloneEvent, type CloneSpawn } from "../src/clone.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 
 const dirs: string[] = [];
 const tmp = () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "kecode-clone-"));
+  const d = mkdtempSync(path.join(os.tmpdir(), "seework-clone-"));
   dirs.push(d);
   return d;
 };
@@ -170,7 +170,7 @@ class FakeChild extends EventEmitter {
   stderr = Object.assign(new EventEmitter(), { setEncoding: () => {} });
 }
 
-function harness() {
+function harness(opts: { stagingRoot?: () => string } = {}) {
   const spawned: { cmd: string; args: string[]; opts: Parameters<CloneSpawn>[2] }[] = [];
   let child = new FakeChild();
   const kill = vi.fn((pid: number) => {
@@ -184,9 +184,62 @@ function harness() {
     return child as unknown as CloneChild;
   };
   const events: CloneEvent[] = [];
-  const mgr = new CloneManager({ spawn, kill, track: () => {}, throttleMs: 0 });
+  const mgr = new CloneManager({ spawn, kill, track: () => {}, throttleMs: 0, ...opts });
   return { mgr, spawned, kill, events, emit: (e: CloneEvent) => events.push(e), child: () => child };
 }
+
+describe("تنزيل ثم اختيار المكان", () => {
+  /** ينزّل مستودعاً وهمياً في المجلد المؤقت */
+  const download = async (id: string, root: string) => {
+    const h = harness({ stagingRoot: () => root });
+    h.mgr.startStaged(id, { url: "https://github.com/o/r.git", name: "r" }, h.emit);
+    const target = h.spawned[0].args.at(-1)!;
+    expect(target).toBe(path.join(root, id, "r"));
+    mkdirSync(target);
+    writeFileSync(path.join(target, "a.txt"), "x");
+    h.child().emit("close", 0);
+    await until(() => h.events.some((e) => e.type === "done"));
+    return { ...h, target };
+  };
+
+  it("ينتقل للمجلد المختار، وما يبقى شي في المؤقت", async () => {
+    const root = path.join(tmp(), "dl"), parent = tmp();
+    const h = await download("s1", root);
+    await expect(h.mgr.place("s1", parent)).resolves.toBe(path.join(parent, "r"));
+    expect(readFileSync(path.join(parent, "r", "a.txt"), "utf8")).toBe("x");
+    expect(readdirSync(root)).toEqual([]);
+    await expect(h.mgr.place("s1", parent)).rejects.toThrow("ما عاد موجود");
+  });
+
+  it("المكان فيه ملفات بنفس الاسم: ما يلمسها، والتنزيل باقي لمكان ثاني", async () => {
+    const root = path.join(tmp(), "dl"), parent = tmp(), other = tmp();
+    mkdirSync(path.join(parent, "r"));
+    writeFileSync(path.join(parent, "r", "mine.txt"), "mine");
+    const h = await download("s2", root);
+    await expect(h.mgr.place("s2", parent)).rejects.toThrow("المجلد موجود وفيه ملفات");
+    await expect(h.mgr.place("s2", "relative")).rejects.toThrow();
+    expect(readdirSync(path.join(parent, "r"))).toEqual(["mine.txt"]);
+    await expect(h.mgr.place("s2", other)).resolves.toBe(path.join(other, "r"));
+  });
+
+  it("الإلغاء بعد التنزيل أو انقطاع صاحبه يحذف التنزيل، وبقايا القديم تنحذف مع أول تنزيل", async () => {
+    const root = path.join(tmp(), "dl");
+    mkdirSync(path.join(root, "old", "r"), { recursive: true });
+    const h = await download("s3", root);
+    expect(readdirSync(root)).toEqual(["s3"]);
+    h.mgr.cancelAll(["s3"]);
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it("قرص ثاني: ينسخ ثم يحذف الأصل", async () => {
+    const from = path.join(tmp(), "r"), to = path.join(tmp(), "r");
+    mkdirSync(from);
+    writeFileSync(path.join(from, "a.txt"), "x");
+    await moveFolder(from, to, () => Promise.reject(Object.assign(new Error("x"), { code: "EXDEV" })));
+    expect(readFileSync(path.join(to, "a.txt"), "utf8")).toBe("x");
+    expect(existsSync(from)).toBe(false);
+  });
+});
 
 const until = async (cond: () => boolean) => {
   for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));

@@ -1,4 +1,4 @@
-import type { Preferences } from "@kecode/shared";
+import type { Preferences } from "@seework/shared";
 
 /** أسلوب ردود الوكيل (إعداد عام)، ينضاف لتعليمات أي محرّك وقت تشغيله. الوكيل الفرعي ما ياخذه: رده يقراه وكيل مو المستخدم */
 const PRESETS = {

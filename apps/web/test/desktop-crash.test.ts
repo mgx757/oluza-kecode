@@ -26,7 +26,7 @@ const memoryLog = () => {
 };
 
 describe("سجل سطح المكتب", () => {
-  it("اللي ينكتب قبل ما يجهز سجل Kecode ينتظر وينكتب بترتيبه", () => {
+  it("اللي ينكتب قبل ما يجهز سجل SeeWork ينتظر وينكتب بترتيبه", () => {
     const log = crash.createDesktopLog();
     log.write("error", "أول", { data: { a: 1 } });
     const got: unknown[] = [];
@@ -75,7 +75,7 @@ describe("التشغيل السابق انتهى فجأة", () => {
   let dir: string;
   let file: string;
   beforeEach(() => {
-    dir = mkdtempSync(path.join(os.tmpdir(), "kecode-desktop-crash-"));
+    dir = mkdtempSync(path.join(os.tmpdir(), "seework-desktop-crash-"));
     file = path.join(dir, "running.json");
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));

@@ -1,9 +1,9 @@
 // منطق إشعار التحديث في الواجهة (بدون React، فيسهل اختباره).
-import { ENGINES, isAllowedReleaseUrl, type EngineStatus, type UpdateInfo } from "@kecode/shared";
+import { ENGINES, isAllowedReleaseUrl, type EngineStatus, type UpdateInfo } from "@seework/shared";
 import { composerText as tx, isEnglish } from "./composerLocale";
 
 /** جسر Electron (preload.cjs)؛ غير موجود في المتصفح أثناء التطوير */
-type KecodeBridge = { openReleasePage?: (url: string) => Promise<boolean>; updater?: UpdaterBridge };
+type SeeWorkBridge = { openReleasePage?: (url: string) => Promise<boolean>; updater?: UpdaterBridge };
 
 /** حالة التنزيل والتثبيت من العملية الرئيسية (apps/desktop/updater.cjs) */
 export interface UpdaterState {
@@ -22,7 +22,7 @@ export interface UpdaterBridge {
 }
 /** موجود في تطبيق ويندوز المثبّت بس */
 export const updaterBridge = (): UpdaterBridge | undefined =>
-  typeof window === "undefined" ? undefined : (window as Window & { kecode?: KecodeBridge }).kecode?.updater;
+  typeof window === "undefined" ? undefined : (window as Window & { seework?: SeeWorkBridge }).seework?.updater;
 
 /** سبب فشل التحديث بكلام مفهوم */
 export function updateErrorText(code: string | undefined): string {
@@ -48,16 +48,16 @@ export function updateErrorText(code: string | undefined): string {
  * (isAllowedReleaseUrl)، وإلا ما نفتح شي. في Electron عبر preload (العملية الرئيسية تتحقق مرة ثانية)،
  * وفي المتصفح أثناء التطوير window.open بنفس التحقق.
  */
-export async function openReleasePage(url: string, win: Window & { kecode?: KecodeBridge } = window): Promise<boolean> {
+export async function openReleasePage(url: string, win: Window & { seework?: SeeWorkBridge } = window): Promise<boolean> {
   if (!isAllowedReleaseUrl(url)) return false;
-  const bridge = win.kecode?.openReleasePage;
+  const bridge = win.seework?.openReleasePage;
   if (bridge) return bridge(url).then((ok) => ok === true, () => false);
   win.open(url, "_blank", "noopener,noreferrer");
   return true;
 }
 
 /** «ذكّرني لاحقاً»: يخفي الإشعار لهذا الإصدار لين يُعاد تشغيل التطبيق (sessionStorage) */
-const REMIND_KEY = "kecode.update.remindLater";
+const REMIND_KEY = "seework.update.remindLater";
 
 export function remindLaterVersion(): string | null {
   try {

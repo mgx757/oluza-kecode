@@ -35,7 +35,7 @@ describe("تأثير الزجاج: الإعداد والرجوع للصلب", ()
   });
 
   it("نصوص الإعداد موجودة", () => {
-    for (const key of ["glassEffect", "glassEffectSub", "glassOff", "glassOn"] as const) expect(L[key], key).toBeTruthy();
+    for (const key of ["glassEffect", "glassOff", "glassOn"] as const) expect(L[key], key).toBeTruthy();
   });
 });
 

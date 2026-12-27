@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { REMOTE_CLOSE, REMOTE_DEFAULT_PORT, REMOTE_LIMITS, WS_DEVICE_PREFIX, WS_PROTOCOL, offersResume, type Attachment, type PairingInfo, type RemoteDeviceInfo, type RemoteLimits, type RemoteStatus } from "@kecode/shared";
+import { REMOTE_CLOSE, REMOTE_DEFAULT_PORT, REMOTE_LIMITS, WS_DEVICE_PREFIX, WS_PROTOCOL, offersResume, type Attachment, type PairingInfo, type RemoteDeviceInfo, type RemoteLimits, type RemoteStatus } from "@seework/shared";
 import { clip, scope } from "../log.js";
 import { ChallengeStore, parseDeviceProof, verifyDeviceSignature } from "./challenges.js";
 import { DeviceStore, remoteDir, writePrivateFile, type StoredDevice } from "./devices.js";
@@ -22,7 +22,7 @@ export interface RemoteOptions {
   provider?: TailnetProvider;
   /** مجلد بناء الواجهة؛ null = ما فيه (التفعيل يرفض) */
   webRoot?: string | null;
-  /** KECODE_REMOTE_PORT أو الافتراضي */
+  /** SEEWORK_REMOTE_PORT أو الافتراضي */
   port?: number;
   /** الاختبارات: عنوان ربط بدل عنوان Tailscale */
   bindHost?: string;
@@ -36,10 +36,10 @@ export interface RemoteOptions {
 /** هوية الاتصال: محلي (الرمز) أو جهاز بعيد مقترن */
 export type ClientOrigin = { kind: "local" } | { kind: "remote"; deviceId: string; address: string };
 
-/** يدوّر على مجلد بناء الواجهة: KECODE_WEB_ROOT، ثم apps/web/dist من src أو dist */
+/** يدوّر على مجلد بناء الواجهة: SEEWORK_WEB_ROOT، ثم apps/web/dist من src أو dist */
 export function defaultWebRoot(): string | null {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const candidates = [process.env.KECODE_WEB_ROOT, path.resolve(here, "../../../web/dist"), path.resolve(here, "../../web/dist")].filter((x): x is string => !!x);
+  const candidates = [process.env.SEEWORK_WEB_ROOT, path.resolve(here, "../../../web/dist"), path.resolve(here, "../../web/dist")].filter((x): x is string => !!x);
   return candidates.find((d) => existsSync(path.join(d, "index.html"))) ?? null;
 }
 
@@ -116,7 +116,7 @@ export class RemoteAccess {
     this.configFile = path.join(dir, "remote.json");
     this.devices = new DeviceStore(dir);
     this.provider = opts.provider ?? new TailscaleProvider();
-    this.port = opts.port ?? (Number(process.env.KECODE_REMOTE_PORT) || REMOTE_DEFAULT_PORT);
+    this.port = opts.port ?? (Number(process.env.SEEWORK_REMOTE_PORT) || REMOTE_DEFAULT_PORT);
     this.challenges = new ChallengeStore(this.limits);
     this.pairing = new PairingManager(this.limits, (input, address) => this.devices.add(input, address));
     this.pairing.onChange((pairing) => {
@@ -288,7 +288,7 @@ export class RemoteAccess {
         await listener.start();
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
-        if (code === "EADDRINUSE" || code === "EACCES") throw new RemoteSetupError("port-busy", `المنفذ ${this.port} مستخدم. غيّره بـ KECODE_REMOTE_PORT.`);
+        if (code === "EADDRINUSE" || code === "EACCES") throw new RemoteSetupError("port-busy", `المنفذ ${this.port} مستخدم. غيّره بـ SEEWORK_REMOTE_PORT.`);
         throw err;
       }
       this.listener = listener;

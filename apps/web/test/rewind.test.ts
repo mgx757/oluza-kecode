@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ClientCommand, ServerEvent } from "@kecode/shared";
+import type { ClientCommand, ServerEvent } from "@seework/shared";
 import { FeedEntry } from "../src/Chat";
 import { emptyState, reducer, type FeedItem } from "../src/useServer";
 import { RewindDialog } from "../src/Workspace";

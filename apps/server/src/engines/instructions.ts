@@ -8,7 +8,7 @@ const DIR_FILES: readonly { name: string; label: string }[] = [
   { name: path.join(".claude", "CLAUDE.md"), label: "project instructions, checked into the codebase" },
   { name: "CLAUDE.local.md", label: "user's private project instructions, not checked in" },
 ];
-/** تعليمات الوكلاء الموحّدة (يقرأها Codex وOpenCode بأنفسهم): Kecode يعطيها لـ Claude ووكلاء ACP، ويعطي CLAUDE.md لـ Codex */
+/** تعليمات الوكلاء الموحّدة (يقرأها Codex وOpenCode بأنفسهم): SeeWork يعطيها لـ Claude ووكلاء ACP، ويعطي CLAUDE.md لـ Codex */
 const AGENTS_FILE = { name: "AGENTS.md", label: "project instructions for coding agents (AGENTS.md), checked into the codebase" };
 
 /**

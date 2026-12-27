@@ -3,7 +3,7 @@ import { lsGet, lsSet } from "./sessionUi";
 
 /** لغة الواجهة: العربية (الافتراضي) أو الإنجليزية. النصوص تختار لغتها بـ composerText (tx) من lang في <html> */
 export type Lang = "ar" | "en";
-export const LANG_KEY = "kecode.lang";
+export const LANG_KEY = "seework.lang";
 
 function applyLang(lang: Lang) {
   document.documentElement.lang = lang;

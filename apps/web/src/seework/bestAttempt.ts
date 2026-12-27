@@ -1,4 +1,4 @@
-import { isMerged, type SessionInfo } from "@kecode/shared";
+import { isMerged, type SessionInfo } from "@seework/shared";
 import { activeWorktree, isBusy } from "../sessionUi";
 
 /**

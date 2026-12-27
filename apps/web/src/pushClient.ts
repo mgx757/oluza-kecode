@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { fromBase64Url, type ServerEvent } from "@kecode/shared";
+import { fromBase64Url, type ServerEvent } from "@seework/shared";
 import { isIosBrowserTab } from "./deviceAuth";
 
 /** إشعارات الجوال من جهة المتصفح: الاشتراك عند المتصفح، والخادم يحفظ نسخته لهذا الجهاز بس */

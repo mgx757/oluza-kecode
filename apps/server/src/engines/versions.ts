@@ -10,8 +10,8 @@ export const MIN_CODEX_VERSION = "0.162.1";
  */
 export const MIN_CODEX_DELEGATE_VERSION = "0.170.0";
 
-/** المقارنة صارت في @kecode/shared (يستخدمها فحص التحديثات كمان)؛ نعيد تصديرها هنا لمستوردي المحرّكات */
-export { compareVersions } from "@kecode/shared";
+/** المقارنة صارت في @seework/shared (يستخدمها فحص التحديثات كمان)؛ نعيد تصديرها هنا لمستوردي المحرّكات */
+export { compareVersions } from "@seework/shared";
 
 /**
  * أقل إصدار opencode مدعوم: الإصدار اللي قرينا منه مواصفة V2 HttpApi (GET /openapi.json) وجرّبنا عليه الصلاحيات فعلياً

@@ -1,12 +1,12 @@
 // تجربة حقيقية على الوكلاء: مهمة وحدة بمحاولات متوازية، كل محرّك جاهز بنسخة worktree، ونتيجة نجح/فشل لكل محرّك.
-// تكشف اللي ما تكشفه الاختبارات الوهمية: شكل طلبات الإذن الحقيقي، أدوات Kecode، ملفات الوكيل الغريبة، مهل المحرّكات.
+// تكشف اللي ما تكشفه الاختبارات الوهمية: شكل طلبات الإذن الحقيقي، أدوات SeeWork، ملفات الوكيل الغريبة، مهل المحرّكات.
 //
 //   pnpm smoke:real                                   كل المحرّكات الجاهزة
 //   pnpm smoke:real --engines codex,cursor --budget 120
 //   pnpm smoke:real --approval partial --keep --log debug
 //
 // خيارات: --engines a,b (افتراضي: الجاهزة بعد فحصها؛ المسمّاة تتجرّب بدون فحص) · --budget ثواني المحاولات (90) · --approval full|partial (full)
-//         --claude-login مجلد claude/ داخل بيانات Kecode (يجرّب Claude بدخوله، بدون نسخه)
+//         --claude-login مجلد claude/ داخل بيانات SeeWork (يجرّب Claude بدخوله، بدون نسخه)
 //         --task "نص المهمة" · --keep تخلّي المجلدات المؤقتة · --log مستوى سجل الخادم (warn)
 // الخروج: 0 الكل نجح · 1 فيه محرّك فشل · 2 ما فيه محرّك جاهز أو خطأ في السكربت · 3 انتهت مهلة الحماية
 import { execFileSync, spawn } from "node:child_process";
@@ -22,7 +22,7 @@ const BUDGET_MS = Number(arg("budget") ?? 90) * 1000;
 // full افتراضياً: المشروع مؤقت، وفي partial أوامر الطرفية تنتظر موافقة فتعلق التجربة (partial يختبر مسار الموافقات)
 const APPROVAL = arg("approval") ?? "full";
 const KEEP = flag("keep");
-const TASK = arg("task") ?? "Create greet.js exporting greet(name) that returns `Hello, ${name}!` (CommonJS, module.exports). First call the kecode update_plan tool with a 2-step plan. Be brief.";
+const TASK = arg("task") ?? "Create greet.js exporting greet(name) that returns `Hello, ${name}!` (CommonJS, module.exports). First call the seework update_plan tool with a 2-step plan. Be brief.";
 
 const t0 = Date.now();
 const el = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
@@ -43,10 +43,10 @@ const arm = (ms: number, stage: string) => {
 };
 
 const tmp = (prefix: string) => mkdtempSync(path.join(os.tmpdir(), prefix));
-const dataDir = tmp("kecode-real-data-");
-const proj = tmp("kecode-real-proj-");
-process.env.KECODE_DATA_DIR = dataDir;
-// --claude-login: دخول Claude الموجود في مجلد Kecode ثاني، برابط بدون نسخ. الرابط ينفك قبل أي حذف
+const dataDir = tmp("seework-real-data-");
+const proj = tmp("seework-real-proj-");
+process.env.SEEWORK_DATA_DIR = dataDir;
+// --claude-login: دخول Claude الموجود في مجلد SeeWork ثاني، برابط بدون نسخ. الرابط ينفك قبل أي حذف
 const claudeLogin = arg("claude-login");
 const claudeLink = path.join(dataDir, "claude");
 if (claudeLogin) {
@@ -57,7 +57,7 @@ const unlinkClaude = () => {
   if (claudeLogin && lstatSync(claudeLink, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(claudeLink);
 };
 arm(75_000, "التجهيز");
-process.env.KECODE_LOG_LEVEL = arg("log") ?? "warn";
+process.env.SEEWORK_LOG_LEVEL = arg("log") ?? "warn";
 
 const git = (...a: string[]) => execFileSync("git", a, { cwd: proj, stdio: "pipe" });
 writeFileSync(path.join(proj, "package.json"), JSON.stringify({ name: "demo", version: "1.0.0", private: true }, null, 2));
@@ -163,7 +163,7 @@ try {
     if (s.status === "awaiting-approval") why.push("علق ينتظر موافقة");
     if (s.status === "awaiting-answer") why.push("علق ينتظر جواب سؤال");
     if (s.status === "error") why.push(`انتهى بخطأ: ${errs.at(-1) ?? ""}`);
-    if (!uses.some((u) => /update_plan/.test(`${u.tool} ${u.summary}`))) why.push("ما استدعى kecode/update_plan");
+    if (!uses.some((u) => /update_plan/.test(`${u.tool} ${u.summary}`))) why.push("ما استدعى seework/update_plan");
     if (!hist.some((e) => e.type === "agent-plan")) why.push("خطة الوكيل ما ظهرت");
     const wt = s.workspace?.worktreePath;
     let testOk = false;

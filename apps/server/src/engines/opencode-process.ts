@@ -14,7 +14,7 @@ import type { DelegateStdio } from "./types.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
 
 /**
- * تشغيل `opencode serve` لجلسة Kecode وحدة: على 127.0.0.1 فقط، بمنفذ فاضي عشوائي، وبكلمة سر عشوائية
+ * تشغيل `opencode serve` لجلسة SeeWork وحدة: على 127.0.0.1 فقط، بمنفذ فاضي عشوائي، وبكلمة سر عشوائية
  * لكل عملية (OPENCODE_SERVER_PASSWORD) تبقى في الذاكرة. العملية مسجّلة في procs.ts وتنقتل بشجرتها.
  */
 
@@ -43,11 +43,11 @@ export function opencodeLaunchSpec(platform: NodeJS.Platform = process.platform)
 export const versionMessage = (v: string) => `إصدار OpenCode المثبّت (${v}) غير مدعوم. إصدار سياسة الموافقات المعتمد هو ${MIN_OPENCODE_VERSION}.`;
 
 /**
- * قواعد صلاحيات Kecode على مستوى جلسة OpenCode. التجربة (docs/opencode-compat.md القسم 5): هذي الطبقة الوحيدة
+ * قواعد صلاحيات SeeWork على مستوى جلسة OpenCode. التجربة (docs/opencode-compat.md القسم 5): هذي الطبقة الوحيدة
  * اللي غلبت opencode.json حق المشروع لما يحط كل شي allow. كل تعديل وأمر وجلب ويب وما برا المجلد = ask،
- * فيوصل Kecode كطلب موافقة. الوكلاء الفرعيون ممنوعون: ما تأكدنا إنهم يرثون قواعد الجلسة.
+ * فيوصل SeeWork كطلب موافقة. الوكلاء الفرعيون ممنوعون: ما تأكدنا إنهم يرثون قواعد الجلسة.
  */
-export const KECODE_RULES: PermissionRule[] = [
+export const SEEWORK_RULES: PermissionRule[] = [
   { action: "*", resource: "*", effect: "deny" },
   ...["read", "glob", "grep", "list", "question", "todowrite", "todoread"].map((action): PermissionRule => ({ action, resource: "*", effect: "allow" })),
   { action: "edit", resource: "*", effect: "ask" },
@@ -56,12 +56,12 @@ export const KECODE_RULES: PermissionRule[] = [
   { action: "websearch", resource: "*", effect: "ask" },
   { action: "external_directory", resource: "*", effect: "ask" },
   { action: "subagent", resource: "*", effect: "deny" },
-  // أدوات خادم kecode (الخادم الوحيد المسموح، kecodeMcpConfig): اللي تحتاج موافقة منها تطلع بطاقتها من Kecode نفسه
-  { action: "kecode_*", resource: "*", effect: "allow" },
+  // أدوات خادم seework (الخادم الوحيد المسموح، seeworkMcpConfig): اللي تحتاج موافقة منها تطلع بطاقتها من SeeWork نفسه
+  { action: "seework_*", resource: "*", effect: "allow" },
 ];
 
 /** وضع التخطيط: قراءة فقط داخل المجلد؛ أي كتابة أو أمر أو شبكة أو مسار برا = deny (ما يوصل حتى كطلب) */
-export const PLAN_RULES: PermissionRule[] = KECODE_RULES.map((r) => r.effect === "ask" || r.action === "kecode_*" ? { ...r, effect: "deny" } : r);
+export const PLAN_RULES: PermissionRule[] = SEEWORK_RULES.map((r) => r.effect === "ask" || r.action === "seework_*" ? { ...r, effect: "deny" } : r);
 
 /** القواعد موجودة كلها في صلاحيات الجلسة كما رجّعها OpenCode (ما انحذفت ولا تغيّرت) */
 export function hasRules(actual: PermissionRule[] | undefined, wanted: PermissionRule[]): boolean {
@@ -70,25 +70,25 @@ export function hasRules(actual: PermissionRule[] | undefined, wanted: Permissio
 }
 
 /**
- * متغيرات ما نورثها لـ opencode: إعدادات Kecode الداخلية، وكلمات سر/إعدادات OpenCode اللي نحددها نحن
+ * متغيرات ما نورثها لـ opencode: إعدادات SeeWork الداخلية، وكلمات سر/إعدادات OpenCode اللي نحددها نحن
  * (حتى ما يطغى عليها شي من بيئة المستخدم، مثل OPENCODE_CONFIG_PROJECT_DISABLE=0 اللي له الأولوية في opencode)
  */
-export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv; kecode?: DelegateStdio | null; goKey?: string | null }): NodeJS.ProcessEnv {
+export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv; seework?: DelegateStdio | null; goKey?: string | null }): NodeJS.ProcessEnv {
   const env = openCodeEnvironment(opts.source);
   env.OPENCODE_SERVER_PASSWORD = opts.password;
-  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, ...kecodeMcpConfig(opts.kecode ?? null), ...(opts.goKey ? { providers: { "opencode-go": { settings: { apiKey: opts.goKey } } } } : {}), permissions: opts.rules });
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, ...seeworkMcpConfig(opts.seework ?? null), ...(opts.goKey ? { providers: { "opencode-go": { settings: { apiKey: opts.goKey } } } } : {}), permissions: opts.rules });
   return env;
 }
 
 /**
- * أدوات Kecode لـ OpenCode: خادم MCP المحلي (kecode-mcp.mjs) باسم kecode، والسياسة تسمح بـ mcp.use له هو بس
+ * أدوات SeeWork لـ OpenCode: خادم MCP المحلي (seework-mcp.mjs) باسم seework، والسياسة تسمح بـ mcp.use له هو بس
  * (بعد الرفض العام في openCodeConfig: آخر قاعدة مطابقة تحكم). أي خادم MCP ثاني يبقى مرفوض.
  */
-export function kecodeMcpConfig(d: DelegateStdio | null): { mcp?: object; policies?: object[] } {
+export function seeworkMcpConfig(d: DelegateStdio | null): { mcp?: object; policies?: object[] } {
   if (!d) return {};
   return {
-    mcp: { servers: { kecode: { type: "local", command: [d.command, ...d.args], environment: d.env } } },
-    policies: [...openCodeConfig.policies, { action: "mcp.use", resource: "kecode", effect: "allow" }],
+    mcp: { servers: { seework: { type: "local", command: [d.command, ...d.args], environment: d.env } } },
+    policies: [...openCodeConfig.policies, { action: "mcp.use", resource: "seework", effect: "allow" }],
   };
 }
 
@@ -134,8 +134,8 @@ export interface StartOptions {
   extraEnv?: NodeJS.ProcessEnv;
   /** مفتاح OpenCode Go من الإعدادات */
   goKey?: string | null;
-  /** خادم أدوات Kecode لهذي الجلسة (null = بدون أدوات، مثل وضع التخطيط) */
-  kecode?: DelegateStdio | null;
+  /** خادم أدوات SeeWork لهذي الجلسة (null = بدون أدوات، مثل وضع التخطيط) */
+  seework?: DelegateStdio | null;
   /** مهلة `opencode --version` (الافتراضي VERSION_TIMEOUT_MS؛ الاختبارات تقصّرها) */
   versionTimeoutMs?: number;
 }
@@ -238,7 +238,7 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
   const args = [...spec.args, "serve", "--hostname", "127.0.0.1", "--port", String(port)];
   const child = spawn(spec.file, args, {
     cwd: opts.cwd,
-    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv }, kecode: opts.kecode, goKey: opts.goKey }), ...profile.env },
+    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv }, seework: opts.seework, goKey: opts.goKey }), ...profile.env },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
     // خارج ويندوز: قائد مجموعة حتى نقتل الشجرة كاملة بمعرّفها

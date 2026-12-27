@@ -1,4 +1,4 @@
-import type { HistoryEvent } from "@kecode/shared";
+import type { HistoryEvent } from "@seework/shared";
 
 /** حدود مخزن الإعادة: لكل جلسة (عدد وحجم)، وحد إجمالي لكل الجلسات */
 export interface ReplayLimits {

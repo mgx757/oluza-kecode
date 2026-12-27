@@ -1,4 +1,4 @@
-import type { Engine, ProjectTask, TaskVerdict } from "@kecode/shared";
+import type { Engine, ProjectTask, TaskVerdict } from "@seework/shared";
 import { clip, redactSecrets, scope as logScope } from "./log.js";
 import { askOnce } from "./oneShot.js";
 import { buildDiff, changesFromWorkspace } from "./review.js";

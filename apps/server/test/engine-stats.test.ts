@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { isMerged, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStats, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { isMerged, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStats, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { engineStats, pruneStats } from "../src/engineStats.js";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
@@ -16,10 +16,10 @@ let logDir: string;
 const file = () => path.join(dataDir, "engine-stats.jsonl");
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-stats-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-stats-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-stats-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-stats-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-stats-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-stats-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(() => {
@@ -174,7 +174,7 @@ describe("تسجيل النتائج من الشغل", () => {
     expect(got.find((e) => e.type === "engine-stats")).toEqual({ type: "engine-stats", days: 7, engines: [codex()], kinds: {} });
     // ما ينحفظ نص الرسائل ولا المسارات
     expect(existsSync(file())).toBe(true);
-    expect(readFileSync(file(), "utf8")).not.toMatch(/go \d|boom|kecode-stats-proj/);
+    expect(readFileSync(file(), "utf8")).not.toMatch(/go \d|boom|seework-stats-proj/);
   });
 
   it("نوع الشغل من الرسالة: «كمّل» تكمّل اللي قبلها، والسؤال ما يغيّر نوع الدمج", async () => {

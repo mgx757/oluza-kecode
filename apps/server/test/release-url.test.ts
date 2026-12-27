@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
-import { RELEASES_REPO, isAllowedReleaseUrl } from "@kecode/shared";
+import { RELEASES_REPO, isAllowedReleaseUrl } from "@seework/shared";
 
 // نسخة Electron (CommonJS) لازم تطابق نسخة shared حرفياً في القرار
 const desktop = createRequire(import.meta.url)("../../desktop/release-url.cjs") as { RELEASES_REPO: string; isAllowedReleaseUrl: (u: unknown) => boolean };
@@ -21,10 +21,10 @@ const refused: unknown[] = [
   "javascript:alert(1)",
   "file:///C:/Windows/System32/calc.exe",
   // مستودع ثاني (منها المستودع الخاص)، أو اسم يبدأ بنفس الحروف، أو خروج بـ ..
-  "https://github.com/mgx757/oluza-kecode/releases/tag/v0.3.0",
+  "https://github.com/mgx757/seework/releases/tag/v0.3.0",
   "https://github.com/mgx757/seework-releases-evil/releases",
-  "https://github.com/mgx757/seework-releases/../oluza-kecode/releases",
-  "https://github.com/mgx757/seework-releases/%2e%2e/oluza-kecode",
+  "https://github.com/mgx757/seework-releases/../seework/releases",
+  "https://github.com/mgx757/seework-releases/%2e%2e/seework",
   // منفذ أو بيانات دخول داخل الرابط
   "https://github.com:8443/mgx757/seework-releases/releases",
   "https://user:pass@github.com/mgx757/seework-releases/releases",

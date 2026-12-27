@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { acpConfirmText, ENGINES, engineCaps, isKnownEngine, setCustomEngines, type CustomAcpAgentInfo } from "@kecode/shared";
+import { acpConfirmText, ENGINES, engineCaps, isKnownEngine, setCustomEngines, type CustomAcpAgentInfo } from "@seework/shared";
 import { emptyAgentForm, formFromAgent, parseArgs, prepareSave } from "../src/acpAgentForm";
 import { pickerEntries } from "../src/enginePicker";
 import type { EnginesInfo } from "../src/useServer";

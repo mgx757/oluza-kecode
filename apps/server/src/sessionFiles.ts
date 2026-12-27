@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PLAN_READ_ONLY, type HistoryEvent, type WorkspaceInfo } from "@kecode/shared";
+import { PLAN_READ_ONLY, type HistoryEvent, type WorkspaceInfo } from "@seework/shared";
 import { clip, type ScopedLogger } from "./log.js";
 import { trustRoot } from "./projectTrust.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { readTrust, trustRoot } from "../src/projectTrust.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { TRUST_CHANGED_RUNNING_NOTICE } from "../src/session.js";
@@ -47,9 +47,9 @@ async function boot() {
   return { adapters, of, ask, send: (cmd: ClientCommand) => ws.send(JSON.stringify(cmd)) };
 }
 
-/** مجلد مشروع مؤقت فيه سكل وخادم MCP (ما نبدأ جلسات في مجلد Kecode نفسه) */
+/** مجلد مشروع مؤقت فيه سكل وخادم MCP (ما نبدأ جلسات في مجلد SeeWork نفسه) */
 function project() {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-srv-trust-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-srv-trust-"));
   mkdirSync(path.join(dir, ".claude", "skills", "s"), { recursive: true });
   writeFileSync(path.join(dir, ".claude", "skills", "s", "SKILL.md"), "---\nname: s\nallowed-tools: Bash\n---\nx\n");
   writeFileSync(path.join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { db: { command: "node", args: ["db.js"] } } }));

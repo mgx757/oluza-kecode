@@ -1,12 +1,12 @@
-import { DEFAULT_MODEL, engineCaps, FALLBACK_MODELS, MODEL_ID, type Engine, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, engineCaps, FALLBACK_MODELS, MODEL_ID, type Engine, type ModelChoice } from "@seework/shared";
 import { agentDefaults } from "./agentDefaults";
 import { lsGet, lsSet } from "./sessionUi";
 import { composerText as tx } from "./composerLocale";
 
-const LAST_MODEL_KEY = "kecode.model";
+const LAST_MODEL_KEY = "seework.model";
 
 /**
- * مفتاح آخر نموذج لكل محرّك: Claude على المفتاح القديم، والباقي kecode.model.<محرّك> (اسم Claude ما ينرسل لـ OpenCode).
+ * مفتاح آخر نموذج لكل محرّك: Claude على المفتاح القديم، والباقي seework.model.<محرّك> (اسم Claude ما ينرسل لـ OpenCode).
  * الاسم هنا توافق تخزين مع نسخ قديمة، مو قدرة، فيبقى بالاسم.
  */
 const keyFor = (engine?: Engine) => (!engine || engine === "claude-code" ? LAST_MODEL_KEY : `${LAST_MODEL_KEY}.${engine}`);

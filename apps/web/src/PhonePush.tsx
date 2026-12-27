@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ClientCommand } from "@kecode/shared";
+import type { ClientCommand } from "@seework/shared";
 import { composerText as tx, isEnglish } from "./composerLocale";
 import { currentSubscription, pushSupport, subscribePush, unsubscribePush, usePushInfo, type PushSupport } from "./pushClient";
 
@@ -68,7 +68,7 @@ export function PhonePushSection({ connected, send, support = pushSupport() }: {
     <section aria-labelledby="set-phone-push" className="field">
       <h3 id="set-phone-push">{tx("إشعارات هذا الجوال", "Notifications on this phone")}</h3>
       {support === "ios-install" ? (
-        <p className="muted small-text">{tx("على iPhone، أضف Kecode للشاشة الرئيسية من زر المشاركة، وافتحه من هناك، ثم فعّل الإشعارات.", "On iPhone, add Kecode to the Home Screen from the Share button, open it from there, then turn on notifications.")}</p>
+        <p className="muted small-text">{tx("على iPhone، أضف SeeWork للشاشة الرئيسية من زر المشاركة، وافتحه من هناك، ثم فعّل الإشعارات.", "On iPhone, add SeeWork to the Home Screen from the Share button, open it from there, then turn on notifications.")}</p>
       ) : support === "unsupported" ? (
         <p className="muted small-text">{tx("هذا المتصفح ما يدعم الإشعارات.", "This browser doesn't support notifications.")}</p>
       ) : (

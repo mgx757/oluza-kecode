@@ -70,7 +70,7 @@ export function PairPage() {
 
   return (
     <main className="remote-screen" dir="auto">
-      <h1>{tx("ربط هذا الجهاز بـ Kecode", "Link this device to Kecode")}</h1>
+      <h1>{tx("ربط هذا الجهاز بـ SeeWork", "Link this device to SeeWork")}</h1>
       {phase.kind === "working" && <p>{tx("نجهّز مفتاح الجهاز…", "Preparing the device key…")}</p>}
       {phase.kind === "waiting" && (
         <>
@@ -81,7 +81,7 @@ export function PairPage() {
           <p className="remote-hint">{tx("لو الكمبيوتر يعرض رقم ثاني، ارفض هناك وابدأ من جديد.", "If the computer shows a different number, decline there and start again.")}</p>
         </>
       )}
-      {phase.kind === "done" && <p>{tx("تم الربط. نفتح Kecode…", "Linked. Opening Kecode…")}</p>}
+      {phase.kind === "done" && <p>{tx("تم الربط. نفتح SeeWork…", "Linked. Opening SeeWork…")}</p>}
       {phase.kind === "failed" && <p className="remote-error">{failText(phase.reason)}</p>}
       {isIosBrowserTab() && (
         <p className="remote-hint">
@@ -95,7 +95,7 @@ export function PairPage() {
   );
 }
 
-/** الجوال فتح Kecode بدون ما يكون مربوط */
+/** الجوال فتح SeeWork بدون ما يكون مربوط */
 export function UnpairedScreen() {
   return (
     <main className="remote-screen" dir="auto">

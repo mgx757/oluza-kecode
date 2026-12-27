@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAX_MEDIA_BYTES, MEDIA_CHUNK_BYTES, STORED_MEDIA, fileType, isSensitivePath, mediaType, type MediaChunk, type ServerEvent } from "@kecode/shared";
+import { MAX_MEDIA_BYTES, MEDIA_CHUNK_BYTES, STORED_MEDIA, fileType, isSensitivePath, mediaType, type MediaChunk, type ServerEvent } from "@seework/shared";
 import type { EngineMedia } from "./engines/types.js";
 import type { Session } from "./session.js";
 
@@ -11,7 +11,7 @@ import type { Session } from "./session.js";
  * المسار يجي من نص الوكيل: ما ينقرأ إلا ملف نوعه معروف (fileType) ومو من ملفات الأسرار، ومكانه الحقيقي داخل مجلد الجلسة.
  */
 
-/** أكبر صورة يحفظها Kecode من رد المحرّك نفسه، وأكثر عدد في الدور الواحد */
+/** أكبر صورة يحفظها SeeWork من رد المحرّك نفسه، وأكثر عدد في الدور الواحد */
 export const MAX_STORED_MEDIA_BYTES = 25 * 1024 * 1024;
 export const MAX_STORED_PER_TURN = 24;
 

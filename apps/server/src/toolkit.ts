@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { ToolkitItem, ToolkitKind, ToolkitScope } from "@kecode/shared";
+import type { ToolkitItem, ToolkitKind, ToolkitScope } from "@seework/shared";
 import { sharedClaudeDir } from "./claudeConfig.js";
 import { redactSecrets } from "./log.js";
 import { listMcp } from "./mcpServers.js";
@@ -176,7 +176,7 @@ function claudeFolder(dir: string, scope: ToolkitScope): ToolkitItem[] {
 export function listToolkit(projectDir?: string): ToolkitItem[] {
   const claude = sharedClaudeDir();
   const codex = codexDir();
-  // Claude عند Kecode ما يقرا settings.json ولا .claude.json حق المستخدم (claudeConfig.ts)، فالإضافات والخوادم هناك ما تشتغل هنا
+  // Claude عند SeeWork ما يقرا settings.json ولا .claude.json حق المستخدم (claudeConfig.ts)، فالإضافات والخوادم هناك ما تشتغل هنا
   const items = [...claudeFolder(claude, "user"), ...listMcp(), ...plugins(claude).map((i) => ({ ...i, outside: true as const }))];
   // ~/.claude.json جنب المجلد الافتراضي، وداخله لو المجلد متغيّر بـ CLAUDE_CONFIG_DIR
   const own = path.join(claude, ".claude.json");

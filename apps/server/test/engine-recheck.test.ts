@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Engine, EngineStatus, ServerEvent } from "@kecode/shared";
+import type { Engine, EngineStatus, ServerEvent } from "@seework/shared";
 import { checkEngines, checkGit, recheckEngine, type RunResult } from "../src/engines/check.js";
 import { MIN_CODEX_VERSION } from "../src/engines/versions.js";
 import { EngineChecks, type EngineChecksDeps } from "../src/serverEngineChecks.js";

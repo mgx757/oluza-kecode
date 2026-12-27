@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { ENGINE_SETUP_SCOPE, WS_PROTOCOL, WS_TOKEN_PREFIX, acpConfirmText, setCustomEngines, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { ENGINE_SETUP_SCOPE, WS_PROTOCOL, WS_TOKEN_PREFIX, acpConfirmText, setCustomEngines, type EngineStatus, type ServerEvent } from "@seework/shared";
 import { setCustomAcpSpecs } from "../src/engines/acp-agents.js";
 import { CustomAcpAgents } from "../src/engines/acp-custom.js";
 import { checkEngines, setupCommand, type Runner } from "../src/engines/check.js";
@@ -16,9 +16,9 @@ let logDir: string;
 const servers: ServerHandle[] = [];
 
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-setup-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-setup-log-"));
-  process.env.KECODE_DATA_DIR = dir;
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-setup-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-setup-log-"));
+  process.env.SEEWORK_DATA_DIR = dir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -137,7 +137,7 @@ describe("إعداد المحرّك من الواجهة: الرفض", () => {
     const c = await boot(() => [], { customAgents: agents, checkCustomEngine: async (engine: string) => ({ engine, state: "not-installed" }) });
     for (const action of ["install", "login", "update"]) c.send({ type: "engine-setup", engine: saved.id, action });
     await waitFor(() => c.of("engine-setup-error").length === 3, "رفض الوكيل المضاف");
-    for (const e of c.of("engine-setup-error")) expect(e.message).toBe("الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من Kecode.");
+    for (const e of c.of("engine-setup-error")) expect(e.message).toBe("الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من SeeWork.");
     expect(c.ptys).toHaveLength(0);
     c.ws.close();
   });
@@ -145,7 +145,7 @@ describe("إعداد المحرّك من الواجهة: الرفض", () => {
 
 describe("إعداد المحرّك من الواجهة: التشغيل", () => {
   it("الأمر اللي يشتغل من مواصفات المحرّك بالحرف، في طرفية مستقلة ببيئة منظّفة", async () => {
-    process.env.KECODE_SETUP_TEST_SECRET = "x";
+    process.env.SEEWORK_SETUP_TEST_SECRET = "x";
     try {
       const c = await boot(() => [{ engine: "grok", state: "not-installed" }]);
       c.send({ type: "engine-setup", engine: "grok", action: "install" });
@@ -159,8 +159,8 @@ describe("إعداد المحرّك من الواجهة: التشغيل", () => 
         expect(pty.args).toEqual(["-NoLogo", "-NoProfile", "-Command", expected]);
       } else expect(pty.args).toEqual(["-c", expected]);
       expect(pty.opts.cwd).toBe(os.homedir());
-      // نفس تنظيف terminal.ts: بدون KECODE_ وبدون رمز الاتصال
-      expect(Object.keys(pty.opts.env).filter((k) => /KECODE_/i.test(k))).toEqual([]);
+      // نفس تنظيف terminal.ts: بدون SEEWORK_ وبدون رمز الاتصال
+      expect(Object.keys(pty.opts.env).filter((k) => /SEEWORK_/i.test(k))).toEqual([]);
       expect(Object.values(pty.opts.env).some((v) => v.includes(c.token))).toBe(false);
       // الطرفية مو مربوطة بجلسة، والحدث فيه الأمر اللي اشتغل
       const opened = c.of("terminal-opened")[0];
@@ -173,7 +173,7 @@ describe("إعداد المحرّك من الواجهة: التشغيل", () => 
       expect(c.ptys).toHaveLength(1);
       c.ws.close();
     } finally {
-      delete process.env.KECODE_SETUP_TEST_SECRET;
+      delete process.env.SEEWORK_SETUP_TEST_SECRET;
     }
   });
 

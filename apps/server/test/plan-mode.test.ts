@@ -2,13 +2,13 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_PLAN_CHARS, PLAN_READ_ONLY, type ApprovalMode, type ServerEvent } from "@kecode/shared";
+import { MAX_PLAN_CHARS, PLAN_READ_ONLY, type ApprovalMode, type ServerEvent } from "@seework/shared";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
 function setup(approvalMode: ApprovalMode = "ask") {
-  const cwd = mkdtempSync(path.join(os.tmpdir(), "kecode-plan-"));
+  const cwd = mkdtempSync(path.join(os.tmpdir(), "seework-plan-"));
   const store = new SessionStore(path.join(cwd, "store"));
   const adapter = new FakeAdapter();
   const events: ServerEvent[] = [];

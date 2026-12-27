@@ -10,9 +10,9 @@
   --control-line: #708192;
   --ink: #edf2f6;
   --muted: #adb9c6;
-  --oluza: #2ee6c8;
+  --seework: #2ee6c8;
   --mark-arrow: #f3f6fa;
-  --on-oluza: #062a25;
+  --on-seework: #062a25;
   --soft: #173a38;
   --signal: #ffcb7e;
   --danger: #ff918c;
@@ -40,9 +40,9 @@
   --control-line: #7b8997;
   --ink: #192630;
   --muted: #52626f;
-  --oluza: #007a6a;
+  --seework: #007a6a;
   --mark-arrow: #1a2631;
-  --on-oluza: #ffffff;
+  --on-seework: #ffffff;
   --soft: #e2f3ef;
   --signal: #844a04;
   --danger: #ae303b;
@@ -55,7 +55,7 @@
 }
 
 :root[data-skin="seework"] body {
-  accent-color: var(--oluza);
+  accent-color: var(--seework);
 }
 
 :root[data-skin="seework"] :where(button, .seg label, .choice, .sb-session, .sb-project-head) {
@@ -63,7 +63,7 @@
 }
 
 :root[data-skin="seework"] :focus-visible {
-  outline: 2px solid var(--oluza);
+  outline: 2px solid var(--seework);
   outline-offset: 2px;
 }
 
@@ -79,14 +79,14 @@
 }
 
 :root[data-skin="seework"] .btn.primary {
-  background-color: var(--oluza);
-  color: var(--on-oluza);
+  background-color: var(--seework);
+  color: var(--on-seework);
   font-weight: 600;
 }
 
 :root[data-skin="seework"] .btn.primary:hover:enabled {
-  background-color: var(--oluza);
-  border-color: var(--oluza);
+  background-color: var(--seework);
+  border-color: var(--seework);
   filter: none;
   box-shadow: 0 0 0 3px var(--soft);
 }
@@ -140,7 +140,7 @@
 }
 
 :root[data-skin="seework"] .sb-search:focus-within {
-  border-color: var(--oluza);
+  border-color: var(--seework);
   box-shadow: 0 0 0 2px var(--soft);
 }
 
@@ -149,7 +149,7 @@
 }
 
 :root[data-skin="seework"] .sb-search:has(input:focus-visible) {
-  outline: 2px solid var(--oluza);
+  outline: 2px solid var(--seework);
   outline-offset: -1px;
 }
 
@@ -237,7 +237,7 @@
   inset-block: 8px;
   width: 3px;
   border-radius: 3px;
-  background: var(--oluza);
+  background: var(--seework);
   pointer-events: none;
 }
 
@@ -519,7 +519,7 @@
 }
 
 :root[data-skin="seework"] .edit-card[tabindex]:focus-visible:not([data-auto-focus]) {
-  outline: 2px solid var(--oluza);
+  outline: 2px solid var(--seework);
   outline-offset: 2px;
   box-shadow: none;
 }
@@ -651,7 +651,7 @@
 }
 
 :root[data-skin="seework"] .q-option input {
-  accent-color: var(--oluza);
+  accent-color: var(--seework);
 }
 
 :root[data-skin="seework"] .q-block:disabled .q-option:not(.on) {
@@ -711,9 +711,9 @@
   z-index: -1;
   pointer-events: none;
   background-image:
-    radial-gradient(circle, color-mix(in srgb, var(--oluza) 32%, var(--clear)) 1px, var(--clear) 2px),
-    linear-gradient(color-mix(in srgb, var(--oluza) 8%, var(--clear)) 1px, var(--clear) 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--oluza) 8%, var(--clear)) 1px, var(--clear) 1px);
+    radial-gradient(circle, color-mix(in srgb, var(--seework) 32%, var(--clear)) 1px, var(--clear) 2px),
+    linear-gradient(color-mix(in srgb, var(--seework) 8%, var(--clear)) 1px, var(--clear) 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--seework) 8%, var(--clear)) 1px, var(--clear) 1px);
   background-size: 72px 72px, 24px 24px, 24px 24px;
   mask-image: radial-gradient(ellipse at 35% 45%, var(--ink), var(--clear) 80%);
 }
@@ -742,9 +742,9 @@
   --socket-size: calc(var(--chip-size) * 1.28);
   --grid-size: calc(var(--chip-size) * 2.8);
   --chip-plane: rotate(-22deg) skewX(12deg) scaleY(.88);
-  --trace: color-mix(in srgb, var(--oluza) 32%, var(--line));
-  --trace-faint: color-mix(in srgb, var(--oluza) 14%, var(--clear));
-  --via: color-mix(in srgb, var(--oluza) 65%, var(--line-strong));
+  --trace: color-mix(in srgb, var(--seework) 32%, var(--line));
+  --trace-faint: color-mix(in srgb, var(--seework) 14%, var(--clear));
+  --via: color-mix(in srgb, var(--seework) 65%, var(--line-strong));
   position: relative;
   isolation: isolate;
   overflow: clip;
@@ -915,7 +915,7 @@
 
 @media (prefers-reduced-motion: no-preference) {
   :root[data-skin="seework"] .welcome-hero::before {
-    animation: kecode-pulse 4s ease-in-out;
+    animation: seework-pulse 4s ease-in-out;
   }
 }
 
@@ -1002,7 +1002,7 @@
   width: 4px;
   height: 18px;
   border-radius: 2px;
-  background: var(--oluza);
+  background: var(--seework);
 }
 
 :root[data-skin="seework"] .modal-head .icon-btn {
@@ -1059,7 +1059,7 @@
 }
 
 :root[data-skin="seework"] .seg label:has(:focus-visible) {
-  outline: 2px solid var(--oluza);
+  outline: 2px solid var(--seework);
   outline-offset: 1px;
 }
 
@@ -1173,7 +1173,7 @@
 
 /* Approval card headers: a frosted strip without backdrop-filter (cards repeat). */
 :root[data-skin="seework"] .edit-head {
-  background: var(--glass-tint), color-mix(in srgb, var(--panel) 82%, var(--oluza) 3%);
+  background: var(--glass-tint), color-mix(in srgb, var(--panel) 82%, var(--seework) 3%);
   box-shadow: var(--glass-highlight);
 }
 
@@ -1339,8 +1339,8 @@
 :root[data-skin="seework"] .sb-session.active,
 :root[data-skin="seework"] .sb-session.active:hover {
   border-color: transparent;
-  background: var(--glass-tint), color-mix(in srgb, var(--oluza) 11%, var(--glass-bg-strong));
-  box-shadow: var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--oluza) 20%, transparent);
+  background: var(--glass-tint), color-mix(in srgb, var(--seework) 11%, var(--glass-bg-strong));
+  box-shadow: var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--seework) 20%, transparent);
 }
 
 :root[data-skin="seework"] .sb-session.active::before,

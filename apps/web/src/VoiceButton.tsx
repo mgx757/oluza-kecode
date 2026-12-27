@@ -66,7 +66,7 @@ export function VoiceButton(props: { owner: string; sw: boolean; disabled: boole
       {asking && (
         <Modal title={tx("تجهيز المايك", "Set up the microphone")} onClose={() => setAsking(false)} className="review-dialog">
           <div className="modal-body">
-            <p>{tx(`ينزّل Kecode برنامج whisper.cpp المفتوح ونموذجه، حوالي ${size} ميجا، مرة وحدة.`, `Kecode downloads the open-source whisper.cpp program and its model once, about ${size} MB.`)}</p>
+            <p>{tx(`ينزّل SeeWork برنامج whisper.cpp المفتوح ونموذجه، حوالي ${size} ميجا، مرة وحدة.`, `SeeWork downloads the open-source whisper.cpp program and its model once, about ${size} MB.`)}</p>
             <p className="muted">{tx("صوتك يتحوّل لنص على جهازك، وما يطلع لأي خدمة.", "Your voice becomes text on your computer and isn't sent to any service.")}</p>
           </div>
           <footer className="modal-foot">

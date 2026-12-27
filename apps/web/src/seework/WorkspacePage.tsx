@@ -1,10 +1,10 @@
 /**
- * مساحة العمل (docs/seework-design/stitch/seework_4): الجلسة المفتوحة ومشروعها ببيانات Kecode الحقيقية.
+ * مساحة العمل (docs/seework-design/stitch/seework_4): الجلسة المفتوحة ومشروعها ببيانات SeeWork الحقيقية.
  * - الخطوات: مراحل الجلسة الفعلية (المحادثة، والتعديلات، والفحوص، والمراجعة) بدل خطوات مكتوبة يدوياً في التصميم.
- * - نسبة التقدّم ما يعرفها Kecode، فالشريط يبيّن الحالة (شغّال أو ينتظر) بدون رقم.
+ * - نسبة التقدّم ما يعرفها SeeWork، فالشريط يبيّن الحالة (شغّال أو ينتظر) بدون رقم.
  */
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type SessionInfo } from "@seework/shared";
 import { CodeView, DiffView, diffCounts } from "../DiffView";
 import type { ChangesInfo, FeedItem, TasksInfo } from "../useServer";
 import { isActiveSession, projectDir, projectKey } from "../sidebarModel";

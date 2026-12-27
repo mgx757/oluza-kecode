@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { PackageFinding } from "@kecode/shared";
+import type { PackageFinding } from "@seework/shared";
 import { git, splitZ } from "./git.js";
 import { scope } from "./log.js";
 import { askAdvisories } from "./npmAdvisories.js";

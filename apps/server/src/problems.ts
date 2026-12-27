@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
 import path from "node:path";
-import { PLAN_READ_ONLY, type FileHolder, type SessionProblem } from "@kecode/shared";
+import { PLAN_READ_ONLY, type FileHolder, type SessionProblem } from "@seework/shared";
 import { PROBLEM_OUTPUT_CHARS } from "./engines/outputText.js";
 import { detectInstall, detectRebuild } from "./install.js";
 import { hasLinkedPackages } from "./packages.js";
@@ -13,7 +13,7 @@ import type { Session } from "./session.js";
 /**
  * أخطاء معروفة في مخرجات أمر فشل (من الوكيل أو الفحوص أو التثبيت)، نشرحها ببطاقة وزر بدل نص تقني:
  *   native = مكتبة مبنية لإصدار Node ثاني ← «أعد بناء المكتبات»
- *   locked = ملف ماسكه برنامج ثاني (ويندوز) ← نقول أي برنامج، ونوقفه بس لو Kecode اللي شغّله
+ *   locked = ملف ماسكه برنامج ثاني (ويندوز) ← نقول أي برنامج، ونوقفه بس لو SeeWork اللي شغّله
  * النص من مخرجات أوامر، يعني ما نثق فيه: ما يدخل في أي أمر، والمسار ينقرأ كمتغير بيئة، وما نقبل مسار شبكة.
  */
 
@@ -51,7 +51,7 @@ export function findProblem(output: string, cwd: string, platform: NodeJS.Platfo
 // ------------------------------------------------------------------ مين ماسك الملف (Windows Restart Manager)
 
 const RESTART_MANAGER = `using System;using System.Collections.Generic;using System.Runtime.InteropServices;
-public static class KecodeLock{
+public static class SeeWorkLock{
 [StructLayout(LayoutKind.Sequential)]public struct U{public int Pid;public System.Runtime.InteropServices.ComTypes.FILETIME T;}
 [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]public struct I{public U P;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=256)]public string App;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=64)]public string Svc;public int Type;public uint Status;public uint Ts;[MarshalAs(UnmanagedType.Bool)]public bool R;}
 [DllImport("rstrtmgr.dll",CharSet=CharSet.Unicode)]static extern int RmStartSession(out uint h,int f,string k);
@@ -66,11 +66,11 @@ if(RmGetList(h,out need,ref n,a,ref why)==0)for(int i=0;i<n;i++)o.Add(a[i].P.Pid
 export function whoHolds(file: string): Promise<{ pid: number; name: string }[]> {
   if (process.platform !== "win32") return Promise.resolve([]);
   return new Promise((resolve) => {
-    const script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -TypeDefinition $env:KECODE_LOCK_CODE; [KecodeLock]::Who($env:KECODE_LOCK_FILE)";
+    const script = "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -TypeDefinition $env:SEEWORK_LOCK_CODE; [SeeWorkLock]::Who($env:SEEWORK_LOCK_FILE)";
     execFile(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", script],
-      { windowsHide: true, timeout: 20_000, env: { ...process.env, KECODE_LOCK_CODE: RESTART_MANAGER, KECODE_LOCK_FILE: file } },
+      { windowsHide: true, timeout: 20_000, env: { ...process.env, SEEWORK_LOCK_CODE: RESTART_MANAGER, SEEWORK_LOCK_FILE: file } },
       (err, stdout) => {
         if (err) return resolve([]);
         resolve(
@@ -94,7 +94,7 @@ export interface LockDeps {
 /** عمليات المحرّكات نفسها: إيقافها يقطع الدور، فما نعرض إيقافها كبرنامج ماسك ملف */
 const ENGINE_EXE = /(?:^|[\\/"\s])(?:codex|claude|opencode|cursor-agent)(?:\.exe|\.cmd)?(?=$|["\s])/i;
 
-/** يحدد الماسكين، وأيهم شغّله Kecode (من أبناء الخادم) فنقدر نوقفه. startedAt يتأكد وقت الإيقاف إن الرقم ما صار لبرنامج ثاني */
+/** يحدد الماسكين، وأيهم شغّله SeeWork (من أبناء الخادم) فنقدر نوقفه. startedAt يتأكد وقت الإيقاف إن الرقم ما صار لبرنامج ثاني */
 async function holders(file: string, deps: LockDeps): Promise<FileHolder[]> {
   const found = await (deps.who ?? whoHolds)(file);
   if (!found.length) return [];
@@ -160,7 +160,7 @@ export function clearProblem(s: Session) {
   if (s.problem) s.problem = null;
 }
 
-/** زر البطاقة: إعادة بناء المكتبات، أو إيقاف برنامج شغّله Kecode وماسك الملف */
+/** زر البطاقة: إعادة بناء المكتبات، أو إيقاف برنامج شغّله SeeWork وماسك الملف */
 export async function fixProblem(s: Session, id: unknown, pid?: unknown, deps: LockDeps = {}): Promise<void> {
   const p = s.problem;
   if (!p || p.id !== id) throw new Error("المشكلة ما عادت موجودة.");
@@ -170,7 +170,7 @@ export async function fixProblem(s: Session, id: unknown, pid?: unknown, deps: L
     return p.linked ? s.installPackages() : s.rebuildPackages();
   }
   const holder = p.holders?.find((h) => h.pid === pid && h.ours);
-  if (!holder) throw new Error("نوقف بس البرامج اللي شغّلها Kecode. أغلق البرنامج هذا بنفسك.");
+  if (!holder) throw new Error("نوقف بس البرامج اللي شغّلها SeeWork. أغلق البرنامج هذا بنفسك.");
   const table = await (deps.list ?? listProcesses)();
   const now = collectTree([{ pid: process.pid }], table).find((e) => e.pid === holder.pid);
   if (now && now.startedAt === holder.startedAt) {

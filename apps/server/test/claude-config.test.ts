@@ -8,13 +8,13 @@ import { claudeKeyEnv, claudeLoginEnv, sdkSettingsResolver } from "../src/claude
 import { claudeConfigDir, ensureClaudeDir, importTranscript, ownClaudeEnv, setDefaultSharedClaudeDir, syncClaudeConfig } from "../src/claudeConfig.js";
 import { ClaudeAdapter } from "../src/engines/claude.js";
 import type { EngineHost } from "../src/engines/types.js";
-import { isSensitivePath } from "@kecode/shared";
+import { isSensitivePath } from "@seework/shared";
 import { getLogger, Logger, scope, setLogger } from "../src/log.js";
 import { startFakeAnthropic } from "./fake-anthropic.js";
 
 /** مجلد Claude المستقل: كله على مجلدات مؤقتة، و«~/.claude» هنا مجلد وهمي */
-const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-claude-config-")));
-const prevData = process.env.KECODE_DATA_DIR;
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seework-claude-config-")));
+const prevData = process.env.SEEWORK_DATA_DIR;
 let shared: string;
 let own: string;
 let n = 0;
@@ -41,19 +41,19 @@ beforeEach(() => {
   const dir = path.join(root, String(++n));
   shared = path.join(dir, "shared");
   mkdirSync(shared, { recursive: true });
-  process.env.KECODE_DATA_DIR = path.join(dir, "data");
+  process.env.SEEWORK_DATA_DIR = path.join(dir, "data");
   own = claudeConfigDir();
   setDefaultSharedClaudeDir(shared);
 });
 
 afterAll(() => {
-  process.env.KECODE_DATA_DIR = prevData;
+  process.env.SEEWORK_DATA_DIR = prevData;
   setDefaultSharedClaudeDir(path.join(root, "none"));
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 describe("بيئة Claude المستقلة", () => {
-  it("مجلد Kecode دايماً، حتى لو CLAUDE_CONFIG_DIR معرّف في النظام، في طريقة الدخول وطريقة المفتاح", () => {
+  it("مجلد SeeWork دايماً، حتى لو CLAUDE_CONFIG_DIR معرّف في النظام، في طريقة الدخول وطريقة المفتاح", () => {
     const source = { PATH: "/bin", CLAUDE_CONFIG_DIR: "/home/u/.claude", claude_securestorage_config_dir: "/x" };
     expect(claudeLoginEnv(source)).toEqual({ PATH: "/bin", CLAUDE_CONFIG_DIR: own });
     expect(claudeKeyEnv(source, "k").CLAUDE_CONFIG_DIR).toBe(own);
@@ -73,7 +73,7 @@ describe("بيئة Claude المستقلة", () => {
     expect(ownClaudeEnv({ CLAUDE_CODE_OAUTH_TOKEN: "mine" }).CLAUDE_CODE_OAUTH_TOKEN).toBe("mine");
   });
 
-  it("فحص عنوان API يشوف إعدادات المؤسسة المحمّلة في مجلد Kecode", async () => {
+  it("فحص عنوان API يشوف إعدادات المؤسسة المحمّلة في مجلد SeeWork", async () => {
     put(own, "remote-settings.json", JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://gw.example" } }));
     const managed = (await sdkSettingsResolver(root)).find((s) => s.source === "managed");
     expect(managed?.settings.env?.ANTHROPIC_BASE_URL).toBe("https://gw.example");
@@ -96,7 +96,7 @@ describe("نسخ السكلز والوكلاء وCLAUDE.md", () => {
     const before = snapshot(shared);
     syncClaudeConfig(true);
     const copied = (readdirSync(own, { recursive: true }) as string[]).filter((f) => statSync(path.join(own, f)).isFile()).map((f) => f.split(path.sep).join("/")).sort();
-    expect(copied).toEqual([".kecode-copied.json", "CLAUDE.md", "RTK.md", "agents/b.md", "commands/x/c.md", "docs/more.md", "rules/r.md", "skills/a/SKILL.md", "skills/a/scripts/run.mjs"]);
+    expect(copied).toEqual([".seework-copied.json", "CLAUDE.md", "RTK.md", "agents/b.md", "commands/x/c.md", "docs/more.md", "rules/r.md", "skills/a/SKILL.md", "skills/a/scripts/run.mjs"]);
     expect(snapshot(shared)).toEqual(before);
   });
 
@@ -133,7 +133,7 @@ describe("نسخ السكلز والوكلاء وCLAUDE.md", () => {
     for (const d of ["agents", "commands", "rules"]) expect(readdirSync(path.join(own, d))).toEqual(["new.md"]);
   });
 
-  it("نسخة تعدّلت في مجلد Kecode: ما تمنع المرآة (تنحذف مع الأصل وتتحدّث معه)", () => {
+  it("نسخة تعدّلت في مجلد SeeWork: ما تمنع المرآة (تنحذف مع الأصل وتتحدّث معه)", () => {
     put(shared, "skills/a/SKILL.md", "a");
     put(shared, "skills/b/SKILL.md", "b");
     syncClaudeConfig(true);
@@ -149,7 +149,7 @@ describe("نسخ السكلز والوكلاء وCLAUDE.md", () => {
   it("سجل النسخ انفقد: النسخ المطابقة ترجع له فتنحذف مع أصلها", () => {
     put(shared, "skills/a/SKILL.md", "a");
     syncClaudeConfig(true);
-    rmSync(path.join(own, ".kecode-copied.json"));
+    rmSync(path.join(own, ".seework-copied.json"));
     syncClaudeConfig(true);
     rmSync(path.join(shared, "skills/a"), { recursive: true });
     syncClaudeConfig(true);
@@ -161,14 +161,14 @@ describe("نسخ السكلز والوكلاء وCLAUDE.md", () => {
     const keys = [".credentials.json", "settings.json", "projects/p/s.jsonl", "../outside.md", "skills/../../outside.md", "skills\\..\\..\\outside.md", outside];
     for (const f of keys.slice(0, 3)) put(own, f, "x");
     writeFileSync(outside, "x");
-    put(own, ".kecode-copied.json", JSON.stringify({ v: 1, files: Object.fromEntries(keys.map((k) => [k, { size: 1, mtimeMs: 1, hash: createHash("sha256").update("x").digest("hex") }])) }));
+    put(own, ".seework-copied.json", JSON.stringify({ v: 1, files: Object.fromEntries(keys.map((k) => [k, { size: 1, mtimeMs: 1, hash: createHash("sha256").update("x").digest("hex") }])) }));
     syncClaudeConfig(true);
     syncClaudeConfig(false);
     for (const f of keys.slice(0, 3)) expect(read(own, f)).toBe("x");
     expect(readFileSync(outside, "utf8")).toBe("x");
   });
 
-  it("المستخدم ربط skills في مجلد Kecode بالأصل: الأصل ما ينحذف ولا ينكتب فيه", () => {
+  it("المستخدم ربط skills في مجلد SeeWork بالأصل: الأصل ما ينحذف ولا ينكتب فيه", () => {
     put(shared, "skills/a/SKILL.md", "a");
     syncClaudeConfig(true);
     rmSync(path.join(own, "skills"), { recursive: true });
@@ -179,7 +179,7 @@ describe("نسخ السكلز والوكلاء وCLAUDE.md", () => {
     expect(snapshot(shared)).toEqual(before);
   });
 
-  it("اللي انشأه أو عدّله المستخدم في مجلد Kecode يبقى، حتى مع إيقاف النسخ", () => {
+  it("اللي انشأه أو عدّله المستخدم في مجلد SeeWork يبقى، حتى مع إيقاف النسخ", () => {
     put(own, "skills/mine/SKILL.md", "mine");
     put(own, "agents/same.md", "my own");
     put(shared, "agents/same.md", "shared");

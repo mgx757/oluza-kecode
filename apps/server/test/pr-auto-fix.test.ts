@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMAND_ACCESS, MAX_PR_FIX_ROUNDS, toEnglish, type PrStatus, type ServerEvent } from "@kecode/shared";
+import { COMMAND_ACCESS, MAX_PR_FIX_ROUNDS, toEnglish, type PrStatus, type ServerEvent } from "@seework/shared";
 import type { GhResult } from "../src/pr.js";
 import { prAutoStep, setPrAutoFix } from "../src/prAutoFix.js";
 import type { Session } from "../src/session.js";

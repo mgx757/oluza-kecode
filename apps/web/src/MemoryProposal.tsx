@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import type { ClientCommand } from "@kecode/shared";
+import type { ClientCommand } from "@seework/shared";
 import { ActionLock } from "./Chat";
 import { composerText as tx } from "./composerLocale";
 import { kindLabel } from "./MemoryDialog";

@@ -6,7 +6,7 @@ import { lsGet, lsSet } from "../sessionUi";
  * الشروط تنفحص هنا مو بـ @media not (…): متصفح ما يعرف prefers-reduced-transparency (Safari مثلاً) يعتبر النفي غير صحيح،
  * فالزجاج ما كان يطلع فيه أبداً. matchMedia يرجّع false للتفضيل المجهول، وهذا المطلوب.
  */
-const KEY = "kecode.glass";
+const KEY = "seework.glass";
 export const SOLID_QUERIES = ["(prefers-reduced-transparency: reduce)", "(prefers-contrast: more)", "(forced-colors: active)"] as const;
 
 export interface GlassEnv {

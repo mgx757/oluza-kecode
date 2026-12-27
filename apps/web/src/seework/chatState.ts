@@ -1,5 +1,5 @@
 /** حالة المحادثة في قوائم ARTK2 وARTK4: لون النقطة والعلامة */
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { hasUnmerged } from "../UnmergedBar";
 
 export type ChatState = "waiting" | "running" | "error" | "unmerged" | "idle";

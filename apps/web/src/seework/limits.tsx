@@ -1,5 +1,5 @@
 /** خانات سقف التكلفة والوقت ونصّه: للمهمة وللجدولة (سقف المشروع في إعداداته) */
-import { MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type WorkLimits } from "@kecode/shared";
+import { MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type WorkLimits } from "@seework/shared";
 import { limitsToDraft, parseLimitsDraft } from "../MergeReview";
 import { L } from "./strings";
 

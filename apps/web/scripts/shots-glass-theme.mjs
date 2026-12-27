@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * تأثير الزجاج (src/seework/glass.css) بخادم وهمي، بدون خادم Kecode ولا بيانات المستخدم. متصفح مخفي (headless).
+ * تأثير الزجاج (src/seework/glass.css) بخادم وهمي، بدون خادم SeeWork ولا بيانات المستخدم. متصفح مخفي (headless).
  *   node scripts/shots-glass-theme.mjs                 الزجاج شغّال → screenshots/glass-theme/ (مع فحص التباين والأسطح الصلبة والرجوع للصلب)
  *   node scripts/shots-glass-theme.mjs --off <dir>     الزجاج مطفي: كل الصفحات → <dir> (صف الإعداد الجديد نفسه مخفي)
  *   node scripts/shots-glass-theme.mjs --compare <a> <b>   مقارنة مجلدين بكسل ببكسل (أي فرق = فشل)
@@ -64,31 +64,31 @@ if (mode === "compare") {
   process.exit(bad ? 1 : 0);
 }
 
-process.env.KECODE_WEB_PORT ??= "5396";
+process.env.SEEWORK_WEB_PORT ??= "5396";
 const { createServer } = await import("vite");
 const server = await createServer({ root: webDir, configFile: path.join(webDir, "vite.config.ts"), logLevel: "error" });
 await server.listen();
-const base = `http://127.0.0.1:${process.env.KECODE_WEB_PORT}`;
+const base = `http://127.0.0.1:${process.env.SEEWORK_WEB_PORT}`;
 const NOW = Date.UTC(2026, 11, 13, 9, 5, 0);
 
 async function open({ theme, lang = "ar", glass, phone = false, sid = SESSION_ID, longChat = 0, cdp }) {
   const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 900 }, ...(phone ? { deviceScaleFactor: 2, hasTouch: true, isMobile: true } : {}), locale: lang, timezoneId: "UTC", serviceWorkers: "block", reducedMotion: "reduce" });
   await ctx.addInitScript(([t, l, s, g]) => {
-    localStorage.setItem("kecode.theme", t);
-    localStorage.setItem("kecode.lang", l);
-    localStorage.setItem("kecode.activeSession", s);
-    if (g) localStorage.setItem("kecode.glass", "on");
+    localStorage.setItem("seework.theme", t);
+    localStorage.setItem("seework.lang", l);
+    localStorage.setItem("seework.activeSession", s);
+    if (g) localStorage.setItem("seework.glass", "on");
   }, [theme, lang, sid, glass]);
   const page = await ctx.newPage();
   await page.clock.setFixedTime(NOW);
   if (cdp) await cdp(await ctx.newCDPSession(page));
-  await page.route("**/__kecode/token", (r) => r.fulfill({ json: { token: "shots" } }));
+  await page.route("**/__seework/token", (r) => r.fulfill({ json: { token: "shots" } }));
   const extra = Array.from({ length: longChat }, (_, i) => ({ type: i % 2 ? "assistant-text" : "user-text", text: `${i}: ${"نص طويل للتمرير مع `code` داخل السطر. ".repeat(6)}`, sessionId: SESSION_ID }));
   const main = [...extra, ...events].map((e, i) => ({ ...e, seq: i + 1 }));
   await page.routeWebSocket(/:4317\b/, (ws) => {
     const all = [...sessions, ...seeworkSessions, ...cardSessions];
     for (const session of all) ws.send(JSON.stringify({ type: "session", session }));
-    ws.send(JSON.stringify({ type: "sync", sessionIds: all.map((x) => x.id), epoch: "shots", username: "kecode" }));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: all.map((x) => x.id), epoch: "shots", username: "seework" }));
     ws.send(JSON.stringify(seeworkEngines));
     ws.onMessage((raw) => {
       const m = JSON.parse(String(raw));
@@ -101,7 +101,7 @@ async function open({ theme, lang = "ar", glass, phone = false, sid = SESSION_ID
       if (m.type === "terminal-open" && !ws.termOpened) {
         ws.termOpened = true;
         ws.send(JSON.stringify({ type: "terminal-opened", terminalId: "t-shots", sessionId: m.sessionId, shell: "pwsh" }));
-        ws.send(JSON.stringify({ type: "terminal-output", terminalId: "t-shots", data: "PS C:\\projects\\kecode-demo> pnpm test\r\n" }));
+        ws.send(JSON.stringify({ type: "terminal-output", terminalId: "t-shots", data: "PS C:\\projects\\seework-demo> pnpm test\r\n" }));
       }
     });
   });

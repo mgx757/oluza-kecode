@@ -8,6 +8,7 @@ const { installPermissionHandlers } = require("./permissions.cjs");
 const { createBackground, startedHidden } = require("./background.cjs");
 const { createUpdater } = require("./updater.cjs");
 const { openVoiceTyping } = require("./voice.cjs");
+const { useExistingData, legacySchemes, moveInterfaceSettings, dropOldLoginItem } = require("./legacy.cjs");
 const { createDesktopLog, createRecovery, trackRun, watchErrors, watchHelpers } = require("./crash.cjs");
 
 let window;
@@ -17,15 +18,16 @@ let stopping = false;
 let background;
 /** المطلوب للنافذة: مخفية (بدأ مع ويندوز أو انقفلت للخلفية). نتبع النية، مو isVisible: قبل ready-to-show النافذة مو ظاهرة بعد */
 let windowHidden = false;
-const ORIGIN = "kecode://app";
-/** سجل الانهيار (crash.cjs)؛ يتصل بسجل Kecode أول ما تتحمّل حزمة الخادم */
+const ORIGIN = "seework://app";
+useExistingData(app);
+/** سجل الانهيار (crash.cjs)؛ يتصل بسجل SeeWork أول ما تتحمّل حزمة الخادم */
 const log = createDesktopLog();
 watchErrors(process, log);
 watchHelpers(app, log);
 let recovery;
 /** علامة «شغّال»: تنشال مع الخروج العادي */
 let run;
-protocol.registerSchemesAsPrivileged([{ scheme: "kecode", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: "seework", privileges: { standard: true, secure: true, supportFetchAPI: true } }, ...legacySchemes]);
 
 const mime = {
   ".html": "text/html; charset=utf-8",
@@ -40,7 +42,7 @@ const mime = {
 
 function serveFrontend(backendPort) {
   const root = path.join(__dirname, "web");
-  protocol.handle("kecode", async (request) => {
+  protocol.handle("seework", async (request) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response(null, { status: 405 });
     }
@@ -83,7 +85,7 @@ function savedWindowStyle() {
 
 const fromOurWindow = (event) => !!window && event.sender === window.webContents;
 
-ipcMain.handle("kecode:window-control", (event, action) => {
+ipcMain.handle("seework:window-control", (event, action) => {
   if (!fromOurWindow(event)) return false;
   if (action === "minimize") window.minimize();
   else if (action === "toggle-maximize") window.isMaximized() ? window.unmaximize() : window.maximize();
@@ -93,9 +95,9 @@ ipcMain.handle("kecode:window-control", (event, action) => {
 });
 
 // الاختصار يروح للنافذة اللي قدام، فما نرسله إلا ونافذتنا هي اللي عليها التركيز
-ipcMain.handle("kecode:voice-typing", (event) => (fromOurWindow(event) && window.isFocused() ? openVoiceTyping() : false));
+ipcMain.handle("seework:voice-typing", (event) => (fromOurWindow(event) && window.isFocused() ? openVoiceTyping() : false));
 
-ipcMain.handle("kecode:set-window-style", (event, style) => {
+ipcMain.handle("seework:set-window-style", (event, style) => {
   if (!fromOurWindow(event) || !WINDOW_STYLES.has(style)) return false;
   if (style === savedWindowStyle()) return false;
   try {
@@ -109,7 +111,7 @@ ipcMain.handle("kecode:set-window-style", (event, style) => {
 });
 
 // «تنزيل» في لوحة التحديث: يفتح صفحة الإصدار في المتصفح الخارجي. نقبل من نافذتنا فقط، والرابط على مستودع الإصدارات فقط
-ipcMain.handle("kecode:open-release-page", async (event, url) => {
+ipcMain.handle("seework:open-release-page", async (event, url) => {
   if (!window || event.sender !== window.webContents || !isAllowedReleaseUrl(url)) return false;
   await shell.openExternal(url);
   return true;
@@ -118,7 +120,7 @@ ipcMain.handle("kecode:open-release-page", async (event, url) => {
 // التحديث من داخل التطبيق (updater.cjs)؛ من نافذتنا فقط
 let updater;
 for (const action of ["state", "download", "install", "cancel"]) {
-  ipcMain.handle(`kecode:update-${action}`, (event, request) => {
+  ipcMain.handle(`seework:update-${action}`, (event, request) => {
     if (!window || event.sender !== window.webContents || !updater) return null;
     return updater[action](request);
   });
@@ -132,11 +134,11 @@ async function start() {
     dir: path.join(app.getPath("userData"), "update"),
     quit: () => app.quit(),
     onState: (state) => {
-      if (window && !window.isDestroyed()) window.webContents.send("kecode:update-changed", state);
+      if (window && !window.isDestroyed()) window.webContents.send("seework:update-changed", state);
     },
   });
   // Keep packaged data separate from a simultaneously running development server.
-  process.env.KECODE_DATA_DIR ??= path.join(app.getPath("userData"), "data");
+  process.env.SEEWORK_DATA_DIR ??= path.join(app.getPath("userData"), "data");
   Menu.setApplicationMenu(null);
   const runtime = app.isPackaged ? path.join(process.resourcesPath, "runtime") : path.join(__dirname, "runtime");
   const { startServer, getLogger } = await import(pathToFileURL(path.join(runtime, "desktop-server.mjs")).href);
@@ -151,7 +153,8 @@ async function start() {
     isQuitting: () => stopping,
   });
   // الوصول البعيد (مطفّي افتراضياً) يقدّم نفس الواجهة المغلّفة للجوال عبر HTTPS
-  backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
+  backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "seework://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
+  await moveInterfaceSettings({ app, BrowserWindow, protocol, session, scheme: "seework", log });
   serveFrontend(backend.port);
   installPermissionHandlers(session.defaultSession);
   background = createBackground({
@@ -162,6 +165,7 @@ async function start() {
     iconPath: path.join(__dirname, "icon.ico"),
     showWindow: () => void showWindow(),
   });
+  dropOldLoginItem(app);
   background.start();
   // مع ويندوز (--hidden): الخادم شغّال والنافذة تتجهّز مخفية، عشان التنبيهات تشتغل وفتحها يكون فوري
   windowHidden = startedHidden(process.argv);
@@ -188,7 +192,7 @@ async function openWindow(style, bounds, { hidden = false } = {}) {
     minHeight: 560,
     show: false,
     frame: !frameless,
-    title: frameless ? "SeeWork" : "Kecode",
+    title: "SeeWork",
     backgroundColor: frameless ? "#201e1c" : "#10151b",
     icon: path.join(__dirname, "icon.ico"),
     webPreferences: {
@@ -198,7 +202,7 @@ async function openWindow(style, bounds, { hidden = false } = {}) {
       sandbox: true,
       // قارئ PDF حق Chromium، لملفات الوكيل داخل المحادثة
       plugins: true,
-      additionalArguments: [`--kecode-token=${backend.token}`, `--kecode-ws=ws://127.0.0.1:${backend.port}`, `--kecode-frameless=${frameless ? "1" : "0"}`, `--kecode-updater=${app.isPackaged && process.platform === "win32" ? "1" : "0"}`],
+      additionalArguments: [`--seework-token=${backend.token}`, `--seework-ws=ws://127.0.0.1:${backend.port}`, `--seework-frameless=${frameless ? "1" : "0"}`, `--seework-updater=${app.isPackaged && process.platform === "win32" ? "1" : "0"}`],
     },
   });
   next.webContents.setWindowOpenHandler(({ url }) => {
@@ -207,7 +211,7 @@ async function openWindow(style, bounds, { hidden = false } = {}) {
   });
   next.webContents.on("will-navigate", (event, url) => {
     const target = new URL(url);
-    if (target.protocol !== "kecode:" || target.host !== "app") event.preventDefault();
+    if (target.protocol !== "seework:" || target.host !== "app") event.preventDefault();
   });
   if (!hidden) next.once("ready-to-show", () => next.show());
   // الإقفال (زر النافذة أو زر الواجهة) يخفيها لو التشغيل بالخلفية مفعّل؛ الخروج من قائمة الأيقونة
@@ -247,15 +251,16 @@ async function reopenWindow(style) {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  // فتح Kecode وهو شغّال بالخلفية: تطلع نافذته المخفية
+  // فتح SeeWork وهو شغّال بالخلفية: تطلع نافذته المخفية
   app.on("second-instance", () => void showWindow());
   app.whenReady().then(start).catch((error) => {
     log.write("error", "تعذّر تشغيل التطبيق", { err: error });
-    dialog.showErrorBox("تعذّر تشغيل Kecode", error.message);
+    dialog.showErrorBox("تعذّر تشغيل SeeWork", error.message);
     app.quit();
   });
   app.on("window-all-closed", () => {
-    if (!background?.keepsRunning()) app.quit();
+    // قبل نافذتنا الأولى ما فيه إلا نافذة نقل الإعدادات (legacy.cjs)، وقفلها مو خروج
+    if (window && !background?.keepsRunning()) app.quit();
   });
   app.on("quit", () => {
     run?.end();

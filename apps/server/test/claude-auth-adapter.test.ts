@@ -58,7 +58,7 @@ async function waitFor(cond: () => boolean) {
   expect(cond()).toBe(true);
 }
 
-const start = (a: InstanceType<typeof ClaudeAdapter>, host: EngineHost) => a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
+const start = (a: InstanceType<typeof ClaudeAdapter>, host: EngineHost) => a.start({ cwd: process.cwd(), uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
 
 describe("ClaudeAdapter: طريقة الاتصال", () => {
   it("مفتاح API: ينمرّر لعملية Claude وحدها عبر env، وprocess.env حق الخادم ما يتغيّر", async () => {

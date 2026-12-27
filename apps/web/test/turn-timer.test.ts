@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { elapsedSince, formatElapsed } from "../src/turnTimer";
 import { emptyState, reducer } from "../src/useServer";
 

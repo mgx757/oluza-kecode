@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { engineCaps, ENGINES, type ModelChoice, type QueuedPrompt } from "@kecode/shared";
+import { engineCaps, ENGINES, type ModelChoice, type QueuedPrompt } from "@seework/shared";
 import { buildBlocks } from "../src/chatModel";
 import { FeedEntry } from "../src/Chat";
 import { Composer } from "../src/Composer";
@@ -32,7 +32,7 @@ const composer = (extra: Record<string, unknown>) =>
       onPickFolder: () => {},
       onPickEngine: () => {},
       loadCommands: async () => [],
-      onKecodeCommand: () => {},
+      onSeeWorkCommand: () => {},
       engines: null,
       models: MODELS,
       onPickModel: () => {},

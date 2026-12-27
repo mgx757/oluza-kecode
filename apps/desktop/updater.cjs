@@ -1,4 +1,4 @@
-// تحديث Kecode من داخله: ينزّل Kecode-Setup.exe من مستودع الإصدارات، ويتحقق منه، ويشغّله بعد ما يطلع التطبيق.
+// تحديث SeeWork من داخله: ينزّل SeeWork-Setup.exe من مستودع الإصدارات، ويتحقق منه، ويشغّله بعد ما يطلع التطبيق.
 // الواجهة ترسل رقم الإصدار وبصمته بس، والرابط يتركّب هنا. ما يتشغّل ملف إلا لو طابق بصمته وكان توقيعه صالحاً،
 // ولو النسخة الحالية موقّعة لازم يكون الموقّع نفسه.
 const { execFile, spawn } = require("node:child_process");
@@ -13,7 +13,7 @@ const MAX_BYTES = 1024 * 1024 * 1024;
 /** ما وصل شي لهذي المدة: نوقف التنزيل */
 const IDLE_MS = 60_000;
 
-const installerUrl = (version) => `https://github.com/${RELEASES_REPO}/releases/download/v${version}/Kecode-Setup.exe`;
+const installerUrl = (version) => `https://github.com/${RELEASES_REPO}/releases/download/v${version}/SeeWork-Setup.exe`;
 
 function isNewer(version, current) {
   const a = version.split(".").map(Number);
@@ -25,11 +25,11 @@ function isNewer(version, current) {
 /** توقيع Authenticode لملف: الحالة والموقّع. المسار يمر بمتغيّر بيئة، فما ينقرأ كأمر */
 function readSignature(file) {
   const exe = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-  const env = { ...process.env, KECODE_VERIFY_FILE: file };
+  const env = { ...process.env, SEEWORK_VERIFY_FILE: file };
   // PowerShell 7 يورّث مسار وحداته، ونسخة ويندوز ما تقدر تحمّلها
   for (const key of Object.keys(env)) if (key.toLowerCase() === "psmodulepath") delete env[key];
   const script =
-    "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=Get-AuthenticodeSignature -LiteralPath $env:KECODE_VERIFY_FILE; " +
+    "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=Get-AuthenticodeSignature -LiteralPath $env:SEEWORK_VERIFY_FILE; " +
     "@{ status=[string]$s.Status; subject=[string]$s.SignerCertificate.Subject; timestamped=[bool]$s.TimeStamperCertificate } | ConvertTo-Json -Compress";
   return new Promise((resolve, reject) => {
     execFile(exe, ["-NoProfile", "-NonInteractive", "-Command", script], { env, windowsHide: true, timeout: 60_000 }, (err, stdout) => {
@@ -140,7 +140,7 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
         control.abort();
       }, idleMs);
     };
-    const file = path.join(dir, "Kecode-Setup.exe");
+    const file = path.join(dir, "SeeWork-Setup.exe");
     ready = null;
     set({ phase: "downloading", version, received: 0, total: 0 });
     try {

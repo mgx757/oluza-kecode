@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { remoteAllowed, type PushPayload, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { remoteAllowed, type PushPayload, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { describeRequest, PushNotifier, pushTiming } from "../src/remote/push.js";
 import { createVapidKeys, encryptPush, parseSubscription, validVapid, vapidHeader, type PushResult } from "../src/remote/webPush.js";
 
@@ -35,7 +35,7 @@ describe("تشفير Web Push", () => {
     const header = vapidHeader("https://web.push.apple.com/abc/def", keys, 1_000_000);
     const [, h, p, sig, k] = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(header)!;
     expect(k).toBe(keys.publicKey);
-    expect(JSON.parse(b(p!).toString())).toEqual({ aud: "https://web.push.apple.com", exp: 1000 + 12 * 3600, sub: "mailto:kecode@example.com" });
+    expect(JSON.parse(b(p!).toString())).toEqual({ aud: "https://web.push.apple.com", exp: 1000 + 12 * 3600, sub: "mailto:seework@example.com" });
     const raw = b(k!);
     const pub = createPublicKey({ key: { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33).toString("base64url") }, format: "jwk" });
     expect(verify("sha256", Buffer.from(`${h}.${p}`), { key: pub, dsaEncoding: "ieee-p1363" }, b(sig!))).toBe(true);
@@ -109,7 +109,7 @@ describe("PushNotifier", () => {
 
   beforeEach(() => {
     Object.assign(pushTiming, { requestDelayMs: 10, settleMs: 10, minWorkMs: 0, actionTtlMs: 60_000 });
-    dir = mkdtempSync(path.join(os.tmpdir(), "kecode-push-"));
+    dir = mkdtempSync(path.join(os.tmpdir(), "seework-push-"));
     sent = [];
     result = { ok: true };
     authorized = new Set(["d1", "d2"]);
@@ -153,7 +153,7 @@ describe("PushNotifier", () => {
     expect(sent).toEqual([]);
     push.onEvent(tool({ command: "ls" }));
     await wait();
-    expect(sent.map((s) => s.payload)).toEqual([{ title: "Codex · shop", tag: "kecode-s1", sessionId: "s1", body: "Needs your approval\nRun: ls" }]);
+    expect(sent.map((s) => s.payload)).toEqual([{ title: "Codex · shop", tag: "seework-s1", sessionId: "s1", body: "Needs your approval\nRun: ls" }]);
   });
 
   it("زر الموافقة لمرة وحدة، وللطلب نفسه بس", async () => {
@@ -231,7 +231,7 @@ describe("PushNotifier", () => {
     push.prChecks(info, "failed");
     push.prChecks(info, "passed");
     await wait();
-    expect(sent.map((s) => [s.payload.tag, s.payload.body])).toEqual([["kecode-pr-s1", "Pull request checks failed."], ["kecode-pr-s1", "Pull request checks passed."]]);
+    expect(sent.map((s) => [s.payload.tag, s.payload.body])).toEqual([["seework-pr-s1", "Pull request checks failed."], ["seework-pr-s1", "Pull request checks passed."]]);
     push.stop();
     push.prChecks(info, "failed");
     expect(sent).toHaveLength(2);

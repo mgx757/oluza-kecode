@@ -2,24 +2,24 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { toEnglish, type ServerEvent } from "@kecode/shared";
+import { toEnglish, type ServerEvent } from "@seework/shared";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
 let dir: string;
 let dataDir: string;
 const sessions: Session[] = [];
-const savedData = process.env.KECODE_DATA_DIR;
+const savedData = process.env.SEEWORK_DATA_DIR;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ctx-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-ctx-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-ctx-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-ctx-"));
 });
 afterEach(async () => {
   for (const s of sessions.splice(0)) await s.close();
-  if (savedData === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = savedData;
+  if (savedData === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = savedData;
   for (const d of [dir, dataDir]) rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 });
 

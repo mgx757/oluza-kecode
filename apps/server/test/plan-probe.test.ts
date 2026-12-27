@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { toEnglish } from "@kecode/shared";
+import { toEnglish } from "@seework/shared";
 import type { EngineAdapter, EngineStartOptions } from "../src/engines/types.js";
 import { parseAgyUsage, probePlan } from "../src/planProbe.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -50,7 +50,7 @@ describe("حدود الخطة بدون جلسة", () => {
   });
 
   it("الرسائل لها ترجمة", () => {
-    for (const m of ["Codex مو جاهز. جهّزه من إعدادات المحرّكات عشان تطلع حدوده.", "Cursor ما يعطي Kecode حدود خطته.", "Codex مو جاهز الحين؛ هذي آخر قيم معروفة."])
+    for (const m of ["Codex مو جاهز. جهّزه من إعدادات المحرّكات عشان تطلع حدوده.", "Cursor ما يعطي SeeWork حدود خطته.", "Codex مو جاهز الحين؛ هذي آخر قيم معروفة."])
       expect(toEnglish(m)).not.toMatch(/[\u0600-\u06ff]/);
   });
 });

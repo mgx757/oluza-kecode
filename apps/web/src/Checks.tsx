@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from "react";
-import { checksFailurePrompt, MAX_CHECK_COMMANDS, type CheckRun, type ChecksRunning, type ClientCommand, type SessionStatus } from "@kecode/shared";
+import { checksFailurePrompt, MAX_CHECK_COMMANDS, type CheckRun, type ChecksRunning, type ClientCommand, type SessionStatus } from "@seework/shared";
 import { isBusy } from "./sessionUi";
 import { ActionLock } from "./Chat";
 import { Modal } from "./Modal";

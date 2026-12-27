@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type PackagesChoice, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type PackagesChoice, type ServerEvent } from "@seework/shared";
 import { changesPackages, dropPackagesLink, readPackagesChoice } from "../src/packages.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { startServer, type ServerHandle } from "../src/server.js";
@@ -16,7 +16,7 @@ let repo: string;
 let bin: string;
 const servers: ServerHandle[] = [];
 const savedPath = process.env.PATH;
-const savedData = process.env.KECODE_DATA_DIR;
+const savedData = process.env.SEEWORK_DATA_DIR;
 
 function sh(cwd: string, ...args: string[]): string {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
@@ -28,7 +28,7 @@ const original = () => path.join(repo, "node_modules", "pkg", "index.js");
 
 /** npm وهمي: يمسح محتوى node_modules ثم يكتب حزمة جديدة، مثل npm ci */
 function fakeNpm(): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-pk-bin-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-pk-bin-"));
   writeFileSync(
     path.join(dir, "npm-fake.mjs"),
     `import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -49,11 +49,11 @@ writeFileSync("node_modules/pkg/index.js", "installed");
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-pk-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-pk-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-pk-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-pk-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, ".gitignore"), "node_modules\n");
   writeFileSync(path.join(repo, "package.json"), JSON.stringify(manifest));
   writeFileSync(path.join(repo, "package-lock.json"), '{"lockfileVersion":3}\n');
@@ -68,8 +68,8 @@ afterEach(async () => {
   process.env.PATH = savedPath;
   delete process.env.FAKE_NPM_WAIT;
   for (const s of servers.splice(0)) await s.stop();
-  if (savedData === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = savedData;
+  if (savedData === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = savedData;
   for (const d of [dataDir, repo, bin]) rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 

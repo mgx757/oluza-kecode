@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
-import { HISTORY_EVENT_TYPES, type ProjectTask, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { HISTORY_EVENT_TYPES, type ProjectTask, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { Feed } from "../src/Chat";
 import { SwTasks } from "../src/seework/TasksPage";
 import { emptyState, reducer } from "../src/useServer";

@@ -6,7 +6,7 @@ import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import * as acp from "@agentclientprotocol/sdk";
-import { ASK_TOOL, isSensitivePath, type Engine, type EngineCommand, type ReasoningEffort } from "@kecode/shared";
+import { ASK_TOOL, isSensitivePath, type Engine, type EngineCommand, type ReasoningEffort } from "@seework/shared";
 import { atomicWriteFileSync } from "../atomic.js";
 import { resolveInProject } from "../edit.js";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
@@ -34,8 +34,8 @@ import {
   toolSummary,
   type KnownToolCall,
 } from "./acp-map.js";
-import { acpMcpServers, kecodeToolCall } from "./acp-mcp.js";
-import type { EngineAdapter, EngineHost, EngineStartOptions, KecodeToolSpec, SavedAttachment } from "./types.js";
+import { acpMcpServers, seeworkToolCall } from "./acp-mcp.js";
+import type { EngineAdapter, EngineHost, EngineStartOptions, SeeWorkToolSpec, SavedAttachment } from "./types.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { partialRead } from "../fileReads.js";
 
@@ -43,8 +43,8 @@ import { partialRead } from "../fileReads.js";
  * محوّل عام لأي وكيل يتكلم ACP (Agent Client Protocol، https://agentclientprotocol.com) على stdio.
  * نفس المحوّل يشغّل Cursor وGemini CLI وأي وكيل ينضاف في acp-agents.ts.
  *
- * Kecode هو العميل (client) في البروتوكول، والأمان كالتالي:
- *  - كل طلب إذن (session/request_permission) يصير بطاقة موافقة في Kecode، والرد allow_once أو reject بس.
+ * SeeWork هو العميل (client) في البروتوكول، والأمان كالتالي:
+ *  - كل طلب إذن (session/request_permission) يصير بطاقة موافقة في SeeWork، والرد allow_once أو reject بس.
  *    أبداً allow_always، فكل تعديل وأمر يمر على المستخدم (أو وضع الموافقات في Session).
  *  - نعلن fs.writeTextFile: الوكيل اللي يكتب عن طريقنا ما يكتب شي ما وافق عليه المستخدم. الكتابة المطابقة
  *    لتعديل انوافق عليه تمر، وغيرها تطلب موافقة جديدة. والكتابة داخل مجلد الجلسة بس.
@@ -73,9 +73,9 @@ export const acpNeedsLogin = (spec: AcpAgentSpec) =>
     : `${spec.label} يحتاج تسجيل دخول (auth_required). سجّل الدخول بطريقة الوكيل نفسه من الطرفية، ثم أرسل رسالتك من جديد.`;
 export const acpCrash = (spec: AcpAgentSpec, detail: string) =>
   `توقفت عملية ${spec.label} بشكل غير متوقع (${detail}). الطلبات المعلّقة انلغت؛ أرسل رسالة جديدة لتشغيلها من جديد.`;
-export const acpUnsafeMode = (spec: AcpAgentSpec) => `${spec.label} في وضع يتجاوز الموافقات وما قدر Kecode يرجّعه لوضع آمن، فأوقفته احتياطاً.`;
+export const acpUnsafeMode = (spec: AcpAgentSpec) => `${spec.label} في وضع يتجاوز الموافقات وما قدر SeeWork يرجّعه لوضع آمن، فأوقفته احتياطاً.`;
 export const acpUnsupportedProtocol = (spec: AcpAgentSpec, version: unknown) =>
-  `${spec.label} يتكلم إصدار ACP ${String(version)} وKecode يدعم الإصدار ${acp.PROTOCOL_VERSION}. حدّث ${spec.label} ثم أرسل رسالتك من جديد.`;
+  `${spec.label} يتكلم إصدار ACP ${String(version)} وSeeWork يدعم الإصدار ${acp.PROTOCOL_VERSION}. حدّث ${spec.label} ثم أرسل رسالتك من جديد.`;
 
 /** رمز ACP لـ auth_required (https://agentclientprotocol.com/protocol/v1/initialization) */
 const AUTH_REQUIRED = -32000;
@@ -88,7 +88,7 @@ const CANCEL_TIMEOUT_MS = 10_000;
  * وهذي التعليمات تخلي الوكيل يرجّع الخطة في كتلة نقدر نلقاها. لو الوكيل عنده وضع تخطيط نختاره كمان.
  */
 const PLAN_INSTRUCTIONS =
-  "[Kecode plan mode] You are read-only: editing files, running commands and web access are denied by the client. Use read tools to investigate and ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block at the end of your final message.";
+  "[SeeWork plan mode] You are read-only: editing files, running commands and web access are denied by the client. Use read tools to investigate and ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block at the end of your final message.";
 const PROPOSED_PLAN = /<proposed_plan>([\s\S]+?)<\/proposed_plan>\s*$/;
 const PLAN_MODE = /^(plan|planning|ask|architect|read[\s_-]?only)$/i;
 
@@ -109,8 +109,8 @@ export class AcpAdapter implements EngineAdapter {
   private readonly extraEnv?: NodeJS.ProcessEnv;
 
   private generation = 0;
-  /** جلسة الوكيل فيها أداة التفويض (خادم kecode المحلي) */
-  private kecodeTools: KecodeToolSpec[] = [];
+  /** جلسة الوكيل فيها أداة التفويض (خادم seework المحلي) */
+  private seeworkTools: SeeWorkToolSpec[] = [];
   private child: ChildProcess | null = null;
   private conn: acp.ClientConnection | null = null;
   private starting: Promise<boolean> | null = null;
@@ -295,7 +295,7 @@ export class AcpAdapter implements EngineAdapter {
       let body = this.planning ? `${PLAN_INSTRUCTIONS}\n\n${text}` : text;
       if (this.rejectionNotes.length) {
         const notes = this.rejectionNotes.splice(0).map((r) => `- ${r}`).join("\n");
-        body = `[Kecode] The user rejected earlier requests with these reasons:\n${notes}\n\n${body}`;
+        body = `[SeeWork] The user rejected earlier requests with these reasons:\n${notes}\n\n${body}`;
       }
       // نقل السياق بعد تبديل المحرّك: قبل رسالة المستخدم، بعد ما انحسم الاستئناف
       // أمر من أوامر الوكيل لازم يبقى أول النص، فالسياق والتعليمات تنتظر أول رسالة عادية
@@ -306,7 +306,7 @@ export class AcpAdapter implements EngineAdapter {
       if (!command && this.memorySentTo !== sessionId) {
         this.memorySentTo = sessionId;
         const memory = this.options.memory?.() ?? "";
-        if (memory) body = `[Kecode project memory]\n${memory}\n[End of project memory]\n\n${body}`;
+        if (memory) body = `[SeeWork project memory]\n${memory}\n[End of project memory]\n\n${body}`;
         // تعليمات المشروع الموحّدة: CLAUDE.md وAGENTS.md (الوكيل ما يقرأ CLAUDE.md بنفسه)
         const instructions = loadProjectInstructions(this.options.cwd, undefined, { agents: true });
         if (instructions) body = `[Project instructions]\n${instructions}\n[End of project instructions]\n\n${body}`;
@@ -441,7 +441,7 @@ export class AcpAdapter implements EngineAdapter {
     const input = Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>;
     const output = Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>;
     const app = acp
-      .client({ name: "kecode" })
+      .client({ name: "seework" })
       .onNotification(acp.methods.client.session.update, ({ params }) => {
         if (gen === this.generation) this.onUpdate(params);
       })
@@ -468,7 +468,7 @@ export class AcpAdapter implements EngineAdapter {
         conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.16" },
+          clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.16" },
         }),
         INIT_TIMEOUT_MS,
         `${this.spec.label} ما رد على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,
@@ -519,11 +519,11 @@ export class AcpAdapter implements EngineAdapter {
     this.reportSessionId(res.sessionId);
   }
 
-  /** خوادم MCP للجلسة: أدوات Kecode بس (مو في التخطيط)، برمز جديد لكل جلسة وكيل */
+  /** خوادم MCP للجلسة: أدوات SeeWork بس (مو في التخطيط)، برمز جديد لكل جلسة وكيل */
   private mcpServers(): acp.McpServer[] {
-    const tools = this.planning ? null : this.options.kecodeTools?.() ?? null;
+    const tools = this.planning ? null : this.options.seeworkTools?.() ?? null;
     const d = tools?.stdio?.() ?? null;
-    this.kecodeTools = d ? tools!.tools : [];
+    this.seeworkTools = d ? tools!.tools : [];
     return acpMcpServers(d);
   }
 
@@ -601,7 +601,7 @@ export class AcpAdapter implements EngineAdapter {
         if (gen === this.generation && this.modes) this.modes = { ...this.modes, currentModeId: mode.id };
       }
     } catch (err) {
-      this.log.warn("تعذّر اختيار وضع التخطيط عند الوكيل؛ Kecode يقفل الكتابة بنفسه", { err });
+      this.log.warn("تعذّر اختيار وضع التخطيط عند الوكيل؛ SeeWork يقفل الكتابة بنفسه", { err });
     }
   }
 
@@ -696,7 +696,7 @@ export class AcpAdapter implements EngineAdapter {
   private onUpdate(n: acp.SessionNotification) {
     if (n.sessionId !== this.sessionId) return;
     const u = n.update;
-    // session/load يعيد المحادثة القديمة: نتجاهل رسائلها وأدواتها (موجودة في سجل Kecode)، ونقبل الإعدادات والأوامر
+    // session/load يعيد المحادثة القديمة: نتجاهل رسائلها وأدواتها (موجودة في سجل SeeWork)، ونقبل الإعدادات والأوامر
     const replayed = ["user_message_chunk", "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"];
     if (this.replaying && replayed.includes(u.sessionUpdate)) return;
     if (!this.busy && replayed.includes(u.sessionUpdate)) return this.log.debug("تحديث من الوكيل خارج أي دور؛ تجاهلته", { data: { kind: u.sessionUpdate } });
@@ -754,7 +754,7 @@ export class AcpAdapter implements EngineAdapter {
 
   /**
    * سطر الأداة في المحادثة، مرة وحدة. Cursor يبدأ أداة MCP بـ «MCP: tool» ومدخلات فاضية، واسمها
-   * (kecode: update_plan) يجي في التحديث اللي بعده: ننتظره بدل ما ينعرض السطر بدون اسم، إلا لو خلصت الأداة
+   * (seework: update_plan) يجي في التحديث اللي بعده: ننتظره بدل ما ينعرض السطر بدون اسم، إلا لو خلصت الأداة
    */
   private showTool(call: KnownToolCall) {
     if (this.toolsShown.has(call.toolCallId)) return;
@@ -770,9 +770,9 @@ export class AcpAdapter implements EngineAdapter {
       this.toolsDone.add(call.toolCallId);
       const read = call.kind === "read" ? call.locations?.[0] : undefined;
       if (read?.path && !((read.line ?? 0) > 1) && !partialRead(call.rawInput as Record<string, unknown> | undefined)) this.host.onFileRead?.(call.toolCallId, read.path);
-      // صور الملفات اللي قرأها الوكيل ولقطات أدوات Kecode له هو، مو رد
+      // صور الملفات اللي قرأها الوكيل ولقطات أدوات SeeWork له هو، مو رد
       const raw = call.rawInput as Record<string, unknown> | null | undefined;
-      if (call.status === "completed" && call.kind !== "read" && raw?.ServerName !== "kecode" && raw?.providerIdentifier !== "kecode")
+      if (call.status === "completed" && call.kind !== "read" && raw?.ServerName !== "seework" && raw?.providerIdentifier !== "seework")
         for (const m of imagesIn(call.content)) this.host.onMedia?.(m);
       this.host.onToolDone(call.toolCallId, call.status === "failed" ? { failed: true, output: outputText([call.content, call.rawOutput]) } : undefined);
     }
@@ -810,10 +810,10 @@ export class AcpAdapter implements EngineAdapter {
     // طلب الإذن فيه المدخلات كاملة: سطر أداة كان ينتظر اسمه ينعرض الحين
     this.showTool(call);
     this.log.debug("طلب إذن من الوكيل", { data: { toolCallId: clip(call.toolCallId, 120), kind: call.kind, title: clip(call.title ?? "", 120), meta: Object.keys(call._meta ?? {}).join(","), rawKeys: call.rawInput && typeof call.rawInput === "object" ? Object.keys(call.rawInput).join(",") : typeof call.rawInput } });
-    // أداة التفويض من خادم kecode بالضبط: سماح تلقائي (البطاقة الحقيقية من Kecode نفسه)، وينكتب في السجل
-    const kecodeTool = kecodeToolCall(call, this.kecodeTools);
-    if (kecodeTool) {
-      this.log.info("سماح تلقائي لأداة Kecode (البطاقة، لو تحتاج، من Kecode)", { data: { tool: `kecode/${kecodeTool}`, title: clip(call.title ?? "", 80) } });
+    // أداة التفويض من خادم seework بالضبط: سماح تلقائي (البطاقة الحقيقية من SeeWork نفسه)، وينكتب في السجل
+    const seeworkTool = seeworkToolCall(call, this.seeworkTools);
+    if (seeworkTool) {
+      this.log.info("سماح تلقائي لأداة SeeWork (البطاقة، لو تحتاج، من SeeWork)", { data: { tool: `seework/${seeworkTool}`, title: clip(call.title ?? "", 80) } });
       return { outcome: permissionOutcome(p.options, true) };
     }
     const ac = new AbortController();
@@ -842,7 +842,7 @@ export class AcpAdapter implements EngineAdapter {
   }
 
   /**
-   * elicitation/create (نموذج): بطاقة أسئلة في Kecode. قبول = accept مع القيم، رفض المستخدم أو نموذج ما نقدر نعرضه = decline،
+   * elicitation/create (نموذج): بطاقة أسئلة في SeeWork. قبول = accept مع القيم، رفض المستخدم أو نموذج ما نقدر نعرضه = decline،
    * وإيقاف الدور أو انقطاع الاتصال = cancel.
    */
   private async onElicitation(p: acp.CreateElicitationRequest, signal: AbortSignal, gen: number): Promise<acp.CreateElicitationResponse> {
@@ -934,7 +934,7 @@ export class AcpAdapter implements EngineAdapter {
       if (gen !== this.generation || ac.signal.aborted) throw acp.RequestError.requestCancelled();
       if (!decision.approved) {
         if (decision.reason) this.rejectionNotes.push(clip(decision.reason, 1000));
-        throw new acp.RequestError(-32603, `The user rejected this file read in Kecode.${decision.reason ? ` Reason: ${decision.reason}` : ""}`);
+        throw new acp.RequestError(-32603, `The user rejected this file read in SeeWork.${decision.reason ? ` Reason: ${decision.reason}` : ""}`);
       }
     } finally {
       signal.removeEventListener("abort", onAbort);
@@ -947,7 +947,7 @@ export class AcpAdapter implements EngineAdapter {
     for (const root of [this.options.cwd, this.options.uploadsDir]) {
       if (inside(root, abs) && inside(realOrSelf(root), realOrSelf(abs))) return abs;
     }
-    throw acp.RequestError.invalidParams(undefined, "Kecode allows reading files inside the session folder only.");
+    throw acp.RequestError.invalidParams(undefined, "SeeWork allows reading files inside the session folder only.");
   }
 
   /**
@@ -961,7 +961,7 @@ export class AcpAdapter implements EngineAdapter {
       abs = resolveInProject(this.options.cwd, p.path).abs;
       assertNoSymlinkEscape(this.options.cwd, abs);
     } catch (err) {
-      throw acp.RequestError.invalidParams(undefined, `Kecode refused this write: ${(err as Error).message}`);
+      throw acp.RequestError.invalidParams(undefined, `SeeWork refused this write: ${(err as Error).message}`);
     }
     if (!this.takeApprovedWrite(abs, p.content)) {
       this.flush();
@@ -975,7 +975,7 @@ export class AcpAdapter implements EngineAdapter {
         if (gen !== this.generation || ac.signal.aborted) throw acp.RequestError.requestCancelled();
         if (!decision.approved) {
           if (decision.reason) this.rejectionNotes.push(clip(decision.reason, 1000));
-          throw new acp.RequestError(-32603, `The user rejected this file write in Kecode.${decision.reason ? ` Reason: ${decision.reason}` : ""}`);
+          throw new acp.RequestError(-32603, `The user rejected this file write in SeeWork.${decision.reason ? ` Reason: ${decision.reason}` : ""}`);
         }
       } finally {
         signal.removeEventListener("abort", onAbort);

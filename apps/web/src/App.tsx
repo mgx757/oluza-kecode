@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type AppControlAction, classifyEngineError, engineCaps, type PrFailure, type Preferences, ENGINES, needsTrustPrompt, taskKind, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
+import { type AppControlAction, classifyEngineError, engineCaps, type PrFailure, type Preferences, ENGINES, needsTrustPrompt, taskKind, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@seework/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu, canCompact } from "./commands";
 import { ContextCard } from "./ContextCard";
@@ -36,7 +36,6 @@ import { checkState, turnMark } from "./delivery";
 import { sameSpot, type LineNote } from "./diffModel";
 import { useStickToEnd } from "./useStickToEnd";
 import { QueueList } from "./Queue";
-import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
 import { PairRequestDialog, RemoteIndicator } from "./RemoteAccess";
@@ -72,8 +71,12 @@ import { MessageRail } from "./MessageRail";
 import { SwToolkit } from "./seework/ToolkitPage";
 import { SwGit } from "./seework/GitPage";
 import { SwAgents } from "./seework/AgentsPage";
+import { ChatUsage } from "./seework/ChatUsage";
 import { SwSettings } from "./seework/SettingsPage";
-import { onOpenTasksRequest, openSettings } from "./settingsNav";
+import { onOpenAgentsRequest, onOpenTasksRequest, openAgents, openSettings } from "./settingsNav";
+import { ClaudeSection } from "./Settings";
+import { OpenCodeSection } from "./OpenCodeKey";
+import { ariaShortcut, isShortcut, shortcutLabel, useShortcuts } from "./shortcuts";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import { hidesConnDot, useDesign } from "./seework/design";
@@ -103,7 +106,7 @@ import { ChangesPanel, DeleteSessionDialog, MergeDialog, RewindDialog, StartDial
 import { ConnectionStatus, OutboxBubbles, OutboxContext } from "./OutboxView";
 import type { OutboxItem } from "./outbox";
 
-const PANEL_KEY = "kecode.panel";
+const PANEL_KEY = "seework.panel";
 
 type Send = ReturnType<typeof useServer>["send"];
 type PickerMode = "new" | "session" | "dialog";
@@ -112,7 +115,7 @@ export function App() {
   const server = useServer();
   const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, nativeFolder, changes, confirm, result, undoConfirm, modelsByEngine, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<{ engine: Engine; kind: EngineErrorKind } | null>(null);
-  const [activeId, setActiveId] = useState<string | null>(() => lsGet("kecode.activeSession"));
+  const [activeId, setActiveId] = useState<string | null>(() => lsGet("seework.activeSession"));
   const [drafts, setDrafts] = useState<Record<string, ComposerDraft>>({});
   // الجوال (<= 760px): القائمة الجانبية درج، ومربع الكتابة فوق لوحة المفاتيح
   const mobile = useMobile();
@@ -130,7 +133,7 @@ export function App() {
   };
   const outboxCtx = useMemo(() => ({ items: server.outbox, drop: (id: string) => void server.dropOutbox(id) }), [server.outbox, server.dropOutbox]); // eslint-disable-line react-hooks/exhaustive-deps
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
-  const [cwd, setCwd] = useState(() => lsGet("kecode.cwd") ?? "");
+  const [cwd, setCwd] = useState(() => lsGet("seework.cwd") ?? "");
   const [picker, setPicker] = useState<PickerMode | null>(null);
   /** نافذة بدء الجلسة (بعد فحص المجلد) */
   const [starting, setStarting] = useState<{ dir: string; engine: Engine } | null>(null);
@@ -166,6 +169,10 @@ export function App() {
     lsSet(PANEL_KEY, v ? "1" : "0");
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** الوكيل المفتوحة إعداداته في صفحة الوكلاء */
+  const [agentOpen, setAgentOpen] = useState<Engine | null>(null);
+  // تغيير الاختصارات يحدّث التلميحات في كل الواجهة
+  useShortcuts();
   /** لوحة الإصدار الجديد: تنفتح بضغطة من المستخدم بس، ما تقاطع العمل */
   const [updateOpen, setUpdateOpen] = useState(false);
   /** «ذكّرني لاحقاً» لإصدار: الإشعار يختفي لين إعادة التشغيل */
@@ -204,7 +211,7 @@ export function App() {
     saveAlertSettings(a);
   };
   const inferredTitle = useSessionTitles(sessions, feeds);
-  const [sessionPreferences, setSessionPreference] = useListPreferences("kecode.sessionPreferences");
+  const [sessionPreferences, setSessionPreference] = useListPreferences("seework.sessionPreferences");
   // التنظيف في الخادم والتثبيت هنا. إلغاء التثبيت ينرسل لما يصير بس: جهاز ثاني ممكن يكون مثبّتها عنده
   const updateSessionPreference: typeof setSessionPreference = (id, change) => {
     setSessionPreference(id, change);
@@ -216,7 +223,7 @@ export function App() {
     for (const id of unkept ? unkept.split(" ") : []) server.send({ type: "keep-session", sessionId: id, keep: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unkept]);
-  const [projectPreferences, updateProjectPreference] = useListPreferences("kecode.projectPreferences");
+  const [projectPreferences, updateProjectPreference] = useListPreferences("seework.projectPreferences");
   const titleOf = (session: SessionInfo) => sessionPreferences[session.id]?.name ?? inferredTitle(session);
   // الأحدث نشاطاً أولاً؛ الجلسة اللي طلبنا حذفها تختفي فوراً (وترجع لو فشل الحذف)
   const list = Object.values(sessions)
@@ -244,7 +251,7 @@ export function App() {
     startSession(cwdParam);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // انتباه للإطار الأب (OLUZA Shell): أعداد فقط، عند تغيّر أحدها
+  // انتباه للإطار الأب (SeeWork Shell): أعداد فقط، عند تغيّر أحدها
   const working = list.some((s) => s.status === "running" && !lost[s.id]);
   useEffect(() => {
     postAttention(pendingTotal, working);
@@ -296,8 +303,8 @@ export function App() {
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (activeId) lsSet("kecode.activeSession", activeId);
-    else lsSet("kecode.activeSession", "");
+    if (activeId) lsSet("seework.activeSession", activeId);
+    else lsSet("seework.activeSession", "");
   }, [activeId]);
 
   // سجل الجلسة يُحمّل من الخادم لما تنفتح (وبعد كل إعادة اتصال)
@@ -330,7 +337,7 @@ export function App() {
   };
 
   /** آخر محرّك بدأ فيه المستخدم جلسة (للجلسة السريعة) */
-  const LAST_ENGINE_KEY = "kecode.engine";
+  const LAST_ENGINE_KEY = "seework.engine";
   const rememberEngine = (engine: Engine) => lsSet(LAST_ENGINE_KEY, engine);
   const quickEngine = () => preferredEngine(engines, lsGet(LAST_ENGINE_KEY));
   const readyEngines = (engines?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine);
@@ -359,7 +366,7 @@ export function App() {
     if (!d) return;
     if (!engineReady(engine)) return;
     setCwd(d);
-    lsSet("kecode.cwd", d);
+    lsSet("seework.cwd", d);
     // نافذة جديدة تبدأ بآخر نموذج استُخدم (تغيير المحرّك داخلها يحافظ على اختيارها)
     // ونفس النافذة بمحرّك ثاني تبدأ بآخر نموذج لذاك المحرّك (اسم نموذج Claude ما يصلح لـ OpenCode)
     if (!starting || starting.engine !== engine) setStartModel(lastModel(engine));
@@ -376,7 +383,7 @@ export function App() {
     const engine = opts.engine ?? pick?.engine ?? quickEngine();
     if (!engineReady(engine)) return false;
     setCwd(d);
-    lsSet("kecode.cwd", d);
+    lsSet("seework.cwd", d);
     setDirectStart({
       dir: d,
       engine,
@@ -513,7 +520,13 @@ export function App() {
     if (page === "usage") return setUsageOpen({});
     setSwNav((n) => (n.stack[n.i] === page ? n : { stack: [...n.stack.slice(0, n.i + 1), page], i: n.i + 1 }));
   };
-  // الوكيل غيّر شي محفوظ في الواجهة لما طلب المستخدم (kecode_app)
+  const openAgent = useRef<(engine: Engine | null) => void>(() => {});
+  openAgent.current = (engine) => {
+    goPage("agents");
+    setAgentOpen(engine);
+  };
+  useEffect(() => onOpenAgentsRequest((e) => openAgent.current(e)), []);
+  // الوكيل غيّر شي محفوظ في الواجهة لما طلب المستخدم (seework_app)
   const applyControl = useRef<(action: AppControlAction) => void>(() => {});
   applyControl.current = (a) => {
     const named = (name?: string, pinned?: boolean) => ({ ...(name !== undefined ? { name } : {}), ...(pinned !== undefined ? { pinned } : {}) });
@@ -568,6 +581,43 @@ export function App() {
    * مربع الكتابة الفعلي (نفس مربع المحادثة) في صفحة المشروع: أول رسالة تبدأ محادثة جديدة في المشروع بالمحرّك والنموذج والأوضاع
    * المختارة فيه، وتنرسل لها مع مرفقاتها. ينحل بعد ما تنرسل؛ الرفض يبقي النص في المربع مع رسالة الخطأ
    */
+  /** صفحة المهام، أو مهام مشروع واحد داخل صفحته */
+  const tasksPage = (only?: string) => (
+    <SwTasks
+      {...(only === undefined ? {} : { only })}
+      sessions={list}
+      lost={lost}
+      tasks={server.tasks}
+      schedules={server.schedules}
+      connected={connected}
+      send={send}
+      onOpenSession={(id) => {
+        setActiveId(id);
+        goPage("chat");
+      }}
+      readyEngines={readyEngines}
+      judgeEngine={server.preferences?.judgeEngine}
+      judging={server.judging}
+      changes={changes}
+      onMerge={requestMerge}
+      modelFor={(e) => (ENGINES.find((x) => x.id === e)?.models ? lastModel(e) : undefined)}
+      onStartTask={(task, dir, sessionEngine, opts) => {
+        // جلسة المهمة بمحرّك آخر جلسة في المشروع (أو المحرّك المفضّل لو ما هو جاهز)، وتنفتح تلقائياً؛
+        // المحاولة المتوازية بالمحرّك اللي اختاره المستخدم بالضبط، والخلفية ما تفتح المحادثة (تبقى في اللوحة)
+        const usual = opts?.attempt || readyEngines.includes(sessionEngine) ? sessionEngine : quickEngine();
+        const pick = opts?.attempt ? null : autoPick(`${task.title}\n${task.detail ?? ""}`, usual);
+        const engine = pick?.engine ?? usual;
+        if (!engineReady(engine)) return;
+        if (!opts?.background) startingPick.current = pick;
+        const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
+        if (!opts?.background) startedAt.current = Date.now();
+        send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(engine), ...startEffort(engine), task: taskStart(task, !!opts?.attempt), ...(withModel ? { model: lastModel(engine) } : {}) });
+        if (!opts?.background) goPage("chat");
+      }}
+    />
+  );
+  const loadTasks = useCallback((sessionId: string) => void send({ type: "get-tasks", sessionId }), [send]);
+
   const projectComposer = (dir: string) => {
     const draftKey = `project:${dir}`;
     const draft = drafts[draftKey] ?? { text: "", files: [], sending: false };
@@ -627,7 +677,7 @@ export function App() {
           if (auto) setProjEngine(engine);
         }}
         loadCommands={() => Promise.resolve([])}
-        onKecodeCommand={(name) => {
+        onSeeWorkCommand={(name) => {
           // بدون جلسة: الإعدادات والاستهلاك بس (باقي الأوامر تخص جلسة)
           if (name === "settings") setSettingsOpen(true);
           else if (name === "usage") setUsageOpen({});
@@ -796,7 +846,7 @@ export function App() {
             onRecheck={() => send({ type: "check-engines" })}
             onSettings={() => {
               markOnboarded();
-              openSettings("set-eng");
+              openAgents();
             }}
             onSkip={() => {
               markOnboarded();
@@ -934,6 +984,7 @@ export function App() {
                 onPin={(key) => updateProjectPreference(key, { pinned: !projectPreferences[key]?.pinned })}
                 onAddFolder={openFolder}
                 onClone={() => setCloneOpen(true)}
+                {...(isRemoteMode() ? {} : { clone: { connected, send, clones: server.clones, nativeFolder, onDone: (path: string) => startProject(path, { cloned: true }) } })}
                 {...(active ? { activeDir: projectDir(active) } : {})}
               />
             )
@@ -952,6 +1003,9 @@ export function App() {
                   setActiveId(id);
                   goPage("chat");
                 }}
+                tasks={tasksPage(swProjectDir)}
+                taskCount={Object.values(server.tasks).find((t) => t && projectKey(t.dir) === projectKey(swProjectDir))?.tasks.length}
+                loadTasks={loadTasks}
                 composer={projectComposer(swProjectDir)}
                 onPinChat={(s) => updateSessionPreference(s.id, { pinned: !sessionPreferences[s.id]?.pinned })}
                 onRenameChat={(s, name) => updateSessionPreference(s.id, { name })}
@@ -963,39 +1017,7 @@ export function App() {
                 onSettings={() => openProjectSettings(swProjectDir)}
               />
             )
-            : swPage === "tasks" ? (
-              <SwTasks
-                sessions={list}
-                lost={lost}
-                tasks={server.tasks}
-                schedules={server.schedules}
-                connected={connected}
-                send={send}
-                onOpenSession={(id) => {
-                  setActiveId(id);
-                  goPage("chat");
-                }}
-                readyEngines={readyEngines}
-                judgeEngine={server.preferences?.judgeEngine}
-                judging={server.judging}
-                changes={changes}
-                onMerge={requestMerge}
-                modelFor={(e) => (ENGINES.find((x) => x.id === e)?.models ? lastModel(e) : undefined)}
-                onStartTask={(task, dir, sessionEngine, opts) => {
-                  // جلسة المهمة بمحرّك آخر جلسة في المشروع (أو المحرّك المفضّل لو ما هو جاهز)، وتنفتح تلقائياً؛
-                  // المحاولة المتوازية بالمحرّك اللي اختاره المستخدم بالضبط، والخلفية ما تفتح المحادثة (تبقى في اللوحة)
-                  const usual = opts?.attempt || readyEngines.includes(sessionEngine) ? sessionEngine : quickEngine();
-                  const pick = opts?.attempt ? null : autoPick(`${task.title}\n${task.detail ?? ""}`, usual);
-                  const engine = pick?.engine ?? usual;
-                  if (!engineReady(engine)) return;
-                  if (!opts?.background) startingPick.current = pick;
-                  const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
-                  if (!opts?.background) startedAt.current = Date.now();
-                  send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(engine), ...startEffort(engine), task: taskStart(task, !!opts?.attempt), ...(withModel ? { model: lastModel(engine) } : {}) });
-                  if (!opts?.background) goPage("chat");
-                }}
-              />
-            )
+            : swPage === "tasks" ? tasksPage()
             : swPage === "git" ? (
               <SwGit
                 active={active}
@@ -1031,6 +1053,12 @@ export function App() {
                 modelsOf={(e) => modelsFor(e, modelsByEngine)}
                 onRecheck={() => send({ type: "check-engines" })}
                 onAddAgent={() => openSettings("set-acp")}
+                openFor={agentOpen}
+                onOpen={setAgentOpen}
+                accountOf={(e) =>
+                  e === "claude-code" ? <ClaudeSection auth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} connected={connected} send={send} />
+                  : e === "opencode" ? <OpenCodeSection state={server.openCodeKey ?? null} connected={connected} send={send} />
+                  : null}
               />
             )
             : swPage === "settings" ? (
@@ -1045,11 +1073,7 @@ export function App() {
                 alerts={alerts}
                 onAlerts={setAlerts}
                 onRecheck={() => send({ type: "check-engines" })}
-                openCodeKey={server.openCodeKey}
-                claudeAuth={server.claudeAuth}
                 auditLog={server.auditLog}
-                keyTest={server.keyTest}
-                onClearKeyTest={server.clearKeyTest}
                 connected={connected}
                 send={send}
                 trustList={server.trustList}
@@ -1126,7 +1150,7 @@ export function App() {
               <button type="button" className="icon-btn" aria-label={tx("القائمة", "Menu")} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
                 <IconMenu size={20} />
               </button>
-              <strong className="m-title"><bdi>{active ? titleOf(active) : "Kecode"}</bdi></strong>
+              <strong className="m-title"><bdi>{active ? titleOf(active) : "SeeWork"}</bdi></strong>
               <div className="m-tools" ref={setToolsSlot} />
             </header>
             {chatContent}
@@ -1413,7 +1437,7 @@ export function App() {
             // الاختيار يعبّي حقل المجلد فقط ويفحصه؛ البدء بيد المستخدم (زر «بدء الجلسة»)
             const d = path.trim();
             setCwd(d);
-            lsSet("kecode.cwd", d);
+            lsSet("seework.cwd", d);
             setStarting({ ...starting, dir: d });
             send({ type: "inspect-folder", path: d });
           }
@@ -1479,7 +1503,7 @@ export function SessionView(props: {
   branch?: string;
   onSelectSession: (id: string) => void;
   draft?: ComposerDraft;
-  /** المحرّك اختاره Kecode لهذي الجلسة: نعرض السبب لين ثاني رسالة أو تغيير المحرّك */
+  /** المحرّك اختاره SeeWork لهذي الجلسة: نعرض السبب لين ثاني رسالة أو تغيير المحرّك */
   autoPick?: AutoPick | undefined;
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
   onPickEngine: (e: Engine) => void;
@@ -1559,9 +1583,9 @@ export function SessionView(props: {
   const sessionsById = Object.fromEntries(props.sessions.map((s) => [s.id, s]));
   // عنوان الجلسة يظهر في عنوان تبويب المتصفح فقط
   useEffect(() => {
-    document.title = `${props.title} · Kecode`;
+    document.title = `${props.title} · SeeWork`;
     return () => {
-      document.title = "Kecode";
+      document.title = "SeeWork";
     };
   }, [props.title]);
   /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
@@ -1585,7 +1609,7 @@ export function SessionView(props: {
   useEffect(() => {
     // التقاط (capture) قبل الطرفية نفسها، فالاختصار يشتغل والتركيز داخلها
     const onKey = (e: KeyboardEvent) => {
-      if (!isTerminalToggle(e)) return;
+      if (!isShortcut(e, "terminal")) return;
       e.preventDefault();
       e.stopPropagation();
       setShowTerminal((v) => (v ? false : !terminalUnavailable));
@@ -1599,8 +1623,8 @@ export function SessionView(props: {
   /** أقسام لوحة «البيئة» تطلع لما يجي وقتها */
   const switched = useMemo(() => engineSwitched(feed), [feed]);
   const edited = showChanges && worktree && !!(props.changes?.files.length || props.changes?.error);
-  /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
-  const kecodeCommand = (name: "clear" | "usage" | "memory" | "checks" | "pr" | "export" | "settings" | "help") => {
+  /** أوامر SeeWork اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
+  const seeworkCommand = (name: "clear" | "usage" | "memory" | "checks" | "pr" | "export" | "settings" | "help") => {
     if (name === "checks") return props.onOpenChecks?.();
     if (name === "pr") return props.onReviewPr?.();
     if (name === "export") return props.onExport?.();
@@ -1663,9 +1687,9 @@ export function SessionView(props: {
         className={`icon-btn ${showTerminal ? "on" : ""}`}
         aria-label={tx("الطرفية", "Terminal")}
         aria-expanded={showTerminal}
-        aria-keyshortcuts="Control+`"
+        aria-keyshortcuts={ariaShortcut("terminal")}
         disabled={terminalUnavailable && !showTerminal}
-        title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? tx("إخفاء الطرفية (Ctrl+`)", "Hide terminal (Ctrl+`)") : tx("الطرفية (Ctrl+`)", "Terminal (Ctrl+`)")}
+        title={terminalUnavailable ? terminalBlock ?? undefined : `${showTerminal ? tx("إخفاء الطرفية", "Hide terminal") : tx("الطرفية", "Terminal")} (${shortcutLabel("terminal")})`}
         onClick={() => setShowTerminal(!showTerminal)}
       >
         <IconTerminal size={18} />
@@ -1793,12 +1817,13 @@ export function SessionView(props: {
       <QuestionDock.Provider value={questionDock}>
       <div className={props.seework ? "work sw-work" : "work"}>
         <section aria-label={tx("المحادثة", "Chat")} className={props.seework ? "chat sw-chat" : "chat"}>
+          {props.seework && <ChatUsage session={session} />}
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll" ref={viewRef}>
             {props.seework && <MessageRail items={railItems} view={viewRef} onJump={jumpTo} />}
             {inspectorSlot && createPortal(
               <>
-                <ContextCard session={session} preferences={props.preferences} connected={props.connected && !props.lost} send={send} onCompact={onCompact} disabled={busy || offline || !!props.lost || !!workspaceOp || !!unusable || !!session.planMode} />
+                <ContextCard session={session} preferences={props.preferences} onCompact={onCompact} disabled={busy || offline || !!props.lost || !!workspaceOp || !!unusable || !!session.planMode} />
                 {turns > 0 && turnTools && <ActionLock.Provider value={lock}>{turnTools}</ActionLock.Provider>}
                 {panelSummary && <TurnSummaryCard docked summary={panelSummary.summary} cwd={session.cwd} {...(panelSummary.earlier ? { note: tx("من دور سابق", "from an earlier turn") } : {})} />}
                 {panelSummary && edited && <DragBar name="env-summary" axis="y" of="previous" min={64} rest={150} label={tx("اسحب لتغيير الارتفاع، وضغطتين ترجّعه", "Drag to change the height, double-click to reset")} />}
@@ -1901,7 +1926,7 @@ export function SessionView(props: {
               onPickEffort={supportsEffort ? (effort) => send({ type: "set-effort", sessionId: session.id, effort }) : undefined}
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}
-              onKecodeCommand={kecodeCommand}
+              onSeeWorkCommand={seeworkCommand}
               approvalMode={sessionMode(session)}
               planMode={engineCaps(session.engine).planMode ? !!session.planMode : undefined}
               onTogglePlan={session.pendingPlan ? undefined : () => send({ type: "set-plan-mode", sessionId: session.id, enabled: !session.planMode })}

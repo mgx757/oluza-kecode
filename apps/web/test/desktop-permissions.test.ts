@@ -16,7 +16,7 @@ const prepareModule = require("../../desktop/prepare.cjs") as {
   assertLocalRequires: (dir: string, files: string[]) => void;
 };
 const desktopDir = fileURLToPath(new URL("../../desktop/", import.meta.url));
-const APP = "kecode://app/";
+const APP = "seework://app/";
 const request = (permission: string, extra: Record<string, unknown> = {}) => perms.allowRequest(permission, { requestingUrl: APP, isMainFrame: true, ...extra });
 const check = (permission: string, extra: Record<string, unknown> = {}, origin = APP) => perms.allowCheck(permission, origin, { isMainFrame: true, ...extra });
 
@@ -40,7 +40,7 @@ describe("أذونات نافذة سطح المكتب", () => {
   });
 
   it("أصل ثاني أو إطار فرعي: مرفوض حتى للمسموح", () => {
-    for (const url of ["https://evil.example/", "kecode://other/", "http://127.0.0.1:5317/", "file:///C:/x.html", ""]) {
+    for (const url of ["https://evil.example/", "seework://other/", "http://127.0.0.1:5317/", "file:///C:/x.html", ""]) {
       expect(perms.allowRequest("notifications", { requestingUrl: url, isMainFrame: true }), url).toBe(false);
       expect(check("notifications", {}, url), url).toBe(false);
     }
@@ -79,7 +79,7 @@ describe("بناء سطح المكتب", () => {
 
   it("require لملف ناقص يفشّل التجهيز، وملفات المشروع الحالية سليمة", () => {
     expect(() => prepareModule.assertLocalRequires(desktopDir, prepareModule.desktopFilesIn(desktopDir))).not.toThrow();
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-prepare-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-prepare-"));
     try {
       writeFileSync(path.join(dir, "main.cjs"), 'require("electron"); require("./a.cjs"); require("./b");');
       writeFileSync(path.join(dir, "a.cjs"), "");

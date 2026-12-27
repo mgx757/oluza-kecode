@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PendingPlan, ProjectTask, SessionInfo, TaskSchedule } from "@kecode/shared";
+import type { PendingPlan, ProjectTask, SessionInfo, TaskSchedule } from "@seework/shared";
 import { PlanCard } from "../src/PlanCard";
 import { linkTargets, TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
 import { limitsText } from "../src/seework/limits";
@@ -151,7 +151,7 @@ describe("محاولات متوازية والتشغيل في الخلفية", (
 
 describe("مقارنة المحاولات", () => {
   const usage = (cost?: number) => ({ inputTokens: 1000, outputTokens: 234, cacheReadTokens: 0, cacheCreationTokens: 0, ...(cost !== undefined ? { costUsd: cost } : {}) });
-  const ws = (state: "active" | "merged" = "active") => ({ mode: "worktree", originalDir: "D:/proj", git: true, state, worktreePath: "x", branch: "kecode/x" }) as SessionInfo["workspace"];
+  const ws = (state: "active" | "merged" = "active") => ({ mode: "worktree", originalDir: "D:/proj", git: true, state, worktreePath: "x", branch: "seework/x" }) as SessionInfo["workspace"];
   const file = (p: string, before: string, after: string) => ({ path: p, status: before ? "modified" : "added", before, after }) as const;
 
   it("attemptFiles: عدد الأسطر لكل ملف، والملف الثنائي صفر، وبدون تغييرات = لسا ما وصلت", () => {

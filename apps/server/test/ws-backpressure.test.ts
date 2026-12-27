@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent } from "@seework/shared";
 import { Logger, scope, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { WsClient, type WsLimits } from "../src/wsClient.js";
@@ -15,9 +15,9 @@ const servers: ServerHandle[] = [];
 const sockets: WebSocket[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-bp-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-bp-proj-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-bp-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-bp-proj-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: path.join(dataDir, "logs"), level: "debug", console: false }));
 });
 afterEach(async () => {

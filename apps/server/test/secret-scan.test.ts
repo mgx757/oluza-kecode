@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { WorkspaceInfo } from "@kecode/shared";
+import type { WorkspaceInfo } from "@seework/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Logger, setLogger } from "../src/log.js";
 import { openPr, PrNeedsReview, type GhRunner } from "../src/pr.js";
@@ -27,12 +27,12 @@ function put(root: string, rel: string, body: string | Buffer) {
 }
 
 beforeEach(() => {
-  [dataDir, logDir, repo, origin] = ["data", "log", "repo", "origin"].map((n) => mkdtempSync(path.join(os.tmpdir(), `kecode-sec-${n}-`))) as [string, string, string, string];
-  process.env.KECODE_DATA_DIR = dataDir;
+  [dataDir, logDir, repo, origin] = ["data", "log", "repo", "origin"].map((n) => mkdtempSync(path.join(os.tmpdir(), `seework-sec-${n}-`))) as [string, string, string, string];
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   sh(origin, "init", "-q", "--bare", "-b", "main");
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k!, v!);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k!, v!);
   put(repo, "a.txt", "hello\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");

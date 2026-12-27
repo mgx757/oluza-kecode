@@ -17,7 +17,7 @@ function sh(cwd: string, ...args: string[]): string {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
   return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 }
-/** git العادي (بدون حماية Kecode)؛ فشله عادي، يهمنا العلامة بس */
+/** git العادي (بدون حماية SeeWork)؛ فشله عادي، يهمنا العلامة بس */
 function plain(cwd: string, ...args: string[]) {
   try {
     sh(cwd, ...args);
@@ -29,7 +29,7 @@ function plain(cwd: string, ...args: string[]) {
 function makeRepo(dir: string) {
   mkdirSync(dir, { recursive: true });
   sh(dir, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k!, v!);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k!, v!);
   writeFileSync(path.join(dir, "a.txt"), "hello\n");
   sh(dir, "add", "-A");
   sh(dir, "commit", "-q", "-m", "init");
@@ -47,10 +47,10 @@ function provenLive(...args: string[]) {
 const touch = (file: string, seconds: number) => utimesSync(file, new Date(2020, 0, 1, 0, 0, seconds), new Date(2020, 0, 1, 0, 0, seconds));
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-hostile-"));
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-hostile-"));
   repo = path.join(root, "repo");
   marker = path.join(root, "marker");
-  process.env.KECODE_DATA_DIR = path.join(root, "data");
+  process.env.SEEWORK_DATA_DIR = path.join(root, "data");
   makeRepo(repo);
 });
 afterEach(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
@@ -64,7 +64,7 @@ describe("فتح مجلد ما وافق عليه المستخدم", () => {
     expect(ran()).toEqual([]);
   });
 
-  it("core.fsmonitor ما يشتغل مع أي أمر git من Kecode", async () => {
+  it("core.fsmonitor ما يشتغل مع أي أمر git من SeeWork", async () => {
     sh(repo, "config", "core.fsmonitor", `echo fsmonitor >> '${posix(marker)}'; false`);
     provenLive("status");
     await git(["status", "--porcelain=v1"], { cwd: repo });

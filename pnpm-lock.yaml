@@ -31,7 +31,7 @@ importers:
       '@anthropic-ai/claude-agent-sdk':
         specifier: ^0.3.358
         version: 0.3.358(@anthropic-ai/sdk@0.133.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.1(zod@4.6.7))(zod@4.6.7)
-      '@kecode/shared':
+      '@seework/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@napi-rs/keyring':
@@ -86,7 +86,7 @@ importers:
       '@fontsource/red-hat-mono':
         specifier: ^5.3.1
         version: 5.3.1
-      '@kecode/shared':
+      '@seework/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       '@xterm/addon-fit':

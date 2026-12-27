@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { RELEASES_REPO, isAllowedReleaseUrl } from "@kecode/shared";
+import { RELEASES_REPO, isAllowedReleaseUrl } from "@seework/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdaterState } from "../src/updateModel";
 
@@ -25,16 +25,16 @@ const mod = require("../../desktop/updater.cjs") as {
   readSignature(file: string): Promise<Signature>;
 };
 
-const BODY = Buffer.alloc(300_000, "kecode");
+const BODY = Buffer.alloc(300_000, "seework");
 const SHA = createHash("sha256").update(BODY).digest("hex");
-const signed = (subject = "CN=Oluza"): Signature => ({ status: "Valid", subject, timestamped: true });
+const signed = (subject = "CN=SeeWork"): Signature => ({ status: "Valid", subject, timestamped: true });
 const unsigned: Signature = { status: "NotSigned", subject: "", timestamped: false };
 
 let root: string;
 let dir: string;
 let server: Server | undefined;
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-updater-"));
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-updater-"));
   dir = path.join(root, "update");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -63,13 +63,13 @@ async function make(over: Record<string, unknown> = {}, respond?: Parameters<typ
   });
   return { updater, asked, states, quit, run, signature };
 }
-const file = () => path.join(dir, "Kecode-Setup.exe");
+const file = () => path.join(dir, "SeeWork-Setup.exe");
 
 describe("التحديث من داخل تطبيق ويندوز", () => {
   it("ينزّل من مستودع الإصدارات، يتحقق، ويشغّل المثبّت بعد الخروج بس", async () => {
     const t = await make();
     expect(await t.updater.download({ version: "0.3.0", sha256: SHA })).toEqual({ phase: "ready", version: "0.3.0" });
-    expect(t.asked).toEqual([`https://github.com/${RELEASES_REPO}/releases/download/v0.3.0/Kecode-Setup.exe`]);
+    expect(t.asked).toEqual([`https://github.com/${RELEASES_REPO}/releases/download/v0.3.0/SeeWork-Setup.exe`]);
     expect(isAllowedReleaseUrl(t.asked[0])).toBe(true);
     expect(readFileSync(file()).equals(BODY)).toBe(true);
     expect([...new Set(t.states.map((s) => s.phase))]).toEqual(["downloading", "verifying", "ready"]);
@@ -88,7 +88,7 @@ describe("التحديث من داخل تطبيق ويندوز", () => {
       [{ signature: async () => ({ ...signed(), status: "HashMismatch" }) }, SHA, "signature"],
       [{ signature: async () => ({ ...signed(), timestamped: false }) }, SHA, "signature"],
       [{ signature: async () => Promise.reject(new Error("powershell")) }, SHA, "signature"],
-      [{ signature: async (f: string) => signed(f === "app.exe" ? "CN=Oluza" : "CN=Other") }, SHA, "publisher"],
+      [{ signature: async (f: string) => signed(f === "app.exe" ? "CN=SeeWork" : "CN=Other") }, SHA, "publisher"],
     ];
     for (const [over, sha256, error] of cases) {
       const t = await make(over);

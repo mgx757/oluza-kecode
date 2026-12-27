@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import qrcode from "qrcode-generator";
-import type { ClientCommand, RemoteDeviceInfo, RemoteProblem, RemoteStatus } from "@kecode/shared";
+import type { ClientCommand, RemoteDeviceInfo, RemoteProblem, RemoteStatus } from "@seework/shared";
 import { useArmed } from "./armDelay";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import { isRemoteMode } from "./deviceAuth";
@@ -35,8 +35,8 @@ const PROBLEM_HELP: Record<RemoteProblem, [string, string]> = {
   "https-disabled": ["من لوحة Tailscale (DNS): فعّل MagicDNS وHTTPS Certificates، ثم جرّب مرة ثانية.", "In the Tailscale admin console (DNS), enable MagicDNS and HTTPS Certificates, then try again."],
   "cert-failed": ["تعذّر الحصول على الشهادة من Tailscale. تأكد من الاتصال وجرّب مرة ثانية.", "Couldn't get the certificate from Tailscale. Check the connection and try again."],
   "no-web-build": ["الوصول البعيد يقدّم الواجهة المبنية بس. ابنِها بـ pnpm build أو استخدم نسخة سطح المكتب.", "Remote access only serves the built interface. Build it with pnpm build or use the desktop app."],
-  "port-busy": ["المنفذ مستخدم من برنامج ثاني. غيّره بـ KECODE_REMOTE_PORT.", "The port is in use by another program. Change it with KECODE_REMOTE_PORT."],
-  failed: ["تعذّر التشغيل. التفاصيل في سجل Kecode.", "Couldn't start. Details are in the Kecode log."],
+  "port-busy": ["المنفذ مستخدم من برنامج ثاني. غيّره بـ SEEWORK_REMOTE_PORT.", "The port is in use by another program. Change it with SEEWORK_REMOTE_PORT."],
+  failed: ["تعذّر التشغيل. التفاصيل في سجل SeeWork.", "Couldn't start. Details are in the SeeWork log."],
 };
 
 const timeAgo = (t?: number) => {
@@ -61,7 +61,7 @@ function useCountdown(until?: number) {
 }
 
 /** قسم «الوصول البعيد» في الإعدادات (على الكمبيوتر بس) */
-export function RemoteSection(props: { connected: boolean; send: Send }) {
+export function RemoteSection(props: { connected: boolean; send: Send; /** العنوان على البطاقة نفسها */ titled?: boolean }) {
   const { status, pairing } = useRemote();
   const [confirmRevoke, setConfirmRevoke] = useState<RemoteDeviceInfo | null>(null);
   const secs = useCountdown(pairing?.expiresAt);
@@ -74,8 +74,8 @@ export function RemoteSection(props: { connected: boolean; send: Send }) {
   const busy = s?.state === "starting";
   return (
     <section aria-labelledby="set-remote" className="field remote-settings">
-      <h3 id="set-remote">{tx("الوصول البعيد", "Remote access")}</h3>
-      <p className="muted">{tx("افتح Kecode من جوالك عبر Tailscale، بتشفير وبجهاز مربوط بس. مطفّي افتراضياً.", "Open Kecode from your phone over Tailscale, encrypted and only from linked devices. Off by default.")}</p>
+      <h3 id="set-remote" className={props.titled ? "sr-only" : undefined}>{tx("الوصول البعيد", "Remote access")}</h3>
+      <p className="muted">{tx("افتح SeeWork من جوالك عبر Tailscale، بتشفير وبجهاز مربوط بس. متوقف افتراضياً.", "Open SeeWork from your phone over Tailscale, encrypted and only from linked devices. Off by default.")}</p>
       <label className="check-row">
         <input type="checkbox" checked={!!s?.enabled} disabled={off || busy} onChange={(e) => props.send({ type: e.target.checked ? "remote-enable" : "remote-disable" })} />
         {tx("السماح بالوصول من الأجهزة المربوطة", "Allow access from linked devices")}

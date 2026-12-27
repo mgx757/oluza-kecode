@@ -1,5 +1,5 @@
 import path from "node:path";
-import { ENGINES, SHELL_TOOLS, type ChangedFile, type HistoryEvent, type ReportKind, type ReportLang } from "@kecode/shared";
+import { ENGINES, SHELL_TOOLS, type ChangedFile, type HistoryEvent, type ReportKind, type ReportLang } from "@seework/shared";
 import { redactSecrets } from "./log.js";
 import type { Session } from "./session.js";
 import { workedMs } from "./sessionLimit.js";
@@ -199,6 +199,6 @@ export function chatReport(s: Session, kind: ReportKind, lang: ReportLang, copy:
   }
   if (!users.length) out.push(t("ما فيه رسائل في هذي المحادثة للحين.", "There are no messages in this chat yet."));
 
-  const slug = title.replace(/[\\/:*?"<>|\u0000-\u001f`#.]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 50).trim() || "kecode";
+  const slug = title.replace(/[\\/:*?"<>|\u0000-\u001f`#.]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 50).trim() || "seework";
   return { title, name: `${slug} ${when(s.lastActivity).slice(0, 10)}`, markdown: `${redactSecrets(out.join("\n\n"))}\n` };
 }

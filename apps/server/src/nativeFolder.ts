@@ -5,7 +5,7 @@ import path from "node:path";
 /** أطول مدة ننتظر فيها اختيار المستخدم */
 export const NATIVE_PICK_TIMEOUT_MS = 5 * 60_000;
 /** اسم متغير البيئة اللي يحمل المجلد الابتدائي (ما ندخل نصاً في سطر الأوامر) */
-export const INITIAL_ENV = "KECODE_PICK_INITIAL";
+export const INITIAL_ENV = "SEEWORK_PICK_INITIAL";
 
 export interface NativePick {
   /** المجلد المختار (مطلق وموجود)، أو null عند الإلغاء أو الفشل */
@@ -45,7 +45,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-public static class KecodePicker {
+public static class SeeWorkPicker {
   [ComImport, Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")] class FileOpenDialogCls {}
 
   [ComImport, Guid("42F85136-DB7E-439C-85F1-E4075D135FC8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -124,7 +124,7 @@ public static class KecodePicker {
   }
 }
 '@
-$p = [KecodePicker]::Pick($env:${INITIAL_ENV})
+$p = [SeeWorkPicker]::Pick($env:${INITIAL_ENV})
 if ($null -eq $p) { [Console]::Out.Write('CANCEL') } else { [Console]::Out.Write('PATH:' + $p) }
 `;
 

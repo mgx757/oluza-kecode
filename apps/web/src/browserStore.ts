@@ -1,4 +1,4 @@
-import type { BrowserConsoleEntry, BrowserRequest, BrowserShot, BrowserState, ServerEvent } from "@kecode/shared";
+import type { BrowserConsoleEntry, BrowserRequest, BrowserShot, BrowserState, ServerEvent } from "@seework/shared";
 
 /** المتصفح المدمج: حالته وصوره خارج الـ reducer (الصور كثيرة، وترسمها اللوحة مباشرة) */
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { taskKind, type TaskKind } from "@kecode/shared";
+import { taskKind, type TaskKind } from "@seework/shared";
 
 describe("نوع المهمة من نص الرسالة", () => {
   const cases: Array<[TaskKind | null, string[]]> = [

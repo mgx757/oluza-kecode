@@ -4,11 +4,11 @@ import { lsGet, lsSet } from "./sessionUi";
  * SeeWork هو الشكل الوحيد. على الكمبيوتر يرسم واجهة SeeWork، وعلى الجوال (بدون تخطيط SeeWork بعد)
  * الهيكل القديم بألوان SeeWork وقواعد skin-v2.css.
  */
-const KEY = "kecode.skin";
+const KEY = "seework.skin";
 
 /** نافذة سطح المكتب بدون إطار: الشريط العلوي وأزرار النافذة من واجهة SeeWork */
 function syncWindowStyle() {
-  const bridge = typeof window !== "undefined" ? (window as { kecode?: { setWindowStyle?: (style: string) => Promise<boolean> } }).kecode : undefined;
+  const bridge = typeof window !== "undefined" ? (window as { seework?: { setWindowStyle?: (style: string) => Promise<boolean> } }).seework : undefined;
   void bridge?.setWindowStyle?.("seework")?.catch(() => {});
 }
 

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { McpServerState, ProjectHook, ProjectMcpServer, ProjectTrustInfo, TrustDecision, TrustEngine, TrustEntry } from "@kecode/shared";
+import type { McpServerState, ProjectHook, ProjectMcpServer, ProjectTrustInfo, TrustDecision, TrustEngine, TrustEntry } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { claudeConfigDir } from "./claudeConfig.js";
 import { userDataDir } from "./datadir.js";
@@ -178,8 +178,8 @@ const LAUNCHER_SOURCE = String.raw`import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 const [cwd, projectDir, command, ...args] = process.argv.slice(2);
-const env = { ...process.env, CLAUDE_PROJECT_DIR: process.env.KECODE_MCP_KEEP_PROJECT_DIR === "1" ? process.env.CLAUDE_PROJECT_DIR : projectDir };
-delete env.KECODE_MCP_KEEP_PROJECT_DIR;
+const env = { ...process.env, CLAUDE_PROJECT_DIR: process.env.SEEWORK_MCP_KEEP_PROJECT_DIR === "1" ? process.env.CLAUDE_PROJECT_DIR : projectDir };
+delete env.SEEWORK_MCP_KEEP_PROJECT_DIR;
 // ويندوز: spawn بدون shell ما يلقى npx وأمثاله (.cmd)؛ نحل الأمر من PATH بأنفسنا
 function resolveCommand(cmd) {
   if (process.platform !== "win32") return { file: cmd, shell: false };
@@ -196,7 +196,7 @@ const q = (a) => (/[\s"&|<>^%]/.test(a) ? '"' + a.replace(/"/g, '""') + '"' : a)
 const child = r.shell
   ? spawn(q(r.file), args.map(q), { cwd, env, stdio: "inherit", shell: true, windowsHide: true })
   : spawn(r.file, args, { cwd, env, stdio: "inherit", windowsHide: true });
-child.on("error", (err) => { console.error("kecode-mcp-launch: " + err.message); process.exit(127); });
+child.on("error", (err) => { console.error("seework-mcp-launch: " + err.message); process.exit(127); });
 child.on("exit", (code, sig) => process.exit(code ?? (sig ? 1 : 0)));
 for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => child.kill(s));
 `;
@@ -232,7 +232,7 @@ export function toSdkServer(raw: Record<string, unknown>, sessionDir: string): R
     command: process.execPath,
     args: [ensureLauncher(), cwd, sessionDir, String(r.command), ...(Array.isArray(r.args) ? r.args.map(String) : [])],
     // لو الخادم حدد CLAUDE_PROJECT_DIR بنفسه في env نحترمه
-    ...(env && typeof env.CLAUDE_PROJECT_DIR === "string" ? { env: { ...env, KECODE_MCP_KEEP_PROJECT_DIR: "1" } } : {}),
+    ...(env && typeof env.CLAUDE_PROJECT_DIR === "string" ? { env: { ...env, SEEWORK_MCP_KEEP_PROJECT_DIR: "1" } } : {}),
   };
 }
 
@@ -531,7 +531,7 @@ export function buildCleanConfig(src: string, dest: string): BuildResult {
 
 /**
  * CLAUDE.md اللي يحمّله Claude بنفسه لما settingSources فيه "project": كل ما داخل مجلد الجلسة، وملفات المجلدات الأعلى.
- * نستبعدها لأن Kecode يقرأ CLAUDE.md بنفسه (instructions.ts، والاستيراد محصور داخل المجلد)، فينحمّل مرة وحدة.
+ * نستبعدها لأن SeeWork يقرأ CLAUDE.md بنفسه (instructions.ts، والاستيراد محصور داخل المجلد)، فينحمّل مرة وحدة.
  * مجلد إعدادات Claude اللي تشتغل به الجلسة (userConfigDir) ما نلمسه: نسخة CLAUDE.md حق المستخدم فيه تبقى. أما ~/.claude
  * نفسه فهو مجلد أعلى عادي للمشاريع تحت مجلد المستخدم، وينستبعد حتى ما ينحمّل CLAUDE.md مرتين.
  */

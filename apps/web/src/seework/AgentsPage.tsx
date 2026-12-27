@@ -1,10 +1,10 @@
 /**
- * الوكلاء (docs/seework-design/stitch/seework_6): المحرّكات وحالتها ببيانات Kecode الحقيقية.
+ * الوكلاء (docs/seework-design/stitch/seework_6): المحرّكات وحالتها ببيانات SeeWork الحقيقية.
  * - «متصل» = المحرّك جاهز (فحص المحرّكات).
  * - زر الإعدادات يفتح نموذج الوكيل ومستوى تفكيره وصلاحياته، وغير الجاهز له زر التثبيت أو الدخول أو التحديث.
  */
-import { useState } from "react";
-import { ENGINES, type Engine, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { useState, type ReactNode } from "react";
+import { ENGINES, type Engine, type ModelChoice, type SessionInfo } from "@seework/shared";
 import type { EnginesInfo } from "../useServer";
 import { engineSetupStore, setupActionFor } from "../engineSetupStore";
 import { stateLabel } from "../EngineUi";
@@ -33,9 +33,13 @@ export function SwAgents(props: {
   modelsOf: (engine: Engine) => ModelChoice[];
   onRecheck: () => void;
   onAddAgent: () => void;
+  /** الوكيل المفتوحة إعداداته */
+  openFor: Engine | null;
+  onOpen: (engine: Engine | null) => void;
+  accountOf: (engine: Engine) => ReactNode;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [openFor, setOpenFor] = useState<Engine | null>(null);
+  const { openFor, onOpen: setOpenFor } = props;
   const agents = ENGINES.filter((e) => e.available).map((e) => {
     const st = props.engines?.statuses.find((x) => x.engine === e.id);
     const mine = props.sessions.filter((s) => s.engine === e.id && !props.lost[s.id]).sort((a, b) => b.lastActivity - a.lastActivity);
@@ -103,7 +107,9 @@ export function SwAgents(props: {
       </div>
       {chosen && (
         <AgentSettings
+          key={chosen.e.id}
           engine={chosen.e.id}
+          account={props.accountOf(chosen.e.id)}
           label={chosen.e.label}
           canPickModel={!!chosen.e.models}
           models={props.modelsOf(chosen.e.id)}

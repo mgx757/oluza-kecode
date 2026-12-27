@@ -6,7 +6,7 @@
  * - «تخطي الآن» يفتح نظرة عامة، وما ترجع التهيئة بعدها.
  */
 import { useState } from "react";
-import { DEFAULT_MODEL, ENGINES, type Engine } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, type Engine } from "@seework/shared";
 import type { EnginesInfo } from "../useServer";
 import { stateLabel } from "../EngineUi";
 import { engineSetupStore, setupActionFor } from "../engineSetupStore";

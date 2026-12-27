@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MAX_PLAN_CHARS, isApprovalMode } from "@kecode/shared";
+import { MAX_PLAN_CHARS, isApprovalMode } from "@seework/shared";
 import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
 import { canAutoApprove, insideProject } from "./approvalScope.js";
 import { projectVerdict } from "./projectPolicy.js";

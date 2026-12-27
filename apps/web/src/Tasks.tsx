@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isMerged, type ClientCommand, type ProjectTask, type SessionInfo } from "@kecode/shared";
+import { isMerged, type ClientCommand, type ProjectTask, type SessionInfo } from "@seework/shared";
 import { IconClose, IconPlus, IconTrash } from "./icons";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import type { TasksInfo } from "./useServer";

@@ -16,7 +16,7 @@ const put = (...parts: string[]) => {
 };
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-codex-launch-")));
+  dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seework-codex-launch-")));
   oldPath = process.env.PATH;
   oldPathExt = process.env.PATHEXT;
   process.env.PATH = dir;

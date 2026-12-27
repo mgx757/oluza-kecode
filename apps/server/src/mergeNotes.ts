@@ -1,9 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MEMORY_PROPOSAL_KINDS, type HistoryEvent, type MemoryProposalKind } from "@kecode/shared";
+import { MEMORY_PROPOSAL_KINDS, type HistoryEvent, type MemoryProposalKind } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import type { EngineAdapter } from "./engines/types.js";
-import { proposeNote } from "./kecodeTools.js";
+import { proposeNote } from "./seeworkTools.js";
 import { clip, redactSecrets } from "./log.js";
 import { askOnce } from "./oneShot.js";
 import { memoryScope, readMemory } from "./projectMemory.js";

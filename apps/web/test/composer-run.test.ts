@@ -21,7 +21,7 @@ const composer = (extra: Record<string, unknown>) =>
       onPickFolder: () => {},
       onPickEngine: () => {},
       loadCommands: async () => [],
-      onKecodeCommand: () => {},
+      onSeeWorkCommand: () => {},
       engines: null,
       models: [{ value: "default", label: "Default" }],
       onPickModel: () => {},

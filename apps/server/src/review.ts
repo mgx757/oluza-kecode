@@ -1,6 +1,6 @@
 import path from "node:path";
 import { createTwoFilesPatch } from "diff";
-import type { ChangedFile, HistoryEvent, ReviewScope } from "@kecode/shared";
+import type { ChangedFile, HistoryEvent, ReviewScope } from "@seework/shared";
 import type { ApprovalRequest } from "./engines/types.js";
 
 /**
@@ -11,7 +11,7 @@ import type { ApprovalRequest } from "./engines/types.js";
 
 /** حد نص الـ diff في رسالة المراجعة؛ الملفات اللي بعده تنذكر بأسمائها بس */
 export const MAX_REVIEW_DIFF_CHARS = 60_000;
-export const REVIEW_READ_ONLY = "Kecode review is read-only: only reading files inside the session folder is allowed.";
+export const REVIEW_READ_ONLY = "SeeWork review is read-only: only reading files inside the session folder is allowed.";
 
 const READ_TOOLS = new Set(["Read", "Glob", "Grep"]);
 

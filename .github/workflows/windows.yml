@@ -74,29 +74,29 @@ jobs:
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: Kecode-Windows-${{ github.ref_name }}-signed
-          path: .desktop-release/signed/Kecode-Setup.exe
+          name: SeeWork-Windows-${{ github.ref_name }}-signed
+          path: .desktop-release/signed/SeeWork-Setup.exe
           if-no-files-found: error
       # المستودع خاص، فالإصدار العام يُنشر في mgx757/seework-releases (التطبيق يقرأ releases/latest منه بدون token).
       # الخطوة بعد «Sign and verify Authenticode»: لو فشل التوقيع أو التحقق منه ما توصل هنا ولا يُنشأ إصدار.
-      # KECODE_RELEASES_TOKEN سرّ داخل بيئة windows-signing فقط (docs/windows-release.md)، ويوصل لهذي الخطوة بس.
+      # SEEWORK_RELEASES_TOKEN سرّ داخل بيئة windows-signing فقط (docs/windows-release.md)، ويوصل لهذي الخطوة بس.
       - name: Publish release to mgx757/seework-releases
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.KECODE_RELEASES_TOKEN }}
+          GH_TOKEN: ${{ secrets.SEEWORK_RELEASES_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          if (-not $env:GH_TOKEN) { throw 'KECODE_RELEASES_TOKEN is not set in the windows-signing environment.' }
+          if (-not $env:GH_TOKEN) { throw 'SEEWORK_RELEASES_TOKEN is not set in the windows-signing environment.' }
           $dir = '.desktop-release/signed'
-          $exe = "$dir/Kecode-Setup.exe"
+          $exe = "$dir/SeeWork-Setup.exe"
           $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText("$PWD/$dir/Kecode-Setup.exe.sha256", "$hash  Kecode-Setup.exe`n")
+          [IO.File]::WriteAllText("$PWD/$dir/SeeWork-Setup.exe.sha256", "$hash  SeeWork-Setup.exe`n")
           $info = node scripts/release-notes.mjs $env:TAG $hash "$dir/release-notes.md"
           $flags = @()
           if ($info -contains 'prerelease=true') { $flags += '--prerelease' }
-          gh release create $env:TAG $exe "$dir/Kecode-Setup.exe.sha256" `
+          gh release create $env:TAG $exe "$dir/SeeWork-Setup.exe.sha256" `
             --repo mgx757/seework-releases `
-            --title "Kecode $($env:TAG.Substring(1))" `
+            --title "SeeWork $($env:TAG.Substring(1))" `
             --notes-file "$dir/release-notes.md" @flags

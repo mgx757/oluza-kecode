@@ -1,6 +1,16 @@
+import type { Engine } from "@seework/shared";
+
 /** طلب فتح الإعدادات من أي مكان (بطاقات المحرّكات وقائمة المحرّك)؛ App يستمع له */
-const OPEN_SETTINGS = "kecode:open-settings";
-/** section = عنوان قسم في الإعدادات (مثل set-eng) ينعرض بعد ما تنفتح */
+const OPEN_SETTINGS = "seework:open-settings";
+const OPEN_AGENTS = "seework:open-agents";
+/** صفحة الوكلاء، ومعها إعدادات وكيل واحد (حسابه أو مفتاحه) */
+export const openAgents = (engine?: Engine) => void window.dispatchEvent(new CustomEvent(OPEN_AGENTS, { detail: engine ?? null }));
+export function onOpenAgentsRequest(fn: (engine: Engine | null) => void): () => void {
+  const on = (e: Event) => fn((e as CustomEvent<Engine | null>).detail);
+  window.addEventListener(OPEN_AGENTS, on);
+  return () => window.removeEventListener(OPEN_AGENTS, on);
+}
+/** section = عنوان قسم في الإعدادات (مثل set-remote) ينعرض بعد ما تنفتح */
 export const openSettings = (section?: string) => {
   window.dispatchEvent(new Event(OPEN_SETTINGS));
   if (!section) return;
@@ -17,7 +27,7 @@ export const openSettings = (section?: string) => {
   requestAnimationFrame(reveal);
 };
 /** فتح صفحة المهام من داخل المحادثة (بطاقة «انضافت للمهام») */
-const OPEN_TASKS = "kecode:open-tasks";
+const OPEN_TASKS = "seework:open-tasks";
 export const openTasks = () => void window.dispatchEvent(new Event(OPEN_TASKS));
 export function onOpenTasksRequest(fn: () => void): () => void {
   window.addEventListener(OPEN_TASKS, fn);

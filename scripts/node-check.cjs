@@ -12,8 +12,8 @@ function nodeWarning(version = process.versions.node, platform = process.platfor
 function warnBrokenNode() {
   const text = nodeWarning();
   // vitest يحمّل إعداداته مرة لكل مجموعة اختبارات، والأبناء يرثون المتغير
-  if (!text || process.env.KECODE_NODE_WARNED) return;
-  process.env.KECODE_NODE_WARNED = "1";
+  if (!text || process.env.SEEWORK_NODE_WARNED) return;
+  process.env.SEEWORK_NODE_WARNED = "1";
   console.warn(`\n⚠ ${text}\n`);
 }
 

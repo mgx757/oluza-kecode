@@ -12,7 +12,7 @@ const base = (id, dir, status, lastActivity) => ({
   lastActivity,
 });
 export const sessions = [
-  base(SESSION_ID, "C:\\projects\\kecode-demo", "awaiting-approval", now),
+  base(SESSION_ID, "C:\\projects\\seework-demo", "awaiting-approval", now),
   base("s-other", "C:\\projects\\another-project-with-a-long-name", "idle", now - 7200e3),
 ];
 
@@ -29,14 +29,14 @@ export const events = [
   ev({ type: "user-text", text: "عدّل ملف الإعدادات وشغّل الاختبارات بعدها" }),
   ev({ type: "assistant-text", text: "تمام. بقرأ الملف أولاً ثم أعدّل القيمة المطلوبة، وبعدها أشغّل `pnpm test` للتأكد إن كل شي سليم.\n\nهذا نص أطول شوي عشان نشوف كيف يلتف السطر على شاشة الجوال الضيقة." }),
   ev({ type: "tool-use", tool: "Read", summary: "src/config.ts" }),
-  ev({ type: "edit-request", edit: { id: "e1", tool: "Edit", filePath: "C:\\projects\\kecode-demo\\src\\config.ts", before, after } }),
-  ev({ type: "edit-request", edit: { id: "e2", tool: "Edit", filePath: "C:\\projects\\kecode-demo\\src\\styles\\layout.css", before: cssBefore, after: cssAfter, more: [{ tool: "Write", filePath: "C:\\projects\\kecode-demo\\src\\styles\\mobile.css", before: "", after: lines(6, (i) => `@media (max-width: 760px) { .x${i} { display: none; } }`) }] } }),
+  ev({ type: "edit-request", edit: { id: "e1", tool: "Edit", filePath: "C:\\projects\\seework-demo\\src\\config.ts", before, after } }),
+  ev({ type: "edit-request", edit: { id: "e2", tool: "Edit", filePath: "C:\\projects\\seework-demo\\src\\styles\\layout.css", before: cssBefore, after: cssAfter, more: [{ tool: "Write", filePath: "C:\\projects\\seework-demo\\src\\styles\\mobile.css", before: "", after: lines(6, (i) => `@media (max-width: 760px) { .x${i} { display: none; } }`) }] } }),
   ev({ type: "tool-request", request: { id: "r1", tool: "Bash", input: { command: "pnpm -r --no-bail test -- --reporter=verbose", description: "تشغيل الاختبارات" } } }),
 ];
 
 /** لوحة المهام لكل مشروع (ترجع لأمر get-tasks) */
 const taskList = {
-  "C:\\projects\\kecode-demo": [
+  "C:\\projects\\seework-demo": [
     { id: "t1", title: "توحيد ملف الإعدادات", detail: "نقل القيم الثابتة إلى config.ts مع اختبارات.", createdAt: now - 5 * 3600e3, sessionId: SESSION_ID },
     { id: "t2", title: "تحسين تخطيط الجوال", detail: "إخفاء العناصر الثانوية تحت 760px.", createdAt: now - 4 * 3600e3 },
     { id: "t3", title: "تنظيف سجل الأخطاء", createdAt: now - 6 * 3600e3, doneAt: now - 3600e3 },
@@ -54,12 +54,12 @@ export const tasksFor = (sessionId) => {
 
 /** جلسات إضافية لسكن SeeWork فقط (عشان لقطات classic/v2 تبقى مثل المرجع): نسخة مستقلة فيها تغييرات، وجلسة انحفظت واندمجت */
 const wt = (id, branch, state, status, lastActivity) => ({
-  ...base(id, "C:\\projects\\kecode-demo", status, lastActivity),
-  workspace: { mode: "worktree", originalDir: "C:\\projects\\kecode-demo", git: true, worktreePath: `C:\\kecode-data\\worktrees\\${id}`, branch, baseBranch: "main", state },
+  ...base(id, "C:\\projects\\seework-demo", status, lastActivity),
+  workspace: { mode: "worktree", originalDir: "C:\\projects\\seework-demo", git: true, worktreePath: `C:\\seework-data\\worktrees\\${id}`, branch, baseBranch: "main", state },
 });
 export const seeworkSessions = [
-  wt("s-wt", "kecode/rtl-shell", "active", "idle", now - 600e3),
-  wt("s-merged", "kecode/a4f9c12", "merged", "idle", now - 3 * 3600e3),
+  wt("s-wt", "seework/rtl-shell", "active", "idle", now - 600e3),
+  wt("s-merged", "seework/a4f9c12", "merged", "idle", now - 3 * 3600e3),
 ];
 export const changesFor = (sessionId) => ({
   type: "workspace-changes",
@@ -91,8 +91,8 @@ const planText = [
   "```",
 ].join("\n");
 export const cardSessions = [
-  base(CARDS_SESSION_ID, "C:\\projects\\kecode-demo", "awaiting-answer", now),
-  { ...base(PLAN_SESSION_ID, "C:\\projects\\kecode-demo", "idle", now - 60e3), pendingPlan: { id: "p1", text: planText } },
+  base(CARDS_SESSION_ID, "C:\\projects\\seework-demo", "awaiting-answer", now),
+  { ...base(PLAN_SESSION_ID, "C:\\projects\\seework-demo", "idle", now - 60e3), pendingPlan: { id: "p1", text: planText } },
 ];
 let cardSeq = 0;
 const cev = (e) => ({ ...e, sessionId: CARDS_SESSION_ID, seq: ++cardSeq });
@@ -112,7 +112,7 @@ export const cardEvents = [
       { label: "مسارات ويندوز", description: "C:\\Users\\name\\..\\..\\Windows" },
     ] },
   ] }),
-  cev({ type: "delegation-request", id: "dq1", from: "claude-code", engine: "codex", mode: "execute", task: `نفّذ الخطوة ٢ من الخطة: ${longEn}\n\n\`\`\`sh\npnpm --filter @kecode/server test -- permissions\n\`\`\`` }),
+  cev({ type: "delegation-request", id: "dq1", from: "claude-code", engine: "codex", mode: "execute", task: `نفّذ الخطوة ٢ من الخطة: ${longEn}\n\n\`\`\`sh\npnpm --filter @seework/server test -- permissions\n\`\`\`` }),
 ];
 
 /** حالة المحرّكات لسكن SeeWork (صفحة الوكلاء) */

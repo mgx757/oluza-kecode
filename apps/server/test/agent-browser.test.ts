@@ -4,9 +4,9 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BrowserState, ServerEvent } from "@kecode/shared";
+import type { BrowserState, ServerEvent } from "@seework/shared";
 import { findBrowser } from "../src/agentPreview.js";
-import { callKecodeTool, kecodeToolsFor } from "../src/kecodeTools.js";
+import { callSeeWorkTool, seeworkToolsFor } from "../src/seeworkTools.js";
 import { Session } from "../src/session.js";
 import { BrowserManager } from "../src/sessionBrowser.js";
 import { SessionStore } from "../src/store.js";
@@ -43,7 +43,7 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     web.close();
   });
   beforeEach(() => {
-    dir = mkdtempSync(path.join(os.tmpdir(), "kecode-ab-"));
+    dir = mkdtempSync(path.join(os.tmpdir(), "seework-ab-"));
     events = [];
   });
   afterEach(async () => {
@@ -56,15 +56,15 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     b = new BrowserManager({ emit: (e) => events.push(e) });
     s.browser = b;
   }
-  const call = (args: unknown) => callKecodeTool(s, "browser_page", args, new AbortController().signal);
+  const call = (args: unknown) => callSeeWorkTool(s, "browser_page", args, new AbortController().signal);
   const states = () => events.flatMap((e) => (e.type === "browser-state" && e.state ? [e.state] : []));
   const cards = () => events.filter((e): e is Extract<ServerEvent, { type: "tool-request" }> => e.type === "tool-request");
 
   it("تنعرض بس لما الخادم يعطي المتصفح", () => {
     setup();
-    expect(kecodeToolsFor(s)!.tools.map((t) => t.name)).toContain("browser_page");
+    expect(seeworkToolsFor(s)!.tools.map((t) => t.name)).toContain("browser_page");
     s.browser = null;
-    expect(kecodeToolsFor(s)!.tools.map((t) => t.name)).not.toContain("browser_page");
+    expect(seeworkToolsFor(s)!.tools.map((t) => t.name)).not.toContain("browser_page");
   });
 
   it("يفتح ويضغط ويكتب، والصفحة تبقى بين الطلبات ويشوفها المستخدم", async () => {
@@ -132,7 +132,7 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     setup();
     await call({ url: base });
     const ac = new AbortController();
-    const hung = callKecodeTool(s, "browser_page", { steps: [{ action: "click", target: "Hang" }] }, ac.signal);
+    const hung = callSeeWorkTool(s, "browser_page", { steps: [{ action: "click", target: "Hang" }] }, ac.signal);
     setTimeout(() => ac.abort(), 1500);
     expect(await hung).toMatchObject({ isError: true });
     await b.close(s.id);

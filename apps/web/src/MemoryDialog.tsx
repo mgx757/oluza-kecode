@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import type { ClientCommand, MemoryEntry, MemoryKind } from "@kecode/shared";
+import type { ClientCommand, MemoryEntry, MemoryKind } from "@seework/shared";
 import { Modal } from "./Modal";
 import { Ms } from "./seework/Ms";
 import { composerText as tx, serverText } from "./composerLocale";
 import type { MemoryInfo } from "./useServer";
 
-/** أنواع الملاحظات اللي يكتبها المستخدم (الملخص يكتبه Kecode) */
+/** أنواع الملاحظات اللي يكتبها المستخدم (الملخص يكتبه SeeWork) */
 export const NOTE_KINDS = ["decision", "convention", "note"] as const satisfies readonly MemoryKind[];
 
 const KIND_ICON = { decision: "task_alt", convention: "checklist", note: "lightbulb", summary: "history" } as const satisfies Record<MemoryKind, string>;
@@ -28,7 +28,7 @@ export function groupMemory(entries: readonly MemoryEntry[], query = ""): { kind
 const formatDate = (at: number) => new Date(at).toLocaleString(document.documentElement.lang === "en" ? "en" : "ar", { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * نافذة ذاكرة المشروع: عرض وإضافة وتعديل وحذف القرارات والقواعد والملاحظات، وملخصات الجلسات اللي يكتبها Kecode
+ * نافذة ذاكرة المشروع: عرض وإضافة وتعديل وحذف القرارات والقواعد والملاحظات، وملخصات الجلسات اللي يكتبها SeeWork
  * بعد كل دور. كل هذا ينضاف لتعليمات المحرّك في كل جلسة جديدة على نفس المشروع.
  * draft = نص جاهز للإضافة (من زر «تذكّر هذا» على رد).
  */
@@ -64,7 +64,7 @@ export function MemoryDialog(props: {
         <p className="muted">
           {props.scratch
             ? tx("تخص هذي المحادثة لحالها، وتبقى معها حتى لو بدّلت المحرّك.", "Belongs to this chat only, and stays with it even if you switch engines.")
-            : tx("تنضاف لتعليمات أي محرّك في كل جلسة جديدة على هذا المشروع. تنحفظ في مجلد بيانات Kecode، مو في المستودع.", "Added to any engine's instructions in every new session on this project. Stored in Kecode's data folder, not in the repository.")}
+            : tx("تنضاف لتعليمات أي محرّك في كل جلسة جديدة على هذا المشروع. تنحفظ في مجلد بيانات SeeWork، مو في المستودع.", "Added to any engine's instructions in every new session on this project. Stored in SeeWork's data folder, not in the repository.")}
         </p>
         <form
           className="memory-add"

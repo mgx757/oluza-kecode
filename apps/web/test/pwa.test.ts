@@ -8,7 +8,7 @@ import { cacheName, routeRequest, staleCaches } from "../src/sw";
 import { shellList } from "../pwa-plugin";
 
 const ORIGIN = "http://127.0.0.1:4317";
-const SHELL = new Set(["/index.html", "/assets/index-abc123.js", "/assets/index-abc123.css", "/manifest.webmanifest", "/kecode-icon-192.png"]);
+const SHELL = new Set(["/index.html", "/assets/index-abc123.js", "/assets/index-abc123.css", "/manifest.webmanifest", "/seework-icon-192.png"]);
 const route = (url: string, method = "GET", mode?: string) => routeRequest({ url, method, mode }, ORIGIN, SHELL);
 const pub = (f: string) => new URL(`../public/${f}`, import.meta.url);
 
@@ -21,7 +21,7 @@ describe("تسجيل الـ service worker", () => {
     expect(shouldRegisterSW({ ...prod, supported: false })).toBe(false);
     expect(shouldRegisterSW({ ...prod, electron: true })).toBe(false);
     expect(shouldRegisterSW({ ...prod, framed: true })).toBe(false);
-    expect(shouldRegisterSW({ ...prod, protocol: "kecode:" })).toBe(false);
+    expect(shouldRegisterSW({ ...prod, protocol: "seework:" })).toBe(false);
     expect(shouldRegisterSW({ ...prod, protocol: "file:" })).toBe(false);
   });
 
@@ -31,8 +31,8 @@ describe("تسجيل الـ service worker", () => {
 });
 
 describe("وش يكاش الـ service worker", () => {
-  it("ما يكاش أي /api ولا /__kecode ولا WebSocket", () => {
-    for (const url of [`${ORIGIN}/api`, `${ORIGIN}/api/sessions`, `${ORIGIN}/api/sessions/s1/history`, `${ORIGIN}/__kecode/token`, `${ORIGIN}/ws`, "ws://127.0.0.1:4317/", "wss://127.0.0.1:4317/", "ws://127.0.0.1:4317/assets/index-abc123.js"]) {
+  it("ما يكاش أي /api ولا /__seework ولا WebSocket", () => {
+    for (const url of [`${ORIGIN}/api`, `${ORIGIN}/api/sessions`, `${ORIGIN}/api/sessions/s1/history`, `${ORIGIN}/__seework/token`, `${ORIGIN}/ws`, "ws://127.0.0.1:4317/", "wss://127.0.0.1:4317/", "ws://127.0.0.1:4317/assets/index-abc123.js"]) {
       expect(route(url), url).toBe("network");
       expect(route(url, "GET", "navigate"), url).toBe("network");
     }
@@ -57,8 +57,8 @@ describe("وش يكاش الـ service worker", () => {
   });
 
   it("الكاش بإصدار، والإصدارات القديمة تنحذف (وكاشات غيرنا ما نلمسها)", () => {
-    expect(cacheName("0.2.0-abc")).toBe("kecode-shell-0.2.0-abc");
-    expect(staleCaches(["kecode-shell-0.1.0-x", "kecode-shell-0.2.0-abc", "other-app"], "0.2.0-abc")).toEqual(["kecode-shell-0.1.0-x"]);
+    expect(cacheName("0.2.0-abc")).toBe("seework-shell-0.2.0-abc");
+    expect(staleCaches(["seework-shell-0.1.0-x", "seework-shell-0.2.0-abc", "other-app"], "0.2.0-abc")).toEqual(["seework-shell-0.1.0-x"]);
   });
 
   it("قائمة الـ shell: ملفات البناء وpublic، بدون source maps ولا sw.js نفسه", () => {
@@ -68,8 +68,8 @@ describe("وش يكاش الـ service worker", () => {
 
 describe("manifest", () => {
   const m = JSON.parse(readFileSync(pub("manifest.webmanifest"), "utf8"));
-  it("Kecode، عربي من اليمين، standalone، ولون الثيم", () => {
-    expect(m).toMatchObject({ name: "Kecode", short_name: "Kecode", dir: "rtl", lang: "ar", display: "standalone", start_url: "/", scope: "/" });
+  it("SeeWork، عربي من اليمين، standalone، ولون الثيم", () => {
+    expect(m).toMatchObject({ name: "SeeWork", short_name: "SeeWork", dir: "rtl", lang: "ar", display: "standalone", start_url: "/", scope: "/" });
     expect(m.theme_color).toMatch(/^#[0-9a-f]{6}$/i);
   });
   it("الأيقونات موجودة في public، وفيها maskable", () => {

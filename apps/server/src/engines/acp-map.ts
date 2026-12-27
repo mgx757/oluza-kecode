@@ -1,14 +1,14 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createTwoFilesPatch } from "diff";
-import { isReasoningEffort, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type ReasoningEffort } from "@kecode/shared";
+import { isReasoningEffort, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type ReasoningEffort } from "@seework/shared";
 import type * as acp from "@agentclientprotocol/sdk";
 import { clip } from "../log.js";
 import { commandName, commandText } from "./command-metadata.js";
 import type { ApprovalRequest, EditProposal, SavedAttachment } from "./types.js";
 
 /**
- * تحويلات ACP ← Kecode بدون أي حالة ولا عمليات (تنختبر لحالها).
+ * تحويلات ACP ← SeeWork بدون أي حالة ولا عمليات (تنختبر لحالها).
  * المحوّل (acp.ts) يملك الاتصال، وهنا بس: طلب الإذن ← بطاقة موافقة، الـ diff ← اقتراح تعديل،
  * إعدادات الجلسة ← نماذج ومستويات تفكير، والرسالة ← كتل محتوى.
  */
@@ -111,7 +111,7 @@ export function editProposal(d: acp.Diff, current: string | null): EditProposal 
 }
 
 /**
- * طلب إذن ACP ← طلب موافقة Kecode. الـ diffs تحتاج المحتوى الحالي (read)؛ null = ما نقدر نعرضه للمستخدم،
+ * طلب إذن ACP ← طلب موافقة SeeWork. الـ diffs تحتاج المحتوى الحالي (read)؛ null = ما نقدر نعرضه للمستخدم،
  * والمحوّل يرفضه بدل ما يوافق على شي ما شافه.
  */
 export async function toApproval(
@@ -160,7 +160,7 @@ export async function toApproval(
 }
 
 /**
- * يختار رد الإذن: موافقة = allow_once بس (أبداً allow_always، حتى كل طلب يمر على Kecode)،
+ * يختار رد الإذن: موافقة = allow_once بس (أبداً allow_always، حتى كل طلب يمر على SeeWork)،
  * ورفض = reject_once ثم reject_always. ما فيه خيار مناسب = cancelled.
  */
 export function permissionOutcome(options: acp.PermissionOption[], approved: boolean): acp.RequestPermissionOutcome {
@@ -213,7 +213,7 @@ export function modelState(options: acp.SessionConfigOption[] | null | undefined
   return choices.length ? { configId: opt.id, current: opt.currentValue, choices } : null;
 }
 
-/** مستويات التفكير (category "thought_level") اللي أسماؤها من مستويات Kecode */
+/** مستويات التفكير (category "thought_level") اللي أسماؤها من مستويات SeeWork */
 export function effortState(options: acp.SessionConfigOption[] | null | undefined): { configId: string; current: string; efforts: ReasoningEffort[] } | null {
   const opt = selectBy(options, "thought_level");
   if (!opt) return null;
@@ -221,7 +221,7 @@ export function effortState(options: acp.SessionConfigOption[] | null | undefine
   return efforts.length ? { configId: opt.id, current: opt.currentValue, efforts } : null;
 }
 
-/** أوامر الوكيل ← أوامر Kecode (نفس فلترة الأسماء والنصوص في بقية المحرّكات) */
+/** أوامر الوكيل ← أوامر SeeWork (نفس فلترة الأسماء والنصوص في بقية المحرّكات) */
 export function toCommands(list: acp.AvailableCommand[]): EngineCommand[] {
   const out: EngineCommand[] = [];
   for (const c of list) {
@@ -281,7 +281,7 @@ export interface ElicitationField {
 }
 
 /**
- * نموذج elicitation (mode=form) ← أسئلة بطاقة Kecode.
+ * نموذج elicitation (mode=form) ← أسئلة بطاقة SeeWork.
  * اختيار (enum/oneOf/array) = خيارات، boolean = نعم/لا، string وأرقام = إجابة حرة (بطاقة بدون خيارات).
  * أكثر من 4 حقول أو نوع ما نعرفه = null (نرد decline بدل بطاقة ناقصة).
  */

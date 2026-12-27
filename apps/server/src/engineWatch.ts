@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { classifyEngineError, type Engine, type EngineErrorKind } from "@kecode/shared";
+import { classifyEngineError, type Engine, type EngineErrorKind } from "@seework/shared";
 import { claudeConfigDir } from "./claudeConfig.js";
 import { scope } from "./log.js";
 import { codexDir } from "./toolkit.js";

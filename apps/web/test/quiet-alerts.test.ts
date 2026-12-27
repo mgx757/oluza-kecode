@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import type { FeedItem } from "../src/useServer";
 import { pendingNotices } from "../src/seework/Shell";
 import { sessionStatus } from "../src/sessionUi";

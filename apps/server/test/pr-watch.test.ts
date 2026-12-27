@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { WorkspaceInfo } from "@kecode/shared";
+import type { WorkspaceInfo } from "@seework/shared";
 import type { GhResult } from "../src/pr.js";
 import { parsePrStatus, PrWatcher } from "../src/prWatch.js";
 import type { Session } from "../src/session.js";

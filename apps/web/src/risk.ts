@@ -1,6 +1,7 @@
-import { isInside, isReadRequest, requestCommand, requestPath, requestRisks, sensitiveTargets, type PendingTool } from "@kecode/shared";
+import { isInside, isReadRequest, requestCommand, requestPath, requestRisks, sensitiveTargets, type PendingTool } from "@seework/shared";
 import { hasHiddenChars } from "./hiddenChars";
 import { inTerminal } from "./keys";
+import { isShortcut } from "./shortcuts";
 
 // requestCommand وrequestPath وrequestRisks انتقلت لـ shared (الخادم يحتاجها لوضع الموافقات)
 export { requestCommand, requestPath, requestRisks };
@@ -36,30 +37,31 @@ export function extraCommandInput(input: Record<string, unknown>): Record<string
   return Object.keys(rest).length ? rest : null;
 }
 
-/** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض. ما يشتغل داخل حقل كتابة ولا الطرفية ولا مع Ctrl/Alt/Meta */
+/** اختصار لوحة المفاتيح في بطاقة الموافقة (Y موافقة، N رفض، لين يغيّرها المستخدم). ما يشتغل داخل حقل كتابة ولا الطرفية */
 export function cardShortcut(e: {
   code: string;
   ctrlKey: boolean;
   altKey: boolean;
   metaKey: boolean;
+  shiftKey?: boolean;
   editable: boolean;
   /** بطاقة خطر (أحمر): Y معطّل، والموافقة بالزر فقط */
   danger?: boolean;
   /** التركيز داخل الطرفية: ما يشتغل أبداً */
   terminal?: boolean;
 }): "approve" | "reject" | null {
-  if (e.terminal || e.editable || e.ctrlKey || e.altKey || e.metaKey) return null;
+  if (e.terminal || e.editable) return null;
   // code مو key: يشتغل حتى والكيبورد عربي (Y = غ، N = ى)
-  if (e.code === "KeyY") return e.danger ? null : "approve";
-  if (e.code === "KeyN") return "reject";
+  if (isShortcut(e, "approve")) return e.danger ? null : "approve";
+  if (isShortcut(e, "reject")) return "reject";
   return null;
 }
 
 /** قرار اختصار البطاقة لضغطة؛ داخل الطرفية أو حقل كتابة = لا شي */
-export function cardKeyAction(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }, danger = false) {
+export function cardKeyAction(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey?: boolean; target: EventTarget | null }, danger = false) {
   const t = e.target as { closest?: (sel: string) => unknown } | null;
   const editable = !!(t && typeof t.closest === "function" && t.closest("input, textarea, select, [contenteditable='true']"));
-  return cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, editable, danger, terminal: inTerminal(e.target) });
+  return cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, ...(e.shiftKey ? { shiftKey: true } : {}), editable, danger, terminal: inTerminal(e.target) });
 }
 
 /** ينقل التركيز لبطاقة طلب (زر «التالي») */

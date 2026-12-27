@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type ChangedFile, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, type ChangedFile, type SessionInfo } from "@seework/shared";
 import { ChangesReviewDialog, orderFiles } from "../src/ChangesReview";
 import { CodeView, DiffView } from "../src/DiffView";
 import { checkState, nextStep, turnMark } from "../src/delivery";
@@ -15,7 +15,7 @@ const view = (props: Parameters<typeof DiffView>[0]) => renderToStaticMarkup(cre
 const rowsIn = (html: string) => html.match(/class="diff-row/g)?.length ?? 0;
 const file = (path: string, before: string, after: string): ChangedFile => ({ path, status: "modified", before, after });
 const session = (extra: Partial<SessionInfo> = {}): SessionInfo =>
-  ({ id: "a", cwd: "D:/copies/a/p", engine: "codex", status: "idle", usage: emptyUsage(), createdAt: 0, lastActivity: 0, unmerged: 2, workspace: { mode: "worktree", originalDir: "D:/p", git: true, worktreePath: "D:/copies/a/p", branch: "kecode/a", state: "active" }, ...extra }) as SessionInfo;
+  ({ id: "a", cwd: "D:/copies/a/p", engine: "codex", status: "idle", usage: emptyUsage(), createdAt: 0, lastActivity: 0, unmerged: 2, workspace: { mode: "worktree", originalDir: "D:/p", git: true, worktreePath: "D:/copies/a/p", branch: "seework/a", state: "active" }, ...extra }) as SessionInfo;
 
 describe("نموذج الفرق", () => {
   it("المطوي ينفتح لحاله بكل أسطره، والباقي يبقى مطوياً", () => {

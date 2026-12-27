@@ -1,4 +1,4 @@
-import { ENGINES, SHELL_TOOLS, type Engine, type HistoryEvent } from "@kecode/shared";
+import { ENGINES, SHELL_TOOLS, type Engine, type HistoryEvent } from "@seework/shared";
 import { redactSecrets } from "./log.js";
 
 /**
@@ -31,7 +31,7 @@ export interface HandoffOptions {
 }
 
 export interface Handoff {
-  /** النص كاملاً داخل وسم kecode_handoff، كما ينرسل للمحرّك */
+  /** النص كاملاً داخل وسم seework_handoff، كما ينرسل للمحرّك */
   text: string;
   /** عدد الرسائل اللي انتقلت (رسائل المستخدم والردود النهائية) */
   messages: number;
@@ -137,7 +137,7 @@ export function commandLines(events: readonly HistoryEvent[], resolved: Map<stri
       if (r?.approved) status = exit?.exitCode !== undefined ? `exit ${exit.exitCode}` : exit?.failed ? "failed" : exit ? "completed" : "approved (exit status unknown)";
       lines.push(`- \`${clipText(command.replace(/\s+/g, " ").trim(), 300)}\`: ${status}`);
     } else if (e.type === "install-result") {
-      lines.push(`- \`${clipText(e.command, 300)}\` (run by Kecode): ${e.code !== undefined ? `exit ${e.code}` : e.ok ? "ok" : "failed"}`);
+      lines.push(`- \`${clipText(e.command, 300)}\` (run by SeeWork): ${e.code !== undefined ? `exit ${e.code}` : e.ok ? "ok" : "failed"}`);
     } else if (e.type === "checks-result") {
       for (const run of e.results) lines.push(`- \`${clipText(run.command, 300)}\` (project check): ${run.code !== undefined ? `exit ${run.code}` : run.ok ? "ok" : "failed"}`);
     }
@@ -212,8 +212,8 @@ export function buildHandoff(thread: HandoffThread, opts: HandoffOptions): Hando
   if (commands.length) sections.push(`## Commands run (exit status only, no output)\n${clipLines(commands, Math.floor(max * 0.12)).join("\n")}`);
   if (delegations.length) sections.push(`## Delegated to other agents (summaries)\n${clipLines(delegations, Math.floor(max * 0.15)).join("\n")}`);
 
-  const open = `<kecode_handoff from="${opts.from}" to="${opts.to}">`;
-  const close = "</kecode_handoff>";
+  const open = `<seework_handoff from="${opts.from}" to="${opts.to}">`;
+  const close = "</seework_handoff>";
   const fixed = redactSecrets([open, ...sections].join("\n\n"));
   // الأدوار: من الأحدث للأقدم. كامل لو يكفي الحد، وإلا مختصر، وإلا ينشال هو واللي قبله
   let budget = max - length(fixed) - length(close) - 40;

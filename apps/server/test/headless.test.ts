@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@seework/shared";
 import { EXIT, parseCli, summary } from "../src/cli.js";
 import { adoptCliRuns, cliRunsDir, createRunDir, finishRunDir } from "../src/cliRuns.js";
 import type { SavedAttachment } from "../src/engines/types.js";
@@ -13,7 +13,7 @@ import { startServer } from "../src/server.js";
 import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
-describe("خيارات kecode run", () => {
+describe("خيارات seework run", () => {
   it("الافتراضي والخيارات", () => {
     expect(parseCli(["run", "fix it"])).toMatchObject({ prompt: "fix it", engine: "claude-code", mode: "partial", direct: false, json: false, limits: {}, cwd: process.cwd() });
     expect(parseCli(["run", "--engine", "codex", "--mode", "full", "--max-cost", "1.5", "--max-minutes", "20", "--json", "--direct", "x"])).toMatchObject({ engine: "codex", mode: "full", limits: { costUsd: 1.5, minutes: 20 }, json: true, direct: true });
@@ -29,8 +29,8 @@ describe("خيارات kecode run", () => {
   });
 
   it("الملخص", () => {
-    const text = summary({ status: "refused", text: "", refused: ["Bash: npm test"], files: ["a.ts"], branch: "kecode/x", usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0.5 } });
-    for (const part of ["needed approval", "Bash: npm test", "a.ts", "kecode/x", "$0.50"]) expect(text).toContain(part);
+    const text = summary({ status: "refused", text: "", refused: ["Bash: npm test"], files: ["a.ts"], branch: "seework/x", usage: { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0.5 } });
+    for (const part of ["needed approval", "Bash: npm test", "a.ts", "seework/x", "$0.50"]) expect(text).toContain(part);
   });
 });
 
@@ -38,7 +38,7 @@ describe("تشغيل بدون واجهة", () => {
   let dir: string;
   let sessions: string;
   beforeEach(() => {
-    dir = mkdtempSync(path.join(os.tmpdir(), "kecode-run-"));
+    dir = mkdtempSync(path.join(os.tmpdir(), "seework-run-"));
     sessions = path.join(dir, "adopted");
     mkdirSync(path.join(dir, "p"));
     rmSync(cliRunsDir(), { recursive: true, force: true });

@@ -20,7 +20,7 @@ describe("زر إعادة المحاولة", () => {
     expect(retryableError([user, fail(LOST), { kind: "notice", key: "n", text: "x" } as FeedItem])).toBe("e1");
     expect(retryableError([user, fail(LOST), { ...user, key: "u2" }])).toBeNull();
     expect(retryableError([user, fail(LOST), { kind: "assistant", key: "a", text: "done" } as FeedItem])).toBeNull();
-    // ما فيه رسالة تنعاد، أو خطأ من Kecode نفسه، أو خطأ يحتاج تسجيل دخول
+    // ما فيه رسالة تنعاد، أو خطأ من SeeWork نفسه، أو خطأ يحتاج تسجيل دخول
     expect(retryableError([fail(LOST)])).toBeNull();
     expect(retryableError([user, { kind: "error", key: "k", text: LOST } as FeedItem])).toBeNull();
     expect(retryableError([user, fail("Please run /login: authentication required")])).toBeNull();

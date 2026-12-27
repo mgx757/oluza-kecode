@@ -1,7 +1,7 @@
 /**
- * Service worker لواجهة Kecode: يكاش واجهة التطبيق (الـ shell) بس.
+ * Service worker لواجهة SeeWork: يكاش واجهة التطبيق (الـ shell) بس.
  *
- * ما يكاش أبداً: /api، /__kecode (رمز الاتصال)، أي WebSocket، أي طلب بـ query، أي أصل ثاني، أي طلب غير GET.
+ * ما يكاش أبداً: /api، /__seework (رمز الاتصال)، أي WebSocket، أي طلب بـ query، أي أصل ثاني، أي طلب غير GET.
  * بيانات الجلسات والمحادثات تمشي على WebSocket وما تمر بالـ service worker أصلاً، وما تنحفظ هنا.
  *
  * vite.config.ts (pwaPlugin) يحوّل هذا الملف لـ dist/sw.js وقت البناء ويعوّض __SW_VERSION__ و__SW_SHELL__.
@@ -11,10 +11,10 @@
 declare const __SW_VERSION__: string;
 declare const __SW_SHELL__: string[];
 
-export const CACHE_PREFIX = "kecode-shell-";
+export const CACHE_PREFIX = "seework-shell-";
 
 /** مسارات ما تنكاش ولا تنخدم من الكاش حتى لو صادف إنها في القائمة */
-const NEVER = [/^\/api(\/|$)/, /^\/__kecode(\/|$)/, /^\/ws(\/|$)/];
+const NEVER = [/^\/api(\/|$)/, /^\/__seework(\/|$)/, /^\/ws(\/|$)/];
 
 export type SwRoute = "network" | "navigate" | "shell";
 
@@ -44,9 +44,9 @@ export function cacheName(version: string): string {
   return CACHE_PREFIX + version;
 }
 
-/** كاشات الإصدارات القديمة اللي تنحذف عند التفعيل */
+/** كاشات الإصدارات القديمة اللي تنحذف عند التفعيل، ومنها كاش الاسم السابق (العنوان كله للتطبيق) */
 export function staleCaches(names: readonly string[], version: string): string[] {
-  return names.filter((n) => n.startsWith(CACHE_PREFIX) && n !== cacheName(version));
+  return names.filter((n) => /^[a-z]+-shell-/.test(n) && n !== cacheName(version));
 }
 
 /** محتوى إشعار الخادم (PushPayload في shared؛ الملف هذا ينبني لحاله بدون استيراد) */
@@ -71,7 +71,7 @@ export function pushNotification(data: unknown): { title: string; options: Recor
       tag: p.tag,
       renotify: true,
       dir: "auto",
-      icon: "/kecode-icon-192.png",
+      icon: "/seework-icon-192.png",
       data: { sessionId: p.sessionId, ...(a ? { token: a.token, failed: a.failed, title: p.title } : {}) },
       ...(a ? { actions: [...(a.approve ? [{ action: "approve", title: a.approve }] : []), { action: "reject", title: a.reject }] } : {}),
     },
@@ -122,7 +122,7 @@ if (typeof scope.ServiceWorkerGlobalScope !== "undefined" && typeof __SW_VERSION
       // محتوى غير مفهوم
     }
     // المتصفح يلزمنا نعرض إشعار مع كل رسالة، وإلا يلغي الاشتراك
-    const n = pushNotification(data) ?? { title: "Kecode", options: { tag: "kecode" } };
+    const n = pushNotification(data) ?? { title: "SeeWork", options: { tag: "seework" } };
     e.waitUntil(scope.registration.showNotification(n.title, n.options));
   });
 
@@ -136,7 +136,7 @@ if (typeof scope.ServiceWorkerGlobalScope !== "undefined" && typeof __SW_VERSION
   };
   const decide = async (d: { token: string; sessionId?: string; failed: string; title: string }, approve: boolean) => {
     const ok = await fetch("/api/push-action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: d.token, approve }), cache: "no-store", credentials: "omit" }).then((r) => r.ok, () => false);
-    if (!ok) await scope.registration.showNotification(d.title, { body: d.failed, tag: `kecode-${d.sessionId ?? "action"}`, dir: "auto", icon: "/kecode-icon-192.png", data: { sessionId: d.sessionId } });
+    if (!ok) await scope.registration.showNotification(d.title, { body: d.failed, tag: `seework-${d.sessionId ?? "action"}`, dir: "auto", icon: "/seework-icon-192.png", data: { sessionId: d.sessionId } });
   };
 
   scope.addEventListener("notificationclick", (e) => {

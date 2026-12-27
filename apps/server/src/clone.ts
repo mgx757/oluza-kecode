@@ -1,7 +1,9 @@
 import { spawn as nodeSpawn } from "node:child_process";
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { cp, rename } from "node:fs/promises";
 import path from "node:path";
-import { checkCloneBranch, checkCloneFolderName, parseCloneProgress, redactRepoUrl, redactUrlsInText, validateRepoUrl } from "@kecode/shared";
+import { checkCloneBranch, checkCloneFolderName, parseCloneProgress, redactRepoUrl, redactUrlsInText, validateRepoUrl } from "@seework/shared";
+import { userDataDir } from "./datadir.js";
 import { killTree } from "./engines/check.js";
 import { gitEnv, gitProgram } from "./git.js";
 import { clip, scope } from "./log.js";
@@ -15,7 +17,7 @@ const log = scope("clone");
  *    (-c protocol.ext.allow=never -c protocol.file.allow=never).
  *  - الوسائط مصفوفة لـ spawn بدون shell، والرابط والمجلد بعد "--" فما يُقرآن كخيارات.
  *  - المجلد الهدف غير موجود أو فاضي؛ الإلغاء أو الفشل يحذف اللي انكتب فيه.
- *  - الدخول من git المستخدم نفسه (Credential Manager أو مفاتيح SSH)؛ Kecode ما يطلب ولا يحفظ كلمة مرور أو رمز،
+ *  - الدخول من git المستخدم نفسه (Credential Manager أو مفاتيح SSH)؛ SeeWork ما يطلب ولا يحفظ كلمة مرور أو رمز،
  *    وما يكتب معلومات الدخول في أي سجل (redactRepoUrl).
  */
 
@@ -70,12 +72,29 @@ export function cleanupTarget(target: string, created: boolean): void {
   }
 }
 
+/** ينقل المجلد. لو كان المكان على قرص ثاني أو الملفات ممسوكة: ينسخ ثم يحذف الأصل */
+export async function moveFolder(from: string, to: string, move: (a: string, b: string) => Promise<void> = rename): Promise<void> {
+  const created = checkTarget(to);
+  if (!created) rmdirSync(to);
+  try {
+    await move(from, to);
+  } catch {
+    try {
+      await cp(from, to, { recursive: true, verbatimSymlinks: true, errorOnExist: true, force: false });
+    } catch (err) {
+      cleanupTarget(to, created);
+      throw err;
+    }
+    cleanupTarget(from, true);
+  }
+}
+
 /** رسالة عربية واضحة من مخرجات git عند الفشل */
 export function cloneErrorMessage(stderr: string, code: number | null, branch?: string): string {
   const s = stderr;
   if (/Remote branch .* not found|couldn't find remote ref/i.test(s)) return `الفرع «${branch ?? ""}» غير موجود في المستودع.`;
   if (/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Permission denied \(publickey|Invalid username or password|HTTP Basic: Access denied|returned error: 403|Host key verification failed/i.test(s)) {
-    return "فشل التحقق من الهوية. سجّل دخولك في git (مدير بيانات الاعتماد Credential Manager) أو تأكد من مفتاح SSH، ثم حاول مرة ثانية. Kecode ما يطلب كلمة المرور ولا يحفظها.";
+    return "فشل التحقق من الهوية. سجّل دخولك في git (مدير بيانات الاعتماد Credential Manager) أو تأكد من مفتاح SSH، ثم حاول مرة ثانية. SeeWork ما يطلب كلمة المرور ولا يحفظها.";
   }
   if (/Repository not found|repository '.*' not found|does not appear to be a git repository|returned error: 404|not found/i.test(s)) {
     return "المستودع غير موجود، أو ما عندك صلاحية عليه. تأكد من الرابط ومن حسابك.";
@@ -105,6 +124,13 @@ export type CloneEvent =
   | { type: "done"; path: string }
   | { type: "failed"; error: string; cancelled?: true };
 
+/** تنزيل ينتظر المستخدم يختار مكانه: dir = مجلده المؤقت، وpath = المستودع داخله (بعد ما ينزل) */
+interface Staged {
+  dir: string;
+  path?: string;
+  moving?: boolean;
+}
+
 interface Running {
   child: CloneChild;
   target: string;
@@ -115,17 +141,20 @@ interface Running {
 /** الاستنساخات الشغّالة (بمعرّف من الواجهة)؛ الإلغاء يقتل العملية وأبناءها ويحذف المجلد */
 export class CloneManager {
   private readonly running = new Map<string, Running>();
+  private readonly staged = new Map<string, Staged>();
+  private readonly stagingRoot: () => string;
   private readonly spawn: CloneSpawn;
   private readonly kill: (pid: number) => void;
   private readonly track: (child: CloneChild, cmd: string) => void;
   /** أقل فرق بين رسالتين تقدّم (ملي ثانية) */
   private readonly throttleMs: number;
 
-  constructor(opts: { spawn?: CloneSpawn; kill?: (pid: number) => void; track?: (child: CloneChild, cmd: string) => void; throttleMs?: number } = {}) {
+  constructor(opts: { spawn?: CloneSpawn; kill?: (pid: number) => void; track?: (child: CloneChild, cmd: string) => void; throttleMs?: number; stagingRoot?: () => string } = {}) {
     this.spawn = opts.spawn ?? (nodeSpawn as unknown as CloneSpawn);
     this.kill = opts.kill ?? killTree;
     this.track = opts.track ?? ((c, cmd) => trackProcess(c, cmd));
     this.throttleMs = opts.throttleMs ?? 120;
+    this.stagingRoot = opts.stagingRoot ?? (() => path.join(userDataDir(), "clone-downloads"));
   }
 
   has(id: string): boolean {
@@ -203,10 +232,62 @@ export class CloneManager {
     });
   }
 
+  /** ينزّل المستودع في مجلد مؤقت، ومكانه يختاره المستخدم بعدها (place) */
+  startStaged(id: string, req: Omit<CloneRequest, "parent">, emit: (e: CloneEvent) => void): void {
+    if (!/^[\w-]{1,64}$/.test(id)) throw new Error("معرّف استنساخ غير صالح.");
+    if (this.staged.has(id)) throw new Error("هذا الاستنساخ شغّال.");
+    const root = this.stagingRoot();
+    // بقايا تنزيل انقطع بإغلاق مفاجئ
+    if (existsSync(root)) for (const e of readdirSync(root)) if (!this.staged.has(e)) cleanupTarget(path.join(root, e), true);
+    const dir = path.join(root, id);
+    mkdirSync(dir, { recursive: true });
+    const entry: Staged = { dir };
+    this.staged.set(id, entry);
+    try {
+      this.start(id, { ...req, parent: dir }, (e) => {
+        if (e.type === "done") entry.path = e.path;
+        else if (e.type === "failed") this.discard(id);
+        emit(e);
+      });
+    } catch (err) {
+      this.discard(id);
+      throw err;
+    }
+  }
+
+  /** ينقل التنزيل للمجلد المختار ويرجّع مكانه. لو فشل، التنزيل يبقى */
+  async place(id: string, parent: string): Promise<string> {
+    const s = this.staged.get(id);
+    if (!s?.path) throw new Error("التنزيل ما عاد موجود. نزّله من جديد.");
+    if (s.moving) throw new Error("جاري نقل المشروع؛ انتظر يخلص.");
+    const to = String(parent ?? "").trim();
+    if (!to || !path.isAbsolute(to) || /[\0\r\n]/.test(to)) throw new Error("اختر المجلد اللي ينحط فيه المشروع.");
+    if (!existsSync(to) || !statSync(to).isDirectory()) throw new Error(`المجلد غير موجود: ${to}`);
+    const target = path.join(path.resolve(to), path.basename(s.path));
+    s.moving = true;
+    try {
+      await moveFolder(s.path, target);
+    } finally {
+      s.moving = false;
+    }
+    log.info("انتقل المستودع لمكانه", { data: { target } });
+    this.discard(id);
+    return target;
+  }
+
+  private discard(id: string): boolean {
+    const s = this.staged.get(id);
+    if (!s || s.moving) return false;
+    this.staged.delete(id);
+    cleanupTarget(s.dir, true);
+    return true;
+  }
+
   /** يوقف الاستنساخ: يقتل git وأبناءه، والحذف يصير لما تنتهي العملية (close) */
   cancel(id: string): boolean {
     const run = this.running.get(id);
-    if (!run) return false;
+    // خلص تنزيله وينتظر مكانه: نحذف التنزيل
+    if (!run) return this.discard(id);
     run.cancelled = true;
     if (run.child.pid) this.kill(run.child.pid);
     return true;
@@ -214,6 +295,6 @@ export class CloneManager {
 
   /** يوقف كل الاستنساخات (إغلاق الخادم أو انقطاع صاحبها) */
   cancelAll(ids?: Iterable<string>): void {
-    for (const id of ids ?? [...this.running.keys()]) this.cancel(id);
+    for (const id of ids ?? new Set([...this.running.keys(), ...this.staged.keys()])) this.cancel(id);
   }
 }

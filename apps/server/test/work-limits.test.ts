@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { toEnglish, type ServerEvent, type WorkLimits } from "@kecode/shared";
+import { toEnglish, type ServerEvent, type WorkLimits } from "@seework/shared";
 import { writeChecks } from "../src/checks.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
@@ -20,10 +20,10 @@ const sessions: Session[] = [];
 const minuteMs = limitClock.minuteMs;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-limit-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-limit-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-limit-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-limit-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-limit-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-limit-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -78,7 +78,7 @@ describe("سقف التكلفة والوقت", () => {
     await t.s.send("سو");
     await waitFor(() => t.adapter.stops === 1, "الإيقاف");
     expect(t.s.info().limitHit).toBe("time");
-    expect(t.notices()).toEqual(["وقف Kecode الشغل: وصل حد الوقت (1 دقيقة). أرسل رسالة لو تبي تكمّل."]);
+    expect(t.notices()).toEqual(["وقف SeeWork الشغل: وصل حد الوقت (1 دقيقة). أرسل رسالة لو تبي تكمّل."]);
     t.done();
     limitClock.minuteMs = minuteMs;
     await t.s.send("كمّل");
@@ -118,9 +118,9 @@ describe("سقف التكلفة والوقت", () => {
     t.adapter.host.onUsage!({ costUsd: 1.9 });
     t.done(1.9);
     expect(t.adapter.stops).toBe(1);
-    expect(t.notices()).toEqual(["وقف Kecode الشغل: وصلت التكلفة $1.10 والحد $1.00. أرسل رسالة لو تبي تكمّل."]);
+    expect(t.notices()).toEqual(["وقف SeeWork الشغل: وصلت التكلفة $1.10 والحد $1.00. أرسل رسالة لو تبي تكمّل."]);
     expect(t.s.info().limitHit).toBe("cost");
-    expect(toEnglish(t.notices()[0]!)).toBe("Kecode stopped the work: the cost reached $1.10 and the limit is $1.00. Send a message to continue.");
+    expect(toEnglish(t.notices()[0]!)).toBe("SeeWork stopped the work: the cost reached $1.10 and the limit is $1.00. Send a message to continue.");
   });
 
   it("التكلفة بعد الدور: القائمة توقف، وتكميلها من المستخدم يبدأ عدّ جديد", async () => {

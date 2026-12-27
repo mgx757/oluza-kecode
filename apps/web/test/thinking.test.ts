@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { emptyUsage, type ServerEvent } from "@kecode/shared";
+import { emptyUsage, type ServerEvent } from "@seework/shared";
 import { FeedEntry } from "../src/Chat";
 import { buildBlocks } from "../src/chatModel";
 import { emptyState, reducer, type FeedItem } from "../src/useServer";

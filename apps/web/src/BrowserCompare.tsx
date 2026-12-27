@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { BrowserShot } from "@kecode/shared";
+import type { BrowserShot } from "@seework/shared";
 import { IconClose, IconRetry } from "./icons";
 import { composerText as tx, isEnglish } from "./composerLocale";
 

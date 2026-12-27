@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { engineCaps, type ClientCommand, type ToolkitEditable, type ToolkitFile, type ToolkitItem } from "@kecode/shared";
+import { engineCaps, type ClientCommand, type ToolkitEditable, type ToolkitFile, type ToolkitItem } from "@seework/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import { Modal } from "./Modal";
 

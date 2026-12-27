@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClaudeAuthMode, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClaudeAuthMode, type ClientCommand, type EngineStatus, type ServerEvent } from "@seework/shared";
 import {
   ANTHROPIC_API_URL,
   ClaudeAuth,
@@ -17,6 +17,7 @@ import {
   testAnthropicKey,
   KEYRING_ACCOUNT,
   KEYRING_SERVICE,
+  LEGACY_KEYRING_SERVICE,
   systemKeyStore,
   type KeyringLoader,
   type ClaudeLaunch,
@@ -42,11 +43,11 @@ let plain: string;
 const servers: ServerHandle[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-log-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-auth-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-auth-log-"));
   sessionsDir = path.join(dataDir, "sessions");
-  plain = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-proj-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  plain = mkdtempSync(path.join(os.tmpdir(), "seework-auth-proj-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -281,7 +282,7 @@ describe("بيئة عملية Claude والتنقية", () => {
     const source = { PATH: "/bin", ANTHROPIC_API_KEY: "old", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "o", CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_BASE_URL: "http://proxy", HOME: "/h" };
     const env = claudeKeyEnv(source, KEY);
     // والأوامر اللي يشغّلها الوكيل ما تشوف المفتاح (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)
-    expect(env).toEqual({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", CLAUDE_CONFIG_DIR: path.join(process.env.KECODE_DATA_DIR!, "claude") });
+    expect(env).toEqual({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", CLAUDE_CONFIG_DIR: path.join(process.env.SEEWORK_DATA_DIR!, "claude") });
     expect(source.ANTHROPIC_API_KEY).toBe("old");
   });
 
@@ -337,24 +338,26 @@ describe("قراءة مخزن كلمات المرور", () => {
     expect(() => a.deleteKey()).toThrow(/تعذّر الوصول لمخزن كلمات المرور/);
   });
 
-  it("systemKeyStore: مدخل Kecode/anthropic-api-key، والحذف بدون مفتاح ينجح، وأي خطأ ثاني يوصل", () => {
+  it("systemKeyStore: مدخل SeeWork/anthropic-api-key، والحذف بدون مفتاح ينجح، وأي خطأ ثاني يوصل", () => {
     const made: string[] = [];
-    let value: string | null = null;
+    const values = new Map<string, string>();
     let deleteError: Error | null = null;
     const load: KeyringLoader = () => ({
       Entry: class {
+        private service: string;
         constructor(service: string, account: string) {
+          this.service = service;
           made.push(`${service}/${account}`);
         }
         getPassword() {
-          return value;
+          return values.get(this.service) ?? null;
         }
         setPassword(v: string) {
-          value = v;
+          values.set(this.service, v);
         }
         deletePassword() {
           if (deleteError) throw deleteError;
-          value = null;
+          values.delete(this.service);
           return true;
         }
       },
@@ -365,7 +368,7 @@ describe("قراءة مخزن كلمات المرور", () => {
     expect(s.get()).toBeNull();
     s.set(KEY);
     expect(s.get()).toBe(KEY);
-    expect(made).toEqual([`${KEYRING_SERVICE}/${KEYRING_ACCOUNT}`]);
+    expect(made).toEqual([`${KEYRING_SERVICE}/${KEYRING_ACCOUNT}`, `${LEGACY_KEYRING_SERVICE}/${KEYRING_ACCOUNT}`]);
     s.delete();
     expect(s.get()).toBeNull();
     deleteError = new Error("No matching entry found in secure storage");

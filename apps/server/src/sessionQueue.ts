@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MAX_QUEUE, MAX_QUEUED_CHARS, PLAN_READ_ONLY, type AgentSender, type QueuedPrompt } from "@kecode/shared";
+import { MAX_QUEUE, MAX_QUEUED_CHARS, PLAN_READ_ONLY, type AgentSender, type QueuedPrompt } from "@seework/shared";
 import type { SavedAttachment } from "./engines/types.js";
 import { normalizeModel } from "./sessionSupport.js";
 import type { Session } from "./session.js";

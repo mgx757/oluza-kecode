@@ -1,4 +1,4 @@
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 
 /** الردود اللي تنحفظ لأمر عشان تنعاد لنسخته المكررة: تأكيد الرسالة أو رفضها، والـ ack */
 const KEPT = new Set<ServerEvent["type"]>(["prompt-ack", "error", "ack"]);

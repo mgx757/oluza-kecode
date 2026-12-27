@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
+import { LEGACY_NAME } from "@seework/shared";
 import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -8,10 +9,10 @@ import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
 
 /**
- * مجلد إعدادات Claude الخاص بـ Kecode (CLAUDE_CONFIG_DIR)، منفصل عن ~/.claude اللي تستخدمه الطرفية وClaude Desktop:
+ * مجلد إعدادات Claude الخاص بـ SeeWork (CLAUDE_CONFIG_DIR)، منفصل عن ~/.claude اللي تستخدمه الطرفية وClaude Desktop:
  * - تسجيل الدخول والخروج والجلسات والإعدادات هنا ما تأثر على أي Claude Code ثاني، ولا العكس.
  * - ~/.claude للقراءة فقط: ننسخ منه السكلز والوكلاء والأوامر والقواعد وCLAUDE.md (لو المستخدم ما طفّاها)، وملف محادثة
- *   جلسة قديمة من Kecode لما تُستأنف أول مرة.
+ *   جلسة قديمة من SeeWork لما تُستأنف أول مرة.
  * - ما ننسخ أبداً بيانات الدخول (نسختين من نفس refresh token تبطل وحدة منهم الثانية)، ولا settings.json ولا ‎.claude.json
  *   (قواعد allow وhooks وخوادم MCP).
  */
@@ -64,7 +65,7 @@ export function ensureClaudeDir(): string {
     }
   } catch (err) {
     // نظام ملفات بدون صلاحيات (FAT مثلاً): نكمل، ونحاول مرة ثانية في التشغيل الجاي
-    log.warn("تعذّر قصر مجلد Claude الخاص بـ Kecode على المستخدم الحالي", { err });
+    log.warn("تعذّر قصر مجلد Claude الخاص بـ SeeWork على المستخدم الحالي", { err });
   }
   return dir;
 }
@@ -74,7 +75,7 @@ export function ensureClaudeDir(): string {
  * وicacls يقبل الاثنين بعد *. القراءة بـ ‎/save لأنها ما تحتاج صلاحيات خاصة، والنص ما يتأثر بلغة النظام
  */
 function otherTrustees(dir: string, sid: string, run: (exe: string, args: string[]) => string): string[] {
-  const out = path.join(os.tmpdir(), `kecode-acl-${process.pid}-${randomUUID()}.txt`);
+  const out = path.join(os.tmpdir(), `seework-acl-${process.pid}-${randomUUID()}.txt`);
   try {
     run("icacls.exe", [dir, "/save", out, "/q"]);
     const sddl = readFileSync(out, "utf16le");
@@ -87,7 +88,7 @@ function otherTrustees(dir: string, sid: string, run: (exe: string, args: string
 // ------------------------------------------------------------------ البيئة
 
 /**
- * متغيرات يحطها Claude Code أو Claude Desktop لأبنائه. لو Kecode انفتح من داخل واحد منهم يرثها، فتظهر جلساتنا باسم
+ * متغيرات يحطها Claude Code أو Claude Desktop لأبنائه. لو SeeWork انفتح من داخل واحد منهم يرثها، فتظهر جلساتنا باسم
  * claude-desktop وتنتظر تجديد الدخول من تطبيق ثاني. إعدادات المستخدم نفسه (Bedrock، الحدود، البروكسي…) تبقى.
  */
 const INHERITED =
@@ -95,7 +96,7 @@ const INHERITED =
 /** علامات إن التطبيق الأب هو اللي يعطي التوكن: وقتها CLAUDE_CODE_OAUTH_TOKEN حقه هو، مو إعداد من المستخدم */
 const HOST_AUTH = /^CLAUDE_CODE_(SDK_HAS_\w*AUTH_REFRESH|HOST_AUTH_ENV_VAR|HOST_CREDS_FILE)$/i;
 
-/** نسخة من بيئة الخادم لأي أمر Claude يشغّله Kecode: بدون الموروث، وبمجلد إعداداتنا */
+/** نسخة من بيئة الخادم لأي أمر Claude يشغّله SeeWork: بدون الموروث، وبمجلد إعداداتنا */
 export function ownClaudeEnv(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
   const hosted = Object.keys(source).some((k) => HOST_AUTH.test(k));
   const env: Record<string, string | undefined> = {};
@@ -118,7 +119,8 @@ const MAX_DEPTH = 12;
 const MAX_IMPORT_DEPTH = 5;
 
 /** سجل اللي نسخناه: نعرف منه وش نحدّث ونحذف، فما نلمس شي أنشأه المستخدم أو Claude في مجلدنا */
-const MANIFEST = ".kecode-copied.json";
+const MANIFEST = ".seework-copied.json";
+const LEGACY_MANIFEST = `.${LEGACY_NAME}-copied.json`;
 interface Copied {
   size: number;
   mtimeMs: number;
@@ -131,7 +133,7 @@ const fwd = (p: string) => p.split(path.sep).join("/");
 
 function readManifest(dir: string): Manifest {
   try {
-    const raw = JSON.parse(readFileSync(path.join(dir, MANIFEST), "utf8")) as { files?: Manifest };
+    const raw = JSON.parse(readFileSync(path.join(dir, existsSync(path.join(dir, MANIFEST)) ? MANIFEST : LEGACY_MANIFEST), "utf8")) as { files?: Manifest };
     return raw.files && typeof raw.files === "object" ? raw.files : {};
   } catch {
     return {};
@@ -243,7 +245,7 @@ export function syncClaudeConfig(share: boolean): void {
         changed++;
       } catch (err) {
         // ملف مقفول: يبقى في السجل ونحاول في التشغيل الجاي
-        log.warn("تعذّر حذف نسخة قديمة من مجلد Claude الخاص بـ Kecode", { err, data: { file: key } });
+        log.warn("تعذّر حذف نسخة قديمة من مجلد Claude الخاص بـ SeeWork", { err, data: { file: key } });
       }
     }
     for (const key of want) {
@@ -273,7 +275,7 @@ export function syncClaudeConfig(share: boolean): void {
     }
     if (!changed) return;
     atomicWriteFileSync(path.join(dest, MANIFEST), JSON.stringify({ v: 1, files }));
-    log.info("حُدّثت نسخة السكلز والوكلاء وCLAUDE.md في مجلد Claude الخاص بـ Kecode", { data: { changed, files: Object.keys(files).length } });
+    log.info("حُدّثت نسخة السكلز والوكلاء وCLAUDE.md في مجلد Claude الخاص بـ SeeWork", { data: { changed, files: Object.keys(files).length } });
   } catch (err) {
     log.warn("تعذّر تحديث نسخة السكلز والوكلاء وCLAUDE.md", { err });
   }
@@ -300,8 +302,8 @@ function findTranscript(root: string, id: string): string | null {
 }
 
 /**
- * جلسة Kecode من قبل الفصل: محادثتها في ~/.claude/projects. ننسخها (ما ننقلها) لمجلدنا أول ما تُستأنف، فيكمّل Claude بنفس
- * الذاكرة، والأصل ما ينكتب فيه ولا ينحذف (والروابط تنتسخ كملفات، حتى ما يكتب Claude في الأصل عن طريقها). المعرّف من سجل جلسات Kecode بس، فما ننسخ جلسات تطبيق ثاني. يرجع true لو نسخ.
+ * جلسة SeeWork من قبل الفصل: محادثتها في ~/.claude/projects. ننسخها (ما ننقلها) لمجلدنا أول ما تُستأنف، فيكمّل Claude بنفس
+ * الذاكرة، والأصل ما ينكتب فيه ولا ينحذف (والروابط تنتسخ كملفات، حتى ما يكتب Claude في الأصل عن طريقها). المعرّف من سجل جلسات SeeWork بس، فما ننسخ جلسات تطبيق ثاني. يرجع true لو نسخ.
  */
 export function importTranscript(id: string): boolean {
   if (!SESSION_ID.test(id)) return false;
@@ -324,7 +326,7 @@ export function importTranscript(id: string): boolean {
     } finally {
       rmSync(tmp, { force: true });
     }
-    log.info("نُسخت محادثة جلسة قديمة لمجلد Claude الخاص بـ Kecode", { data: { engineSessionId: id } });
+    log.info("نُسخت محادثة جلسة قديمة لمجلد Claude الخاص بـ SeeWork", { data: { engineSessionId: id } });
     return true;
   } catch (err) {
     log.warn("تعذّر نسخ محادثة جلسة قديمة", { err, data: { engineSessionId: id } });

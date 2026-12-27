@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 import { describe, expect, it, vi } from "vitest";
-import { ALLOWED_PARENT_ORIGINS, FRAME_ANCESTORS_CSP, frameAncestorsCsp, parseExtraParentOrigin } from "@kecode/shared";
+import { ALLOWED_PARENT_ORIGINS, FRAME_ANCESTORS_CSP, frameAncestorsCsp, parseExtraParentOrigin } from "@seework/shared";
 import { allowedParentOrigin, attentionMessage, parseCwdParam, postAttention } from "../src/embed";
 
 /** تشغيل Vite الحقيقي وأول طلب ممكن يطولون كثير لما الجهاز مشغول بباقي الاختبارات؛ المهلة سخية والنتيجة ما تتأثر */
@@ -56,13 +56,13 @@ describe("أصل الأب الإضافي للتطوير", () => {
     const origin = "http://127.0.0.1:1420";
     const on = fakeWin({ embedded: true, ancestor: origin });
     expect(postAttention(1, false, on.win, origin)).toBe(true);
-    expect(on.postMessage).toHaveBeenCalledWith({ type: "kecode:attention", pending: 1, working: false }, origin);
+    expect(on.postMessage).toHaveBeenCalledWith({ type: "seework:attention", pending: 1, working: false }, origin);
     const off = fakeWin({ embedded: true, ancestor: origin });
     expect(postAttention(1, false, off.win, null)).toBe(false);
     expect(off.postMessage).not.toHaveBeenCalled();
   });
   it("خادم Vite يضيف الأصل للترويسة لما يكون المتغير مضبوطاً", async () => {
-    vi.stubEnv("KECODE_EXTRA_PARENT_ORIGIN", "http://127.0.0.1:1420");
+    vi.stubEnv("SEEWORK_EXTRA_PARENT_ORIGIN", "http://127.0.0.1:1420");
     try {
       expect(await liveFrameAncestors()).toBe(frameAncestorsCsp("http://127.0.0.1:1420"));
     } finally {
@@ -104,7 +104,7 @@ describe("رسائل الانتباه للأب", () => {
   it("ترسل بالأصل المحدد بالضبط وبالشكل المتفق عليه فقط", () => {
     const { win, postMessage } = fakeWin({ embedded: true, ancestor: "http://tauri.localhost" });
     expect(postAttention(2, false, win)).toBe(true);
-    expect(postMessage).toHaveBeenCalledWith({ type: "kecode:attention", pending: 2, working: false }, "http://tauri.localhost");
+    expect(postMessage).toHaveBeenCalledWith({ type: "seework:attention", pending: 2, working: false }, "http://tauri.localhost");
     expect(Object.keys(attentionMessage(0, true)).sort()).toEqual(["pending", "type", "working"]);
   });
   it("يرجع للـ referrer لو ancestorOrigins غير متاحة", () => {

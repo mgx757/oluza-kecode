@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EditFile, PendingEdit } from "@kecode/shared";
+import type { EditFile, PendingEdit } from "@seework/shared";
 import { Feed } from "../src/Chat";
 import { HEADLINE_CHARS, SUMMARY_FILES, TurnSummaryCard, headlineOf, relPath, summaryLine, turnSummaries, type TurnSummary } from "../src/TurnSummary";
 import type { FeedItem } from "../src/useServer";

@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { FeedEntry } from "../src/Chat";
 import { DelegationBlock, DelegationRequestCard } from "../src/Delegation";
 import { PlanCard } from "../src/PlanCard";

@@ -1,4 +1,4 @@
-import { SHELL_TOOLS, isReadOnlyCommand, isReadRequest, type EditFile } from "@kecode/shared";
+import { SHELL_TOOLS, isReadOnlyCommand, isReadRequest, type EditFile } from "@seework/shared";
 import type { FeedItem } from "./useServer";
 import { composerText as tx } from "./composerLocale";
 

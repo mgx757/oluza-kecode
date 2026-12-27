@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { PrStatus, SessionInfo } from "@kecode/shared";
+import type { PrStatus, SessionInfo } from "@seework/shared";
 import { FailureLog, PrChecks, prSummary } from "../src/PrChecks";
 import { needsWhy } from "../src/seework/ChatsPage";
 import { prAlerts, prLabel } from "../src/useAlerts";

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { Feed } from "../src/Chat";
 import { buildBlocks, currentActivity, foldActivity, isFailedCommand, isFoldable, summarizeActivity, type Block } from "../src/chatModel";
 import { SeeworkUi } from "../src/seework/ui";

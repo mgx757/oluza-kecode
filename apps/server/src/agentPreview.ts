@@ -24,9 +24,9 @@ export const DEVICES = {
   mobile: { width: 390, height: 844, mobile: true },
 } as const;
 
-/** متصفح Chromium مثبّت (Chrome ثم Edge)، أو KECODE_BROWSER؛ null = ما فيه */
+/** متصفح Chromium مثبّت (Chrome ثم Edge)، أو SEEWORK_BROWSER؛ null = ما فيه */
 export function findBrowser(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
-  if (env.KECODE_BROWSER) return existsSync(env.KECODE_BROWSER) ? env.KECODE_BROWSER : null;
+  if (env.SEEWORK_BROWSER) return existsSync(env.SEEWORK_BROWSER) ? env.SEEWORK_BROWSER : null;
   const candidates: string[] = [];
   if (platform === "win32") {
     const roots = [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((x): x is string => !!x);

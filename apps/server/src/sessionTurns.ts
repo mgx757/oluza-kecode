@@ -9,7 +9,7 @@ import {
   type ReasoningEffort,
   type QueuedPrompt,
   engineCaps,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { agentMessage } from "./agentChats.js";
 import type { SavedAttachment } from "./engines/types.js";
 import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";

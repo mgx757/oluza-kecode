@@ -1,7 +1,7 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { checkBrowserCommand, type BrowserAct, type BrowserConsoleEntry, type BrowserRequest, type BrowserState, type ServerEvent } from "@kecode/shared";
+import { checkBrowserCommand, type BrowserAct, type BrowserConsoleEntry, type BrowserRequest, type BrowserState, type ServerEvent } from "@seework/shared";
 import { findBrowser } from "../src/agentPreview.js";
 import { BrowserManager, normalizeAddress } from "../src/sessionBrowser.js";
 

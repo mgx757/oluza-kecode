@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:https";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Duplex } from "node:stream";
 import type { AddressInfo } from "node:net";
-import { REMOTE_API, REMOTE_WS_PATH } from "@kecode/shared";
+import { REMOTE_API, REMOTE_WS_PATH } from "@seework/shared";
 import { scope } from "../log.js";
 import type { ChallengeStore } from "./challenges.js";
 import type { PairingManager } from "./pairing.js";

@@ -31,7 +31,7 @@ import {
   type SessionStatus,
   type UsageTotals,
   type WorkspaceInfo,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { type InstallPlan, type RunningProc } from "./install.js";
 import type { SharedInstall } from "./packages.js";
 import { AgentProcs } from "./agentProcs.js";
@@ -178,7 +178,7 @@ export class Session {
   agentSent = 0;
   /** سقف التكلفة والوقت للشغل الحالي (sessionLimit.ts) */
   work: WorkRun | null = null;
-  /** سقف هذي الجلسة لحالها (`kecode run`)، يغلب سقف المشروع */
+  /** سقف هذي الجلسة لحالها (`seework run`)، يغلب سقف المشروع */
   ownLimits?: WorkRun["limits"];
   /** وقت الدور وتكلفته للإحصائيات، وهل ننتظر أول فحص بعده (engineStats.ts) */
   turnClock: TurnClock | null = null;
@@ -257,7 +257,7 @@ export class Session {
   delegationDeps: dlg.DelegationDeps | undefined;
   /** عمليات الوكيل في الخلفية (أدوات proc_*): تنوقف مع الجلسة وقبل حذف نسختها أو دمجها */
   readonly agentProcs: AgentProcs;
-  /** أوامر diagnostics وaffected_tests الشغّالة الحين (kecodeCodeTools.ts) */
+  /** أوامر diagnostics وaffected_tests الشغّالة الحين (seeworkCodeTools.ts) */
   readonly toolProcs = new Set<RunningProc>();
   /** عناوين محلية وافق المستخدم يتفاعل معها الوكيل في المعاينة (لهذا التشغيل بس، وفي «وصول جزئي» بس) */
   readonly previewOrigins = new Set<string>();
@@ -774,7 +774,7 @@ export class Session {
   /** يلغي التفويض الشغّال */
   cancelDelegation() { return dlg.cancelDelegation(this); }
 
-  /** أداة kecode_delegate من وكيل الجلسة: النتيجة نص يرجع للوكيل */
+  /** أداة seework_delegate من وكيل الجلسة: النتيجة نص يرجع للوكيل */
   delegateTool(args: unknown, signal: AbortSignal) { return dlg.delegateFromTool(this, args, signal); }
 
   /** يوقف الفحوص: الأمر الحالي (وأبناءه) والباقي ما ينشغّل */

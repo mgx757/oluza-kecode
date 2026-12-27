@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import type { EngineLoginState } from "@kecode/shared";
+import type { EngineLoginState } from "@seework/shared";
 import { claudeAccount, claudeLogout, EngineLogin, findLoginUrl, parseAccount, type SpawnCli } from "../src/engineLogin.js";
 
 const CODEX_LINE = "Starting local login server on http://localhost:1455. If your browser did not open, navigate to this URL to authenticate: https://auth.openai.com/oauth/authorize?client_id=x";

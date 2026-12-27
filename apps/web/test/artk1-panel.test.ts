@@ -1,13 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionInfo, TaskSchedule } from "@kecode/shared";
+import type { SessionInfo, TaskSchedule } from "@seework/shared";
 import { Artk2Shell } from "../src/seework/Artk2Shell";
 import { ArtkInspector, ArtkPageInspector, ArtkQuickSearch, ArtkSidebar } from "../src/seework/ArtkShell";
 import { SwChangesInspector } from "../src/seework/ChangesInspector";
 import { lastRunText, SchedulesPanel } from "../src/seework/SchedulesPanel";
 import type { ShellProps } from "../src/seework/Shell";
-import { EnvFacts } from "../src/seework/EnvFacts";
+import { usageRows } from "../src/seework/ChatUsage";
 import { L } from "../src/seework/strings";
 import { projectKey } from "../src/sidebarModel";
 import { unkeptScheduled } from "../src/titles";
@@ -21,7 +21,7 @@ const session = (n: number, over: Partial<SessionInfo> = {}) =>
   ({
     id: `s${n}`, cwd: `D:\\p${n}`, engine: "codex", status: "idle", createdAt: n, lastActivity: n, approvalMode: "ask",
     usage: { inputTokens: 1200, outputTokens: 30, cacheReadTokens: 500, costUsd: 0 },
-    workspace: { mode: "worktree", originalDir: `D:\\p${n}`, state: "active", branch: `kecode/b${n}`, worktreePath: `D:\\w${n}` }, ...over,
+    workspace: { mode: "worktree", originalDir: `D:\\p${n}`, state: "active", branch: `seework/b${n}`, worktreePath: `D:\\w${n}` }, ...over,
   }) as unknown as SessionInfo;
 const shellProps = (over: Partial<ShellProps> = {}): ShellProps => ({
   page: "overview", onPage: noop, canBack: false, canForward: false, onBack: noop, onForward: noop, sessions: [], activeId: null, titleOf: () => "t",
@@ -50,21 +50,15 @@ describe("ARTK1: لوحة البيئة", () => {
     for (const html of panels()) expect(visible(html)).toMatch(/Environment|Changes 1 file/);
   });
 
-  it("الأرقام الأربعة في سطر بس، بدون مساحة العمل والفرع والوضع والمحرّك؛ وما تطلع قبل أول استهلاك", () => {
+  it("الاستهلاك في زر «!» داخل المحادثة، مو في اللوحة؛ وما يطلع قبل أول استهلاك", () => {
     stubLang("ar");
-    const cells = (s: SessionInfo) => {
-      const html = renderToStaticMarkup(createElement(EnvFacts, { session: s }));
-      expect(html.match(/grid-cols-\d/g)).toEqual(["grid-cols-4"]);
-      return [...html.matchAll(/<dt[^>]*>(.*?)<\/dt><dd[^>]*>(.*?)<\/dd>/g)].map((m) => [visible(m[1]!).trim(), visible(m[2]!).trim()]);
-    };
-    const order = ["الإدخال", "الإخراج", "الكاش", "التكلفة"];
-    const full = cells(session(1));
-    expect(full.map((c) => c[0])).toEqual(order);
-    expect(full.map((c) => c[1])).toEqual(["1.2k", "30", "500", "$0.00"]);
+    const cells = (s: SessionInfo) => usageRows(s)?.map((r) => [r.label, r.value]);
+    expect(cells(session(1))).toEqual([["الإدخال", "1.2k"], ["الإخراج", "30"], ["الكاش", "500"], ["التكلفة", "$0.00"]]);
+    expect(visible(panels()[0]!)).not.toContain("التكلفة");
     // محرّك ما يبلّغ عن التكلفة
-    expect(cells(session(2, { usage: { inputTokens: 5, outputTokens: 0, cacheReadTokens: 0 } } as unknown as Partial<SessionInfo>)).map((c) => c[1])).toEqual(["5", "0", "0", "—"]);
+    expect(cells(session(2, { usage: { inputTokens: 5, outputTokens: 0, cacheReadTokens: 0 } } as unknown as Partial<SessionInfo>))!.map((c) => c[1])).toEqual(["5", "0", "0", "—"]);
     for (const usage of [undefined, { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 }]) {
-      expect(renderToStaticMarkup(createElement(EnvFacts, { session: session(2, { usage } as unknown as Partial<SessionInfo>) }))).toBe("");
+      expect(cells(session(2, { usage } as unknown as Partial<SessionInfo>))).toBeUndefined();
     }
   });
 });

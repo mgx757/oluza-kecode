@@ -1,11 +1,11 @@
 /**
- * سجل النشاط (docs/seework-design/stitch/seework_9): أحداث الجلسات ببيانات Kecode الحقيقية.
+ * سجل النشاط (docs/seework-design/stitch/seework_9): أحداث الجلسات ببيانات SeeWork الحقيقية.
  * - الوكلاء: كل جلسة بحالتها. الملفات: التعديلات اللي انعتمدت. الموافقات: قرارات الأوامر. Git: الحفظ والدمج وطلبات الدمج.
- * - السجل يتجمّع باليوم حسب آخر نشاط للجلسة. أحداث داخل الجلسة ما لها وقت خاص في Kecode، فخانة الوقت لها فاضية.
+ * - السجل يتجمّع باليوم حسب آخر نشاط للجلسة. أحداث داخل الجلسة ما لها وقت خاص في SeeWork، فخانة الوقت لها فاضية.
  * - يحمّل سجل آخر 30 جلسة عشان تظهر أحداثها.
  */
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, isMerged, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type SessionInfo } from "@seework/shared";
 import type { EngineStatsData, FeedItem } from "../useServer";
 import { EngineResults } from "./EngineResults";
 import { folderName, isScratch, projectDir } from "../sidebarModel";

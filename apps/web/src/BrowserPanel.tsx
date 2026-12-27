@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
-import type { BrowserAct, BrowserSize, ClientCommand } from "@kecode/shared";
+import type { BrowserAct, BrowserSize, ClientCommand } from "@seework/shared";
 import { BrowserCompare } from "./BrowserCompare";
 import { BrowserLog } from "./BrowserLog";
 import { browserStore, localLinks } from "./browserStore";

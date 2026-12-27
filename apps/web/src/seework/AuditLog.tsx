@@ -1,6 +1,6 @@
-/** سجل السماح التلقائي: كل أداة سمح لها Kecode بدون ما يسأل، ومتى وليش */
+/** سجل السماح التلقائي: كل أداة سمح لها SeeWork بدون ما يسأل، ومتى وليش */
 import { useEffect, useState } from "react";
-import { ENGINES, type AuditEntry, type AuditWhy } from "@kecode/shared";
+import { ENGINES, type AuditEntry, type AuditWhy } from "@seework/shared";
 import type { AuditLogData } from "../useServer";
 import { EngineIcon } from "../icons";
 import { Reveal } from "../hiddenChars";
@@ -35,7 +35,6 @@ export function AuditLog(props: { log: AuditLogData | null; connected: boolean; 
         <h3 className={`font-label text-label-lg ${TS}`}>{L.auditTitle}</h3>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={BTN}>{open ? L.auditHide : L.auditShow}</button>
       </div>
-      <p className={`font-body text-body-sm ${TV}`}>{L.auditHint}</p>
       {open && (
         <>
           <input

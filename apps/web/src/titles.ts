@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { lsGet, lsSet } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 import { composerText as tx, isEnglish } from "./composerLocale";
 
-const KEY = "kecode.titles";
+const KEY = "seework.titles";
 const MAX_TITLES = 500;
 const MAX_LEN = 48;
 

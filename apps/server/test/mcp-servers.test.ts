@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
-import { toEnglish } from "@kecode/shared";
+import { toEnglish } from "@seework/shared";
 import { codexUserMcp, mcpToolApproval } from "../src/engines/codex-mcp.js";
 import { addMcp, launchMcp, listMcp, mcpFile, removeMcp, setMcp, splitCommand } from "../src/mcpServers.js";
 
@@ -34,7 +34,7 @@ describe("خوادم MCP من التطبيق", () => {
   it("يرفض المدخلات الغلط، والأخطاء لها ترجمة", () => {
     addMcp({ name: "a", command: "node" });
     const bad = [
-      { name: "kecode", command: "x" }, { name: "a__b", command: "x" }, { name: "A", command: "x" }, { name: "a", command: "x" },
+      { name: "seework", command: "x" }, { name: "a__b", command: "x" }, { name: "A", command: "x" }, { name: "a", command: "x" },
       { name: "b", url: "http://example.com" }, { name: "b", url: "https://u:p@example.com" }, { name: "b", url: "nope" }, { name: "b", url: "file:///c:/x" },
       { name: "b", command: " " }, { name: "b", command: "x", env: "oops" }, { name: "b", url: "https://x.dev", token: "a b" }, { name: "b", url: "https://x.dev", token: "a".repeat(3000) },
     ];

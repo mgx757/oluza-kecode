@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MEDIA_CHUNK_BYTES, STORED_MEDIA, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { MEDIA_CHUNK_BYTES, STORED_MEDIA, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { Feed, turnEngines } from "../src/Chat";
 import { AUTO_VIDEO_BYTES, MediaStore, inlineImage, localMedia, mentionsOf, replyRevs, turnMedia } from "../src/media";
 import { latestSummary } from "../src/TurnSummary";

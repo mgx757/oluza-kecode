@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import type { ChangedFile, WorkspaceInfo } from "@kecode/shared";
+import type { ChangedFile, WorkspaceInfo } from "@seework/shared";
 import { resolveCommand } from "./engines/check.js";
 import { assertBranchName, assertSessionBranch, assertSha, git, gitText } from "./git.js";
 import { assertNoConflicts, mergePending } from "./workspace.js";
@@ -10,7 +10,7 @@ import { scanPackages } from "./vulnScan.js";
 import { reservedNameExcludes } from "./snapshot.js";
 
 /**
- * «افتح طلب دمج (PR)» من نسخة الجلسة، بأداة gh حقت المستخدم نفسه (تسجيل دخوله هو، Kecode ما يلمس أي رمز):
+ * «افتح طلب دمج (PR)» من نسخة الجلسة، بأداة gh حقت المستخدم نفسه (تسجيل دخوله هو، SeeWork ما يلمس أي رمز):
  * 1. تجهيز: نتأكد إن gh مثبّت ومسجّل، ونعرف المستودع والفرع الأساسي، ونقترح عنواناً ووصفاً
  * 2. بعد ما يؤكد المستخدم في النافذة (ويعدّل العنوان والوصف): commit لغير المحفوظ في النسخة، push لفرع الجلسة، وgh pr create
  * ما يصير أي push أو PR بدون التأكيد.
@@ -149,7 +149,7 @@ export function suggestBody(files: readonly Pick<ChangedFile, "path" | "status">
   const more = files.length - lines.length;
   const parts = ["## Changes", "", ...(lines.length ? lines : ["- (no file changes)"])];
   if (more > 0) parts.push(`- …and ${more} more`);
-  parts.push("", "---", "Opened from Kecode.");
+  parts.push("", "---", "Opened from SeeWork.");
   return parts.join("\n");
 }
 

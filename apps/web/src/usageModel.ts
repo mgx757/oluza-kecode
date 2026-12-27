@@ -1,4 +1,4 @@
-import type { PlanLimit } from "@kecode/shared";
+import type { PlanLimit } from "@seework/shared";
 import { composerText as tx, isEnglish } from "./composerLocale";
 
 /** مستوى لون شريط الحد: عادي تحت 70٪، signal من 70٪، danger من 90٪ */

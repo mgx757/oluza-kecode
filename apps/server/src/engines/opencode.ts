@@ -1,14 +1,14 @@
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type PlanLimit, type ReasoningEffort } from "@kecode/shared";
+import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type PlanLimit, type ReasoningEffort } from "@seework/shared";
 import { outputText } from "./outputText.js";
 import { commandName, commandText } from "./command-metadata.js";
 import { SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import { applyUnifiedDiff } from "../edit.js";
 import { clip } from "../log.js";
 import { OpenCodeClient, OpenCodeHttpError } from "./opencode-client.js";
-import { hasRules, KECODE_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, versionMessage, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
+import { hasRules, SEEWORK_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, versionMessage, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
 import type { CommandInfo, FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEvent, PermissionRequest, PermissionRule, ProviderInfo, SessionInfo, UsageLimits } from "./opencode-protocol.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 import { loadProjectInstructions } from "./instructions.js";
@@ -20,11 +20,11 @@ import { partialRead } from "../fileReads.js";
 type ActiveSessions = { data: Record<string, { type: string }> };
 
 /**
- * محوّل OpenCode عبر `opencode serve` (V2 HttpApi + بث SSE). عملية وحدة لكل جلسة Kecode، تشتغل مع أول رسالة
+ * محوّل OpenCode عبر `opencode serve` (V2 HttpApi + بث SSE). عملية وحدة لكل جلسة SeeWork، تشتغل مع أول رسالة
  * في مجلد الجلسة (النسخة أو المجلد نفسه) وتنقتل بشجرتها عند الإغلاق.
  *
  * الأمان (docs/opencode-compat.md):
- *  - كل تعديل وأمر وجلب ويب وما برا المجلد = ask بقواعد على مستوى جلسة OpenCode (KECODE_RULES)، ونتحقق بعد
+ *  - كل تعديل وأمر وجلب ويب وما برا المجلد = ask بقواعد على مستوى جلسة OpenCode (SEEWORK_RULES)، ونتحقق بعد
  *    الإنشاء والاستئناف إن OpenCode رجّعها كما هي، وإلا نوقف الجلسة. opencode.json حق المشروع ما يقدر يغلبها.
  *  - الرد على الإذن once أو reject فقط، من قرار المستخدم أو وضع الموافقات في Session. أبداً always.
  *  - المجلد غير الموثوق: بدون إعدادات المشروع وإضافاته وخوادم MCP (safeEnv في opencode-process.ts).
@@ -45,10 +45,10 @@ export const crashMessage = (detail: string) =>
 
 /** تعليمات وضع التخطيط: تنرسل مع كل رسالة (OpenCode ما عنده وضع خطة مقفول، فالقفل من قواعد PLAN_RULES) */
 const PLAN_INSTRUCTIONS =
-  "[Kecode plan mode] You are read-only: editing files, running commands, web access and subagents are denied. Use read tools to investigate and ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block at the end of your final message.";
+  "[SeeWork plan mode] You are read-only: editing files, running commands, web access and subagents are denied. Use read tools to investigate and ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block at the end of your final message.";
 const PROPOSED_PLAN = /<proposed_plan>([\s\S]+?)<\/proposed_plan>\s*$/;
 
-/** أسماء أدوات OpenCode ← أسماء Kecode (لسطر الأداة في المحادثة) */
+/** أسماء أدوات OpenCode ← أسماء SeeWork (لسطر الأداة في المحادثة) */
 const TOOL_NAMES: Record<string, string> = {
   shell: "Shell",
   bash: "Shell",
@@ -65,7 +65,7 @@ const TOOL_NAMES: Record<string, string> = {
   question: ASK_TOOL,
   todowrite: "TodoWrite",
 };
-const toolName = (raw: string | undefined) => (raw ? TOOL_NAMES[raw] ?? (raw.startsWith("kecode_") ? "MCP" : raw) : "Tool");
+const toolName = (raw: string | undefined) => (raw ? TOOL_NAMES[raw] ?? (raw.startsWith("seework_") ? "MCP" : raw) : "Tool");
 
 export interface OpenCodeAdapterOptions {
   /** كيف نشغّل opencode؛ يُستبدل في الاختبارات بخادم وهمي */
@@ -135,7 +135,7 @@ export class OpenCodeAdapter implements EngineAdapter {
   }
 
   protected get rules(): PermissionRule[] {
-    return this.options.planMode ? PLAN_RULES : KECODE_RULES;
+    return this.options.planMode ? PLAN_RULES : SEEWORK_RULES;
   }
 
   start(options: EngineStartOptions, host: EngineHost) {
@@ -282,11 +282,11 @@ export class OpenCodeAdapter implements EngineAdapter {
       mkdirSync(this.options.uploadsDir, { recursive: true });
       let server: RunningServer;
       try {
-        // أدوات Kecode (مو في التخطيط): رمز جديد لكل تشغيل للخادم
-        const tools = this.options.planMode ? null : this.options.kecodeTools?.() ?? null;
+        // أدوات SeeWork (مو في التخطيط): رمز جديد لكل تشغيل للخادم
+        const tools = this.options.planMode ? null : this.options.seeworkTools?.() ?? null;
         this.keyVersion = openCodeKeyVersion();
         this.goKey = openCodeKey();
-        this.startingServer = startServer({ goKey: this.goKey, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv, kecode: tools?.stdio?.() ?? null });
+        this.startingServer = startServer({ goKey: this.goKey, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv, seework: tools?.stdio?.() ?? null });
         server = await this.startingServer;
       } catch (err) {
         if (gen !== this.generation) return;
@@ -502,7 +502,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     this.modelDirty = true;
   }
 
-  /** مستويات الجهد = variants النموذج الحالي اللي هي مستويات Kecode؛ undefined قبل ما تنعرف القائمة */
+  /** مستويات الجهد = variants النموذج الحالي اللي هي مستويات SeeWork؛ undefined قبل ما تنعرف القائمة */
   effortOptions(): readonly ReasoningEffort[] | undefined {
     if (!this.catalog) return undefined;
     const info = this.currentInfo();
@@ -687,12 +687,12 @@ export class OpenCodeAdapter implements EngineAdapter {
         this.instructionsSent = { sessionId, text: instructions };
         text = `[Workspace instructions from AGENTS.md]\n${instructions}\n[End of workspace instructions]\n\n${text}`;
       }
-      // ذاكرة المشروع من Kecode وCLAUDE.md (AGENTS.md فوق): مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
+      // ذاكرة المشروع من SeeWork وCLAUDE.md (AGENTS.md فوق): مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
       // الأمر (/review src) نصه معطيات له، فالتعليمات تنتظر أول رسالة عادية
       if (starting && !command && this.memorySentTo !== sessionId) {
         this.memorySentTo = sessionId;
         const memory = this.options.memory?.() ?? "";
-        if (memory) text = `[Kecode project memory]\n${memory}\n[End of project memory]\n\n${text}`;
+        if (memory) text = `[SeeWork project memory]\n${memory}\n[End of project memory]\n\n${text}`;
         const claudeMd = loadProjectInstructions(this.options.cwd, undefined, { skipAgents: true });
         if (claudeMd) text = `[Project instructions]\n${claudeMd}\n[End of project instructions]\n\n${text}`;
       }
@@ -738,7 +738,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     const name = `${ref.providerID}/${ref.id}`;
     return this.goKey
       ? `${name} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go. اختر نموذج من القائمة.`
-      : `${name} يحتاج اشتراك OpenCode، وKecode ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.`;
+      : `${name} يحتاج اشتراك OpenCode، وSeeWork ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.`;
   }
 
   /** الاستخدام تراكمياً منذ start() (يبقى بعد موت العملية) ونموذج الدور */
@@ -862,8 +862,8 @@ export class OpenCodeAdapter implements EngineAdapter {
         const input = (d.input ?? {}) as Record<string, unknown>;
         const raw = this.tools.get(d.id);
         const name = toolName(raw);
-        // أدوات Kecode بنفس شكل Codex: «MCP: kecode/update_plan»
-        this.host.onToolUse(name, name === "MCP" && raw ? `kecode/${raw.slice("kecode_".length)}` : toolSummary(name, input, this.options.cwd));
+        // أدوات SeeWork بنفس شكل Codex: «MCP: seework/update_plan»
+        this.host.onToolUse(name, name === "MCP" && raw ? `seework/${raw.slice("seework_".length)}` : toolSummary(name, input, this.options.cwd));
         const file = input.path ?? input.filePath ?? input.file_path;
         if (name === "Read" && typeof file === "string" && !partialRead(input)) this.host.onFileRead?.(d.id, file);
         return;
@@ -947,7 +947,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       if (!req) {
         // ما نعرف وش التغيير: نرفض بدل ما نوافق على شي ما شافه المستخدم
         this.log.warn("طلب إذن من OpenCode ما نقدر نعرضه؛ رفضته", { data: { action: p.action } });
-        return void (await this.reply(p, "reject", "Kecode could not show this request to the user."));
+        return void (await this.reply(p, "reject", "SeeWork could not show this request to the user."));
       }
       const decision = await this.host.requestApproval(req);
       if (gen !== this.generation || this.stopping || ac.signal.aborted) return;
@@ -974,7 +974,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     }
   }
 
-  /** طلب إذن OpenCode ← طلب موافقة Kecode (نفس بطاقات Claude وCodex) */
+  /** طلب إذن OpenCode ← طلب موافقة SeeWork (نفس بطاقات Claude وCodex) */
   private toApproval(p: PermissionRequest, signal: AbortSignal): ApprovalRequest | null {
     if (!Array.isArray(p.resources) || !p.resources.every((resource) => typeof resource === "string")) return null;
     const cwd = this.options.cwd;
@@ -1141,7 +1141,7 @@ const YES = "نعم";
 const NO = "لا";
 
 /**
- * حقول سؤال OpenCode ← أسئلة بطاقة Kecode: الاختيار (string بخيارات وmultiselect) وboolean (نعم/لا).
+ * حقول سؤال OpenCode ← أسئلة بطاقة SeeWork: الاختيار (string بخيارات وmultiselect) وboolean (نعم/لا).
  * غير كذا (نص حر بدون خيارات، أرقام، external) أو أكثر من 4 = null (نلغي السؤال بدل بطاقة ناقصة)
  */
 export function formQuestions(form: FormInfo): { field: FormField; ask: AskQuestion }[] | null {

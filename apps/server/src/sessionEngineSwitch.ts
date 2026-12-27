@@ -1,10 +1,10 @@
-import { ENGINES, isReasoningEffort, type Engine, type HistoryEvent, type ReasoningEffort } from "@kecode/shared";
+import { ENGINES, isReasoningEffort, type Engine, type HistoryEvent, type ReasoningEffort } from "@seework/shared";
 import { DRAFT_BLOCK_PROMPT } from "./draftBlock.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { EngineAdapter, ProjectLaunch } from "./engines/types.js";
 import { buildHandoff } from "./handoff.js";
 import { takeDelegationContext } from "./delegation.js";
-import { kecodeToolsFor } from "./kecodeTools.js";
+import { seeworkToolsFor } from "./seeworkTools.js";
 import { launchMcp } from "./mcpServers.js";
 import {
   markEngineFailure,
@@ -134,7 +134,7 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     ...(project.projectTrusted ? { projectTrusted: () => s.adapter === adapter && s.projectTrusted() } : {}),
     memory: () => (s.adapter === adapter ? [s.memoryText(), s.outputStyleFn(), DRAFT_BLOCK_PROMPT].filter(Boolean).join("\n\n") : ""),
     handoff: () => (s.adapter === adapter ? s.takeHandoff() : ""),
-    kecodeTools: () => (s.adapter === adapter ? kecodeToolsFor(s) : null),
+    seeworkTools: () => (s.adapter === adapter ? seeworkToolsFor(s) : null),
     mcpServers: () => (s.adapter === adapter ? launchMcp() : []),
     askSensitiveReads: () => s.approvalMode !== "full",
     askWebFetch: () => projectSitesActive(s),

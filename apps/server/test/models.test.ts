@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ModelChoice, ReasoningEffort, ServerEvent } from "@kecode/shared";
+import type { ModelChoice, ReasoningEffort, ServerEvent } from "@seework/shared";
 import path from "node:path";
 import type { EngineHost, TurnResult } from "../src/engines/types.js";
 import { scope } from "../src/log.js";
@@ -280,7 +280,7 @@ describe("Session Reasoning Effort", () => {
   });
 
   it("validates all changes against the current model and persists the chosen effort", async () => {
-    const store = new SessionStore(path.join(process.env.KECODE_DATA_DIR!, "effort-test"));
+    const store = new SessionStore(path.join(process.env.SEEWORK_DATA_DIR!, "effort-test"));
     const a = adapter(["low", "high"]);
     const session = new Session(process.cwd(), () => {}, "claude-code", a, { store, planMode: true, approvalMode: "partial" });
     for (const value of [undefined, "HIGH", "medium", [], 1, {}, "constructor"]) expect(() => session.setEffort(value)).toThrow();

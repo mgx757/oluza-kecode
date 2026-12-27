@@ -3,7 +3,7 @@
  * النص النهائي (assistant-text) يدخل المحادثة عادي، وهذا المخزن يعلّم نصّه «انتهى» والمكوّن يختفي
  * لما يظهر النهائي في المحادثة نفسها: لا وميض ولا نص مكرر.
  */
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 
 export interface LiveReply {
   text: string;

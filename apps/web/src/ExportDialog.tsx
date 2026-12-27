@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ReportKind, ServerEvent } from "@kecode/shared";
+import type { ReportKind, ServerEvent } from "@seework/shared";
 import { composerText as tx, isEnglish } from "./composerLocale";
 import { Markdown } from "./Markdown";
 import { Modal } from "./Modal";

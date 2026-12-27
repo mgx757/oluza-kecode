@@ -1,5 +1,5 @@
 import { createPublicKey, randomBytes, verify, type KeyObject } from "node:crypto";
-import { authMessage, fromBase64Url, type RemoteLimits } from "@kecode/shared";
+import { authMessage, fromBase64Url, type RemoteLimits } from "@seework/shared";
 
 interface Pending {
   ip: string;
@@ -82,7 +82,7 @@ export function verifyDeviceSignature(spki: string, challenge: string, host: str
   }
 }
 
-/** يفك البروتوكول الفرعي kecode.dev.<deviceId>.<challenge>.<signature> */
+/** يفك البروتوكول الفرعي seework.dev.<deviceId>.<challenge>.<signature> */
 export function parseDeviceProof(value: string, prefix: string): { deviceId: string; challenge: string; signature: string } | null {
   if (!value.startsWith(prefix)) return null;
   const parts = value.slice(prefix.length).split(".");

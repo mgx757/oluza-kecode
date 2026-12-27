@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
 import path from "node:path";
-import { PLAN_READ_ONLY, type HistoryEvent, type WorkspaceOp } from "@kecode/shared";
+import { PLAN_READ_ONLY, type HistoryEvent, type WorkspaceOp } from "@seework/shared";
 import { isScratchPath } from "./datadir.js";
 import { recordMerge } from "./engineStats.js";
 import {
@@ -177,7 +177,7 @@ export async function preparePr(s: Session, gh: GhRunner) {
   return { draftId, ...target, branch, title: suggestTitle(first, branch), body: suggestBody(files), files: files.length };
 }
 
-const UNSCANNED_PACKAGES = "ما قدر Kecode يفحص ثغرات كل الحزم الجديدة (ما فيه اتصال بسجل npm، أو حزم من سجل خاص).";
+const UNSCANNED_PACKAGES = "ما قدر SeeWork يفحص ثغرات كل الحزم الجديدة (ما فيه اتصال بسجل npm، أو حزم من سجل خاص).";
 
 /** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
 export async function createPr(s: Session, draftId: unknown, title: unknown, body: unknown, gh: GhRunner, allow?: unknown): Promise<{ url: string; existed: boolean }> {

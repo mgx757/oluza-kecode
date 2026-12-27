@@ -4,8 +4,8 @@
  * تحت: مربع الكتابة الفعلي نفسه اللي في المحادثة (يجي من App)؛ أول رسالة تبدأ محادثة جديدة في المشروع وتنرسل لها.
  * phone: على الجوال كل صف سطرين (العنوان وآخر نشاط، ثم الحالة ووقت البدء)، وزر ⋯ ظاهر دائماً (ما فيه hover)، والأزرار 44px.
  */
-import { useContext, useMemo, useState, type ReactNode } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import type { SessionInfo } from "@seework/shared";
 import { groupProjects, projectKey, relTime } from "../sidebarModel";
 import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { EngineIcon } from "../icons";
@@ -45,6 +45,10 @@ export function SwProjectPage(props: {
   titleOf: (s: SessionInfo) => string;
   chatPinned: (s: SessionInfo) => boolean;
   onOpenSession: (id: string) => void;
+  /** قائمة مهام المشروع، وعددها (بعد ما توصل) */
+  tasks?: ReactNode;
+  taskCount?: number | undefined;
+  loadTasks?: (sessionId: string) => void;
   /** مربع الكتابة (Composer المحادثة) */
   composer: ReactNode;
   onPinChat: (s: SessionInfo) => void;
@@ -61,6 +65,17 @@ export function SwProjectPage(props: {
   const headBtn = phone ? "size-11" : "size-10";
   const key = projectKey(props.dir);
   const chats = useMemo(() => groupProjects(props.sessions).find((p) => p.key === key)?.sessions ?? [], [props.sessions, key]);
+  const [tab, setTab] = useState<"chats" | "tasks">("chats");
+  const { loadTasks } = props;
+  const anchor = chats.find((s) => !props.lost[s.id])?.id;
+  useEffect(() => {
+    if (anchor) loadTasks?.(anchor);
+  }, [anchor, loadTasks]);
+  const tabButton = (id: "chats" | "tasks", label: string, count: number | undefined) => (
+    <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`${phone ? "h-11" : "h-8"} ${round} px-gutter-md font-label text-label-lg ${tab === id ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : `${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}`}>
+      {label}{count !== undefined && ` (${count})`}
+    </button>
+  );
   const name = props.name ?? baseName(props.dir);
   const round = artk ? "rounded-lg" : "rounded-sm";
   const card = artk ? "rounded-xl" : "rounded-md";
@@ -88,9 +103,14 @@ export function SwProjectPage(props: {
             </div>
           </header>
 
-          <section aria-label={L.projectChats} className="space-y-gutter-sm">
-            <h2 className={`font-label text-label-lg ${TV}`}>{L.projectChats} ({chats.length})</h2>
-            {chats.length === 0 ? (
+          <section aria-label={tab === "tasks" ? L.projectTasks : L.projectChats} className="space-y-gutter-sm">
+            {props.tasks ? (
+              <div role="tablist" className="flex w-fit max-w-full items-center gap-gutter-xs">
+                {tabButton("chats", L.projectChats, chats.length)}
+                {tabButton("tasks", L.projectTasks, props.taskCount)}
+              </div>
+            ) : <h2 className={`font-label text-label-lg ${TV}`}>{L.projectChats} ({chats.length})</h2>}
+            {tab === "tasks" ? props.tasks : chats.length === 0 ? (
               <div className={`${card} border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg text-center`}>
                 <p className={`font-body text-body-md ${TV}`}>{L.noProjectChats}</p>
               </div>

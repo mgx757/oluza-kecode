@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClientCommand, ServerEvent } from "@kecode/shared";
+import type { ClientCommand, ServerEvent } from "@seework/shared";
 import { Feed } from "../src/Chat";
 import { buildBlocks, isPendingDecision } from "../src/chatModel";
 import { DelegationBlock, DelegationRequestCard } from "../src/Delegation";
@@ -117,7 +117,7 @@ describe("التفويض في الواجهة", () => {
     expect(savedRunner("claude-code", ["claude-code"])).toBeNull();
     const card = () => renderToStaticMarkup(createElement(PlanCard, { plan: { id: "p1", text: "1. do it" }, sessionId: S, disabled: false, send: () => {}, engine: "claude-code", delegateEngines: ["codex"], modelsOf }));
     expect(card()).toMatch(/Run with <bdi>Codex · Mini/);
-    store.set("kecode.plan-runner.claude-code", "{broken");
+    store.set("seework.plan-runner.claude-code", "{broken");
     expect(card()).toContain("Run it with…");
   });
 });

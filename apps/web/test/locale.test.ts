@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_MODEL } from "@kecode/shared";
+import { DEFAULT_MODEL } from "@seework/shared";
 import { summarizeTools } from "../src/chatModel";
 import { initLocale, LANG_KEY } from "../src/locale";
 import { localModel } from "../src/models";

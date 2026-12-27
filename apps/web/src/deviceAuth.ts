@@ -1,5 +1,5 @@
 import { composerText as tx2 } from "./composerLocale";
-import { authMessage, pairingCode, REMOTE_API, REMOTE_WS_PATH, toBase64Url, WS_DEVICE_PREFIX, WS_PROTOCOL, WS_RESUME_PROTOCOL } from "@kecode/shared";
+import { authMessage, LEGACY_NAME, pairingCode, REMOTE_API, REMOTE_WS_PATH, toBase64Url, WS_DEVICE_PREFIX, WS_PROTOCOL, WS_RESUME_PROTOCOL } from "@seework/shared";
 
 /**
  * هوية الجهاز البعيد (الجوال): مفتاح ECDSA P-256 غير قابل للاستخراج، محفوظ في IndexedDB كـ CryptoKey.
@@ -7,9 +7,9 @@ import { authMessage, pairingCode, REMOTE_API, REMOTE_WS_PATH, toBase64Url, WS_D
  */
 
 /** الواجهة مفتوحة من المستمع البعيد (https وبدون رمز محقون من Electron) */
-export function isRemoteMode(win: { location: { protocol: string }; kecode?: { token?: string } } | undefined = typeof window === "undefined" ? undefined : (window as never)): boolean {
+export function isRemoteMode(win: { location: { protocol: string }; seework?: { token?: string } } | undefined = typeof window === "undefined" ? undefined : (window as never)): boolean {
   // بدون window (عرض على الخادم في الاختبارات) = محلي
-  return !!win && win.location.protocol === "https:" && !win.kecode?.token;
+  return !!win && win.location.protocol === "https:" && !win.seework?.token;
 }
 
 export const remoteWsUrl = () => `wss://${location.host}${REMOTE_WS_PATH}`;
@@ -25,21 +25,21 @@ interface DeviceRecord {
   createdAt: number;
 }
 
-const DB = "kecode-device";
+const DB = "seework-device";
 const STORE = "device";
 const KEY = "current";
 
-function openDb(): Promise<IDBDatabase> {
+function openDb(name = DB): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB, 1);
+    const req = indexedDB.open(name, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
 
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await openDb();
+async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>, name = DB): Promise<T> {
+  const db = await openDb(name);
   try {
     return await new Promise<T>((resolve, reject) => {
       const r = fn(db.transaction(STORE, mode).objectStore(STORE));
@@ -51,10 +51,25 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   }
 }
 
-export const loadDevice = () => tx<DeviceRecord | undefined>("readonly", (s) => s.get(KEY) as IDBRequest<DeviceRecord | undefined>);
+const readDevice = (name?: string) => tx<DeviceRecord | undefined>("readonly", (s) => s.get(KEY) as IDBRequest<DeviceRecord | undefined>, name);
+const LEGACY_DB = `${LEGACY_NAME}-device`;
+/** المفتاح المحفوظ؛ وجهاز اقترن قبل تغيير الاسم ينتقل مفتاحه مرة، فما يحتاج إقران جديد */
+export async function loadDevice(): Promise<DeviceRecord | undefined> {
+  const now = await readDevice();
+  if (now) return now;
+  const old = await readDevice(LEGACY_DB);
+  if (old) {
+    await saveDevice(old);
+    await tx("readwrite", (s) => s.delete(KEY), LEGACY_DB);
+  }
+  return old;
+}
 const saveDevice = (r: DeviceRecord) => tx("readwrite", (s) => s.put(r, KEY));
 /** السحب أو إعادة الإقران: المفتاح يروح من الجهاز */
-export const forgetDevice = () => tx("readwrite", (s) => s.delete(KEY));
+export async function forgetDevice() {
+  await tx("readwrite", (s) => s.delete(KEY), LEGACY_DB);
+  return tx("readwrite", (s) => s.delete(KEY));
+}
 
 /** هل هذا الجهاز مقترن (عنده مفتاح ومعرّف)؟ */
 export async function pairedDeviceId(): Promise<string | null> {

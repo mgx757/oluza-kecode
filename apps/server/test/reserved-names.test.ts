@@ -13,9 +13,9 @@ const git = (...a: string[]) => execFileSync("git", a, { cwd: dir, encoding: "ut
 const writeReserved = (rel: string, text: string) => writeFileSync(`\\\\?\\${path.join(dir, rel)}`, text);
 
 beforeEach(() => {
-  dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-reserved-")));
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-reserved-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seework-reserved-")));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-reserved-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   git("init", "-q");
   writeFileSync(path.join(dir, "a.txt"), "a\n");
   git("add", ".");

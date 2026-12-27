@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_MERGE_GUARD, type MergeGuardSettings, type MergeReview, type WorkspaceInfo } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD, type MergeGuardSettings, type MergeReview, type WorkspaceInfo } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { evaluate, type PendingEntry } from "../src/mergeGuard.js";
 import { normalizeMergeGuard, readMergeGuard, readProjectConfig, writeMergeGuard, writeProjectConfig } from "../src/projects.js";
@@ -21,9 +21,9 @@ function sh(cwd: string, ...args: string[]): string {
 }
 
 function makeRepo(files: Record<string, string> = {}): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-mg-repo-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-mg-repo-"));
   sh(dir, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
   writeFileSync(path.join(dir, "a.txt"), "hello\n");
   writeFileSync(path.join(dir, ".gitignore"), "ignored/\n");
   for (const [rel, body] of Object.entries(files)) put(dir, rel, body);
@@ -60,9 +60,9 @@ const committed = (rev = "main") => sh(repo, "show", "--name-only", "--format=",
 const guard = (patch: Partial<MergeGuardSettings>) => writeMergeGuard(repo, { ...DEFAULT_MERGE_GUARD, ...patch });
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-mg-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-mg-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-mg-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-mg-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   repo = makeRepo();
 });
@@ -172,7 +172,7 @@ describe("فحص ما قبل الدمج", () => {
   it("الاستبعاد بـ pathspec يحافظ على core.excludesFile العام: الملف المتجاهل عاماً ما يدخل الـ commit", async () => {
     // إعداد git عام مؤقت. gitEnv يشيل كل GIT_* الموروثة (فـ GIT_CONFIG_GLOBAL ما يوصل)، فنوجّه HOME وXDG_CONFIG_HOME
     // لمجلد مؤقت فيه .gitconfig: git يقرأ إعداده العام من هناك
-    const home = mkdtempSync(path.join(os.tmpdir(), "kecode-mg-home-"));
+    const home = mkdtempSync(path.join(os.tmpdir(), "seework-mg-home-"));
     extra.push(home);
     const ignoreFile = path.join(home, "global-ignore").replace(/\\/g, "/");
     writeFileSync(ignoreFile, "*.log\nscratch/\n");
@@ -241,7 +241,7 @@ describe("فحص ما قبل الدمج", () => {
   });
 
   it("node_modules رابط (symlink أو junction) داخل النسخة: يُكتشف بالاسم وحجمه ما يدخل داخل الرابط", async () => {
-    const outside = mkdtempSync(path.join(os.tmpdir(), "kecode-mg-out-"));
+    const outside = mkdtempSync(path.join(os.tmpdir(), "seework-mg-out-"));
     extra.push(outside);
     put(outside, "huge/blob.bin", Buffer.alloc(6 * 1024 * 1024));
     for (let i = 0; i < 5; i++) put(outside, `pkg${i}/index.js`, "x\n");

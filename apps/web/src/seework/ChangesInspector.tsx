@@ -2,7 +2,7 @@
  * «تعديلات الوكيل» (seework_1: changes-inspector): صندوق عائم فوق يسار المحادثة، بتغييرات الجلسة الحقيقية.
  */
 import { useMemo, useState } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { diffCounts, diffText } from "../DiffView";
 import type { ChangesInfo } from "../useServer";
 import { serverText } from "../composerLocale";

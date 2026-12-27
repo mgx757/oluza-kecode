@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ClaudeAuthInfo } from "@kecode/shared";
-import { DEFAULT_PREFERENCES } from "@kecode/shared";
+import type { ClaudeAuthInfo } from "@seework/shared";
+import { DEFAULT_PREFERENCES } from "@seework/shared";
 import { hintFor } from "../src/EngineUi";
 import { ClaudeExtrasSection, ClaudeSection, SCRUB_NOTE } from "../src/Settings";
 
@@ -21,7 +21,7 @@ const button = (html: string, label: string) => {
 };
 
 describe("دخول Claude المستقل", () => {
-  it("يحتاج دخول: ما نعرض أمر الطرفية (يسجّل في الأداة نفسها مو في Kecode)، وباقي المحرّكات يبقى أمرها", () => {
+  it("يحتاج دخول: ما نعرض أمر الطرفية (يسجّل في الأداة نفسها مو في SeeWork)، وباقي المحرّكات يبقى أمرها", () => {
     const hint = hintFor({ engine: "claude-code", state: "needs-login", loginCommand: "claude auth login" });
     expect(hint?.command).toBeUndefined();
     expect(hint?.title).toContain("مستقل");
@@ -42,7 +42,7 @@ describe("قسم Claude في الإعدادات", () => {
     const login = render({ mode: "claudeLogin", keySaved: false });
     expect(login.indexOf("تسجيل دخول Claude")).toBeLessThan(login.indexOf("مفتاح API"));
     expect(tagWith(login, 'name="claude-auth"')).toContain("checked");
-    expect(login).toContain("هذا الدخول خاص بـ Kecode: تغييره هنا ما يأثر على Claude في الطرفية أو Claude Desktop.");
+    expect(login).not.toContain("هذا الدخول خاص");
     // طريقة الدخول ما فيها حقل مفتاح
     expect(login).not.toContain('id="set-claude-key"');
   });
@@ -89,7 +89,7 @@ describe("قسم Claude في الإعدادات", () => {
     }
     const store = render({ mode: "apiKey", keySaved: false, storeError: "تعذّر الوصول لمخزن كلمات المرور في النظام: x" });
     expect(store).toContain("تعذّر الوصول لمخزن كلمات المرور في النظام: x");
-    expect(store).toContain("المفتاح يُحفظ في مخزن كلمات المرور في نظامك، ولا يغادر جهازك إلا إلى Anthropic.");
+    expect(store).not.toContain("المفتاح يُحفظ");
   });
 
   it("رفض آخر أمر (مثل صيغة غلط) يظهر كتنبيه", () => {

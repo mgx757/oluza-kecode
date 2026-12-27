@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from "react";
-import type { ClientCommand, Engine } from "@kecode/shared";
+import type { ClientCommand, Engine } from "@seework/shared";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import { Modal } from "./Modal";
 import { EngineIcon } from "./icons";

@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PushNotifier } from "./remote/push.js";
-import { APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@kecode/shared";
+import { APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@seework/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -25,7 +25,7 @@ import { setConnectedApps } from "./mcpServers.js";
 import { EngineWatch, signInStamp, verdictOf, type Verdict } from "./engineWatch.js";
 import { claudeAccount as readClaudeAccount, claudeLogout, EngineLogin, type SpawnCli } from "./engineLogin.js";
 import { createNativePicker, type NativePicker } from "./nativeFolder.js";
-import { CloneManager, GIT_MISSING } from "./clone.js";
+import { CloneManager, GIT_MISSING, type CloneEvent } from "./clone.js";
 import { clip, getLogger, scope } from "./log.js";
 import { prepareProjectLaunch, readTrust, trustRoot } from "./projectTrust.js";
 import { runGh, type GhRunner } from "./pr.js";
@@ -90,7 +90,7 @@ export interface ServerOptions {
   desktopOrigin?: string;
   /** حد الرسالة الواحدة بالبايت؛ الافتراضي يناسب حد المرفقات، ويُغيَّر في الاختبارات فقط */
   maxPayload?: number;
-  /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (KECODE_DATA_DIR) */
+  /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (SEEWORK_DATA_DIR) */
   sessionsDir?: string;
   /** يبني محوّل المحرّك؛ يُستبدل في الاختبارات بمحرّك وهمي */
   createAdapter?: (engine: Engine, deps: AdapterDeps) => EngineAdapter;
@@ -104,7 +104,7 @@ export interface ServerOptions {
   nativePicker?: NativePicker;
   /** أداة gh لطلبات الدمج؛ تُستبدل في الاختبارات بـ gh وهمي */
   gh?: GhRunner;
-  /** إصدار Kecode الشغّال (يقارن به فحص التحديثات)؛ Electron يمرّر app.getVersion() */
+  /** إصدار SeeWork الشغّال (يقارن به فحص التحديثات)؛ Electron يمرّر app.getVersion() */
   appVersion?: string;
   /** فاحص التحديثات؛ يُستبدل في الاختبارات بفاحص بـ fetch وهمي */
   updates?: UpdateChecker;
@@ -236,7 +236,7 @@ export async function startServer({
     }
     try {
       const plan = live.length ? await live[0].planUsage() : await probe(engine);
-      if (plan === "unsupported") return { engine, state: "unavailable", limits: [], message: `${label} ما يعطي Kecode حدود خطته.` };
+      if (plan === "unsupported") return { engine, state: "unavailable", limits: [], message: `${label} ما يعطي SeeWork حدود خطته.` };
       if (!plan) return { engine, state: "unavailable", limits: [], message: `${label} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).` };
       const out: EnginePlan = { engine, state: "ok", subscription: plan.subscription, limits: plan.limits, at: Date.now() };
       planCache.set(engine, out);
@@ -342,7 +342,7 @@ export async function startServer({
   );
   const loginFor = (engine: unknown) => {
     const l = logins.get(engine as LoginEngine);
-    if (!l) throw new Error("ما نقدر نسجّل دخول هذا المحرّك من Kecode.");
+    if (!l) throw new Error("ما نقدر نسجّل دخول هذا المحرّك من SeeWork.");
     return l;
   };
   const refreshClaudeAccount = async () => {
@@ -431,7 +431,7 @@ export async function startServer({
     }
   };
   saved.forEach(restore);
-  /** محادثات `kecode run` اللي خلصت والتطبيق مفتوح */
+  /** محادثات `seework run` اللي خلصت والتطبيق مفتوح */
   const adoptRuns = () => {
     const ids = adoptCliRuns(store.dir);
     if (!ids.length) return;
@@ -449,10 +449,10 @@ export async function startServer({
   const scheduler = new TaskScheduler(ctx);
 
   const http = createServer((req, res) => {
-    // أداة التفويض من خادم MCP المحلي (kecode-mcp.mjs)
+    // أداة التفويض من خادم MCP المحلي (seework-mcp.mjs)
     if (delegateEndpoint.handle(req, res)) return;
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
-    res.end("kecode server ok");
+    res.end("seework server ok");
   });
 
   const wss = new WebSocketServer({
@@ -657,28 +657,42 @@ export async function startServer({
         }
         return;
       }
-      if (cmd.type === "clone-repo" || cmd.type === "cancel-clone") {
+      if (cmd.type === "clone-repo" || cmd.type === "cancel-clone" || cmd.type === "place-clone") {
         handlerSpy?.("clone", cmd, origin);
         const id = String(cmd.cloneId ?? "");
         if (cmd.type === "cancel-clone") {
           if (myClones.has(id)) clones.cancel(id);
           return;
         }
+        if (cmd.type === "place-clone") {
+          const kept = (error: string) => reply({ type: "clone-staged", cloneId: id, error });
+          if (!myClones.has(id)) return kept("التنزيل ما عاد موجود. نزّله من جديد.");
+          void clones.place(id, String(cmd.parent ?? "")).then((dir) => {
+            myClones.delete(id);
+            reply({ type: "clone-done", cloneId: id, path: dir });
+          }, (err: unknown) => kept((err as Error).message));
+          return;
+        }
+        const stage = cmd.stage === true;
         const fail = (error: string) => reply({ type: "clone-failed", cloneId: id, error });
         void (async () => {
           const problem = await engines.currentGitProblem();
           if (problem) return fail(engines.enginesEvent?.git && !engines.enginesEvent.git.installed ? GIT_MISSING : problem);
-          clones.start(id, { url: String(cmd.url ?? ""), parent: String(cmd.parent ?? ""), name: String(cmd.name ?? ""), ...(typeof cmd.branch === "string" ? { branch: cmd.branch } : {}) }, (e) => {
+          const req = { url: String(cmd.url ?? ""), name: String(cmd.name ?? ""), ...(typeof cmd.branch === "string" ? { branch: cmd.branch } : {}) };
+          const emit = (e: CloneEvent) => {
             if (e.type === "progress") return reply({ type: "clone-progress", cloneId: id, percent: e.percent, phase: e.phase, line: e.line });
+            if (e.type === "done" && stage) return reply({ type: "clone-staged", cloneId: id });
             myClones.delete(id);
             if (e.type === "done") return reply({ type: "clone-done", cloneId: id, path: e.path });
             reply({ type: "clone-failed", cloneId: id, error: e.error, ...(e.cancelled ? { cancelled: true as const } : {}) });
-          });
+          };
+          if (stage) clones.startStaged(id, req, emit);
+          else clones.start(id, { ...req, parent: String(cmd.parent ?? "") }, emit);
           myClones.add(id);
         })().catch((err: unknown) => fail((err as Error).message));
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>;
       // قرار موافقة أو جواب من الصندوق وصل بعد ما انحل الطلب (تبويب ثاني، انتهى الدور، إيقاف): خطأ واضح للطالب بس
       if (msgId && (command.type === "approve" || command.type === "reject" || command.type === "answer")) {
         const s = sessions.get(command.sessionId);
@@ -860,7 +874,7 @@ export async function startServer({
     if (problem) throw new Error(problem);
     const engine = raw.engine as Engine;
     const action = raw.action as EngineSetupAction;
-    if (acpAgent(engine)?.custom || agents.list().some((a) => a.id === engine)) throw new Error("الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من Kecode.");
+    if (acpAgent(engine)?.custom || agents.list().some((a) => a.id === engine)) throw new Error("الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من SeeWork.");
     if (!ENGINES.some((e) => e.id === engine)) throw new Error("محرّك غير معروف.");
     const command = setupCommand(engine, action);
     if (!command) throw new Error(action === "install" ? "ما فيه أمر تثبيت لهذا المحرّك." : action === "login" ? "ما فيه أمر تسجيل دخول لهذا المحرّك." : "ما فيه أمر تحديث لهذا المحرّك.");
@@ -870,7 +884,7 @@ export async function startServer({
     const opened = terminals.open(ENGINE_SETUP_SCOPE, os.homedir(), 100, 30, {
       shell: setupShell(command),
       setup: { engine, action, command },
-      // «claude auth login» في الطرفية يسجّل في مجلد Kecode مثل الدخول بدون طرفية
+      // «claude auth login» في الطرفية يسجّل في مجلد SeeWork مثل الدخول بدون طرفية
       ...(engine === "claude-code" && action === "login" ? { env: claudeLoginEnv(process.env) as NodeJS.ProcessEnv } : {}),
       onExit: (code) => {
         setupLog.info("انتهى أمر إعداد المحرّك", { engine, data: { action, startedAt, code } });
@@ -917,7 +931,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
     if (cmd.type === "voice-state") return reply({ type: "voice-state", voice: voice.state() });
     if (cmd.type === "voice-install") return void voice.install();
     if (cmd.type === "voice-install-cancel") return voice.cancel();
@@ -1008,8 +1022,8 @@ export async function startServer({
   const actualPort = (http.address() as AddressInfo).port;
   listeningPort = actualPort;
   log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid, version: appVersion } });
-  // KECODE_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
-  if (process.env.KECODE_UPDATE_CHECK !== "0") updates.start();
+  // SEEWORK_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
+  if (process.env.SEEWORK_UPDATE_CHECK !== "0") updates.start();
   scheduler.start(scheduleTickMs);
   if (watching) engineWatch.start();
   void connectors.start().catch((err: unknown) => log.warn("تعذّر تشغيل التطبيقات المربوطة", { err }));

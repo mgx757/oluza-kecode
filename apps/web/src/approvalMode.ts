@@ -1,8 +1,8 @@
-import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE, isApprovalMode, type ApprovalMode, type Engine, type SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE, isApprovalMode, type ApprovalMode, type Engine, type SessionInfo } from "@seework/shared";
 import { agentDefaults } from "./agentDefaults";
 import { lsGet, lsSet } from "./sessionUi";
 
-const ACK_KEY = "kecode.fullAccessAck";
+const ACK_KEY = "seework.fullAccessAck";
 
 /** الوضع الافتراضي للجلسات الجديدة (من إعدادات الوكيل) */
 export function defaultApprovalMode(engine?: Engine): ApprovalMode {

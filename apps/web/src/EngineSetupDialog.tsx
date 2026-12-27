@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
-import { ENGINE_SETUP_SCOPE, type ClientCommand, type EngineLoginState, type EngineStatus, type LoginEngine } from "@kecode/shared";
+import { ENGINE_SETUP_SCOPE, type ClientCommand, type EngineLoginState, type EngineStatus, type LoginEngine } from "@seework/shared";
 import { Modal } from "./Modal";
 import { TerminalView } from "./TerminalPanel";
 import { terminalStore } from "./terminals";
@@ -19,7 +19,7 @@ export function setupResultText(f: SetupFlow): string {
   const ended = code === null ? tx("انتهى الأمر بدون كود خروج", "The command ended without an exit code") : tx(`انتهى الأمر بالكود ${code}`, `The command exited with code ${code}`);
   const now = state ? tx(`حالة ${f.label} بعد إعادة الفحص: ${stateLabel(state)}.`, `${f.label} after rechecking: ${stateLabel(state)}.`) : tx("تعذّرت إعادة الفحص.", "Rechecking failed.");
   // المثبّت نجح والأمر لسا مو موجود: غالباً أضافه للـ PATH في طرفية جديدة بس
-  const path = code === 0 && f.action === "install" && state === "not-installed" ? tx(" لو المثبّت أضافه للـ PATH، أعد تشغيل Kecode ثم أعد الفحص.", " If the installer added it to PATH, restart Kecode and recheck.") : "";
+  const path = code === 0 && f.action === "install" && state === "not-installed" ? tx(" لو المثبّت أضافه للـ PATH، أعد تشغيل SeeWork ثم أعد الفحص.", " If the installer added it to PATH, restart SeeWork and recheck.") : "";
   return `${ended}. ${now}${path}`;
 }
 
@@ -103,12 +103,12 @@ export function SetupConfirm({ flow, onRun, onSignIn, onCancel }: { flow: SetupF
         <p className="small-text">
           {onSignIn
             ? tx(
-                "Kecode بيشغّل هذا الأمر على جهازك ويفتح المتصفح لتسجيل الدخول، ولو أعطاك المتصفح رمزاً تلصقه هنا. تقدر بدلها تشغّله في طرفية. ما يشتغل شي إلا لما تضغط.",
-                "Kecode will run this command on your computer and open your browser to sign in; if the browser shows a code, you paste it here. You can run it in a terminal instead. Nothing runs until you press a button.",
+                "SeeWork بيشغّل هذا الأمر على جهازك ويفتح المتصفح لتسجيل الدخول، ولو أعطاك المتصفح رمزاً تلصقه هنا. تقدر بدلها تشغّله في طرفية. ما يشتغل شي إلا لما تضغط.",
+                "SeeWork will run this command on your computer and open your browser to sign in; if the browser shows a code, you paste it here. You can run it in a terminal instead. Nothing runs until you press a button.",
               )
             : tx(
-                "Kecode بيشغّل هذا الأمر في طرفية على جهازك بصلاحياتك، وتقدر تتابع مخرجاته وتتفاعل معه. ما يشتغل إلا لما تضغط «شغّل».",
-                "Kecode will run this command in a terminal on your computer with your permissions; you can watch and interact with it. Nothing runs until you press “Run”.",
+                "SeeWork بيشغّل هذا الأمر في طرفية على جهازك بصلاحياتك، وتقدر تتابع مخرجاته وتتفاعل معه. ما يشتغل إلا لما تضغط «شغّل».",
+                "SeeWork will run this command in a terminal on your computer with your permissions; you can watch and interact with it. Nothing runs until you press “Run”.",
               )}
         </p>
         <pre className="engine-setup-command" dir="ltr">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, modelLabel, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { ENGINES, modelLabel, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@seework/shared";
 import { DiffStats, DiffView, diffCounts } from "./DiffView";
 import { stateLabel } from "./EngineUi";
 import { IconChevron, IconChevronStart, IconClose, IconRetry, IconTerminal, IconWarn } from "./icons";
@@ -40,7 +40,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
       </label>
       <textarea id="copy-patterns" className="textarea mono" dir="ltr" rows={4} value={draft} placeholder={".env\n.env.local\n**/.env"} onChange={(e) => setDraft(e.target.value)} />
       <small className="muted">
-        {tx("* أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. ممنوع .. والمسارات المطلقة ومجلد .git، والروابط الرمزية اللي تطلع برا المشروع ما تنتسخ. الإعداد ينحفظ في مجلد بيانات Kecode، مو داخل مشروعك.", "* any characters within a folder, ** any depth, ? one character. .., absolute paths and the .git folder are not allowed, and symlinks that point outside the project are not copied. The setting is saved in Kecode's data folder, not inside your project.")}
+        {tx("* أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. ممنوع .. والمسارات المطلقة ومجلد .git، والروابط الرمزية اللي تطلع برا المشروع ما تنتسخ. الإعداد ينحفظ في مجلد بيانات SeeWork، مو داخل مشروعك.", "* any characters within a folder, ** any depth, ? one character. .., absolute paths and the .git folder are not allowed, and symlinks that point outside the project are not copied. The setting is saved in SeeWork's data folder, not inside your project.")}
       </small>
       {copy.error && <p className="form-error">{serverText(copy.error)}</p>}
       <div className="modal-actions">
@@ -108,7 +108,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
               <li key={f}>{f}</li>
             ))}
           </ul>
-          <small className="muted">{tx("هذا يكرر أسرارك (مفاتيح وكلمات مرور) في مجلد ثاني على جهازك، داخل مجلد بيانات Kecode، وتبقى فيه حتى تنحذف النسخة. وإذا اخترت «نعم» ننسخها دائماً في هذا المشروع إلى أن تغيّر الإعداد.", "This duplicates your secrets (keys and passwords) into another folder on your device, inside Kecode's data folder, until the copy is deleted. If you choose yes, they are always copied for this project until you change the setting.")}</small>
+          <small className="muted">{tx("هذا يكرر أسرارك (مفاتيح وكلمات مرور) في مجلد ثاني على جهازك، داخل مجلد بيانات SeeWork، وتبقى فيه حتى تنحذف النسخة. وإذا اخترت «نعم» ننسخها دائماً في هذا المشروع إلى أن تغيّر الإعداد.", "This duplicates your secrets (keys and passwords) into another folder on your device, inside SeeWork's data folder, until the copy is deleted. If you choose yes, they are always copied for this project until you change the setting.")}</small>
         </>
       ) : (
         <small className="muted">{tx("ما لقيت ملفات .env* غير محفوظة في git لنسخها.", "No untracked .env* files found to copy.")}</small>
@@ -241,10 +241,10 @@ export function StartDialog(props: {
                   <small className="muted">
                     {pick(
                       <>
-                        الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">kecode/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تختار «حفظ ودمج» أو «حذف النسخة».
+                        الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">seework/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تختار «حفظ ودمج» أو «حذف النسخة».
                       </>,
                       <>
-                        The agent works in a draft on a new <bdi dir="ltr" className="mono">kecode/…</bdi> branch from <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>, so it won't clash with other sessions or your own work. At the end you choose “Save and merge” or “Delete copy”.
+                        The agent works in a draft on a new <bdi dir="ltr" className="mono">seework/…</bdi> branch from <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>, so it won't clash with other sessions or your own work. At the end you choose “Save and merge” or “Delete copy”.
                       </>,
                     )}
                   </small>
@@ -414,7 +414,7 @@ export function ChangesPanel(props: {
 
 /** رسالة commit مقترحة من أسماء الملفات */
 export function suggestMessage(files: ChangedFile[]): string {
-  if (!files.length) return tx("تعديلات جلسة Kecode", "Kecode session changes");
+  if (!files.length) return tx("تعديلات جلسة SeeWork", "SeeWork session changes");
   const names = files.slice(0, 3).map((f) => baseName(f.path));
   return tx(
     `تعديل ${names.join("، ")}${files.length > 3 ? ` و${files.length - 3} ملفات أخرى` : ""}`,

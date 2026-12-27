@@ -14,15 +14,15 @@ const release = (v: string, extra: Record<string, unknown> = {}) => ({
   draft: false,
   prerelease: false,
   published_at: "2026-12-10T08:00:00Z",
-  body: `### جديد\n- شي جديد\n\nSHA256 (Kecode-Setup.exe): ${SHA}\n`,
-  assets: [{ name: "Kecode-Setup.exe" }, { name: "Kecode-Setup.exe.sha256" }],
+  body: `### جديد\n- شي جديد\n\nSHA256 (SeeWork-Setup.exe): ${SHA}\n`,
+  assets: [{ name: "SeeWork-Setup.exe" }, { name: "SeeWork-Setup.exe.sha256" }],
   ...extra,
 });
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
-const tmpFile = () => path.join(mkdtempSync(path.join(os.tmpdir(), "kecode-updates-")), "updates.json");
+const tmpFile = () => path.join(mkdtempSync(path.join(os.tmpdir(), "seework-updates-")), "updates.json");
 
 function checker(fetchImpl: (url: string, init?: RequestInit) => Promise<Response>, opts: { current?: string; file?: string } = {}) {
   const f = vi.fn(fetchImpl);
@@ -51,7 +51,7 @@ describe("UpdateChecker", () => {
 
   it("digest حق الملف من GitHub يتقدّم على سطر الملاحظات", () => {
     const b = "b".repeat(64);
-    const r = parseRelease(release("0.3.0", { assets: [{ name: "Kecode-Setup.exe", digest: `sha256:${b}` }] }));
+    const r = parseRelease(release("0.3.0", { assets: [{ name: "SeeWork-Setup.exe", digest: `sha256:${b}` }] }));
     expect(r?.sha256).toBe(b);
   });
 
@@ -67,7 +67,7 @@ describe("UpdateChecker", () => {
 
   it("رابط صفحة الإصدار من دومين أو مستودع ثاني: الإصدار مرفوض", () => {
     expect(parseRelease(release("0.3.0", { html_url: "https://evil.example/mgx757/seework-releases/releases/tag/v0.3.0" }))).toBeNull();
-    expect(parseRelease(release("0.3.0", { html_url: "https://github.com/mgx757/oluza-kecode/releases/tag/v0.3.0" }))).toBeNull();
+    expect(parseRelease(release("0.3.0", { html_url: "https://github.com/mgx757/seework/releases/tag/v0.3.0" }))).toBeNull();
     expect(parseRelease(release("0.3.0", { html_url: "http://github.com/mgx757/seework-releases/releases/tag/v0.3.0" }))).toBeNull();
   });
 
@@ -193,7 +193,7 @@ describe("التحديثات عبر الخادم", () => {
   it("يرسل updates عند الاتصال، وcheck-updates وskip-update يبثّون الحالة الجديدة", async () => {
     const { startServer } = await import("../src/server.js");
     const WebSocket = (await import("ws")).default;
-    const { WS_PROTOCOL, WS_TOKEN_PREFIX } = await import("@kecode/shared");
+    const { WS_PROTOCOL, WS_TOKEN_PREFIX } = await import("@seework/shared");
     const fetchImpl = vi.fn(async () => json(200, release("0.3.0")));
     const updates = new UpdateChecker({ currentVersion: "0.2.0", fetch: fetchImpl as unknown as typeof fetch, file: tmpFile() });
     const h = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], appVersion: "0.2.0", updates });
@@ -208,7 +208,7 @@ describe("التحديثات عبر الخادم", () => {
     };
     await waitFor(() => !!last());
     expect(last()).toMatchObject({ available: false, checking: false });
-    // KECODE_UPDATE_CHECK=0 في الاختبارات: الخادم ما يطلب شي بنفسه
+    // SEEWORK_UPDATE_CHECK=0 في الاختبارات: الخادم ما يطلب شي بنفسه
     expect(fetchImpl).not.toHaveBeenCalled();
 
     ws.send(JSON.stringify({ type: "check-updates" }));

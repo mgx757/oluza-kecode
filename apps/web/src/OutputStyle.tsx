@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, type ClientCommand, type OutputStyle, type Preferences } from "@kecode/shared";
+import { MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, type ClientCommand, type OutputStyle, type Preferences } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { isRemoteMode } from "./deviceAuth";
 

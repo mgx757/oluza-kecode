@@ -13,7 +13,7 @@ describe("رسالة خطأ المحرّك", () => {
     expect(out).not.toContain("grok login");
   });
 
-  it("Claude وCodex: خطأ الدخول يفتح تسجيل الدخول داخل Kecode (زر «تسجيل الدخول»)، بدون أمر الطرفية ولا زر «إعداد»", () => {
+  it("Claude وCodex: خطأ الدخول يفتح تسجيل الدخول داخل SeeWork (زر «تسجيل الدخول»)، بدون أمر الطرفية ولا زر «إعداد»", () => {
     for (const [engine, command] of [["claude-code", "claude auth login"], ["codex", "codex login"]] as const) {
       const out = html({ message: `المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${command} ثم اضغط «إعادة الفحص».`, code: "authentication_required", engine });
       expect(out).toContain("engine-setup");

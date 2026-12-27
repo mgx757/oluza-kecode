@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ClientCommand, CustomAcpAgentInfo } from "@kecode/shared";
+import type { ClientCommand, CustomAcpAgentInfo } from "@seework/shared";
 import { emptyAgentForm, formFromAgent, parseArgs, prepareSave, type AcpAgentForm } from "./acpAgentForm";
 import { composerText as tx } from "./composerLocale";
 
@@ -12,7 +12,7 @@ export interface AcpAgentsState {
 
 /**
  * «إضافة وكيل ACP» في إدارة المحرّكات: أي وكيل يتكلم ACP على stdio ينضاف بالاسم والأمر والوسائط ومتغيرات بيئة اختيارية.
- * ينحفظ في مجلد بيانات Kecode ويطلع في قائمة المحرّكات. الأمر يحتاج تأكيداً صريحاً عند الإضافة وعند أي تغيير.
+ * ينحفظ في مجلد بيانات SeeWork ويطلع في قائمة المحرّكات. الأمر يحتاج تأكيداً صريحاً عند الإضافة وعند أي تغيير.
  */
 export function AcpAgentsSection(props: { state: AcpAgentsState | null; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
   const agents = props.state?.agents ?? [];
@@ -68,8 +68,8 @@ export function AcpAgentsSection(props: { state: AcpAgentsState | null; connecte
       </div>
       <p className="muted small-text">
         {tx(
-          "أي وكيل يدعم Agent Client Protocol على stdio. ينحفظ في مجلد بيانات Kecode (مو في المشروع)، ويشتغل بدون shell: الأمر ملف تنفيذي، وكل وسيط يوصل كما كتبته. ملفات .cmd و.bat تشتغل عن طريق cmd.exe فوسائطها حروف وأرقام و _ . : - فقط (وإلا استخدم .exe أو node مع ملف .js)، و.ps1 غير مقبولة.",
-          "Any agent that speaks the Agent Client Protocol over stdio. Saved in Kecode's data folder (not in the project) and run without a shell: the command is an executable, and each argument is passed exactly as written. .cmd and .bat files run through cmd.exe, so their arguments may only use letters, digits and _ . : - (otherwise use an .exe, or node with a .js file); .ps1 is not accepted.",
+          "أي وكيل يدعم Agent Client Protocol على stdio. ينحفظ في مجلد بيانات SeeWork (مو في المشروع)، ويشتغل بدون shell: الأمر ملف تنفيذي، وكل وسيط يوصل كما كتبته. ملفات .cmd و.bat تشتغل عن طريق cmd.exe فوسائطها حروف وأرقام و _ . : - فقط (وإلا استخدم .exe أو node مع ملف .js)، و.ps1 غير مقبولة.",
+          "Any agent that speaks the Agent Client Protocol over stdio. Saved in SeeWork's data folder (not in the project) and run without a shell: the command is an executable, and each argument is passed exactly as written. .cmd and .bat files run through cmd.exe, so their arguments may only use letters, digits and _ . : - (otherwise use an .exe, or node with a .js file); .ps1 is not accepted.",
         )}
       </p>
 
@@ -169,8 +169,8 @@ export function AcpAgentsSection(props: { state: AcpAgentsState | null; connecte
             </button>
             <p className="muted small-text">
               {tx(
-                "مفاتيح المزوّدين الثانيين (Anthropic وOpenAI) ومتغيرات KECODE_ ما توصل لأي وكيل ACP. القيم ما ترجع للواجهة بعد الحفظ.",
-                "Other providers' keys (Anthropic, OpenAI) and KECODE_ variables never reach an ACP agent. Values aren't shown again after saving.",
+                "مفاتيح المزوّدين الثانيين (Anthropic وOpenAI) ومتغيرات SEEWORK_ ما توصل لأي وكيل ACP. القيم ما ترجع للواجهة بعد الحفظ.",
+                "Other providers' keys (Anthropic, OpenAI) and SEEWORK_ variables never reach an ACP agent. Values aren't shown again after saving.",
               )}
             </p>
           </fieldset>
@@ -191,8 +191,8 @@ export function AcpAgentsSection(props: { state: AcpAgentsState | null; connecte
           <strong id="acp-confirm-title">{tx("تأكيد أمر تشغيل الوكيل", "Confirm the agent's launch command")}</strong>
           <p className="small-text">
             {tx(
-              "Kecode بيشغّل هذا الأمر على جهازك بصلاحياتك كل ما بدأت جلسة بهذا الوكيل (وعند فحص المحرّكات). تأكد إنه من مصدر تثق فيه.",
-              "Kecode will run this command on your computer with your permissions whenever a session with this agent starts (and when engines are checked). Make sure it comes from a source you trust.",
+              "SeeWork بيشغّل هذا الأمر على جهازك بصلاحياتك كل ما بدأت جلسة بهذا الوكيل (وعند فحص المحرّكات). تأكد إنه من مصدر تثق فيه.",
+              "SeeWork will run this command on your computer with your permissions whenever a session with this agent starts (and when engines are checked). Make sure it comes from a source you trust.",
             )}
           </p>
           <dl className="acp-launch">

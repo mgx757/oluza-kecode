@@ -2,7 +2,7 @@ import { systemKeyStore, type SecretStore } from "./claudeAuth.js";
 import { scope } from "./log.js";
 
 /**
- * مفتاح OpenCode Go. حساب OpenCode نفسه ما نستخدمه: يقدر يرسل إعدادات وخوادم MCP تتخطى موافقات Kecode
+ * مفتاح OpenCode Go. حساب OpenCode نفسه ما نستخدمه: يقدر يرسل إعدادات وخوادم MCP تتخطى موافقات SeeWork
  * (docs/opencode-compat.md). المفتاح يعطي النماذج بس، وينحفظ في مخزن كلمات المرور حق النظام.
  */
 const log = scope("engine:opencode");

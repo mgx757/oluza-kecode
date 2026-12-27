@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { MemoryEntry } from "@kecode/shared";
+import type { MemoryEntry } from "@seework/shared";
 import { buildMenu } from "../src/commands";
 import { groupMemory, MemoryDialog } from "../src/MemoryDialog";
 

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { HistoryEvent } from "@kecode/shared";
+import type { HistoryEvent } from "@seework/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_DIFF_BYTES, blobReader, describeChanges, diffTrees, locateRepo, takeSnapshot } from "../src/snapshot.js";
 import { SessionStore } from "../src/store.js";
@@ -19,13 +19,13 @@ const commands = () => spawned.map((a) => { let i = 0; while (a[i] === "-c") i +
 let root: string;
 let prevData: string | undefined;
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-large-"));
-  prevData = process.env.KECODE_DATA_DIR;
-  process.env.KECODE_DATA_DIR = path.join(root, "data");
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-large-"));
+  prevData = process.env.SEEWORK_DATA_DIR;
+  process.env.SEEWORK_DATA_DIR = path.join(root, "data");
 });
 afterEach(() => {
-  if (prevData === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = prevData;
+  if (prevData === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = prevData;
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 

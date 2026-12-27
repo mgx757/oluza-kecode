@@ -1,4 +1,4 @@
-import { ENGINES, isCustomAcpEngine, type ClientCommand, type Engine, type EngineLoginState, type EngineSetupAction, type EngineState, type EngineStatus, type LoginEngine, type ServerEvent } from "@kecode/shared";
+import { ENGINES, isCustomAcpEngine, type ClientCommand, type Engine, type EngineLoginState, type EngineSetupAction, type EngineState, type EngineStatus, type LoginEngine, type ServerEvent } from "@seework/shared";
 
 /**
  * «تثبيت» و«تسجيل الدخول» و«تحديث» من إدارة المحرّكات: تأكيد صريح، ثم طرفية مستقلة، ثم إعادة فحص ونتيجة.
@@ -8,7 +8,7 @@ import { ENGINES, isCustomAcpEngine, type ClientCommand, type Engine, type Engin
 
 /**
  * المحرّكات اللي يسجّل الخادم دخولها بدون طرفية (engine-login-start): أمرها للعرض في التأكيد، والحساب اللي يسجّل فيه المستخدم،
- * وهل المتصفح ممكن يعطي رمزاً يلصقه في Kecode (Claude)، أو يرجع للتطبيق تلقائياً (Codex)
+ * وهل المتصفح ممكن يعطي رمزاً يلصقه في SeeWork (Claude)، أو يرجع للتطبيق تلقائياً (Codex)
  */
 export const IN_APP_LOGIN: Record<LoginEngine, { command: string; account: [string, string]; pastesCode: boolean }> = {
   "claude-code": { command: "claude auth login", account: ["حسابك (Pro أو Max)", "your account (Pro or Max)"], pastesCode: true },
@@ -18,7 +18,7 @@ export const canLoginInApp = (engine: Engine): engine is LoginEngine => Object.h
 
 /** الإجراء المناسب لحالة المحرّك مع الأمر اللي ينعرض في التأكيد؛ null = ما فيه زر */
 export function setupActionFor(s: EngineStatus): { action: EngineSetupAction; command: string } | null {
-  // الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا دخول من Kecode
+  // الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا دخول من SeeWork
   if (isCustomAcpEngine(s.engine)) return null;
   if (s.state === "not-installed" && s.installCommand) return { action: "install", command: s.installCommand };
   if (s.state === "needs-login" && s.loginCommand) return { action: "login", command: s.loginCommand };

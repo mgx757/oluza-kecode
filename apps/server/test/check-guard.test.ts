@@ -2,11 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync, existsSync } from "node:
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ApprovalMode, ServerEvent } from "@kecode/shared";
+import type { ApprovalMode, ServerEvent } from "@seework/shared";
 import { canAutoApprove } from "../src/approvalScope.js";
 import { writeChecks } from "../src/checks.js";
 import { checkFiles, definesChecks, isGuardedFile } from "../src/guardedFiles.js";
-import { callKecodeTool } from "../src/kecodeTools.js";
+import { callSeeWorkTool } from "../src/seeworkTools.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
@@ -18,10 +18,10 @@ let project: string;
 const sessions: Session[] = [];
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-guard-"));
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-guard-"));
   project = path.join(root, "project");
   mkdirSync(project);
-  process.env.KECODE_DATA_DIR = path.join(root, "data");
+  process.env.SEEWORK_DATA_DIR = path.join(root, "data");
 });
 afterEach(async () => {
   for (const s of sessions.splice(0)) await s.close();
@@ -50,7 +50,7 @@ function setup(approvalMode: ApprovalMode, restore?: ReturnType<SessionStore["li
       if (d.approved) put(rel, content);
       return d;
     });
-  const runChecks = () => callKecodeTool(s, "run_checks", {}, new AbortController().signal);
+  const runChecks = () => callSeeWorkTool(s, "run_checks", {}, new AbortController().signal);
   /** بطاقات انعرضت وتنتظر المستخدم الحين */
   const waiting = () => [...s.waiters].filter(([, w]) => w.auto).map(([id]) => id);
   return { s, store, events, adapter, ofType, write, runChecks, waiting };

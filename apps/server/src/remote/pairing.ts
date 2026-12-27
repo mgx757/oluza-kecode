@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { pairingCode, type PairingInfo, type RemoteLimits } from "@kecode/shared";
+import { pairingCode, type PairingInfo, type RemoteLimits } from "@seework/shared";
 import { getLogger, scope } from "../log.js";
 import { parseDeviceKey } from "./challenges.js";
 

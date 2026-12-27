@@ -1,4 +1,4 @@
-import { MAX_ANSWER_CHARS, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type AskQuestion, type Attachment } from "@kecode/shared";
+import { MAX_ANSWER_CHARS, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type AskQuestion, type Attachment } from "@seework/shared";
 
 const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 

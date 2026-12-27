@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, MAX_SCHEDULE_KEEP, type ScheduleRun, type TaskSchedule } from "@kecode/shared";
+import { ENGINES, MAX_SCHEDULE_KEEP, type ScheduleRun, type TaskSchedule } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { normalizeModel } from "./sessionSupport.js";
 import { MAX_TASK_DETAIL, MAX_TASK_TITLE, TasksError } from "./tasks.js";

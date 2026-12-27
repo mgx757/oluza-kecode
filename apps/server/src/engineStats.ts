@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { classifyEngineError, TASK_KINDS, taskKind, type CheckRun, type Engine, type EngineStats, type TaskKind } from "@kecode/shared";
+import { classifyEngineError, TASK_KINDS, taskKind, type CheckRun, type Engine, type EngineStats, type TaskKind } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
 import type { Session } from "./session.js";

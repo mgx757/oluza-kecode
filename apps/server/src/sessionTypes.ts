@@ -1,4 +1,4 @@
-import type { ApprovalMode, AskQuestion, AutoApprovalRequest, Engine, ReasoningEffort, ServerEvent, WorkspaceInfo } from "@kecode/shared";
+import type { ApprovalMode, AskQuestion, AutoApprovalRequest, Engine, ReasoningEffort, ServerEvent, WorkspaceInfo } from "@seework/shared";
 import type { ReplayPool } from "./replay.js";
 import type { ApprovalDecision, ProjectLaunch } from "./engines/types.js";
 import type { DelegationDeps } from "./delegation.js";

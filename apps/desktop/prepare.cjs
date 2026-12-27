@@ -33,13 +33,13 @@ const lockedRuntime = path.join(__dirname, "runtime");
 const { version } = require(path.join(root, "package.json"));
 const { dependencies } = require(path.join(lockedRuntime, "package.json"));
 const signed = process.argv.includes("--signed");
-const certificateSha1 = process.env.KECODE_SIGN_CERT_SHA1?.trim();
+const certificateSha1 = process.env.SEEWORK_SIGN_CERT_SHA1?.trim();
 
 if (signed && process.platform !== "win32") throw new Error("Signed Windows installers must be built on Windows.");
 if (signed && !process.env.WIN_CSC_LINK?.trim() && !process.env.CSC_LINK?.trim() && !certificateSha1) {
-  throw new Error("No Windows signing certificate configured. Set WIN_CSC_LINK or KECODE_SIGN_CERT_SHA1. For local testing, use desktop:build:unsigned.");
+  throw new Error("No Windows signing certificate configured. Set WIN_CSC_LINK or SEEWORK_SIGN_CERT_SHA1. For local testing, use desktop:build:unsigned.");
 }
-if (signed && certificateSha1 && !/^[\da-f]{40}$/i.test(certificateSha1)) throw new Error("KECODE_SIGN_CERT_SHA1 must be a 40-character certificate thumbprint.");
+if (signed && certificateSha1 && !/^[\da-f]{40}$/i.test(certificateSha1)) throw new Error("SEEWORK_SIGN_CERT_SHA1 must be a 40-character certificate thumbprint.");
 
 function run(command, args, cwd = root) {
   const env = { ...process.env };
@@ -74,7 +74,7 @@ run(process.execPath, [
   ...Object.keys(dependencies).map((name) => `--external:${name}`),
   "--outfile=.desktop-build/runtime/desktop-server.mjs",
 ]);
-// `kecode run` من الطرفية (bin/kecode.cmd)
+// `seework run` من الطرفية (bin/seework.cmd)
 run(process.execPath, [
   "apps/server/node_modules/esbuild/bin/esbuild",
   "apps/server/src/cli-main.ts",
@@ -83,24 +83,24 @@ run(process.execPath, [
   "--format=esm",
   "--target=node20",
   ...Object.keys(dependencies).map((name) => `--external:${name}`),
-  "--outfile=.desktop-build/runtime/kecode-cli.mjs",
+  "--outfile=.desktop-build/runtime/seework-cli.mjs",
 ]);
 fs.mkdirSync(path.join(stage, "bin"), { recursive: true });
-fs.copyFileSync(path.join(__dirname, "kecode.cmd"), path.join(stage, "bin", "kecode.cmd"));
+fs.copyFileSync(path.join(__dirname, "seework.cmd"), path.join(stage, "bin", "seework.cmd"));
 // خادم MCP المحلي لأداة التفويض (Codex ووكلاء ACP): الخادم يدوّر عليه جنب desktop-server.mjs
-fs.copyFileSync(path.join(root, "apps", "server", "src", "kecode-mcp.mjs"), path.join(runtime, "kecode-mcp.mjs"));
+fs.copyFileSync(path.join(root, "apps", "server", "src", "seework-mcp.mjs"), path.join(runtime, "seework-mcp.mjs"));
 fs.cpSync(path.join(root, "apps", "web", "dist"), path.join(stage, "web"), { recursive: true, force: true });
 for (const file of desktopFiles) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
 fs.copyFileSync(path.join(root, "brand", "favicon.ico"), path.join(stage, "icon.ico"));
 fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
-  name: "kecode-desktop",
+  name: "seework-desktop",
   version,
-  productName: "Kecode",
+  productName: "SeeWork",
   main: "main.cjs",
   private: true,
   build: {
-    appId: "com.oluza.kecode",
-    productName: "Kecode",
+    appId: "com.seework.app",
+    productName: "SeeWork",
     electronVersion: require("electron/package.json").version,
     directories: { output: signed ? "../.desktop-release/signed" : "../.desktop-release/unsigned" },
     forceCodeSigning: signed,
@@ -108,7 +108,7 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
     npmRebuild: false,
     files: [...desktopFiles, "icon.ico", "web/**/*"],
     extraResources: [
-      { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "kecode-cli.mjs", "kecode-mcp.mjs", "package.json"] },
+      { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "seework-cli.mjs", "seework-mcp.mjs", "package.json"] },
       { from: "bin", to: "bin" },
       { from: "runtime/node_modules", to: "runtime/node_modules" },
     ],
@@ -118,6 +118,7 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
       signExecutable: signed,
       ...(signed ? { signtoolOptions: { signingHashAlgorithms: ["sha256"], ...(certificateSha1 ? { certificateSha1 } : {}) } } : {}),
     },
-    nsis: { artifactName: "Kecode-Setup.${ext}", oneClick: false, allowToChangeInstallationDirectory: true },
+    // معرّف المثبّت من أول نسخة: يخلي النسخة الجديدة تتثبّت فوق القديمة حتى لو تغيّر الاسم وappId. لا يتغيّر
+    nsis: { guid: "e10f87f1-2dfb-524b-8701-93fd2dfc97b1", artifactName: "SeeWork-Setup.${ext}", oneClick: false, allowToChangeInstallationDirectory: true },
   },
 }, null, 2));

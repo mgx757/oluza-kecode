@@ -1,6 +1,6 @@
 /** إعدادات وكيل واحد: النموذج ومستوى التفكير والصلاحيات اللي تبدأ بها كل محادثة جديدة معه */
-import { useState } from "react";
-import { DEFAULT_MODEL, engineCaps, modelLabel, type ApprovalMode, type Engine, type ModelChoice, type ReasoningEffort } from "@kecode/shared";
+import { useState, type ReactNode } from "react";
+import { DEFAULT_MODEL, engineCaps, modelLabel, type ApprovalMode, type Engine, type ModelChoice, type ReasoningEffort } from "@seework/shared";
 import { agentDefaults, saveAgentDefaults, type AgentDefaults } from "../agentDefaults";
 import { FullAccessDialog, ModeIcon, swModeLabel } from "../ApprovalModeUi";
 import { composerText as tx } from "../composerLocale";
@@ -19,6 +19,8 @@ export function AgentSettings(props: {
   models: ModelChoice[];
   /** مستويات آخر محادثة له، لو قائمة النماذج ما تذكرها */
   efforts?: readonly ReasoningEffort[];
+  /** حسابه أو مفتاحه (Claude وOpenCode) */
+  account?: ReactNode;
   onClose: () => void;
 }) {
   const [d, setD] = useState<AgentDefaults>(() => agentDefaults(props.engine));
@@ -71,6 +73,7 @@ export function AgentSettings(props: {
             </label>
           ))}
         </fieldset>
+        {props.account}
       </div>
     </Modal>
   );

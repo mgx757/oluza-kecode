@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ENGINES, engineToolName } from "@kecode/shared";
+import { ENGINES, engineToolName } from "@seework/shared";
 import { EngineCards } from "../src/EngineUi";
 import { terminalOnlyMessage } from "../src/commands";
 

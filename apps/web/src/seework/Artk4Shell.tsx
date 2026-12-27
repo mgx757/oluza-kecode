@@ -4,18 +4,18 @@
  * الألوان والخط في artk4.css، والبيانات والأفعال نفسها من ShellProps.
  */
 import { useEffect, useRef, useState } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { engineLabel, relTime } from "../sidebarModel";
 import { Ms } from "./Ms";
 import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
-import { EnvFacts } from "./EnvFacts";
+import { shortcutLabel } from "../shortcuts";
 import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, useTreeModel, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, ChatMenu, MoreMenu, NoticeBell, RenameField, ThemeButton, useSearchKey } from "./artkShared";
+import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, ThemeButton, useChatMenu, useSearchKey } from "./artkShared";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { chatState, type ChatState } from "./chatState";
 import { ScrollStrip } from "./ScrollStrip";
@@ -72,7 +72,7 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
   }, [current?.key, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="w-[68px] shrink-0 flex flex-col items-center">
-      <button type="button" title={L.allProjects} aria-label={L.allProjects} onClick={() => props.onPage("projects")} className={`h-14 w-full shrink-0 inline-flex items-center justify-center font-display text-headline-md ${ON_FRAME}`}>K</button>
+      <button type="button" title={L.allProjects} aria-label={L.allProjects} onClick={() => props.onPage("projects")} className={`h-14 w-full shrink-0 inline-flex items-center justify-center font-display text-headline-md ${ON_FRAME}`}>S</button>
       <nav aria-label={L.projectRail} data-artk4-rail="" className="flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-gutter-sm py-1">
         {props.groups.map((g) => {
           const on = g === current;
@@ -131,7 +131,7 @@ function Head(props: ShellProps & { group?: RailGroup; active?: SessionInfo; ins
       )}
       {tools && props.page === "chat" && tool("difference", L.environmentPanel, props.inspector, tools.onChanges)}
       {tools && props.page === "chat" && <span className="mx-1 h-5 w-px bg-white/20" aria-hidden="true" />}
-      <button type="button" title={`${L.quickSearch} (Ctrl+K)`} aria-label={L.quickSearch} className={FRAME_BTN} onClick={props.onSearch}><Ms n="search" className="text-[17px]" /></button>
+      <button type="button" title={`${L.quickSearch} (${shortcutLabel("search")})`} aria-label={L.quickSearch} className={FRAME_BTN} onClick={props.onSearch}><Ms n="search" className="text-[17px]" /></button>
       <NoticeBell {...props} className={FRAME_BTN} />
       <ThemeButton theme={props.theme} onTheme={props.onTheme} className={FRAME_BTN} />
       <MoreMenu {...props} className={FRAME_BTN}><Ms n="menu" className="text-[17px]" /></MoreMenu>
@@ -143,14 +143,14 @@ function Head(props: ShellProps & { group?: RailGroup; active?: SessionInfo; ins
 /** محادثات المشروع بطاقات؛ بدون مشروع مفتوح: محادثاتك من كل المشاريع، الأحدث أول */
 function Cards(props: ShellProps & { group?: RailGroup }) {
   const { group: g, activeId } = props;
-  const [renaming, setRenaming] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const chatMenu = useChatMenu(props, setRenaming);
   const strip = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    setRenaming(false);
+    setRenaming(null);
     strip.current?.querySelector("[aria-current=page]")?.parentElement?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [activeId, g?.key]);
   const list = g?.sessions ?? [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity);
-  const active = g?.sessions.find((s) => s.id === activeId);
   const newChat = () => (g?.project ? props.onNewSessionIn(g.project.dir) : props.onNewChat());
   const newLabel = g?.project ? L.newChatIn(groupName(g, props)) : L.newChat;
   return (
@@ -161,11 +161,11 @@ function Cards(props: ShellProps & { group?: RailGroup }) {
           const state = chatState(s);
           const title = props.titleOf(s);
           return (
-            <div key={s.id} className={`shrink-0 w-48 h-[58px] rounded-t-xl flex ${on ? "bg-light-surface dark:bg-dark-surface" : "bg-white/[0.08] hover:bg-white/[0.15] transition-colors"}`} data-artk4-card={on ? "on" : "off"}>
-              {on && renaming ? (
-                <span className="flex-1 min-w-0 self-center px-gutter-sm flex"><RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(false)} className={`w-full h-8 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} /></span>
+            <div key={s.id} onContextMenu={chatMenu.on(s)} className={`shrink-0 w-48 h-[58px] rounded-t-xl flex ${on ? "bg-light-surface dark:bg-dark-surface" : "bg-white/[0.08] hover:bg-white/[0.15] transition-colors"}`} data-artk4-card={on ? "on" : "off"}>
+              {renaming === s.id ? (
+                <span className="flex-1 min-w-0 self-center px-gutter-sm flex"><RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(null)} className={`w-full h-8 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} /></span>
               ) : (
-                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(true)} className="flex-1 min-w-0 px-gutter-md flex flex-col justify-center gap-0.5 text-start">
+                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="flex-1 min-w-0 px-gutter-md flex flex-col justify-center gap-0.5 text-start">
                   <span className={`block w-full truncate font-label text-label-lg ${on ? `${INK} font-semibold` : ON_FRAME}`}><bdi>{title}</bdi></span>
                   <span className={`flex items-center gap-1.5 font-label text-label-sm ${on ? MUTED : OFF_FRAME}`}>
                     <span className={`size-2 shrink-0 rounded-full ${(on ? STATE_ON : STATE_BG)[state]}`} aria-hidden="true" />
@@ -178,11 +178,10 @@ function Cards(props: ShellProps & { group?: RailGroup }) {
           );
         })}
       </ScrollStrip>
-      {/* برّا الشريط المتمرّر عشان ما تنقص القائمة */}
       <span className="shrink-0 h-[58px] inline-flex items-center">
-        {active && <ChatMenu {...props} session={active} className={FRAME_BTN} onRename={() => setRenaming(true)} />}
         <button type="button" title={newLabel} aria-label={newLabel} className={FRAME_BTN} onClick={newChat}><Ms n="add" className="text-[19px]" /></button>
       </span>
+      {chatMenu.menu}
     </div>
   );
 }
@@ -196,7 +195,6 @@ function EnvPanel(props: { session: SessionInfo; onClose: () => void; slotRef: (
         <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className={`inline-flex size-8 items-center justify-center rounded-md ${MUTED} ${HOVER}`}><Ms n="close" className="text-[16px]" /></button>
       </div>
       <div className="flex-1 min-h-0 flex flex-col gap-gutter-md overflow-y-auto px-gutter-md pb-gutter-md">
-        <EnvFacts session={props.session} />
         <div ref={props.slotRef} className="env-live empty:hidden" />
       </div>
     </aside>

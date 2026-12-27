@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "../src/approvalMode";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { emptyState, reducer, type State } from "../src/useServer";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -15,9 +15,9 @@ describe("وضع الموافقات في الواجهة", () => {
   it("defaults to manual and displays the mode supplied by the session", () => {
     const data = stubStorage();
     expect(defaultApprovalMode()).toBe("ask");
-    data["kecode.approvalMode"] = "partial";
+    data["seework.approvalMode"] = "partial";
     expect(defaultApprovalMode()).toBe("ask");
-    data["kecode.approvalMode"] = "yolo";
+    data["seework.approvalMode"] = "yolo";
     expect(defaultApprovalMode()).toBe("ask");
     expect(sessionMode({})).toBe("ask");
     expect(sessionMode({ approvalMode: "partial" })).toBe("partial");

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { MAX_QUEUE, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { MAX_QUEUE, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -17,10 +17,10 @@ const servers: ServerHandle[] = [];
 const realLimits = { ...quietLimits };
 beforeEach(() => {
   Object.assign(quietLimits, { modelMs: 80, toolMs: 600 });
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-quiet-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-quiet-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-quiet-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-quiet-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-quiet-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-quiet-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {

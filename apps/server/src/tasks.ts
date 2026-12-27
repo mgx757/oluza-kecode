@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, MAX_TASK_ATTEMPTS, type ProjectTask, type TaskAfter, type TaskVerdict } from "@kecode/shared";
+import { ENGINES, MAX_TASK_ATTEMPTS, type ProjectTask, type TaskAfter, type TaskVerdict } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { parseLimits } from "./workLimits.js";
 
 /**
- * لوحة مهام المشروع: مهام من خطة (وضع التخطيط) أو يضيفها المستخدم، لكل مشروع في مجلد بيانات Kecode
+ * لوحة مهام المشروع: مهام من خطة (وضع التخطيط) أو يضيفها المستخدم، لكل مشروع في مجلد بيانات SeeWork
  * (<مجلد البيانات>/tasks/<مفتاح المشروع>.json، مو في المستودع). كل مهمة تقدر تبدأ جلستها الخاصة (ونسختها)،
  * وحالتها (تنتظر، شغّالة، تنتظرك، تمت) تنحسب في الواجهة من الجلسة المربوطة بها.
  * تقسيم الخطة بدون نموذج: بنود القائمة الأعلى مستوى (مرقّمة أو نقطية) أو عناوين الخطوات.

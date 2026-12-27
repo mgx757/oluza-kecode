@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DEFAULT_MODEL, ENGINES, MAX_ATTACHMENT_BYTES, MAX_PLAN_CHARS, MODEL_ID, SHELL_TOOLS, type Attachment, type Engine, type HistoryEvent, type UsageTotals } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, MAX_ATTACHMENT_BYTES, MAX_PLAN_CHARS, MODEL_ID, SHELL_TOOLS, type Attachment, type Engine, type HistoryEvent, type UsageTotals } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import type { EngineUsage, SavedAttachment } from "./engines/types.js";
 
@@ -22,7 +22,7 @@ export function isEngineFailure(error: unknown): boolean {
 export const isShell = (tool: string) => (SHELL_TOOLS as readonly string[]).includes(tool);
 
 /** يظهر لما الجلسة ما تقدر تشتغل لأن نسختها انتهت أو انحذفت */
-export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
+export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا SeeWork، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
 export const WORKSPACE_ENDED_MESSAGE = "اندمجت تغييرات هذي الجلسة وانحذفت نسختها. أرسل رسالة وتنفتح لها نسخة جديدة.";
 /** نسخة انتهت بغير الدمج: جلسات انحفظت قبل توحيد الحذف بحالة discarded («حذف النسخة» القديم) */
 export const WORKSPACE_GONE_MESSAGE = "انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
@@ -41,7 +41,7 @@ export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Prom
 }
 
 /** يظهر في سجل جلسة كان فيها دور شغّال لما توقف الخادم */
-export { INTERRUPTED_NOTICE } from "@kecode/shared";
+export { INTERRUPTED_NOTICE } from "@seework/shared";
 /** يظهر لما المحرّك ما لقى جلسته السابقة وبدأ جلسة جديدة */
 export const RESUME_FAILED_NOTICE =
   "ذاكرة المحادثة السابقة ما انحفظت عند المحرّك، فبدأت جلسة جديدة في نفس المجلد. السجل المعروض هنا باقي، لكن المحرّك ما يتذكّر ما قبل هذا السطر.";

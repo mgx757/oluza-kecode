@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { Feed } from "../src/Chat";
 import { liveReplies, LiveReplyStore } from "../src/liveReply";
 import { stickAfterScroll } from "../src/useStickToEnd";

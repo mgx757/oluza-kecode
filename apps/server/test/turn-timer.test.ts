@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 function setup() {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-timer-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-timer-"));
   dirs.push(dir);
   const store = new SessionStore(dir);
   const events: ServerEvent[] = [];

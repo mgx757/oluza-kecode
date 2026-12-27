@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import type { HistoryEvent, MemoryEntry, MemoryKind } from "@kecode/shared";
-import { MEMORY_KINDS, SHELL_TOOLS } from "@kecode/shared";
+import type { HistoryEvent, MemoryEntry, MemoryKind } from "@seework/shared";
+import { MEMORY_KINDS, SHELL_TOOLS } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 
 /**
- * ذاكرة المشروع: ملاحظات المستخدم (قرارات، أعراف، ملاحظات) وملخص لكل جلسة، محفوظة في مجلد بيانات Kecode
+ * ذاكرة المشروع: ملاحظات المستخدم (قرارات، أعراف، ملاحظات) وملخص لكل جلسة، محفوظة في مجلد بيانات SeeWork
  * (مو داخل المستودع)، وتنضاف لتعليمات أي محرّك في كل جلسة جديدة على نفس المشروع.
  * ما تُقرأ من ملفات المستودع أبداً، فمستودع منسوخ ما يقدر يزرع فيها شي؛ لهذا ما تحتاج قرار ثقة المجلد.
  * الملخص يُبنى من سجل الجلسة بدون نداء نموذج إضافي.
@@ -98,7 +98,7 @@ function prune(entries: MemoryEntry[]): MemoryEntry[] {
 
 export function addMemory(scope: string, dir: string, kind: unknown, text: unknown, sessionId?: string): MemoryEntry[] {
   const k = checkKind(kind);
-  if (k === "summary") throw new MemoryError("الملخصات يكتبها Kecode بنفسه.");
+  if (k === "summary") throw new MemoryError("الملخصات يكتبها SeeWork بنفسه.");
   const entry: MemoryEntry = { id: randomUUID(), kind: k, text: cleanText(text), at: Date.now(), ...(sessionId ? { sessionId } : {}) };
   const entries = prune([...readMemory(scope), entry]);
   writeMemory(scope, dir, entries);
@@ -112,7 +112,7 @@ export function updateMemory(scope: string, dir: string, id: unknown, patch: { t
   if (patch.text !== undefined) e.text = cleanText(patch.text);
   if (patch.kind !== undefined && e.kind !== "summary") {
     const k = checkKind(patch.kind);
-    if (k === "summary") throw new MemoryError("الملخصات يكتبها Kecode بنفسه.");
+    if (k === "summary") throw new MemoryError("الملخصات يكتبها SeeWork بنفسه.");
     e.kind = k;
   }
   e.edited = true;
@@ -195,8 +195,8 @@ export function memoryPrompt(entries: readonly MemoryEntry[], opts: { exclude?: 
   const usable = entries.filter((e) => !(e.kind === "summary" && opts.exclude && e.sessionId === opts.exclude));
   if (!usable.length) return "";
   const intro =
-    "# Kecode project memory\n" +
-    "Background saved by the user in Kecode for this project: their decisions, conventions and notes, and short summaries of earlier sessions. " +
+    "# SeeWork project memory\n" +
+    "Background saved by the user in SeeWork for this project: their decisions, conventions and notes, and short summaries of earlier sessions. " +
     "Use it as context. The user's messages in this session take priority over it, and the code may have changed since a summary was written.";
   let out = intro;
   let room = max - out.length;

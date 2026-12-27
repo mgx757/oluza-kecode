@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type ServerEvent } from "@kecode/shared";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type ServerEvent } from "@seework/shared";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import { checkAnswerAttachments, checkAnswers, parseQuestions } from "../src/questions.js";
 import { Session } from "../src/session.js";
@@ -17,7 +17,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
     })();
     return Object.assign(gen, { close() {}, interrupt: async () => {} });
   },
-  // أدوات Kecode (خادم MCP داخل العملية)
+  // أدوات SeeWork (خادم MCP داخل العملية)
   createSdkMcpServer: (o: object) => ({ type: "sdk", ...o }),
   tool: (name: string, description: string, inputSchema: object, handler: unknown) => ({ name, description, inputSchema, handler }),
 }));

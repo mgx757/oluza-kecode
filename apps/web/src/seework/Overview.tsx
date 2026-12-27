@@ -1,9 +1,9 @@
 /**
- * نظرة عامة (docs/seework-design/stitch/seework_2): markup التصميم ببيانات Kecode الحقيقية.
- * اللي ما له بيانات في Kecode (رسائل الفريق) ينعرض من آخر ردود الوكلاء، والباقي من الجلسات والمشاريع والطلبات.
+ * نظرة عامة (docs/seework-design/stitch/seework_2): markup التصميم ببيانات SeeWork الحقيقية.
+ * اللي ما له بيانات في SeeWork (رسائل الفريق) ينعرض من آخر ردود الوكلاء، والباقي من الجلسات والمشاريع والطلبات.
  */
 import { useMemo, useState } from "react";
-import { ENGINES, isReadRequest, sensitiveTargets, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isReadRequest, sensitiveTargets, type ClientCommand, type SessionInfo } from "@seework/shared";
 import type { FeedItem, TasksInfo } from "../useServer";
 import { groupProjects, isActiveSession, isScratch, relTime } from "../sidebarModel";
 import { extraCommandInput, requestCommand, requestPath, requestRisks } from "../risk";

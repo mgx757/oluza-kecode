@@ -1,6 +1,6 @@
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { EngineCards } from "./EngineUi";
-import { IconChat, IconClone, IconFolderPlus, KecodeIcon } from "./icons";
+import { IconChat, IconClone, IconFolderPlus, SeeWorkIcon } from "./icons";
 import type { Project } from "./sidebarModel";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
@@ -23,7 +23,7 @@ export function Welcome(props: {
     <div className="welcome">
       <div className="welcome-in">
         <div className="welcome-hero">
-          <KecodeIcon size={96} />
+          <SeeWorkIcon size={96} />
           <h1>
             {tx("أهلاً بك في", "Welcome to")} <bdi className="brand-name">SeeWork</bdi>
           </h1>

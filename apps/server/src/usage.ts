@@ -1,4 +1,4 @@
-import type { ProjectUsage, UsageWindow } from "@kecode/shared";
+import type { ProjectUsage, UsageWindow } from "@seework/shared";
 import type { TurnRecord } from "./store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

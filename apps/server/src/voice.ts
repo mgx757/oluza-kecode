@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { MAX_VOICE_SECONDS, type VoiceState } from "@kecode/shared";
+import { MAX_VOICE_SECONDS, type VoiceState } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
 

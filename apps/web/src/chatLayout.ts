@@ -1,6 +1,6 @@
 /** ترتيب صفحة المحادثة: وش ينعرض برّا الرسائل، والرسالة الجديدة تبدأ من أعلى الشاشة. */
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { ENGINE_SWITCH_PREFIX, INTERRUPTED_NOTICE, MODEL_FALLBACK_TEXT } from "@kecode/shared";
+import { ENGINE_SWITCH_PREFIX, INTERRUPTED_NOTICE, MODEL_FALLBACK_TEXT } from "@seework/shared";
 import type { FeedItem } from "./useServer";
 
 type FailedItem = Extract<FeedItem, { kind: "error" }>;

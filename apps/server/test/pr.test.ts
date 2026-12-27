@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type WorkspaceInfo } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type WorkspaceInfo } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { PrError, cleanPrText, errorLines, githubRepoOf, prTarget, runGh, suggestBody, suggestTitle, type GhResult, type GhRunner } from "../src/pr.js";
 import { startServer, type ServerHandle } from "../src/server.js";
@@ -23,11 +23,11 @@ function sh(cwd: string, ...args: string[]): string {
 
 /** مستودع بـ commit واحد، وorigin = مستودع bare محلي (الرفع يصير فعلاً بدون شبكة) */
 function makeRepo() {
-  origin = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-origin-"));
+  origin = mkdtempSync(path.join(os.tmpdir(), "seework-pr-origin-"));
   sh(origin, "init", "-q", "--bare", "-b", "main");
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-repo-"));
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-pr-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "hello\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");
@@ -36,9 +36,9 @@ function makeRepo() {
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-pr-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-pr-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   makeRepo();
 });
@@ -102,7 +102,7 @@ async function boot(gh: GhRunner) {
   return { ws, got, send, of, ask, id: info.id, ws_: info.workspace! };
 }
 
-describe("طلب دمج (PR) من Kecode بأداة gh", () => {
+describe("طلب دمج (PR) من SeeWork بأداة gh", () => {
   it("تجهيز بلا أي تغيير، ثم بعد التأكيد: commit بالعنوان، push لفرع الجلسة، وgh pr create بالوصف المعدّل", async () => {
     const { gh, calls } = fakeGh();
     const c = await boot(gh);
@@ -155,7 +155,7 @@ describe("طلب دمج (PR) من Kecode بأداة gh", () => {
     const c = await boot(gh);
     writeFileSync(path.join(c.ws_.worktreePath!, "b.txt"), "new\n");
     const draft = await c.ask({ type: "prepare-pr", sessionId: c.id }, "pr-draft");
-    sh(repo, "remote", "set-url", "origin", path.join(os.tmpdir(), "kecode-pr-no-such-origin"));
+    sh(repo, "remote", "set-url", "origin", path.join(os.tmpdir(), "seework-pr-no-such-origin"));
     const failed = await c.ask({ type: "create-pr", sessionId: c.id, draftId: draft.draftId, title: "T", body: "" }, "pr-result");
     expect(failed).toMatchObject({ ok: false, error: expect.stringContaining("تعذّر رفع الفرع") });
     expect(calls.some((x) => x.args[0] === "pr")).toBe(false);
@@ -165,7 +165,7 @@ describe("طلب دمج (PR) من Kecode بأداة gh", () => {
   });
 
   it("طلب مفتوح من قبل لنفس الفرع: نرجّع رابطه", async () => {
-    const { gh } = fakeGh({ create: { code: 1, stdout: "", stderr: 'a pull request for branch "kecode/x" into branch "main" already exists:\nhttps://github.com/acme/app/pull/3\n' } });
+    const { gh } = fakeGh({ create: { code: 1, stdout: "", stderr: 'a pull request for branch "seework/x" into branch "main" already exists:\nhttps://github.com/acme/app/pull/3\n' } });
     const c = await boot(gh);
     writeFileSync(path.join(c.ws_.worktreePath!, "b.txt"), "new\n");
     const draft = await c.ask({ type: "prepare-pr", sessionId: c.id }, "pr-draft");
@@ -178,8 +178,8 @@ describe("أدوات طلب الدمج", () => {
   it("fork: الفرع ينرفع لنسخة المستخدم والرأس owner:branch", async () => {
     sh(repo, "remote", "set-url", "origin", "git@github.com:me/app.git");
     const { gh } = fakeGh();
-    const ws = { mode: "worktree", originalDir: repo, git: true, worktreePath: repo, branch: "kecode/abcd1234", baseCommit: "0".repeat(40), baseBranch: null, state: "active" } as WorkspaceInfo;
-    expect(await prTarget(ws, gh)).toEqual({ repo: "acme/app", head: "me:kecode/abcd1234", base: "main" });
+    const ws = { mode: "worktree", originalDir: repo, git: true, worktreePath: repo, branch: "seework/abcd1234", baseCommit: "0".repeat(40), baseBranch: null, state: "active" } as WorkspaceInfo;
+    expect(await prTarget(ws, gh)).toEqual({ repo: "acme/app", head: "me:seework/abcd1234", base: "main" });
     await expect(prTarget({ ...ws, mode: "direct" }, gh)).rejects.toThrow(PrError);
   });
 
@@ -187,12 +187,12 @@ describe("أدوات طلب الدمج", () => {
     expect(githubRepoOf("https://github.com/acme/app.git")).toBe("acme/app");
     expect(githubRepoOf("git@github.com:acme/app")).toBe("acme/app");
     expect(githubRepoOf("https://gitlab.com/acme/app")).toBeNull();
-    expect(suggestTitle("  \nFix the login button\nmore", "kecode/1")).toBe("Fix the login button");
+    expect(suggestTitle("  \nFix the login button\nmore", "seework/1")).toBe("Fix the login button");
     expect(suggestTitle("x".repeat(100), "b")).toHaveLength(72);
-    expect(suggestTitle(undefined, "kecode/1")).toBe("Changes from kecode/1");
+    expect(suggestTitle(undefined, "seework/1")).toBe("Changes from seework/1");
     const body = suggestBody(Array.from({ length: 32 }, (_, i) => ({ path: `f${i}`, status: "modified" as const })));
     expect(body).toContain("- …and 2 more");
-    expect(body).toContain("Opened from Kecode.");
+    expect(body).toContain("Opened from SeeWork.");
     expect(errorLines("fatal: https://user:ghp_secret@github.com/a/b denied\nline2")).toBe("fatal: https://github.com/a/b denied / line2");
     expect(cleanPrText(" a\n b ", "x\r\ny")).toEqual({ title: "a b", body: "x\ny" });
     expect(() => cleanPrText("t".repeat(300), "")).toThrow(PrError);

@@ -1,13 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PREFERENCES, emptyUsage, type LineEndingsOnly, type SessionInfo } from "@kecode/shared";
+import { DEFAULT_PREFERENCES, emptyUsage, type LineEndingsOnly, type SessionInfo } from "@seework/shared";
 import { LargeReadsSection } from "../src/Settings";
 import { mergeBlockReason } from "../src/sessionUi";
 import { hasUnmerged, LineEndingsHint, UnmergedBar } from "../src/UnmergedBar";
 
 const session = (extra: Partial<SessionInfo> = {}): SessionInfo =>
-  ({ id: "a", cwd: "D:/copies/a/p", engine: "codex", status: "idle", usage: emptyUsage(), createdAt: 0, lastActivity: 0, workspace: { mode: "worktree", originalDir: "D:/p", git: true, worktreePath: "D:/copies/a/p", branch: "kecode/a", state: "active" }, ...extra }) as SessionInfo;
+  ({ id: "a", cwd: "D:/copies/a/p", engine: "codex", status: "idle", usage: emptyUsage(), createdAt: 0, lastActivity: 0, workspace: { mode: "worktree", originalDir: "D:/p", git: true, worktreePath: "D:/copies/a/p", branch: "seework/a", state: "active" }, ...extra }) as SessionInfo;
 const bar = (s: SessionInfo, mergeBlock: string | null = null) => renderToStaticMarkup(createElement(UnmergedBar, { session: s, mergeBlock, disabled: null, onMerge: () => {}, send: () => {} }));
 
 describe("شريط التعديلات اللي ما انضمت", () => {

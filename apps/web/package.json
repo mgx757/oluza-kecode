@@ -1,5 +1,5 @@
 {
-  "name": "@kecode/web",
+  "name": "@seework/web",
   "version": "0.4.0-beta.16",
   "private": true,
   "type": "module",
@@ -17,7 +17,7 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/montserrat": "6.0.0",
     "@fontsource/red-hat-mono": "^5.3.1",
-    "@kecode/shared": "workspace:*",
+    "@seework/shared": "workspace:*",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "diff": "8.0.4",

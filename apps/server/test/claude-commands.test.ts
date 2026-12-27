@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { terminalOnlyMessage } from "@kecode/shared";
+import { terminalOnlyMessage } from "@seework/shared";
 import { scope } from "../src/log.js";
 import type { EngineHost } from "../src/engines/types.js";
 import { claudeSkillSources, planLimits, toEngineCommands, type RawCommand } from "../src/engines/claude-commands.js";
@@ -44,10 +44,10 @@ const { Session } = await import("../src/session.js");
 const raw = (name: string, extra: Partial<RawCommand> = {}): RawCommand => ({ name, description: `وصف ${name}`, argumentHint: "", ...extra });
 
 describe("toEngineCommands", () => {
-  it("يخفي الداخلية (__…) وأوامر الطرفية (config وdoctor…) وأوامر Kecode (clear وmodel وusage وsettings وhelp)", () => {
+  it("يخفي الداخلية (__…) وأوامر الطرفية (config وdoctor…) وأوامر SeeWork (clear وmodel وusage وsettings وhelp)", () => {
     const list = toEngineCommands([
       raw("compact", { argumentHint: "<optional custom summarization instructions>" }),
-      raw("oluza-remap"),
+      raw("project-map"),
       raw("__remote-workflow"),
       raw("config", { aliases: ["settings"] }),
       raw("doctor", { aliases: ["checkup"] }),
@@ -56,17 +56,17 @@ describe("toEngineCommands", () => {
       raw("usage", { aliases: ["cost", "stats"] }),
       raw("help"),
     ]);
-    expect(list.map((c) => c.name)).toEqual(["compact", "oluza-remap"]);
+    expect(list.map((c) => c.name)).toEqual(["compact", "project-map"]);
   });
 
   it("الاسم والوصف وargument-hint، وبدون hint فاضي", () => {
-    const [compact, remap] = toEngineCommands([raw("compact", { argumentHint: " <x> " }), raw("oluza-remap", { description: "خريطة" })]);
+    const [compact, remap] = toEngineCommands([raw("compact", { argumentHint: " <x> " }), raw("project-map", { description: "خريطة" })]);
     expect(compact).toEqual({ name: "compact", description: "وصف compact", argumentHint: "<x>" });
-    expect(remap).toEqual({ name: "oluza-remap", description: "خريطة" });
+    expect(remap).toEqual({ name: "project-map", description: "خريطة" });
     expect(remap).not.toHaveProperty("argumentHint");
   });
 
-  it("المرادفات اللي تتعارض مع أوامر Kecode تنشال، وغيرها تبقى", () => {
+  it("المرادفات اللي تتعارض مع أوامر SeeWork تنشال، وغيرها تبقى", () => {
     const [review] = toEngineCommands([raw("code-review", { aliases: ["review", "new"] })]);
     expect(review.aliases).toEqual(["review"]);
   });
@@ -176,17 +176,17 @@ const host = (extra: Partial<EngineHost> = {}): EngineHost => ({
 
 function adapter(h: EngineHost) {
   const a = new ClaudeAdapter();
-  a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, h);
+  a.start({ cwd: process.cwd(), uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude") }, h);
   return a;
 }
 
 describe("ClaudeAdapter: الأوامر", () => {
   it("commands() تشغّل العملية الخاملة وترجع القائمة المفلترة بدون ما ترسل رسالة", async () => {
-    sdk.list = [raw("compact"), raw("config"), raw("clear"), raw("oluza-remap")];
+    sdk.list = [raw("compact"), raw("config"), raw("clear"), raw("project-map")];
     sdk.queries = 0;
     const a = adapter(host());
     const list = await a.commands();
-    expect(list.map((c) => c.name)).toEqual(["compact", "oluza-remap"]);
+    expect(list.map((c) => c.name)).toEqual(["compact", "project-map"]);
     expect(sdk.queries).toBe(1);
     // استدعاء ثاني ما يشغّل عملية ثانية
     await a.commands();
@@ -195,13 +195,13 @@ describe("ClaudeAdapter: الأوامر", () => {
   });
 
   it("init يبلّغ بأوامر الطرفية فتنخفي، وcommands_changed يبدّل القائمة كلها", async () => {
-    sdk.list = [raw("compact"), raw("rename"), raw("oluza-remap")];
+    sdk.list = [raw("compact"), raw("rename"), raw("project-map")];
     const pushed: string[][] = [];
     const a = adapter(host({ onCommands: (c) => pushed.push(c.map((x) => x.name)) }));
     await a.commands();
 
     sdk.push!({ type: "system", subtype: "init", session_id: "s1", terminal_slash_commands: ["rename"], tools: [] });
-    await vi.waitFor(() => expect(pushed).toEqual([["compact", "oluza-remap"]]));
+    await vi.waitFor(() => expect(pushed).toEqual([["compact", "project-map"]]));
 
     sdk.push!({ type: "system", subtype: "commands_changed", session_id: "s1", commands: [raw("compact"), raw("new-skill"), raw("rename")] });
     await vi.waitFor(() => expect(pushed.at(-1)).toEqual(["compact", "new-skill"]));

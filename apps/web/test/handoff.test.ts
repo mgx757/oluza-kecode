@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_PREFERENCES, type HistoryEvent } from "@kecode/shared";
+import { DEFAULT_PREFERENCES, type HistoryEvent } from "@seework/shared";
 import { HandoffLine } from "../src/Chat";
 import { SettingsDialog } from "../src/Settings";
 import { emptyState, reducer } from "../src/useServer";
@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const handoff: Extract<HistoryEvent, { type: "handoff" }> = {
   type: "handoff", sessionId: "s", from: "codex", to: "grok", messages: 4, chars: 1234,
-  text: '<kecode_handoff from="codex" to="grok">\nالمهمة: صفحة الدخول\n</kecode_handoff>',
+  text: '<seework_handoff from="codex" to="grok">\nالمهمة: صفحة الدخول\n</seework_handoff>',
 };
 
 describe("سطر نقل السياق", () => {
@@ -22,7 +22,7 @@ describe("سطر نقل السياق", () => {
     expect(html).toMatch(/<summary>انتقل السياق إلى Grok Build<\/summary>/);
     expect(html).toContain("من Codex. عدد الرسائل: 4، والحجم: ~1,234 حرف.");
     expect(html).toContain("المهمة: صفحة الدخول");
-    expect(html).toContain("&lt;kecode_handoff from=&quot;codex&quot; to=&quot;grok&quot;&gt;");
+    expect(html).toContain("&lt;seework_handoff from=&quot;codex&quot; to=&quot;grok&quot;&gt;");
     stubLang("en");
     expect(renderToStaticMarkup(createElement(HandoffLine, { item: { kind: "handoff", key: "k", ...handoff, since: true } }))).toContain("What happened with Codex since it left.");
   });

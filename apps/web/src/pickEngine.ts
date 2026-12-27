@@ -1,4 +1,4 @@
-import type { Engine, EngineStats, TaskKind } from "@kecode/shared";
+import type { Engine, EngineStats, TaskKind } from "@seework/shared";
 
 /**
  * اختيار المحرّك تلقائياً من نتائجه الفعلية. قاعدة بسيطة يشوف المستخدم سببها:

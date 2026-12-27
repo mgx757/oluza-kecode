@@ -1,9 +1,10 @@
 import { appRequestText } from "./appControl";
 import { createContext, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
+import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@seework/shared";
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, currentActivity, feedWindowStart, foldActivity, isFailedCommand, isPendingApproval, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeActivity, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
-import { EngineIcon, IconCompress, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
+import { EngineIcon, IconCompress, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, SeeWorkMark } from "./icons";
+import { ariaShortcut, shortcutLabel } from "./shortcuts";
 import { bulkApprovable, cardKeyAction, extraCommandInput, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, submitsOnEnter, toggleOption, activeFiles, type Draft } from "./questionModel";
 import { formatSize } from "./attachments";
@@ -494,7 +495,7 @@ export function ApprovalFrame(props: {
         data-artk1-approval=""
         className={`rounded-xl border ${danger && pending ? "border-light-error/60 dark:border-dark-error/60" : "border-light-outline-variant dark:border-dark-outline-variant"} bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-md overflow-hidden`}
         tabIndex={pending && !props.submitted ? 0 : undefined}
-        aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? "N" : "Y N") : undefined}
+        aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? ariaShortcut("reject") : `${ariaShortcut("approve")} ${ariaShortcut("reject")}`) : undefined}
         data-arming={pending && !armed ? "" : undefined}
         onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger || noApprove)}
       >
@@ -514,13 +515,13 @@ export function ApprovalFrame(props: {
             <div className="flex items-center gap-gutter-xs shrink-0" data-decision-row="compact">
               <button type="button" disabled={disabled} aria-disabled={arming ? true : undefined} data-arming={arming ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onReject)} className="h-7 inline-flex items-center gap-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
                 <span>{tx("رفض", "Reject")}</span>
-                <kbd className="font-mono text-[10px] opacity-65" dir="ltr">N</kbd>
+                <kbd className="font-mono text-[10px] opacity-65" dir="ltr">{shortcutLabel("reject")}</kbd>
               </button>
               {!noApprove && (
                 <button type="button" disabled={disabled} aria-disabled={arming ? true : undefined} data-arming={arming ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onApprove)} className={`h-7 inline-flex items-center gap-1 rounded-lg px-gutter-sm font-label text-label-sm hover:opacity-90 transition-opacity duration-state-change ${danger ? "bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error" : "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary"}`}>
                   <Ms n="check" className="text-[13px]" />
                   <span>{approveText}</span>
-                  {!danger && <kbd className="font-mono text-[10px] opacity-80" dir="ltr">Y</kbd>}
+                  {!danger && <kbd className="font-mono text-[10px] opacity-80" dir="ltr">{shortcutLabel("approve")}</kbd>}
                 </button>
               )}
             </div>
@@ -567,7 +568,7 @@ export function ApprovalFrame(props: {
         id={`card-${props.cardKey}`}
         className="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md space-y-gutter-md"
         tabIndex={pending && !props.submitted ? 0 : undefined}
-        aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? "N" : "Y N") : undefined}
+        aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? ariaShortcut("reject") : `${ariaShortcut("approve")} ${ariaShortcut("reject")}`) : undefined}
         data-arming={pending && !armed ? "" : undefined}
         onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger || noApprove)}
       >
@@ -608,10 +609,10 @@ export function ApprovalFrame(props: {
             {queued ? <UndoDecision item={queued} /> : (
               <>
                 <button type="button" disabled={btnDisabled} aria-disabled={!btnDisabled && !armed ? true : undefined} data-arming={!btnDisabled && !armed ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onReject)} className="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
-                  <span>{tx("رفض (N)", "Reject (N)")}</span>
+                  <span>{`${tx("رفض", "Reject")} (${shortcutLabel("reject")})`}</span>
                 </button>
                 {!noApprove && <button type="button" disabled={btnDisabled} aria-disabled={!btnDisabled && !armed ? true : undefined} data-arming={!btnDisabled && !armed ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onApprove)} className={danger ? "rounded-sm bg-light-error dark:bg-dark-error px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-error dark:text-dark-on-error hover:opacity-90 transition-opacity duration-state-change" : "rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change"}>
-                  <span>{danger ? tx("موافقة رغم الخطر", "Approve anyway") : partial ? tx(`موافقة على ${num(partial.count)} من ${num(partial.of)} (Y)`, `Approve ${partial.count} of ${partial.of} (Y)`) : props.group ? tx("موافقة على الكل (Y)", "Approve all (Y)") : tx("موافقة مرة واحدة (Y)", "Approve once (Y)")}</span>
+                  <span>{danger ? tx("موافقة رغم الخطر", "Approve anyway") : `${partial ? tx(`موافقة على ${num(partial.count)} من ${num(partial.of)}`, `Approve ${partial.count} of ${partial.of}`) : props.group ? tx("موافقة على الكل", "Approve all") : tx("موافقة مرة واحدة", "Approve once")} (${shortcutLabel("approve")})`}</span>
                 </button>}
               </>
             )}
@@ -629,7 +630,7 @@ export function ApprovalFrame(props: {
       id={`card-${props.cardKey}`}
       className={`edit-card approval-card ${props.group ? "reads" : ""} ${props.state} ${danger ? "danger" : ""} ${auto ? "auto" : ""}`}
       tabIndex={pending && !props.submitted ? 0 : undefined}
-      aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? "N" : "Y N") : undefined}
+      aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? ariaShortcut("reject") : `${ariaShortcut("approve")} ${ariaShortcut("reject")}`) : undefined}
       data-arming={pending && !armed ? "" : undefined}
       onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger || noApprove)}
     >
@@ -749,8 +750,8 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
   const desc = typeof request.input.description === "string" ? request.input.description : "";
   // رسالة الوكيل لمحادثة ثانية (أداة message_chat): لمين، وبأي صلاحيات، ونصها
   const chatMessage = request.tool === "MessageChat" && typeof request.input.message === "string" ? request.input.message : null;
-  // إدارة التطبيق (أداة kecode_app): وش يصير بكلام واضح، والتفاصيل تحته
-  const app = request.tool === "kecode_app" ? appRequestText(request.input, tx) : null;
+  // إدارة التطبيق (أداة seework_app): وش يصير بكلام واضح، والتفاصيل تحته
+  const app = request.tool === "seework_app" ? appRequestText(request.input, tx) : null;
   const appMessage = app && typeof request.input.message === "string" ? request.input.message : null;
   const appFolder = app && typeof request.input.folder === "string" ? request.input.folder : null;
   const input = command === null && chatMessage === null ? JSON.stringify(request.input, null, 2) : undefined;
@@ -1593,7 +1594,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
       {props.running && (
         <div className="working" role="status">
           <span className="working-logo">
-            <KecodeMark size={16} />
+            <SeeWorkMark size={16} />
           </span>
           <span>{working}</span>
           {props.turnStartedAt !== undefined && <TurnTimer startedAt={props.turnStartedAt} />}

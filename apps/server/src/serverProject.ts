@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import { EMPTY_POLICY, engineCaps, type ClientCommand, type Engine } from "@kecode/shared";
+import { EMPTY_POLICY, engineCaps, type ClientCommand, type Engine } from "@seework/shared";
 import { checkPickFolder, type NativePick } from "./nativeFolder.js";
 import { listDir } from "./dirs.js";
 import { clip } from "./log.js";

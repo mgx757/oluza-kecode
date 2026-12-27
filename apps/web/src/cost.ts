@@ -1,4 +1,4 @@
-import { ENGINES, type Engine, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type Engine, type SessionInfo } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 
 export const COST_UNAVAILABLE = "غير متوفر";

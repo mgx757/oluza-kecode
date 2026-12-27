@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
-import { ENGINE_SETUP_SCOPE, setCustomEngines, type ClientCommand, type EngineStatus } from "@kecode/shared";
+import { ENGINE_SETUP_SCOPE, setCustomEngines, type ClientCommand, type EngineStatus } from "@seework/shared";
 import { EngineCards } from "../src/EngineUi";
 import { SetupConfirm, setupResultText } from "../src/EngineSetupDialog";
 import { EngineSetupStore, canLoginInApp, commandUrls, setupActionFor, type SetupFlow } from "../src/engineSetupStore";

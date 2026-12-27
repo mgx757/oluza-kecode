@@ -13,33 +13,33 @@ const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 describe("أدوات تجربة إعادة الاتصال (وضع التطوير)", () => {
   it("dropConnection يقطع، وoffline يمنع إعادة الاتصال للمدة ثم يقطع، والتنظيف يشيلهم", () => {
     const calls: string[] = [];
-    const target: { __kecode?: Record<string, unknown> } = { __kecode: { other: 1 } };
+    const target: { __seework?: Record<string, unknown> } = { __seework: { other: 1 } };
     const remove = installDevConnectionTools(target as never, { drop: () => calls.push("drop"), block: (ms) => calls.push(`block:${ms}`) });
-    const tools = target.__kecode as unknown as { dropConnection(): string; offline(s: number): string; other: number };
+    const tools = target.__seework as unknown as { dropConnection(): string; offline(s: number): string; other: number };
     tools.dropConnection();
     tools.offline(5);
     expect(calls).toEqual(["drop", "block:5000", "drop"]);
     for (const bad of [0, -1, Number.NaN, Infinity, "5" as unknown as number]) expect(() => tools.offline(bad)).toThrow(TypeError);
     expect(tools.other).toBe(1);
     remove();
-    expect(target.__kecode).toEqual({ other: 1 });
+    expect(target.__seework).toEqual({ other: 1 });
   });
 
   it("ما تنعرض في build الإنتاج", async () => {
-    const outDir = mkdtempSync(path.join(os.tmpdir(), "kecode-web-prod-"));
+    const outDir = mkdtempSync(path.join(os.tmpdir(), "seework-web-prod-"));
     try {
       // عملية منفصلة بـ NODE_ENV=production مثل «pnpm build» (vitest يحط NODE_ENV=test فيطلع build تطوير)
       const viteBin = path.join(path.dirname(require.resolve("vite/package.json", { paths: [webRoot] })), "bin", "vite.js");
       execFileSync(process.execPath, [viteBin, "build", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"], { cwd: webRoot, env: { ...process.env, NODE_ENV: "production" }, stdio: "pipe" });
-      // sw.js (الـ service worker) فيه قائمة المسارات اللي ما تنكاش (منها /__kecode)، فينفحص لحاله تحت
+      // sw.js (الـ service worker) فيه قائمة المسارات اللي ما تنكاش (منها /__seework)، فينفحص لحاله تحت
       const files = readdirSync(outDir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\.(js|html)$/.test(f.name) && f.name !== "sw.js");
       const code = files.map((f) => readFileSync(path.join(f.parentPath, f.name), "utf8")).join("\n");
       // البناء فعلاً فيه كود الاتصال
       expect(code).toContain("resume");
       // نسخة إنتاج فعلاً (React بدون تحذيرات التطوير)
       expect(code).not.toContain("Each child in a list should have a unique");
-      // «/__kecode/token» مسار التوكن الموجود؛ الأداة نفسها (window.__kecode) ما تنعرض
-      expect(code.replaceAll("/__kecode/token", "")).not.toContain("__kecode");
+      // «/__seework/token» مسار التوكن الموجود؛ الأداة نفسها (window.__seework) ما تنعرض
+      expect(code.replaceAll("/__seework/token", "")).not.toContain("__seework");
       for (const needle of ["dropConnection", "offline(seconds)", "انقطع الاتصال فجأة"]) expect(code).not.toContain(needle);
       // معاينة نظام التصميم (/__design) للتطوير بس
       for (const needle of ["seework-design-preview", "/__design", "dp-swatch"]) expect(code).not.toContain(needle);
