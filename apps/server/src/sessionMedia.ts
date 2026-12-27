@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAX_MEDIA_BYTES, MEDIA_CHUNK_BYTES, STORED_MEDIA, mediaType, type MediaChunk, type ServerEvent } from "@kecode/shared";
+import { MAX_MEDIA_BYTES, MEDIA_CHUNK_BYTES, STORED_MEDIA, fileType, isSensitivePath, mediaType, type MediaChunk, type ServerEvent } from "@kecode/shared";
 import type { EngineMedia } from "./engines/types.js";
 import type { Session } from "./session.js";
 
 /**
  * صور وفيديوهات المحادثة. الواجهة تطلب الملف بأجزاء من نفس الاتصال الموثّق، فما فيه منفذ HTTP ثاني ولا رمز في رابط.
- * المسار يجي من نص الوكيل: ما ينقرأ إلا ملف نوعه صورة أو فيديو، ومكانه الحقيقي داخل مجلد الجلسة.
+ * المسار يجي من نص الوكيل: ما ينقرأ إلا ملف نوعه معروف (fileType) ومو من ملفات الأسرار، ومكانه الحقيقي داخل مجلد الجلسة.
  */
 
 /** أكبر صورة يحفظها Kecode من رد المحرّك نفسه، وأكثر عدد في الدور الواحد */
@@ -48,7 +48,7 @@ export function mediaRoots(s: Pick<Session, "cwd" | "workspace">): string[] {
  */
 export function resolveMedia(roots: string[], wanted: string): string | null {
   const local = toLocal(wanted);
-  if (!local || !mediaType(local)) return null;
+  if (!local || !fileType(local) || isSensitivePath(local)) return null;
   const candidates: string[] = [];
   for (const root of roots) {
     const abs = path.resolve(root, local);
@@ -60,7 +60,7 @@ export function resolveMedia(roots: string[], wanted: string): string | null {
   for (const file of new Set(candidates)) {
     try {
       const real = realpathSync.native(file);
-      if (!mediaType(real) || !roots.some((r) => existsSync(r) && within(realpathSync.native(r), real))) continue;
+      if (!fileType(real) || isSensitivePath(real) || !roots.some((r) => existsSync(r) && within(realpathSync.native(r), real))) continue;
       if (statSync(real).isFile()) return real;
     } catch {
       // ما هو موجود هنا
@@ -83,7 +83,7 @@ export function readMediaChunk(s: Pick<Session, "cwd" | "workspace" | "uploadsDi
     const data = Buffer.alloc(Math.min(MEDIA_CHUNK_BYTES, info.size - offset));
     fd = openSync(file, "r");
     const read = data.length ? readSync(fd, data, 0, data.length, offset) : 0;
-    return { offset, size: info.size, mime: mediaType(file)!.mime, rev: `${info.size}-${Math.round(info.mtimeMs)}`, data: data.toString("base64", 0, read) };
+    return { offset, size: info.size, mime: fileType(file)!.mime, rev: `${info.size}-${Math.round(info.mtimeMs)}`, data: data.toString("base64", 0, read) };
   } catch {
     return { error: "missing" };
   } finally {

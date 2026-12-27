@@ -73,8 +73,8 @@ export function SwChats(props: {
       <div className={`mx-auto w-full max-w-[880px] space-y-gutter-md ${phone ? "p-gutter-md" : "px-gutter-xl py-gutter-lg"}`}>
         <header className="flex items-center justify-between gap-gutter-md">
           <h1 className={`m-0 font-headline text-headline-md ${TS}`}>{L.chats}</h1>
-          <button type="button" onClick={props.onNew} className={`inline-flex shrink-0 items-center gap-gutter-xs ${phone ? "h-11" : "h-9"} px-gutter-md ${round} bg-light-primary dark:bg-dark-primary font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90`}>
-            <Ms n="add" className="text-[16px]" /> {L.newChat}
+          <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNew} className={`inline-flex shrink-0 items-center justify-center ${phone ? "size-11" : "size-9"} ${round} bg-light-primary dark:bg-dark-primary font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90`}>
+            <Ms n="add" className="text-[20px]" />
           </button>
         </header>
         <div className="flex flex-wrap items-center gap-gutter-sm">

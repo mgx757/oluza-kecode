@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DRAFT_BLOCK_PROMPT } from "../src/draftBlock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent } from "@kecode/shared";
 import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE, SANDBOX_SHELL_NOTICE } from "../src/engines/codex.js";
@@ -118,11 +119,11 @@ describe("Codex Reasoning Effort", () => {
     }
   });
 
-  it("بدون ذاكرة: ما نرسل developerInstructions", async () => {
+  it("بدون ذاكرة: developerInstructions فيها تعليمة مربع النص بس", async () => {
     const t = setup();
     await t.session.send("hello");
     await t.idleAfterTurn();
-    expect(t.requests("thread/start")[0].params).not.toHaveProperty("developerInstructions");
+    expect(t.requests("thread/start")[0].params.developerInstructions).toBe(DRAFT_BLOCK_PROMPT);
   });
 
   it("lists the available account models and switches on the next turn", async () => {
@@ -276,7 +277,7 @@ describe("CodexAdapter: دور كامل", () => {
       expect(init.params.capabilities).toEqual({ experimentalApi: false, requestAttestation: false });
       const [start] = t.requests("thread/start");
       // صندوق workspace-write وموافقة على كل شي، وبدون تغيير النموذج
-      expect(start.params).toEqual({ cwd: project, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "workspace-write" });
+      expect(start.params).toEqual({ cwd: project, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "workspace-write", developerInstructions: DRAFT_BLOCK_PROMPT });
       expect(t.requests("account/read")[0].params).toEqual({ refreshToken: false });
       expect(t.fake()[0].apiKeyEnv).toEqual([]);
     } finally {
@@ -451,7 +452,7 @@ describe("CodexAdapter: موت العملية والإيقاف والاستئن�
     await t.session.send("scenario:text");
     await t.idleAfterTurn();
     expect(t.requests("thread/start")).toEqual([]);
-    expect(t.requests("thread/resume")[0].params).toEqual({ threadId: "01a13ef0-0000-7000-8000-resume00001", cwd: project, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "workspace-write" });
+    expect(t.requests("thread/resume")[0].params).toEqual({ threadId: "01a13ef0-0000-7000-8000-resume00001", cwd: project, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "workspace-write", developerInstructions: DRAFT_BLOCK_PROMPT });
     // مجاميع الـ thread القديمة (90000) خط أساس، وما يُحسب إلا الدور الجديد
     expect(t.of("turn-done")[0].usage.inputTokens).toBeLessThan(90000);
   });

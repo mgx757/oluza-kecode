@@ -19,11 +19,12 @@ describe("سطر نقل السياق", () => {
     stubLang("ar");
     const html = renderToStaticMarkup(createElement(HandoffLine, { item: { kind: "handoff", key: "k", ...handoff } }));
     expect(html).toContain("<details");
-    expect(html).toContain("انتقل السياق من Codex إلى Grok Build (4 رسالة، ~1,234 حرف)");
+    expect(html).toMatch(/<summary>انتقل السياق إلى Grok Build<\/summary>/);
+    expect(html).toContain("من Codex. عدد الرسائل: 4، والحجم: ~1,234 حرف.");
     expect(html).toContain("المهمة: صفحة الدخول");
     expect(html).toContain("&lt;kecode_handoff from=&quot;codex&quot; to=&quot;grok&quot;&gt;");
     stubLang("en");
-    expect(renderToStaticMarkup(createElement(HandoffLine, { item: { kind: "handoff", key: "k", ...handoff, since: true } }))).toContain("Passed Grok Build what happened with Codex since it left");
+    expect(renderToStaticMarkup(createElement(HandoffLine, { item: { kind: "handoff", key: "k", ...handoff, since: true } }))).toContain("What happened with Codex since it left.");
   });
 
   it("فشل الاستئناف: سطر الفرق السابق يتعلّم «ما وصل» والكامل يظهر بعده، وبعد إعادة التحميل نفس الشي", () => {
@@ -34,8 +35,8 @@ describe("سطر نقل السياق", () => {
     expect((feed[1] as { superseded?: true }).superseded).toBeUndefined();
     stubLang("en");
     const html = renderToStaticMarkup(createElement(HandoffLine, { item: feed[0] as Extract<typeof feed[number], { kind: "handoff" }> }));
-    expect(html).toContain("Not delivered");
-    expect(html).toContain("Replaced by the full transfer");
+    expect(html).toContain("Context didn’t reach Grok Build");
+    expect(html).toContain("a full handoff replaced it");
   });
 
   it("إعادة تحميل المحادثة من السجل: سطر النقل يرجع بنصه، وحالة خروج الأمر ما لها سطر", () => {

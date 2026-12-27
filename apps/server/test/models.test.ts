@@ -15,6 +15,7 @@ const sdk = vi.hoisted(() => ({
   results: [] as Record<string, unknown>[],
   supported: 0,
   applyEffort: null as (() => Promise<void>) | null,
+  refuse: null as string | null,
 }));
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
@@ -32,6 +33,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
       interrupt: async () => {},
       setModel: async (m?: string) => {
         await new Promise((r) => setTimeout(r, 5));
+        if (sdk.refuse) throw new Error(sdk.refuse);
         sdk.trace.push(`setModel:${m ?? "default"}`);
       },
       applyFlagSettings: async () => sdk.applyEffort?.(),
@@ -40,6 +42,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
         return [
           { value: "default", displayName: "Default (recommended)", description: "Sonnet 5" },
           { value: "opus", displayName: "Opus", description: "الأقوى", resolvedModel: "claude-opus-5-5" },
+          { value: "fable", displayName: "Fable", description: "الأصعب · Requires usage credits", resolvedModel: "claude-fable-5-2" },
         ];
       },
     });
@@ -69,6 +72,33 @@ function host() {
 const usage = (inputTokens: number, outputTokens: number, costUSD: number, canonicalModel: string) => ({ inputTokens, outputTokens, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, webSearchRequests: 0, costUSD, contextWindow: 0, maxOutputTokens: 0, canonicalModel });
 
 describe("ClaudeAdapter: النموذج", () => {
+  it("النموذج المرفوض: المحادثة ترجع للي يشتغل ويوصل السبب، مو بصمت", async () => {
+    const { h, turns } = host();
+    const replaced: string[][] = [];
+    h.onModelReplaced = (m, t) => replaced.push([m, t]);
+    const a = new ClaudeAdapter();
+    a.start({ cwd: process.cwd(), uploadsDir: process.cwd(), log: scope("engine:claude"), model: "opus" }, h);
+    a.send("أول", []);
+    await vi.waitFor(() => expect(turns).toHaveLength(1));
+    try {
+      sdk.refuse = "API error: 429 Usage credits are required for this model · model not changed";
+      a.setModel("claude-fable-5-2");
+      a.send("ثاني", []);
+      await vi.waitFor(() => expect(turns).toHaveLength(2));
+      expect(replaced).toHaveLength(1);
+      expect(replaced[0]![0]).toBe("opus");
+      expect(replaced[0]![1]).toMatch(/Fable 5\.2 مدفوع وخارج اشتراكك.*Opus/);
+      sdk.refuse = "network down";
+      a.setModel("haiku");
+      a.send("ثالث", []);
+      await vi.waitFor(() => expect(turns).toHaveLength(3));
+      expect(replaced[1]![1]).not.toContain("مدفوع");
+    } finally {
+      sdk.refuse = null;
+      a.close();
+    }
+  });
+
   it("النموذج المختار يروح في خيارات query، والتغيير يطبّق بـ setModel قبل الرسالة الجاية بدون إعادة تشغيل", async () => {
     sdk.calls.length = 0;
     sdk.trace.length = 0;
@@ -87,7 +117,8 @@ describe("ClaudeAdapter: النموذج", () => {
     await vi.waitFor(() => expect(models).toHaveLength(1));
     expect(models[0]).toEqual([
       { value: "default", label: "Default (recommended)", description: "Sonnet 5" },
-      { value: "opus", label: "Opus", description: "الأقوى", resolved: "claude-opus-5-5" },
+      { value: "opus", label: "Opus 5.5", description: "الأقوى", resolved: "claude-opus-5-5" },
+      { value: "fable", label: "Fable 5.2", description: "الأصعب · Requires usage credits", paid: true, resolved: "claude-fable-5-2" },
     ]);
 
     // التغيير: setModel قبل الرسالة، ونفس العملية (ما في query ثاني)
@@ -114,7 +145,8 @@ describe("ClaudeAdapter: النموذج", () => {
     // نتيجة بدون تفصيل: نرجع للمجموع العام
     expect(turns[3].usage?.costUsd).toBe(999);
     a.close();
-    expect(sdk.supported).toBe(1);
+    // مرة لهذا الاختبار ومرة للي قبله
+    expect(sdk.supported).toBe(2);
   });
 
   it("تغيير النموذج والعملية مو شغّالة: ما في setModel، والتشغيل الجاي يبدأ بالنموذج الجديد", async () => {
@@ -232,6 +264,20 @@ describe("Session Reasoning Effort", () => {
       effortOptions: () => levels,
     });
   }
+
+  it("مستوى إعدادات الوكيل: يبدأ به ويروح مع تبديل المحرّك، وقيمة غلط تُتجاهل", async () => {
+    const a = adapter(["low", "high"]);
+    const session = new Session(process.cwd(), () => {}, "claude-code", a, { effort: "high" });
+    expect(a.options.effort).toBe("high");
+    const b = adapter(["low", "high"]);
+    await session.switchEngine("codex", b, undefined, {}, "low");
+    expect(b.options.effort).toBe("low");
+    await session.close();
+    const c = adapter(undefined);
+    const wrong = new Session(process.cwd(), () => {}, "claude-code", c, { effort: "huge" as ReasoningEffort });
+    expect(c.options.effort).toBeUndefined();
+    await wrong.close();
+  });
 
   it("validates all changes against the current model and persists the chosen effort", async () => {
     const store = new SessionStore(path.join(process.env.KECODE_DATA_DIR!, "effort-test"));

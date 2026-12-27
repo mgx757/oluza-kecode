@@ -133,7 +133,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
         ? { mode: "direct", originalDir: dir, git: false, scratch: true }
         : { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
     }
-    const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, planMode: cmd.planMode, siblings, ...projectOpts(engine) });
+    const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, effort: cmd.effort, planMode: cmd.planMode, siblings, ...projectOpts(engine) });
     // محاولة ثانية يبدأها المستخدم من اللوحة مو من الموعد، فما يحذفها التنظيف
     if (task?.schedule && !attempt) s.schedule = { id: task.schedule };
     addSession(s);
@@ -189,7 +189,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         const endpoint = await auth.endpointProblem(s.cwd);
         if (endpoint) throw markEngineFailure(new Error(endpoint));
       }
-      return s.switchEngine(cmd.engine, createAdapter(cmd.engine), cmd.model, projectOpts(cmd.engine));
+      return s.switchEngine(cmd.engine, createAdapter(cmd.engine), cmd.model, projectOpts(cmd.engine), cmd.effort);
     }
     case "prompt": {
       // steer: «وجّه الحين»؛ لو ما وصلت للدور ترجع للانتظار والتأكيد يقول queued

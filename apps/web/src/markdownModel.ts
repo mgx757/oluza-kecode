@@ -21,6 +21,34 @@ export type MdBlock =
 /** تداخل أعمق من كذا (قوائم داخل قوائم) ينعرض فقرة عادية */
 const MAX_DEPTH = 8;
 
+/** «وش فيه: …» أول السطر: عنوان قصير وبعده كلام. بخط عريض ينقبل أطول، وبدونه ثلاث كلمات بالكثير */
+const BOLD_LEAD = /^\*\*([^*\n]{2,48}?)\s*(?:[:：]\*\*|\*\*\s*[:：])\s+(\S.*)$/;
+const PLAIN_LEAD = /^(\p{L}[\p{L}\p{M}\p{N}]*(?: [\p{L}\p{M}\p{N}]+){0,2})[:：]\s+(\S.*)$/u;
+/** كلام أقصر من كذا يبقى مع عنوانه في سطر واحد */
+const MIN_LEAD_TEXT = 24;
+
+/** الفقرة مقسومة عند كل سطر يبدأ بعنوان قصير، فينعرض العنوان أكبر وكلامه تحته */
+export function leadParts(text: string): { label?: string; text: string }[] {
+  const out: { label?: string; text: string }[] = [];
+  for (const line of text.split("\n")) {
+    const m = BOLD_LEAD.exec(line) ?? PLAIN_LEAD.exec(line);
+    const last = out.at(-1);
+    if (m && m[2]!.length >= MIN_LEAD_TEXT) out.push({ label: m[1]!.trim(), text: m[2]! });
+    else if (last) last.text += `\n${line}`;
+    else out.push({ text: line });
+  }
+  return out;
+}
+
+/** وسم نطلبه من الوكيل للنص اللي كتبه عشان تستخدمه في مكان ثاني (draftBlock.ts في الخادم) */
+const DRAFT_LANG = /^draft$/i;
+const PLAIN_LANG = /^(?:|text|txt|plaintext)$/i;
+
+/** كتلة فيها نص للقراءة مو كود: ينعرض بخط عادي ويلتف. المخططات والأوامر والمخرجات تبقى كوداً */
+export const isDraftBlock = (lang: string, text: string): boolean =>
+  DRAFT_LANG.test(lang.trim()) ||
+  (PLAIN_LANG.test(lang.trim()) && /\p{Script=Arabic}{2,}\s+\p{Script=Arabic}{2,}\s+\p{Script=Arabic}{2,}/u.test(text) && !/[\u2500-\u257f{};=<>|\\]| {3,}|\t|^\s*[$>#]/mu.test(text));
+
 const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`]*)$/;
 const HEADING = /^ {0,3}(#{1,6})[ \t]+(\S.*)$/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;

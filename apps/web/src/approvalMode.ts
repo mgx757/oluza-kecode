@@ -1,11 +1,12 @@
-import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE, isApprovalMode, type ApprovalMode, type SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE, isApprovalMode, type ApprovalMode, type Engine, type SessionInfo } from "@kecode/shared";
+import { agentDefaults } from "./agentDefaults";
 import { lsGet, lsSet } from "./sessionUi";
 
 const ACK_KEY = "kecode.fullAccessAck";
 
-/** الوضع الافتراضي للجلسات الجديدة (من الإعدادات) */
-export function defaultApprovalMode(): ApprovalMode {
-  return DEFAULT_APPROVAL_MODE;
+/** الوضع الافتراضي للجلسات الجديدة (من إعدادات الوكيل) */
+export function defaultApprovalMode(engine?: Engine): ApprovalMode {
+  return (engine && agentDefaults(engine).mode) ?? DEFAULT_APPROVAL_MODE;
 }
 
 export const sessionMode = (s: Pick<SessionInfo, "approvalMode">): ApprovalMode =>

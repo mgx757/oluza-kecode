@@ -2,7 +2,8 @@
 /* المحادثة تبقى جنبه: له ثلاث أخماس العرض */
 .work:has(> .browser-panel) { flex-wrap: nowrap; }
 .work:has(> .browser-panel) > .chat { flex: 2 1 0; min-width: 320px; }
-.browser-panel { position: relative; flex: 3 1 0; min-width: 280px; min-height: 0; height: 100%; display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); background: var(--raised); }
+@media (max-width: 767px) { .work > .drag-bar { display: none; } }
+.browser-panel { position: relative; flex: var(--browser-size, 3 1 0); min-width: 280px; min-height: 0; height: 100%; display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); background: var(--raised); }
 .browser-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 .browser-address { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--canvas-inset); color: var(--ink); font: 400 13px/1 var(--mono, ui-monospace, monospace); text-align: left; }
 .browser-progress { height: 2px; flex: none; overflow: hidden; }

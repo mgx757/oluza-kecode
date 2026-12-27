@@ -27,11 +27,12 @@ const MENU_ICON = `text-[14px] ${TV}`;
 const baseName = (dir: string) => dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || dir;
 const fullDate = (t: number) => new Date(t).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
 
-function statusBadge(s: SessionInfo, lost: boolean): { text: string; cls: string } {
+/** بدون علامة لو خلص الرد عادي */
+function statusBadge(s: SessionInfo, lost: boolean): { text: string; cls: string } | null {
   if (lost) return { text: L.unavailable, cls: MUTED };
   if (s.status === "running") return { text: L.running, cls: OK };
   if (s.status === "awaiting-approval" || s.status === "awaiting-answer") return { text: L.awaitingApproval, cls: WARN };
-  return { text: L.completed, cls: MUTED };
+  return s.status === "error" || s.turnFailed ? { text: L.todayError, cls: WARN } : null;
 }
 
 export function SwProjectPage(props: {
@@ -150,7 +151,7 @@ export function ProjectChatRow(props: {
   const badge = props.note && !props.lost ? { text: props.note, cls: WARN } : statusBadge(s, props.lost);
   // ما تنحذف وهي تبدّل محرّكها أو فيه عملية على نسختها
   const deleteDisabled = !!s.workspaceOp || !!s.switchingEngine;
-  const statusChip = <span className={`shrink-0 rounded-sm px-gutter-sm py-0.5 font-label text-label-sm ${badge.cls}`}>{badge.text}</span>;
+  const statusChip = badge && <span className={`shrink-0 rounded-sm px-gutter-sm py-0.5 font-label text-label-sm ${badge.cls}`}>{badge.text}</span>;
   const lastActive = (
     <span className={`shrink-0 inline-flex items-center gap-gutter-xs font-label text-label-sm ${TV} ${props.phone ? "" : "min-w-[4.5rem] justify-end"}`} title={`${L.lastActive}: ${fullDate(s.lastActivity)}`}>
       <Ms n="schedule" className="text-[13px]" />

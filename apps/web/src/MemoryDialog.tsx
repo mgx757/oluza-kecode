@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 import type { ClientCommand, MemoryEntry, MemoryKind } from "@kecode/shared";
 import { Modal } from "./Modal";
-import { IconRename, IconTrash } from "./icons";
+import { Ms } from "./seework/Ms";
 import { composerText as tx, serverText } from "./composerLocale";
 import type { MemoryInfo } from "./useServer";
 
 /** أنواع الملاحظات اللي يكتبها المستخدم (الملخص يكتبه Kecode) */
 export const NOTE_KINDS = ["decision", "convention", "note"] as const satisfies readonly MemoryKind[];
 
+const KIND_ICON = { decision: "task_alt", convention: "checklist", note: "lightbulb", summary: "history" } as const satisfies Record<MemoryKind, string>;
+
 export const kindLabel = (kind: MemoryKind): string =>
-  kind === "decision" ? tx("قرار", "Decision") : kind === "convention" ? tx("عُرف", "Convention") : kind === "note" ? tx("ملاحظة", "Note") : tx("ملخص جلسة", "Session summary");
+  kind === "decision" ? tx("قرار", "Decision") : kind === "convention" ? tx("قاعدة", "Convention") : kind === "note" ? tx("ملاحظة", "Note") : tx("ملخص جلسة", "Session summary");
 
 const sectionTitle = (kind: MemoryKind): string =>
-  kind === "decision" ? tx("القرارات", "Decisions") : kind === "convention" ? tx("الأعراف", "Conventions") : kind === "note" ? tx("ملاحظات", "Notes") : tx("ملخصات الجلسات", "Session summaries");
+  kind === "decision" ? tx("القرارات", "Decisions") : kind === "convention" ? tx("القواعد", "Conventions") : kind === "note" ? tx("ملاحظات", "Notes") : tx("ملخصات الجلسات", "Session summaries");
 
 /** المدخلات مجمّعة بالنوع (القرارات أولاً، والملخصات آخراً) والأحدث أولاً في كل قسم، مع فلترة البحث */
 export function groupMemory(entries: readonly MemoryEntry[], query = ""): { kind: MemoryKind; items: MemoryEntry[] }[] {
@@ -26,7 +28,7 @@ export function groupMemory(entries: readonly MemoryEntry[], query = ""): { kind
 const formatDate = (at: number) => new Date(at).toLocaleString(document.documentElement.lang === "en" ? "en" : "ar", { dateStyle: "medium", timeStyle: "short" });
 
 /**
- * نافذة ذاكرة المشروع: عرض وإضافة وتعديل وحذف القرارات والأعراف والملاحظات، وملخصات الجلسات اللي يكتبها Kecode
+ * نافذة ذاكرة المشروع: عرض وإضافة وتعديل وحذف القرارات والقواعد والملاحظات، وملخصات الجلسات اللي يكتبها Kecode
  * بعد كل دور. كل هذا ينضاف لتعليمات المحرّك في كل جلسة جديدة على نفس المشروع.
  * draft = نص جاهز للإضافة (من زر «تذكّر هذا» على رد).
  */
@@ -57,19 +59,13 @@ export function MemoryDialog(props: {
   };
 
   return (
-    <Modal title={tx("ذاكرة المشروع", "Project memory")} onClose={props.onClose} className="memory-dialog">
+    <Modal title={props.scratch ? tx("ذاكرة المحادثة", "Chat memory") : tx("ذاكرة المشروع", "Project memory")} onClose={props.onClose} className="memory-dialog">
       <div className="modal-body">
         <p className="muted">
           {props.scratch
-            ? tx("ذاكرة مشتركة بين المحادثات السريعة. تنضاف لتعليمات المحرّك في كل محادثة جديدة.", "Shared by quick chats. It is added to the engine's instructions in every new chat.")
+            ? tx("تخص هذي المحادثة لحالها، وتبقى معها حتى لو بدّلت المحرّك.", "Belongs to this chat only, and stays with it even if you switch engines.")
             : tx("تنضاف لتعليمات أي محرّك في كل جلسة جديدة على هذا المشروع. تنحفظ في مجلد بيانات Kecode، مو في المستودع.", "Added to any engine's instructions in every new session on this project. Stored in Kecode's data folder, not in the repository.")}
         </p>
-        {props.memory?.dir && (
-          <p className="muted small-text">
-            <bdi dir="ltr" className="mono">{props.memory.dir}</bdi>
-          </p>
-        )}
-
         <form
           className="memory-add"
           onSubmit={(e) => {
@@ -77,30 +73,25 @@ export function MemoryDialog(props: {
             add();
           }}
         >
-          <label className="memory-kind">
-            {tx("النوع", "Type")}{" "}
-            <select value={kind} onChange={(e) => setKind(e.target.value as MemoryKind)}>
-              {NOTE_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {kindLabel(k)}
-                </option>
-              ))}
-            </select>
-          </label>
           <textarea
             dir="auto"
             rows={3}
             value={text}
             aria-label={tx("نص جديد للذاكرة", "New memory text")}
-            placeholder={tx("مثال: نستخدم pnpm فقط، والرسائل في الواجهة بالعربي.", "Example: we only use pnpm, and UI text is in Arabic.")}
+            placeholder={props.scratch ? tx("مثال: ردودك هنا بالعربي ومختصرة.", "Example: keep replies here short.") : tx("مثال: نستخدم pnpm فقط، والرسائل في الواجهة بالعربي.", "Example: we only use pnpm, and UI text is in Arabic.")}
             onChange={(e) => setText(e.target.value)}
           />
-          <div className="modal-actions">
-            <button type="submit" className="btn primary" disabled={offline || !text.trim()}>
-              {tx("أضف للذاكرة", "Add to memory")}
-            </button>
-            <button type="button" className="btn" disabled={offline} title={tx("يكتب ملخص هذي الجلسة الحين (يتحدّث تلقائياً بعد كل دور)", "Writes this session's summary now (it also updates after every turn)")} onClick={() => send({ type: "save-summary", sessionId })}>
-              {tx("احفظ ملخص الجلسة", "Save session summary")}
+          <div className="memory-add-row">
+            <div role="radiogroup" aria-label={tx("النوع", "Type")} className="memory-kinds">
+              {NOTE_KINDS.map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>
+                  <Ms n={KIND_ICON[k]} className="text-[18px]" />
+                  {kindLabel(k)}
+                </button>
+              ))}
+            </div>
+            <button type="submit" className="btn primary small" disabled={offline || !text.trim()}>
+              {tx("أضف", "Add")}
             </button>
           </div>
         </form>
@@ -120,7 +111,7 @@ export function MemoryDialog(props: {
 
         {groups.map((g) => (
           <section key={g.kind} aria-label={sectionTitle(g.kind)} className="memory-section">
-            <h3>{sectionTitle(g.kind)}</h3>
+            <h3><Ms n={KIND_ICON[g.kind]} className="text-[18px]" />{sectionTitle(g.kind)}<small>{g.items.length}</small></h3>
             <ul className="memory-list">
               {g.items.map((e) => (
                 <li key={e.id} className="memory-item">
@@ -153,10 +144,10 @@ export function MemoryDialog(props: {
                           {e.kind === "summary" && e.edited ? ` · ${tx("معدّل يدوياً", "edited by hand")}` : ""}
                         </span>
                         <button type="button" className="icon-btn small" aria-label={tx("تعديل", "Edit")} title={tx("تعديل", "Edit")} disabled={offline} onClick={() => setEditing({ id: e.id, text: e.text })}>
-                          <IconRename size={16} />
+                          <Ms n="edit" className="text-[18px]" />
                         </button>
                         <button type="button" className="icon-btn small" aria-label={tx("حذف", "Delete")} title={tx("حذف", "Delete")} disabled={offline} onClick={() => send({ type: "delete-memory", sessionId, id: e.id })}>
-                          <IconTrash size={16} />
+                          <Ms n="delete" className="text-[18px]" />
                         </button>
                       </div>
                     </>
@@ -166,6 +157,12 @@ export function MemoryDialog(props: {
             </ul>
           </section>
         ))}
+        <footer className="memory-foot">
+          <button type="button" className="btn small" disabled={offline} title={tx("يكتب ملخص هذي الجلسة الحين (يتحدّث تلقائياً بعد كل دور)", "Writes this session's summary now (it also updates after every turn)")} onClick={() => send({ type: "save-summary", sessionId })}>
+            {tx("احفظ ملخص الجلسة", "Save session summary")}
+          </button>
+          {props.memory?.dir && <bdi dir="ltr" className="mono muted small-text" title={props.memory.dir}>{props.memory.dir}</bdi>}
+        </footer>
       </div>
     </Modal>
   );

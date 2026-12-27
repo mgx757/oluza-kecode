@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { HistoryEvent, MemoryEntry, MemoryKind } from "@kecode/shared";
 import { MEMORY_KINDS, SHELL_TOOLS } from "@kecode/shared";
@@ -40,6 +40,10 @@ export function memoryScope(originalDir: string | null): string {
   return createHash("sha256").update(norm).digest("hex").slice(0, 24);
 }
 
+const CHAT_SCOPE = "chat-";
+/** محادثة خارج أي مشروع: ذاكرتها لها لحالها */
+export const chatMemoryScope = (sessionId: string) => `${CHAT_SCOPE}${sessionId}`;
+
 const fileFor = (scope: string) => path.join(memoryDir(), `${scope}.json`);
 
 const isEntry = (x: unknown): x is MemoryEntry => {
@@ -47,11 +51,16 @@ const isEntry = (x: unknown): x is MemoryEntry => {
   return !!e && typeof e.id === "string" && typeof e.text === "string" && typeof e.at === "number" && (MEMORY_KINDS as readonly string[]).includes(e.kind);
 };
 
+/** المحادثة انحذفت: ذاكرتها معها */
+export const removeChatMemory = (sessionId: string) => rmSync(fileFor(chatMemoryScope(sessionId)), { force: true });
+
 export function readMemory(scope: string): MemoryEntry[] {
   try {
     const raw = JSON.parse(readFileSync(fileFor(scope), "utf8")) as MemoryFile;
     return Array.isArray(raw.entries) ? raw.entries.filter(isEntry) : [];
-  } catch {
+  } catch (err) {
+    // كانت كل المحادثات السريعة تشترك في ملف واحد: كل محادثة تاخذ منه اللي انكتب فيها
+    if (scope.startsWith(CHAT_SCOPE) && (err as NodeJS.ErrnoException).code === "ENOENT") return readMemory(QUICK_CHATS_SCOPE).filter((e) => e.sessionId === scope.slice(CHAT_SCOPE.length));
     return [];
   }
 }

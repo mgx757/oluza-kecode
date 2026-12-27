@@ -2,7 +2,7 @@
  * مفاتيح الـ frontmatter اللي نخليها لما ننسخ سكلز المشروع وأوامره ووكلاءه للمجلد النظيف. أي مفتاح غيرها ينحذف.
  *
  * مستخرجة من مخططات Zod اللي يقرأ بها Claude Code الـ frontmatter (مع وصف كل مفتاح)، من claude.exe المضمّن
- * في @anthropic-ai/claude-agent-sdk 0.3.299 (Claude Code 2.1.299). sdk.d.ts ما فيه قائمة السكلز كاملة.
+ * في @anthropic-ai/claude-agent-sdk 0.3.299 (Claude Code 2.1.299)، وانقارنت أوصافها مع 0.3.358 (2.1.358): ما تغيّر معنى أي مفتاح مسموح. sdk.d.ts ما فيه قائمة السكلز كاملة.
  * القائمة «مسموح» مو «ممنوع»: مفتاح جديد يضيفه إصدار قادم ينحذف حتى نراجعه.
  *
  * انحذفت عن قصد (تعطي صلاحيات أو تشغّل أوامر أو خوادم): allowed-tools وhooks وshell وmcpServers وlspServers
@@ -12,7 +12,7 @@
  *
  * test/frontmatter-allowlist.test.ts يفشل لو تغيّر إصدار الـ SDK: راجع القائمة مع كل تحديث وحدّث الرقم هنا.
  */
-export const ALLOWLIST_SDK_VERSION = "0.3.299";
+export const ALLOWLIST_SDK_VERSION = "0.3.358";
 
 /** سكل (SKILL.md) أو أمر (.claude/commands/*.md): نفس المخطط في Claude Code */
 export const SKILL_KEYS: readonly string[] = [

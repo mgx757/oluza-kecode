@@ -1,9 +1,10 @@
 import { Fragment, memo, useContext, useMemo } from "react";
 import { mediaType } from "@kecode/shared";
 import { composerText as tx } from "./composerLocale";
-import { blockText, parseInline, parseMarkdown, replyDir, textDir, type Dir, type Inline, type MdBlock } from "./markdownModel";
+import { blockText, leadParts, parseInline, parseMarkdown, replyDir, textDir, type Dir, type Inline, type MdBlock } from "./markdownModel";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 import { inlineImage, localMedia } from "./media";
+import { ReplyBlock } from "./ReplyBlock";
 import { MediaRev, MediaScope, MediaView } from "./MediaView";
 
 /**
@@ -27,14 +28,19 @@ function Run({ text, dir }: { text: string; dir: Dir }) {
 function Block({ block: b, base }: { block: MdBlock; base: Dir }): React.ReactNode {
   switch (b.t) {
     case "p":
-      return <p dir={textDir(b.text, base)}><Inlines nodes={parseInline(b.text)} /></p>;
+      return <>{leadParts(b.text).map((x, i) => (
+        <Fragment key={i}>
+          {x.label && <p className="md-label" dir={textDir(x.label, base)}>{x.label}</p>}
+          <p className={x.label ? "md-label-text" : undefined} dir={textDir(x.text, base)}><Inlines nodes={parseInline(x.text)} /></p>
+        </Fragment>
+      ))}</>;
     case "h": {
       // عناوين الرد تحت عناوين الصفحة، وتبقى محاذية له حتى لو كلها إنجليزي
       const H = `h${Math.min(6, b.level + 2)}` as "h3";
       return <H className={`md-h md-h${Math.min(4, b.level)}`} dir={base}><Run text={b.text} dir={base} /></H>;
     }
     case "code":
-      return <pre className="code-block" dir="ltr" data-lang={b.lang || undefined}><code>{b.text}</code></pre>;
+      return <ReplyBlock lang={b.lang} text={b.text} />;
     case "hr":
       return <hr className="md-hr" />;
     case "quote": {

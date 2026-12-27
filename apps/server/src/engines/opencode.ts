@@ -681,14 +681,15 @@ export class OpenCodeAdapter implements EngineAdapter {
       // نقل السياق بعد تبديل المحرّك: قبل رسالة المستخدم مباشرة (أوامر OpenCode تبقى كما هي)
       const handoff = command ? "" : this.options.handoff?.() ?? "";
       if (handoff) text = `${handoff}\n\n${text}`;
-      const instructions = starting && this.options.projectTrusted?.() === true ? workspaceInstructions(this.options.cwd) : "";
+      const instructions = starting && !command && this.options.projectTrusted?.() === true ? workspaceInstructions(this.options.cwd) : "";
       const sent = this.instructionsSent;
       if (instructions && (sent?.sessionId !== sessionId || sent.text !== instructions)) {
         this.instructionsSent = { sessionId, text: instructions };
         text = `[Workspace instructions from AGENTS.md]\n${instructions}\n[End of workspace instructions]\n\n${text}`;
       }
       // ذاكرة المشروع من Kecode وCLAUDE.md (AGENTS.md فوق): مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
-      if (starting && this.memorySentTo !== sessionId) {
+      // الأمر (/review src) نصه معطيات له، فالتعليمات تنتظر أول رسالة عادية
+      if (starting && !command && this.memorySentTo !== sessionId) {
         this.memorySentTo = sessionId;
         const memory = this.options.memory?.() ?? "";
         if (memory) text = `[Kecode project memory]\n${memory}\n[End of project memory]\n\n${text}`;

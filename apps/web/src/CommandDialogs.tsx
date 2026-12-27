@@ -195,18 +195,16 @@ export function UsagePage(props: {
           </span>
           <button
             type="button"
-            className="icon-btn small push"
-            aria-label={props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
-            title={props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
+            className="btn push usage-refresh"
             disabled={props.loading}
             onClick={props.onRefresh}
           >
-            <IconRetry size={16} />
+            <IconRetry size={18} />
+            {props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
           </button>
         </div>
 
-        <section aria-labelledby="usage-plans" className="usage-sec">
-          <h3 id="usage-plans">{tx("حدود الخطة", "Plan limits")}</h3>
+        <section aria-label={tx("حدود الخطة", "Plan limits")} className="usage-sec">
           <div className="plan-card plan-card-merged">
             {engines.map((e) => (
               <EnginePlanSection key={e} engine={e} plan={r?.plans.find((p) => p.engine === e)} pending={!r || !!r.pending} now={now} />
@@ -215,7 +213,6 @@ export function UsagePage(props: {
               ? tx("ما فيه محرّك شغّال. جهّز واحد من صفحة الوكلاء.", "No engine is ready. Set one up on the Agents page.")
               : tx("جاري فحص المحرّكات…", "Checking engines…")}</p>}
           </div>
-          <p className="muted small-text">{tx("النوافذ كما يسميها كل محرّك. ما فيه حد «يومي» إلا لو المحرّك يبلّغ عنه.", "Windows are named as each engine names them. There's no “daily” limit unless the engine reports one.")}</p>
         </section>
 
         <section aria-labelledby="usage-activity" className="usage-sec">
@@ -292,7 +289,6 @@ export function UsagePage(props: {
             </table>
           </section>
         )}
-        <p className="muted small-text">{tx("النشاط من الجلسات الموجودة حالياً؛ الجلسات المحذوفة ما تُحسب. التوكنات = الإدخال والإخراج وكتابة الكاش؛ قراءات الكاش تنعرض لحالها عند تمرير المؤشر على الرقم. Codex ما يبلّغ عن التكلفة بالدولار (اشتراك).", "Activity comes from current sessions; deleted sessions aren't counted. Tokens = input, output and cache writes; cache reads show separately when you hover the number. Codex doesn't report cost in USD (subscription).")}</p>
       </div>
     </Modal>
   );

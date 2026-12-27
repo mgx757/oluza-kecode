@@ -33,7 +33,7 @@ describe("أذونات نافذة سطح المكتب", () => {
   it("الكاميرا وأي طلب فيه فيديو، وكل إذن ثاني: مرفوض", () => {
     for (const mediaTypes of [["video"], ["audio", "video"], [], undefined]) expect(request("media", { mediaTypes })).toBe(false);
     for (const mediaType of ["video", "unknown", undefined]) expect(check("media", { mediaType })).toBe(false);
-    for (const permission of ["geolocation", "clipboard-read", "display-capture", "midi", "midiSysex", "pointerLock", "fullscreen", "openExternal", "hid", "serial", "usb", "fileSystem", "unknown"]) {
+    for (const permission of ["geolocation", "clipboard-read", "display-capture", "midi", "midiSysex", "pointerLock", "openExternal", "hid", "serial", "usb", "fileSystem", "unknown"]) {
       expect(request(permission), permission).toBe(false);
       expect(check(permission), permission).toBe(false);
     }

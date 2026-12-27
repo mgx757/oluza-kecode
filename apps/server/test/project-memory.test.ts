@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -17,6 +17,8 @@ import {
   saveSummary,
   summarizeHistory,
   updateMemory,
+  chatMemoryScope,
+  removeChatMemory,
 } from "../src/projectMemory.js";
 import { startServer } from "../src/server.js";
 import { Session } from "../src/session.js";
@@ -196,9 +198,17 @@ describe("ذاكرة المشروع في الجلسة", () => {
     expect(readFileSync(path.join(dataDir, "memory", `${scope}.json`), "utf8")).toContain("pnpm");
   });
 
-  it("المحادثة السريعة تستخدم ذاكرة المحادثات السريعة", () => {
+  it("المحادثة خارج المشاريع ذاكرتها لها لحالها، وتاخذ ملاحظاتها من الملف المشترك القديم", () => {
     const s = new Session(projectDir, () => {}, "claude-code", new FakeAdapter(), { workspace: { mode: "direct", originalDir: projectDir, git: false, scratch: true } });
-    expect(s.memory).toEqual({ scope: QUICK_CHATS_SCOPE, dir: null });
+    expect(s.memory).toEqual({ scope: chatMemoryScope(s.id), dir: null });
+    const old = (id: string, sessionId: string) => ({ id, kind: "summary", text: `من ${sessionId}`, at: 1, sessionId });
+    mkdirSync(path.join(dataDir, "memory"), { recursive: true });
+    writeFileSync(path.join(dataDir, "memory", `${QUICK_CHATS_SCOPE}.json`), JSON.stringify({ entries: [old("1", s.id), old("2", "other")] }));
+    expect(readMemory(s.memory.scope).map((e) => e.id)).toEqual(["1"]);
+    writeFileSync(path.join(dataDir, "memory", `${s.memory.scope}.json`), JSON.stringify({ entries: [] }));
+    expect(readMemory(s.memory.scope)).toEqual([]);
+    removeChatMemory(s.id);
+    expect(existsSync(path.join(dataDir, "memory", `${s.memory.scope}.json`))).toBe(false);
   });
 });
 

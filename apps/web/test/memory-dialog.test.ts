@@ -44,10 +44,10 @@ describe("نافذة ذاكرة المشروع", () => {
   it("تعرض الأقسام والمدخلات وأزرار التعديل والحذف وملخص الجلسة، بالعربي وبالإنجليزي", () => {
     stubLang("ar");
     const ar = render();
-    for (const t of ["ذاكرة المشروع", "القرارات", "ملاحظات", "ملخصات الجلسات", "نستخدم pnpm فقط", "هذي الجلسة", "احفظ ملخص الجلسة", "أضف للذاكرة", "D:/proj"]) expect(ar).toContain(t);
+    for (const t of ["ذاكرة المشروع", "القرارات", "ملاحظات", "ملخصات الجلسات", "نستخدم pnpm فقط", "هذي الجلسة", "احفظ ملخص الجلسة", "أضف", "D:/proj"]) expect(ar).toContain(t);
     stubLang("en");
     const en = render();
-    for (const t of ["Project memory", "Decisions", "Notes", "Session summaries", "this session", "Save session summary", "Add to memory", "Search memory"]) expect(en).toContain(t);
+    for (const t of ["Project memory", "Decisions", "Notes", "Session summaries", "this session", "Save session summary", "Add", "Search memory"]) expect(en).toContain(t);
   });
 
   it("«تذكّر هذا» يعبّي النص، والذاكرة الفاضية والتحميل والخطأ لها رسائل، والانقطاع يعطّل الأزرار", () => {
@@ -55,10 +55,10 @@ describe("نافذة ذاكرة المشروع", () => {
     expect(render({ draft: "Use the v2 API" })).toContain(">Use the v2 API</textarea>");
     expect(render({ memory: undefined })).toContain("Loading…");
     expect(render({ memory: { dir: null, entries: [], at } })).toContain("Memory is empty.");
-    expect(render({ scratch: true, memory: { dir: null, entries: [], at } })).toContain("Shared by quick chats.");
+    expect(render({ scratch: true, memory: { dir: null, entries: [], at } })).toContain("Belongs to this chat only");
     expect(render({ memory: { dir: null, entries, error: "The text is empty.", at } })).toContain('role="alert">The text is empty.');
     const offline = render({ connected: false });
-    expect(offline).toMatch(/<button type="button" class="btn" disabled=""/);
+    expect(offline).toMatch(/<button type="button" class="btn small" disabled=""/);
   });
 
   it("/memory في قائمة الأوامر بوصف حسب اللغة", () => {

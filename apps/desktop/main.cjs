@@ -56,7 +56,7 @@ function serveFrontend(backendPort) {
       return new Response(request.method === "HEAD" ? null : contents, { headers: {
         "Content-Type": mime[path.extname(file)] ?? "application/octet-stream",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws://127.0.0.1:${backendPort}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`,
+        "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src blob:; font-src 'self'; connect-src 'self' ws://127.0.0.1:${backendPort}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`,
       } });
     } catch {
       return new Response(null, { status: 404 });
@@ -196,6 +196,8 @@ async function openWindow(style, bounds, { hidden = false } = {}) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // قارئ PDF حق Chromium، لملفات الوكيل داخل المحادثة
+      plugins: true,
       additionalArguments: [`--kecode-token=${backend.token}`, `--kecode-ws=ws://127.0.0.1:${backend.port}`, `--kecode-frameless=${frameless ? "1" : "0"}`, `--kecode-updater=${app.isPackaged && process.platform === "win32" ? "1" : "0"}`],
     },
   });

@@ -1,4 +1,5 @@
-import { ENGINES, type Engine, type HistoryEvent } from "@kecode/shared";
+import { ENGINES, isReasoningEffort, type Engine, type HistoryEvent, type ReasoningEffort } from "@kecode/shared";
+import { DRAFT_BLOCK_PROMPT } from "./draftBlock.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { EngineAdapter, ProjectLaunch } from "./engines/types.js";
 import { buildHandoff } from "./handoff.js";
@@ -17,7 +18,7 @@ import type { EngineState } from "./sessionTypes.js";
 import { projectSitesActive } from "./projectPolicy.js";
 import type { Session, SessionOptions } from "./session.js";
 
-export async function switchEngine(s: Session, engine: Engine, adapter: EngineAdapter, model: unknown, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">) {
+export async function switchEngine(s: Session, engine: Engine, adapter: EngineAdapter, model: unknown, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">, effort?: ReasoningEffort) {
   if (engine === s.engine) return;
   const blocked = s.unusable ?? s.workspaceOpBlock;
   if (blocked) throw new Error(blocked);
@@ -25,7 +26,7 @@ export async function switchEngine(s: Session, engine: Engine, adapter: EngineAd
     throw new Error("انتظر انتهاء العملية الحالية أو أوقفها قبل تبديل المحرّك.");
   }
   if (s.planning && !adapter.setPlanMode) throw new Error("المحرّك لا يدعم وضع التخطيط.");
-  const incoming = s.otherEngines[engine] ?? { model: normalizeModel(model) };
+  const incoming = s.otherEngines[engine] ?? { model: normalizeModel(model), ...(isReasoningEffort(effort) ? { effort } : {}) };
   const next = adapter.setEffort ? incoming : { ...incoming, effort: undefined };
   const engineLog = scope(engineSource(engine), { sessionId: s.id, engine });
   const outgoing = s.engine;
@@ -131,7 +132,7 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     planMode: s.planning, effort: state.effort, ...(state.model ? { model: state.model } : {}),
     ...(project.projectLaunch ? { project: () => s.adapter === adapter ? s.projectLaunch() : null } : {}),
     ...(project.projectTrusted ? { projectTrusted: () => s.adapter === adapter && s.projectTrusted() } : {}),
-    memory: () => (s.adapter === adapter ? [s.memoryText(), s.outputStyleFn()].filter(Boolean).join("\n\n") : ""),
+    memory: () => (s.adapter === adapter ? [s.memoryText(), s.outputStyleFn(), DRAFT_BLOCK_PROMPT].filter(Boolean).join("\n\n") : ""),
     handoff: () => (s.adapter === adapter ? s.takeHandoff() : ""),
     kecodeTools: () => (s.adapter === adapter ? kecodeToolsFor(s) : null),
     mcpServers: () => (s.adapter === adapter ? launchMcp() : []),

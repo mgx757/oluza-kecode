@@ -87,13 +87,19 @@ export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }
     <details className="msg notice handoff">
       <summary>
         {item.superseded
-          ? tx(`ما وصل ${to} اللي صار بعده مع ${from} (فشل استئناف جلسته)، واستُبدل بالنقل الكامل`, `Not delivered: what happened with ${from} since it left (${to} could not resume its session). Replaced by the full transfer`)
-          : item.since
-          ? tx(`انتقل لـ ${to} اللي صار بعده مع ${from} (${item.messages} رسالة، ~${size} حرف)`, `Passed ${to} what happened with ${from} since it left (${item.messages} messages, ~${size} chars)`)
-          : item.from === item.to
-          ? tx(`انتقل سياق المحادثة لـ ${to} في مشروعها الجديد (${item.messages} رسالة، ~${size} حرف)`, `Passed the conversation to ${to} in its new project (${item.messages} messages, ~${size} chars)`)
-          : tx(`انتقل السياق من ${from} إلى ${to} (${item.messages} رسالة، ~${size} حرف)`, `Context passed from ${from} to ${to} (${item.messages} messages, ~${size} chars)`)}
+          ? tx(`ما وصل السياق إلى ${to}، واستُبدل بالنقل الكامل`, `Context didn’t reach ${to}; a full handoff replaced it`)
+          : tx(`انتقل السياق إلى ${to}`, `Context passed to ${to}`)}
       </summary>
+      <p className="handoff-facts">
+        {item.superseded
+          ? tx(`فشل استئناف جلسة ${to}، فما وصله اللي صار بعده مع ${from}.`, `Resuming ${to}’s session failed, so it didn’t get what happened with ${from} since it left.`)
+          : item.since
+          ? tx(`اللي صار بعده مع ${from}.`, `What happened with ${from} since it left.`)
+          : item.from === item.to
+          ? tx("المحادثة انتقلت لمشروعها الجديد.", "The conversation moved to its new project.")
+          : tx(`من ${from}.`, `From ${from}.`)}
+        {" "}{tx(`عدد الرسائل: ${item.messages}، والحجم: ~${size} حرف.`, `Messages: ${item.messages}, size: ~${size} chars.`)}
+      </p>
       <pre className="handoff-text" dir="auto">{item.text}</pre>
     </details>
   );
@@ -102,7 +108,8 @@ export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }
 /** سطر «تغيّرت إعدادات الثقة» مع زر يعيد تشغيل المحرّك (الخادم يرفض لو الدور شغّال، والرد يطلع خطأ في المحادثة) */
 /** تبديلات المحرّك في لوحة «البيئة»: الأحدث أول */
 export function EngineSwitches({ feed }: { feed: FeedItem[] }) {
-  const items = feed.filter(isEngineSwitch).slice(-6).reverse();
+  // التنبيه «ينتقل السياق مع أول رسالة» يخلص دوره لما ينتقل السياق فعلاً
+  const items = feed.filter(isEngineSwitch).filter((it, i, all) => it.kind !== "notice" || all[i + 1]?.kind !== "handoff").slice(-6).reverse();
   if (!items.length) return null;
   return (
     <section className="env-switches" aria-label={tx("تبديل المحرّك", "Engine switches")}>
@@ -917,6 +924,26 @@ const QUESTION_STATE_TEXT: Record<Decision, [string, string]> = {
  * بطاقة سؤال من الوكيل (AskUserQuestion): كل الأسئلة في بطاقة وحدة. سؤال واحد باختيار واحد يُرسل بضغطة الخيار،
  * وغيره (متعدد، أو أكثر من سؤال، أو إجابة أخرى) بزر «إرسال». بعد الإجابة تنقفل وتعلّم المختار.
  */
+/** سؤال انتهى: السؤال وجوابه نص عادي في المحادثة، بدون بطاقة ولا الخيارات اللي ما اخترتها */
+function AnsweredQuestions({ item, drafts, sub, cardRef }: { item: Extract<FeedItem, { kind: "question" }>; drafts: Draft[]; sub: Engine | null | undefined; cardRef: React.Ref<HTMLElement> }) {
+  const answered = item.state === "approved";
+  return (
+    <article ref={cardRef} id={`card-${item.key}`} aria-label={tx("سؤال من الوكيل", "Question from the agent")} className="q-answered sw-bidi">
+      {sub && <div className={SW_LABEL}><SubAgentTag engine={sub} /></div>}
+      {item.questions.map((q, i) => {
+        const answer = [...(drafts[i]?.chosen ?? []), drafts[i]?.other ?? ""].filter((x) => x.trim()).join(tx("، ", ", "));
+        return (
+          <div key={i}>
+            <p className="q-answered-q" dir="auto">{q.question}</p>
+            {answered && <p className="q-answered-a" dir="auto">{answer || tx("بدون جواب", "No answer")}</p>}
+          </div>
+        );
+      })}
+      {!answered && <p className="q-answered-q" role="status">{tx(...QUESTION_STATE_TEXT[item.state])}</p>}
+    </article>
+  );
+}
+
 function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; sessionId: string; nav?: PendingNav; send: Send }) {
   const { item } = props;
   const pending = item.state === "pending";
@@ -995,12 +1022,12 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
                   </span>
                 );
                 return q.multiSelect ? (
-                  <label key={o.label} className={`${on ? SW_OPTION.on : SW_OPTION.off} cursor-pointer`}>
+                  <label key={o.label} className={`${on ? SW_OPTION.on : SW_OPTION.off} q-choice cursor-pointer`}>
                     <input type="checkbox" className="mt-[3px] size-[14px] shrink-0 accent-light-primary dark:accent-dark-primary" checked={on} onChange={() => update(qi, toggleOption(q, drafts[qi], o.label))} />
                     {text}
                   </label>
                 ) : (
-                  <button key={o.label} type="button" className={on ? SW_OPTION.on : SW_OPTION.off} aria-pressed={on} onClick={() => update(qi, toggleOption(q, drafts[qi], o.label), instant)}>
+                  <button key={o.label} type="button" className={`${on ? SW_OPTION.on : SW_OPTION.off} q-choice`} aria-pressed={on} onClick={() => update(qi, toggleOption(q, drafts[qi], o.label), instant)}>
                     <Ms n={on ? "check_circle" : "radio_button_unchecked"} className="mt-[2px] text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
                     {text}
                   </button>
@@ -1094,6 +1121,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
         </>
       );
     }
+    if (!pending) return <AnsweredQuestions item={item} drafts={shown} sub={sub} cardRef={ref} />;
     return (
       <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={`${SW_CARD} sw-bidi`} data-arming={pending && !armed ? "" : undefined}>
         <header className="flex items-center justify-between gap-gutter-sm">
@@ -1276,13 +1304,13 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 /** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
 export type ShellMode = "full" | "compact" | "hidden";
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** زر «إعادة المحاولة» تحت الخطأ */ onRetry?: () => void; /** إصدار الصور المكتوبة في الرد */ mediaRev?: string; /** فشل المحرّك في هذي الرسالة: علامة جنبها */ failure?: Extract<FeedItem, { kind: "error" }> | undefined }) {
+export function FeedEntry(props: { item: FeedItem; /** تنبيهات المحرّك على هذي الرسالة */ warnings?: string[] | undefined; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** زر «إعادة المحاولة» تحت الخطأ */ onRetry?: () => void; /** إصدار الصور المكتوبة في الرد */ mediaRev?: string; /** فشل المحرّك في هذي الرسالة: علامة جنبها */ failure?: Extract<FeedItem, { kind: "error" }> | undefined }) {
   const { item, sessionId, send } = props;
   const sw = useSeework();
   const worktree = !!props.worktree;
   switch (item.kind) {
     case "user":
-      if (sw) return <SwUserMessage item={item} running={props.running} failure={props.failure} engine={props.engine} onRetry={props.onRetry} onRewind={() => item.checkpoint && send({ type: "rewind-files", sessionId, checkpoint: item.checkpoint })} />;
+      if (sw) return <SwUserMessage item={item} running={props.running} failure={props.failure} warnings={props.warnings} engine={props.engine} onRetry={props.onRetry} onRewind={() => item.checkpoint && send({ type: "rewind-files", sessionId, checkpoint: item.checkpoint })} />;
       return (
         <div className={`msg user${item.steered ? " steered" : ""}`}>
           {item.from && <small className="msg-steered">{tx(`من وكيل محادثة «${item.from}»`, `From the agent of chat “${item.from}”`)}</small>}
@@ -1520,7 +1548,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
               {/* «إعادة المحاولة» تطلع تحت الخطأ نفسه (retryableError) */}
               {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
               {b.reply && props.onRemember && (
-                <button type="button" className="icon-btn small" aria-label={tx("تذكّر هذا", "Remember this")} title={tx("تذكّر هذا في ذاكرة المشروع", "Remember this in project memory")} onClick={() => props.onRemember?.(b.reply!)}>
+                <button type="button" className="icon-btn small" aria-label={tx("تذكّر هذا", "Remember this")} title={tx("تذكّر هذا في الذاكرة", "Remember this in memory")} onClick={() => props.onRemember?.(b.reply!)}>
                   <IconPin size={16} />
                 </button>
               )}
@@ -1536,6 +1564,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     const entry = (
       <FeedEntry
         failure={failure}
+        warnings={failures?.warnings.get(b.item.key)}
         key={b.item.key}
         item={b.item}
         sessionId={props.sessionId}
@@ -1598,11 +1627,11 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 /** شكل رسالة المستخدم؛ الرسالة اللي تنتظر دورها (Queue.tsx) بنفس الشكل */
 export const userBubble = (phone: boolean, artk: unknown) => `${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : artk ? "max-w-[78%] px-gutter-lg py-gutter-md rounded-2xl rounded-ss-sm shadow-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} ${artk ? "" : "rounded "}bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`;
 
-function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; running?: boolean; failure?: Extract<FeedItem, { kind: "error" }> | undefined; engine?: Engine; onRetry?: () => void; onRewind: () => void }) {
+function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; running?: boolean; failure?: Extract<FeedItem, { kind: "error" }> | undefined; warnings?: string[] | undefined; engine?: Engine; onRetry?: () => void; onRewind: () => void }) {
   const { item } = props;
   const phone = useMobile();
   const artk = useContext(ArtkUi);
-  const { failure } = props;
+  const { failure, warnings } = props;
   const [why, setWhy] = useState(false);
   const whyId = useId();
   return (
@@ -1632,8 +1661,14 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
           <Ms n="error" className="text-[20px]" />
         </button>
       )}
+      {!failure && warnings && (
+        <button type="button" className="msg-failed warn" aria-expanded={why} aria-controls={why ? whyId : undefined} title={tx("فيه تنبيه على هذي الرسالة. اضغط لتقراه.", "There’s a note about this message. Select to read it.")} aria-label={tx("تنبيه على هذي الرسالة: عرضه", "A note about this message: show it")} onClick={() => setWhy((v) => !v)}>
+          <Ms n="error" className="text-[20px]" />
+        </button>
+      )}
     </div>
-    {failure && why && <div id={whyId} className="msg-failed-why" role="status"><EngineErrorMessage message={failure.text} code={failure.errorCode} engine={props.engine} onRetry={props.onRetry} /></div>}
+    {failure && why && <div id={whyId} className="msg-failed-why" role="status"><EngineErrorMessage message={failure.text} code={failure.errorCode} engine={props.engine} onRetry={props.onRetry} />{warnings?.map((t) => <p key={t}>{serverText(t)}</p>)}</div>}
+    {!failure && warnings && why && <div id={whyId} className="msg-failed-why warn" role="status">{warnings.map((t) => <p key={t}>{serverText(t)}</p>)}</div>}
     </div>
   );
 }
