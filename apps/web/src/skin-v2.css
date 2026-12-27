@@ -1412,7 +1412,6 @@
 
 /* Clone dialog */
 .modal.clone-dialog { width: min(600px, 100%); }
-.clone-dialog .modal-body { display: flex; flex-direction: column; gap: 16px; }
 .clone-row { display: flex; gap: 8px; align-items: center; }
 .clone-row .input { flex: 1; min-width: 0; }
 .clone-row .btn { flex: none; gap: 6px; }

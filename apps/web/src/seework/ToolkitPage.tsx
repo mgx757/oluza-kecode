@@ -1,4 +1,4 @@
-/** مركز التخصيص: المهارات والوكلاء والأوامر وخوادم MCP والإضافات المركّبة للمحرّكات، للمستخدم وللمشروع المختار */
+/** صفحة «الإضافات»: المهارات والوكلاء والأوامر وخوادم MCP والإضافات المركّبة للمحرّكات، للمستخدم وللمشروع المختار */
 import { useCallback, useEffect, useState } from "react";
 import type { AppConnectorState, ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@seework/shared";
 import { isRemoteMode } from "../deviceAuth";

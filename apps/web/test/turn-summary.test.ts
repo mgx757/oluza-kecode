@@ -72,7 +72,7 @@ describe("ملخص الدور", () => {
     stubLang("en");
     const files = Array.from({ length: SUMMARY_FILES + 2 }, (_, i) => ({ path: `/p/f${i}.ts`, status: "modified" as const, added: 1, removed: 1 }));
     const html = renderToStaticMarkup(createElement(TurnSummaryCard, { summary: { files, commands: 0, rejected: 0, headline: "Fixed it." }, cwd: "/p" }));
-    for (const t of ["Turn summary", "Changed 10 files", "+10", "−10", "The agent said: ", "Fixed it.", "f0.ts", "and 2 more"]) expect(html).toContain(t);
+    for (const t of ["Replies summary", "Changed 10 files", "+10", "−10", "s reply: ", "Fixed it.", "f0.ts", "and 2 more"]) expect(html).toContain(t);
     expect(html).not.toContain("f9.ts");
     expect(html).not.toContain("/p/f0.ts</bdi>");
   });
@@ -89,7 +89,7 @@ describe("ملخص الدور", () => {
       { kind: "turn", key: "t2" },
     ];
     const html = renderToStaticMarkup(createElement(Feed, { feed, sessionId: "s", cwd: "/p", engine: "claude-code", worktree: false, running: false, send: () => {} }));
-    expect(html.match(/Turn summary/g)).toHaveLength(2); // aria-label + العنوان، لبطاقة وحدة
+    expect(html.match(/Replies summary/g)).toHaveLength(2); // aria-label + العنوان، لبطاقة وحدة
     expect(html).toContain("Changed 1 file");
   });
 });

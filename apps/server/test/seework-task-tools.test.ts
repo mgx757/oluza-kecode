@@ -6,7 +6,7 @@ import type { ApprovalMode, Engine, ServerEvent } from "@seework/shared";
 import { DelegationLock } from "../src/delegationLock.js";
 import { callSeeWorkTool, seeworkToolsFor } from "../src/seeworkTools.js";
 import { memoryScope } from "../src/projectMemory.js";
-import { readSchedules } from "../src/schedules.js";
+import { nextSlot, readSchedules } from "../src/schedules.js";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
 import { addTasks, MAX_TASKS, readTasks, updateTask } from "../src/tasks.js";
@@ -93,7 +93,44 @@ describe("add_tasks", () => {
   });
 });
 
+describe("set_reminder", () => {
+  it("بعد دقايق أو بوقت: مرة وحدة، بدون محرّك، وبطاقة في المحادثة", async () => {
+    const s = open();
+    const before = Date.now();
+    const r = await call(s, "set_reminder", { title: "زر بطان", in_minutes: 10 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Windows notification");
+    const [saved] = readSchedules(scope());
+    expect(saved).toMatchObject({ title: "زر بطان", remind: true, days: [], lang: "ar", catchUp: true });
+    const at = nextSlot(saved!, before)!;
+    expect(at - before).toBeGreaterThanOrEqual(10 * 60_000);
+    expect(at - before).toBeLessThan(11 * 60_000 + 1000);
+    expect(cards()).toMatchObject([{ tasks: [], schedule: { title: "زر بطان", remind: true, date: saved!.date } }]);
+    expect(changed).toBe(1);
+    // الوقت لحاله = الجاي
+    await call(s, "set_reminder", { title: "Drink water", time: "9:00" });
+    expect(nextSlot(readSchedules(scope())[1]!, before)! - before).toBeLessThanOrEqual(24 * 3_600_000);
+    await call(s, "set_reminder", { title: "Drink water", time: "09:00", days: ["friday"] });
+    expect(readSchedules(scope())[2]).toMatchObject({ days: [5], remind: true });
+    expect((await call(s, "set_reminder", { title: "drink  WATER", time: "09:00", days: ["friday"] })).text).toContain("nothing was added");
+  });
+
+  it("المدخلات الغلط ترجع خطأ", async () => {
+    const s = open();
+    for (const a of [{ in_minutes: 5 }, { title: "x" }, { title: "x", in_minutes: 0 }, { title: "x", in_minutes: 5, time: "09:00" }, { title: "x", time: "25:00" }, { title: "x", time: "09:00", date: "2020-01-01" }, { title: "x", time: "09:00", date: "2099-01-01", days: ["friday"] }, { title: "x", time: "09:00", days: ["someday"] }]) expect((await call(s, "set_reminder", a)).isError, JSON.stringify(a)).toBe(true);
+    expect(readSchedules(scope())).toEqual([]);
+  });
+});
+
 describe("schedule_task", () => {
+  it("مرة وحدة بتاريخ", async () => {
+    const s = open();
+    expect((await call(s, "schedule_task", { title: "Release", time: "09:00", date: "2099-03-04" })).text).toContain("once on 2099-03-04 at 09:00");
+    expect(readSchedules(scope())).toMatchObject([{ date: "2099-03-04", days: [] }]);
+    expect(readSchedules(scope())[0]).not.toHaveProperty("remind");
+    expect((await call(s, "schedule_task", { title: "x", time: "09:00", date: "2099-03-04", days: ["friday"] })).isError).toBe(true);
+  });
+
   it("كل يوم بشكل افتراضي، بمحرّك المحادثة ونموذجها، وبطاقة في المحادثة", async () => {
     const s = open({ model: "claude-haiku-5-5" });
     const r = await call(s, "schedule_task", { title: "حدّث المكتبات", detail: "pnpm update", time: "9:05" });
@@ -137,7 +174,7 @@ describe("schedule_task", () => {
 
 it("المحادثة السريعة بدون مشروع: مهامها ومواعيدها في لوحة «عام»", async () => {
   const names = (s: Session) => seeworkToolsFor(s)!.tools.map((t) => t.name);
-  expect(names(open())).toEqual(expect.arrayContaining(["add_tasks", "schedule_task"]));
+  expect(names(open())).toEqual(expect.arrayContaining(["add_tasks", "schedule_task", "set_reminder"]));
   const quick = open({ scratch: true });
   expect(names(quick)).toEqual(expect.arrayContaining(["add_tasks", "schedule_task"]));
   expect((await call(quick, "add_tasks", { tasks: [{ title: "زر بطان" }] })).text).toContain("general board");

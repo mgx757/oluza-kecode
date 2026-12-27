@@ -1,11 +1,13 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_MODEL } from "@seework/shared";
+import { DEFAULT_MODEL, localizeServerText } from "@seework/shared";
 import { summarizeTools } from "../src/chatModel";
 import { initLocale, LANG_KEY } from "../src/locale";
 import { localModel } from "../src/models";
-import { SettingsDialog } from "../src/Settings";
+import { SettingsDialog, TrustSection } from "../src/Settings";
+import { AddAgent } from "../src/seework/AddAgent";
+import { SwAgents } from "../src/seework/AgentsPage";
 import { relTime } from "../src/sidebarModel";
 
 const html = { lang: "ar", dir: "rtl" };
@@ -64,9 +66,19 @@ describe("لغة الواجهة", () => {
     expect(ar).toMatch(/name="lang" checked=""[^>]*\/>العربية/);
     english();
     const en = settings();
-    for (const text of ["Settings", "Appearance", "Alerts", "Approvals", "Trusted folders", "Engines", "No sessions yet."]) expect(en).toContain(text);
+    for (const text of ["Settings", "Appearance", "Alerts", "Approvals", "Engines", "No sessions yet."]) expect(en).toContain(text);
     expect(en).toMatch(/name="lang" checked=""[^>]*\/>English/);
     expect(en.replace(/العربية/g, "")).not.toMatch(/[؀-ۿ]/);
+  });
+
+  it("المجلدات الموثوقة: تنعرض لما يكون فيه مجلد، وبدونها ما يبقى قسم فاضي", () => {
+    const section = (entries: unknown[]) => renderToStaticMarkup(createElement(TrustSection, { list: { entries }, connected: true, send: () => true } as never));
+    expect(section([])).toBe("");
+    const one = section([{ root: "C:\\work\\demo", decision: "trusted", mcp: [] }]);
+    expect(one).toContain("C:\\work\\demo");
+    expect(one).toContain("إلغاء الثقة");
+    // العنوان لقارئ الشاشة بس
+    expect(one).toMatch(/<h3 id="set-trust" class="sr-only">/);
   });
 
   it("نصوص مبنية في النماذج تتبع اللغة: ملخص الأدوات، الوقت النسبي، والنموذج الافتراضي", () => {

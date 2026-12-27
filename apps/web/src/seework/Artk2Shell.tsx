@@ -119,11 +119,11 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
           const title = props.titleOf(s);
           const state = chatState(s);
           return (
-            <div key={s.id} onAuxClick={(e) => e.button === 1 && close(s.id)} onContextMenu={chatMenu.on(s)} className={`group relative h-9 flex items-center rounded-full ps-gutter-md ${renaming === s.id && !on ? "shrink-0 pe-gutter-md" : on ? "shrink-0 pe-1 bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `min-w-[6.5rem] pe-gutter-md ${MUTED} ${HOVER}`}`}>
+            <div key={s.id} onAuxClick={(e) => e.button === 1 && close(s.id)} onContextMenu={chatMenu.on(s)} className={`group relative h-9 flex items-center rounded-full ps-gutter-md shrink-0 w-44 ${renaming === s.id && !on ? "pe-gutter-md" : on ? "pe-1 bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `pe-1 ${MUTED} ${HOVER}`}`}>
               {renaming === s.id ? (
-                <RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(null)} className={`w-40 h-7 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} />
+                <RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(null)} className={`flex-1 min-w-0 h-7 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} />
               ) : (
-                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="h-full min-w-0 max-w-[13rem] flex items-center gap-gutter-sm">
+                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="h-full flex-1 min-w-0 flex items-center gap-gutter-sm">
                   <span className={`size-2 shrink-0 rounded-full ${DOT[state]}`} aria-hidden="true" />
                   <span className="truncate font-label text-label-lg"><bdi>{title}</bdi></span>
                   {state !== "idle" && <span className="sr-only">{stateLabel(state)}</span>}

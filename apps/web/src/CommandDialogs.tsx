@@ -11,7 +11,7 @@ import { engineName, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { EnginesInfo, FeedItem, UsagePageData } from "./useServer";
 import { EngineErrorMessage } from "./EngineErrorMessage";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 
 /** /help: كل الأوامر مع وصفها، مقسومة حسب المصدر */
 export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; loading: boolean; onClose: () => void }) {
@@ -73,15 +73,16 @@ function LimitRow({ limit, now }: { limit: PlanLimit; now: number }) {
   const p = limitPercents(limit.utilization);
   const level = limitLevel(limit.utilization);
   const countdown = resetCountdown(limit.resetsAt, now);
+  const label = serverText(limit.label);
   return (
     <li className={`limit-row lvl-${level}`}>
       <div className="limit-top">
-        <span className="limit-label">{limit.label}</span>
+        <span className="limit-label">{label}</span>
         <span className="limit-pct mono" dir="ltr">
           {p ? `${p.used}%` : "—"}
         </span>
       </div>
-      <span className="plan-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p?.used} aria-valuetext={p ? tx(`مستخدم ${p.used}٪، ${remainingLabel(limit.utilization)}`, `${p.used}% used, ${remainingLabel(limit.utilization)}`) : tx("غير معروف", "Unknown")} aria-label={limit.label}>
+      <span className="plan-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p?.used} aria-valuetext={p ? tx(`مستخدم ${p.used}٪، ${remainingLabel(limit.utilization)}`, `${p.used}% used, ${remainingLabel(limit.utilization)}`) : tx("غير معروف", "Unknown")} aria-label={label}>
         <i style={{ inlineSize: `${p?.used ?? 0}%` }} />
       </span>
       <div className="limit-foot muted small-text">
@@ -109,7 +110,7 @@ function EnginePlanSection({ engine, plan, pending, now }: { engine: Engine; pla
           <EngineErrorMessage message={plan.message} engine={engine} context={tx("تعذّر جلب حدود الخطة.", "Couldn’t load plan limits.")} />
         </div>
       ) : plan.state === "unavailable" ? (
-        <p className="plan-line muted">{plan.message}</p>
+        <p className="plan-line muted">{serverText(plan.message)}</p>
       ) : plan.limits.length === 0 ? (
         <p className="plan-line muted">{tx("المحرّك ما رجّع أي حد لخطتك.", "The engine returned no limits for your plan.")}</p>
       ) : (
@@ -123,7 +124,7 @@ function EnginePlanSection({ engine, plan, pending, now }: { engine: Engine; pla
             ? <div className="plan-line muted small-text" role="status">
                 <EngineErrorMessage message={plan.message} engine={engine} context={tx("تظهر آخر حدود معروفة بسبب تعذّر التحديث.", "The last known limits are shown because the refresh failed.")} />
               </div>
-            : <p className="plan-line muted small-text">{plan.message}</p>)}
+            : <p className="plan-line muted small-text">{serverText(plan.message)}</p>)}
         </>
       )}
     </section>

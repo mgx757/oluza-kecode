@@ -1,10 +1,11 @@
 import type { ProjectTask } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import type { ServerCtx } from "./serverContext.js";
+import type { Session } from "./session.js";
 import { handleStartSession } from "./serverSession.js";
-import { outcomeText, sessionActive, sessionOutcome } from "./sessionOutcome.js";
+import { endsWithQuestion, hasUnmerged, outcomeText, sessionActive, sessionOutcome } from "./sessionOutcome.js";
 import { boardAnchor, boardOf } from "./taskBoards.js";
-import { dropFailureLinks, failFollower, followersOf, readTasks, taskSessions } from "./tasks.js";
+import { dropFailureLinks, failFollower, followersOf, readTasks, taskSessions, updateTask } from "./tasks.js";
 
 /**
  * المهام المترابطة: مهمة تبدأ لحالها بعد ما تخلص اللي قبلها: اندمجت أو علّمها المستخدم «تمت»،
@@ -66,22 +67,25 @@ function previous(ctx: ServerCtx, scope: string, taskId: string) {
 
 const TICK_MS = 200;
 
-/** يراقب جلسات المهام اللي فيه مهمة تنتظر نجاحها أو فشلها */
+/** يراقب جلسات المهام: تكتمل المهمة لو نجحت وما بقى شي يندمج، وتبدأ اللي تنتظر نجاحها أو فشلها */
 export class TaskOutcomes {
   private readonly watching = new Set<string>();
+  /** فحوص النتيجة الشغّالة (git): الإيقاف ينتظرها، فما تبقى عملية بعد إغلاق الخادم */
+  private readonly checking = new Set<Promise<void>>();
   private stopped = false;
 
   /** quietMs: الفحوص التلقائية والإصلاح يبدون بعد الدور بلحظات، فننتظر الهدوء قبل الحكم */
   constructor(private readonly ctx: ServerCtx, private readonly quietMs = 1500) {}
 
-  stop() {
+  async stop(): Promise<void> {
     this.stopped = true;
+    await Promise.allSettled(this.checking);
   }
 
-  /** بعد دور أو فحوص: نشوف لو فيه مهمة تنتظر نتيجة هذي الجلسة */
+  /** بعد دور أو فحوص: المهمة خلصت؟ وفيه مهمة تنتظر نتيجتها؟ */
   watch(sessionId: string) {
     const s = this.ctx.sessions.get(sessionId);
-    if (!s || this.watching.has(sessionId) || !this.waiting(boardOf(s).scope, sessionId)) return;
+    if (!s || this.watching.has(sessionId) || !this.task(boardOf(s).scope, sessionId)) return;
     this.watching.add(sessionId);
     void this.run(sessionId)
       .catch((err) => log.error("تعذّر بدء المهام المربوطة", { sessionId, err }))
@@ -95,10 +99,9 @@ export class TaskOutcomes {
     if (first) for (const id of taskSessions(first)) this.watch(id);
   }
 
-  /** المهمة اللي هذي جلستها، لو فيه مهمة تنتظر نتيجتها */
-  private waiting(scope: string, sessionId: string): ProjectTask | undefined {
-    const task = readTasks(scope).find((t) => !t.doneAt && taskSessions(t).includes(sessionId));
-    return task && followersOf(scope, task.id).some((t) => t.after!.when && !t.after!.failed) ? task : undefined;
+  /** المهمة المفتوحة اللي هذي جلستها */
+  private task(scope: string, sessionId: string): ProjectTask | undefined {
+    return readTasks(scope).find((t) => !t.doneAt && taskSessions(t).includes(sessionId));
   }
 
   private async run(sessionId: string) {
@@ -109,12 +112,29 @@ export class TaskOutcomes {
       if (this.stopped || !s || s.closed) return;
       if (sessionActive(s)) quiet = Date.now();
     }
-    const { scope, dir } = this.ctx.sessions.get(sessionId)!.memory;
-    const task = this.waiting(scope, sessionId);
-    if (!task || !dir) return;
+    const work = this.check(sessionId);
+    this.checking.add(work);
+    await work.finally(() => this.checking.delete(work));
+  }
+
+  private async check(sessionId: string) {
+    const { scope, dir } = boardOf(this.ctx.sessions.get(sessionId)!);
+    const task = this.task(scope, sessionId);
+    if (!task) return;
     // محاولات متوازية: وحدة تنجح تكفي، والفشل لما تفشل كلها
-    const all = taskSessions(task).flatMap((id) => this.ctx.sessions.get(id) ?? []).map(sessionOutcome);
+    const sessions = taskSessions(task).flatMap((id) => this.ctx.sessions.get(id) ?? []);
+    const all = sessions.map(sessionOutcome);
     const outcome = all.includes("passed") ? "passed" : all.every((x) => x === "failed") ? "failed" : null;
     if (outcome) await startFollowers(this.ctx, scope, dir, task.id, followersOf(scope, task.id).filter((t) => t.after!.when === outcome && !t.after!.failed), false);
+    if (outcome === "passed") await this.complete(scope, dir, task.id, sessions);
+  }
+
+  /** نجحت وما بقى شي يندمج: تنتقل لـ «مكتملة» لحالها. اللي فيها تعديلات تكتمل بالدمج، والدمج بيد المستخدم */
+  private async complete(scope: string, dir: string, id: string, sessions: Session[]) {
+    for (const s of sessions) if (sessionActive(s) || endsWithQuestion(s) || (await hasUnmerged(s))) return;
+    // الفحص أخذ وقت: المهمة ممكن انحذفت أو تعلّمت «تمت»
+    if (this.stopped || !readTasks(scope).some((t) => t.id === id && !t.doneAt)) return;
+    announce(this.ctx, scope, dir, updateTask(scope, dir, id, { done: true }));
+    await taskFinished(this.ctx, scope, dir, id);
   }
 }

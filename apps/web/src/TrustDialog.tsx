@@ -70,7 +70,7 @@ export function HookRow(props: { hook: ProjectHook; checked: boolean; onChange: 
 const count = (n: number, one: [string, string], many: [string, string]) => (n === 1 ? tx(...one) : `${n} ${tx(...many)}`);
 
 /**
- * نافذة «الثقة بالمجلد»: تطلع قبل أول جلسة على مجلد فيه سكلز أو وكلاء أو أوامر أو خوادم MCP لـ Claude،
+ * نافذة «الثقة بالمجلد»: تطلع قبل أول جلسة على مجلد فيه Skills أو وكلاء أو أوامر أو خوادم MCP لـ Claude،
  * أو لما يكون موثوقاً وفيه خادم MCP جديد أو تغيّر أمره. كل خادم يحتاج موافقة لحاله (افتراضياً ما يشتغل).
  */
 export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision: TrustDecision, mcp: Record<string, boolean>, hooks?: Record<string, boolean>) => void; onClose: () => void; cloned?: boolean }) {
@@ -98,7 +98,7 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
     );
   }
   const parts = [
-    info.skills ? count(info.skills, ["سكل واحد", "one skill"], ["سكلز", "skills"]) : "",
+    info.skills ? count(info.skills, ["Skill واحد", "one skill"], ["Skills", "skills"]) : "",
     info.agents ? count(info.agents, ["وكيل واحد", "one agent"], ["وكلاء", "agents"]) : "",
     info.commands ? count(info.commands, ["أمر واحد", "one command"], ["أوامر", "commands"]) : "",
   ].filter(Boolean);
@@ -130,7 +130,7 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
             </ul>
           </>
         ) : (
-          <p className="muted">{tx("ما فيه الحين سكلز ولا وكلاء ولا أوامر ولا خوادم MCP لـ Claude. لو أضافها المستودع لاحقاً، ما تنحمّل إلا لو وثقت فيه.", "There are no Claude skills, agents, commands or MCP servers right now. If the repository adds them later, they only load if you trust it.")}</p>
+          <p className="muted">{tx("ما فيه الحين Skills ولا وكلاء ولا أوامر ولا خوادم MCP لـ Claude. لو أضافها المستودع لاحقاً، ما تنحمّل إلا لو وثقت فيه.", "There are no Claude skills, agents, commands or MCP servers right now. If the repository adds them later, they only load if you trust it.")}</p>
         )}
 
         {info.mcp.length > 0 && (
@@ -171,9 +171,9 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
           </span>
         </div>
         <ul className="trust-list muted small-text">
-          <li>{tx("الأوامر المضمّنة (!) في السكلز معطّلة في المجلدات الموثوقة.", "Inline commands (!) in skills are disabled in trusted folders.")}</li>
+          <li>{tx("الأوامر المضمّنة (!) في الـ Skills معطّلة في المجلدات الموثوقة.", "Inline commands (!) in skills are disabled in trusted folders.")}</li>
           {info.strippedKeys > 0 && <li>{tx(
-                `${info.strippedKeys === 1 ? "مفتاح واحد بينحذف" : `${info.strippedKeys} مفاتيح بتنحذف`} من frontmatter السكلز والوكلاء والأوامر (مثل allowed-tools وhooks)، لأنها تعطي صلاحيات أو تشغّل أوامر.`,
+                `${info.strippedKeys === 1 ? "مفتاح واحد بينحذف" : `${info.strippedKeys} مفاتيح بتنحذف`} من frontmatter الـ Skills والوكلاء والأوامر (مثل allowed-tools وhooks)، لأنها تعطي صلاحيات أو تشغّل أوامر.`,
                 `${info.strippedKeys === 1 ? "One key" : `${info.strippedKeys} keys`} will be removed from skill, agent and command frontmatter (such as allowed-tools and hooks), because they grant permissions or run commands.`,
               )}</li>}
           {!!info.unsupportedHooks && <li>{tx(`${info.unsupportedHooks} من الـ hooks نوعها ما يشغّله SeeWork.`, `${info.unsupportedHooks} of the hooks are a kind SeeWork doesn't run.`)}</li>}

@@ -2,20 +2,22 @@ import { randomUUID } from "node:crypto";
 import { ENGINES, type Engine } from "@seework/shared";
 import type { SeeWorkToolResult, SeeWorkToolSpec } from "./engines/types.js";
 import { redactSecrets } from "./log.js";
-import { nextSlot, readSchedules, saveSchedule } from "./schedules.js";
+import { localDate, nextSlot, readSchedules, saveSchedule } from "./schedules.js";
 import type { Session } from "./session.js";
 import { boardName, pickBoard } from "./agentApp.js";
 import { boardOf, isGeneral } from "./taskBoards.js";
 import { addTasks, MAX_TASK_TITLE, readTasks, taskSessions, TasksError } from "./tasks.js";
 
 /**
- * add_tasks وschedule_task: المستخدم يطلب مهمة أو موعداً في الدردشة، فتنضاف في صفحة المهام مباشرةً، ويعدّلها أو يحذفها من هناك.
+ * add_tasks وschedule_task وset_reminder: المستخدم يطلب مهمة أو موعداً في الدردشة، فتنضاف في صفحة المهام مباشرةً، ويعدّلها أو يحذفها من هناك.
  * - المهمة ما تبدأ لحالها. والمجدولة تبدأ وما فيه أحد يتابعها، فموافقاتها ما تتعدّى موافقات هذي المحادثة، وأقصاها «وصول جزئي».
+ * - التذكير إشعار بس (Windows)، بدون وكيل. بدونه كان الوكيل يسوي مهمة في Task Scheduler تفتح نوافذ أوامر.
  * - محادثة بدأتها جدولة ما تقدر تضيف جدولة: طلب مدسوس في ملف ما يكرّر نفسه.
  * - كل إضافة تطلع بطاقة في المحادثة (tasks-added) فيها اللي انضاف ورابط لصفحة المهام.
  */
 export const ADD_TASKS = "add_tasks";
 export const SCHEDULE_TASK = "schedule_task";
+export const SET_REMINDER = "set_reminder";
 
 const MAX_PER_CALL = 20;
 const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"] as const;
@@ -32,7 +34,7 @@ export const taskToolSpecs = (s: Session): SeeWorkToolSpec[] => [
     name: ADD_TASKS,
     description: [
       "Add tasks to the Tasks page in SeeWork. They are saved for later: the user starts, edits or deletes them there.",
-      "When the user asks to add a task (\"add a task\", \"add two tasks: ...\", \"put this on the board\", \"remind me to do this later\", \"أضف مهمة\", \"ضيف لي مهمة\", \"سجّل مهمة\"), call this right away, before reading files. What follows describes the task to save, not work to do now, so don't start on it unless the user also asks for that.",
+      "When the user asks to add a task (\"add a task\", \"add two tasks: ...\", \"put this on the board\", \"أضف مهمة\", \"ضيف لي مهمة\", \"سجّل مهمة\"), call this right away, before reading files. What follows describes the task to save, not work to do now, so don't start on it unless the user also asks for that.",
       NOT_THE_PROJECT,
       WHEN,
       "Don't use it to track your own steps.",
@@ -63,11 +65,11 @@ export const taskToolSpecs = (s: Session): SeeWorkToolSpec[] => [
   {
     name: SCHEDULE_TASK,
     description: [
-      "Schedule a task that repeats on chosen days at a set time in this project. At each time SeeWork opens a new chat and starts the work by itself, if it is running. The user edits, pauses or deletes it on the Tasks page.",
+      "Schedule work for an agent at a set time in this project: repeating on chosen days, or once on a date. At each time SeeWork opens a new chat and starts the work by itself, if it is running. The user edits, pauses or deletes it on the Tasks page.",
       "When the user asks for something to happen regularly (\"every night update the packages\", \"each Sunday at 9 check the links\", \"جدول لي مهمة\", \"مهمة مجدولة كل يوم الساعة 12 صباحاً\", \"كل يوم الساعة 9\"), call this right away instead of doing it now or using a scheduling tool of your own.",
       NOT_THE_PROJECT,
       WHEN,
-      "It always repeats: for something to do once, use add_tasks and tell the user it won't start by itself. If the user didn't give a time, ask for it.",
+      "To run it once instead, pass date. If the user only wants to be reminded or notified, use set_reminder. If the user didn't give a time, ask for it.",
     ].join(" "),
     inputSchema: {
       type: "object",
@@ -77,10 +79,35 @@ export const taskToolSpecs = (s: Session): SeeWorkToolSpec[] => [
         detail: { type: "string", description: DETAIL },
         time: { type: "string", description: "Local time on the user's computer, 24-hour HH:MM. Keep the minutes the user said: \"9 ونص\" or half past nine in the morning is 09:30, \"9 وربع\" is 09:15, \"9 إلا ربع\" is 08:45." },
         days: { type: "array", items: { type: "string", description: "A day of the week.", enum: DAYS }, description: "Days it runs. Leave out for every day." },
+        date: { type: "string", description: "YYYY-MM-DD, only for work that runs once. Don't combine with days." },
         engine: { type: "string", enum: ENGINES.filter((e) => e.available).map((e) => e.id), description: "Optional: the engine that does the work. Defaults to this chat's engine." },
         catch_up: { type: "boolean", description: "Run as soon as SeeWork opens if the time passed while it was closed. Default false." },
       },
       required: ["title", "time"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: SET_REMINDER,
+    description: [
+      "Remind the user with a Windows notification at a set time, once or on repeating days. No agent runs and no window opens; the user can snooze it there.",
+      "When the user asks to be reminded, alerted or notified (\"remind me at 5 to call Ahmad\", \"remind me in 10 minutes\", \"every day at 9 remind me to drink water\", \"ذكرني الساعة 5\", \"ذكرني بعد 10 دقايق\", \"نبهني كل يوم\", \"مهمة مجدولة بتذكير\"), call this right away.",
+      "Never build reminders yourself with schtasks, Register-ScheduledTask, PowerShell, cmd, msg, a script, a background process or a scheduling tool of your own: those open console windows on the user's screen and SeeWork can't manage them.",
+      WHEN,
+      "Give in_minutes, or time with an optional date (once), or time with days (repeats). Time alone means the next time the clock shows it. If the user gave no time, ask for it.",
+    ].join(" "),
+    inputSchema: {
+      type: "object",
+      properties: {
+        project: { type: "string", description: where(s) },
+        title: { type: "string", description: `What to remind the user of, in their language, up to ${MAX_TASK_TITLE} characters. Write only the thing itself, such as "Call Ahmad" or "اتصل على أحمد".` },
+        detail: { type: "string", description: "Optional second line in the notification, one short sentence." },
+        in_minutes: { type: "number", description: "Minutes from now, for \"in 10 minutes\" or \"after two hours\"." },
+        time: { type: "string", description: "Local time on the user's computer, 24-hour HH:MM." },
+        date: { type: "string", description: "YYYY-MM-DD, for a reminder on one later day." },
+        days: { type: "array", items: { type: "string", description: "A day of the week.", enum: DAYS }, description: "Only for a repeating reminder: the days it repeats. For every day, list all seven." },
+      },
+      required: ["title"],
       additionalProperties: false,
     },
   },
@@ -95,6 +122,17 @@ const localTime = (at: number) => {
   const d = new Date(at);
   return `${DAYS[d.getDay()]} ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+
+const STARTED_BY_SCHEDULE = "This chat was started by a schedule, so it can't create another one. Tell the user, who can add it on the Tasks page.";
+const byScheduled = (s: Session, scope: string) => !!s.schedule || readTasks(scope).some((t) => t.schedule && taskSessions(t).includes(s.id));
+const clock = (v: unknown) => (typeof v === "string" ? v.trim().replace(/^(\d):/, "0$1:") : "");
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** أيام مسماة ← أرقامها، أو null لو فيها اسم غلط */
+function dayNumbers(v: unknown): number[] | null {
+  const named = Array.isArray(v) ? v.map((d) => DAYS.indexOf(String(d).trim().toLowerCase() as (typeof DAYS)[number])) : [-1];
+  return named.includes(-1) ? null : [...new Set(named)].sort();
+}
 
 export function addTasksTool(s: Session, args: Record<string, unknown>): SeeWorkToolResult {
   const board = pickBoard(s, args.project);
@@ -130,25 +168,84 @@ export function addTasksTool(s: Session, args: Record<string, unknown>): SeeWork
   }
 }
 
+/** «every day» أو أسماء الأيام أو «once on …» */
+export const whenText = (x: { days: number[]; date?: string }) => (x.date ? `once on ${x.date}` : x.days.length === 7 ? "every day" : x.days.map((d) => DAYS[d]).join(", "));
+
+const MAX_AHEAD_MIN = 366 * 24 * 60;
+
+export function setReminderTool(s: Session, args: Record<string, unknown>, now = Date.now()): SeeWorkToolResult {
+  const board = pickBoard(s, args.project);
+  if (typeof board === "string") return fail(board);
+  const { scope, dir } = board;
+  if (byScheduled(s, scope)) return fail(STARTED_BY_SCHEDULE);
+  const title = text(args.title);
+  if (!title) return fail("title is required.");
+  let time = clock(args.time);
+  let date: string | undefined = text(args.date) || undefined;
+  let days: number[] = [];
+  const repeats = args.days !== undefined && !(Array.isArray(args.days) && !args.days.length);
+  if (args.in_minutes !== undefined) {
+    const mins = Number(args.in_minutes);
+    if (!Number.isFinite(mins) || mins <= 0 || mins > MAX_AHEAD_MIN) return fail("in_minutes must be a number of minutes from now, more than 0.");
+    if (repeats || time || date) return fail("Pass in_minutes alone, or time with date or days.");
+    // المواعيد بالدقيقة: نقرّب لفوق، فما يطلع قبل وقته
+    const due = new Date(Math.ceil((now + mins * 60_000) / 60_000) * 60_000);
+    time = `${pad(due.getHours())}:${pad(due.getMinutes())}`;
+    date = localDate(due.getTime());
+  } else {
+    if (!CLOCK.test(time)) return fail("Give in_minutes, or time as HH:MM in 24-hour format, for example 09:00 or 21:30.");
+    if (repeats) {
+      if (date) return fail("Pass either date (once) or days (repeats), not both.");
+      const named = dayNumbers(args.days);
+      if (!named) return fail(`days must be a list of: ${DAYS.join(", ")}.`);
+      days = named;
+    } else if (!date) {
+      date = localDate(nextSlot({ time, days: [0, 1, 2, 3, 4, 5, 6] }, now)!);
+    }
+  }
+  const short = norm(title.slice(0, MAX_TASK_TITLE));
+  if (readSchedules(scope).some((x) => x.remind && !x.paused && norm(x.title) === short && x.time === time && x.date === date && x.days.join() === days.join())) return ok("The same reminder is already set; nothing was added.");
+  try {
+    const lang = /[\u0600-\u06FF]/.test(title) ? "ar" : "en";
+    // catchUp: لو التطبيق كان مقفول وقتها، يطلع أول ما ينفتح
+    const saved = saveSchedule(scope, dir, { title, detail: text(args.detail), remind: true, engine: s.engine, approvalMode: "ask", lang, time, days, ...(date ? { date } : {}), catchUp: true }, now).at(-1)!;
+    const next = nextSlot(saved, now);
+    s.log.info("أضاف الوكيل تذكير من المحادثة", { data: { once: !!date } });
+    s.publish({ type: "tasks-added", sessionId: s.id, id: randomUUID(), tasks: [], schedule: { id: saved.id, title: saved.title, time, days, ...(date ? { date } : {}), remind: true, engine: saved.engine, approvalMode: saved.approvalMode } });
+    s.delegationDeps?.tasksChanged?.(board, s);
+    return ok([
+      `Reminder set: "${saved.title}", ${whenText(saved)} at ${time} (this computer's time).`,
+      ...(next ? [`It is ${localTime(now)} now; it shows at ${localTime(next)}.`] : []),
+      "It shows as a Windows notification while SeeWork is running, also from the tray. If SeeWork is closed then, it shows when SeeWork next opens. The user sees a card with this and can edit or delete it on the Tasks page. Confirm briefly with the time; don't set up anything else.",
+    ].join("\n"));
+  } catch (err) {
+    if (err instanceof TasksError) return fail(err.message);
+    throw err;
+  }
+}
+
 export function scheduleTaskTool(s: Session, args: Record<string, unknown>, now = Date.now()): SeeWorkToolResult {
   const board = pickBoard(s, args.project);
   if (typeof board === "string") return fail(board);
   const { scope, dir } = board;
-  if (s.schedule || readTasks(scope).some((t) => t.schedule && taskSessions(t).includes(s.id))) return fail("This chat was started by a schedule, so it can't create another one. Tell the user, who can add it on the Tasks page.");
+  if (byScheduled(s, scope)) return fail(STARTED_BY_SCHEDULE);
   const title = text(args.title);
   if (!title) return fail("title is required.");
-  const time = typeof args.time === "string" ? args.time.trim().replace(/^(\d):/, "0$1:") : "";
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return fail("time must be HH:MM in 24-hour format, for example 09:00 or 21:30.");
+  const time = clock(args.time);
+  const date = text(args.date) || undefined;
+  if (!CLOCK.test(time)) return fail("time must be HH:MM in 24-hour format, for example 09:00 or 21:30.");
   let days = [0, 1, 2, 3, 4, 5, 6];
   if (args.days !== undefined && !(Array.isArray(args.days) && !args.days.length)) {
-    const named = Array.isArray(args.days) ? args.days.map((d) => DAYS.indexOf(String(d).trim().toLowerCase() as (typeof DAYS)[number])) : [-1];
-    if (named.includes(-1)) return fail(`days must be a list of: ${DAYS.join(", ")}.`);
-    days = [...new Set(named)].sort();
+    if (date) return fail("Pass either date (once) or days (repeats), not both.");
+    const named = dayNumbers(args.days);
+    if (!named) return fail(`days must be a list of: ${DAYS.join(", ")}.`);
+    days = named;
   }
+  if (date) days = [];
   const engine = (typeof args.engine === "string" && args.engine ? args.engine : s.engine) as Engine;
   const ready = s.delegationDeps?.readyEngines() ?? [];
   if (engine !== s.engine && !ready.includes(engine)) return fail(`That engine isn't ready on this computer. Ready: ${[...new Set([s.engine, ...ready])].join(", ")}.`);
-  const same = (x: { title: string; time: string; days: number[] }) => norm(x.title) === norm(title.slice(0, MAX_TASK_TITLE)) && x.time === time && x.days.join() === days.join();
+  const same = (x: { title: string; time: string; days: number[]; date?: string; remind?: true }) => !x.remind && norm(x.title) === norm(title.slice(0, MAX_TASK_TITLE)) && x.time === time && x.date === date && x.days.join() === days.join();
   if (readSchedules(scope).some(same)) return ok("The same schedule is already on the Tasks page; nothing was added.");
   try {
     const saved = saveSchedule(scope, dir, {
@@ -160,14 +257,15 @@ export function scheduleTaskTool(s: Session, args: Record<string, unknown>, now 
       lang: /[\u0600-\u06FF]/.test(title) ? "ar" : "en",
       time,
       days,
+      ...(date ? { date } : {}),
       ...(args.catch_up === true ? { catchUp: true } : {}),
     }, now).at(-1)!;
     const next = nextSlot(saved, now);
     s.log.info("أضاف الوكيل مهمة مجدولة من المحادثة", { data: { days: days.length, engine, approvals: saved.approvalMode } });
-    s.publish({ type: "tasks-added", sessionId: s.id, id: randomUUID(), tasks: [], schedule: { id: saved.id, title: saved.title, time, days, engine, approvalMode: saved.approvalMode } });
+    s.publish({ type: "tasks-added", sessionId: s.id, id: randomUUID(), tasks: [], schedule: { id: saved.id, title: saved.title, time, days, ...(date ? { date } : {}), engine, approvalMode: saved.approvalMode } });
     s.delegationDeps?.tasksChanged?.(board, s);
     return ok([
-      `Scheduled "${saved.title}": ${days.length === 7 ? "every day" : days.map((d) => DAYS[d]).join(", ")} at ${time} (this computer's time), with ${ENGINES.find((e) => e.id === engine)?.label ?? engine}.`,
+      `Scheduled "${saved.title}": ${whenText({ days, date })} at ${time} (this computer's time), with ${ENGINES.find((e) => e.id === engine)?.label ?? engine}.`,
       ...(next ? [`Next run: ${localTime(next)}. It is ${localTime(now)} now.`] : []),
       saved.approvalMode === "ask" ? "Approvals: asks before every edit and command, so each run waits for the user." : "Approvals: partial access, like the user's own choice in this chat; risky commands still ask.",
       "SeeWork must be open and the computer awake at that time. The user sees a card with this and can edit, pause or delete it on the Tasks page. Confirm briefly with the days, time and approvals.",

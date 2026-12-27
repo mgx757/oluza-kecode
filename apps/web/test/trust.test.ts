@@ -26,12 +26,12 @@ const render = (i: ProjectTrustInfo) => renderToStaticMarkup(createElement(Trust
 describe("نافذة الثقة بالمجلد", () => {
   it("تعرض العدد والخوادم بأوامرها، وسطر الأوامر المضمّنة وعدد المفاتيح المحذوفة، والزرين", () => {
     const html = render(info());
-    expect(html).toContain("3 سكلز، وكيل واحد، 2 أوامر");
+    expect(html).toContain("3 Skills، وكيل واحد، 2 أوامر");
     expect(html).toContain("node db.js");
     expect(html).toContain("https://example.com/mcp");
     expect(html).toContain("TOKEN");
     expect(html).toContain("تغيّر أمره بعد موافقتك");
-    expect(html).toContain("الأوامر المضمّنة (!) في السكلز معطّلة في المجلدات الموثوقة.");
+    expect(html).toContain("الأوامر المضمّنة (!) في الـ Skills معطّلة في المجلدات الموثوقة.");
     expect(html).toContain("4 مفاتيح بتنحذف");
     expect(html).toContain("أثق بهذا المجلد");
     expect(html).toContain("افتح بدون إعدادات المشروع");

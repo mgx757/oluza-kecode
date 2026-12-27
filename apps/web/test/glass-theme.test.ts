@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { applyGlass, glassActive, SOLID_QUERIES, type GlassEnv } from "../src/seework/glass";
+import { ARTK2_PALETTES, DEFAULT_ARTK2_PALETTE } from "../src/seework/artk2Palettes";
 import { L } from "../src/seework/strings";
 
 const src = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
@@ -126,7 +127,7 @@ const THEMES = [
 ].map((t) => ({ ...t, vars: Object.fromEntries(VARS.map((v) => [v, skinVar(t.skin, v)])) }));
 
 /** ARTK2 (بأنماطه) وARTK4 يغيّرون ألوان الزجاج والنص في ملفاتهم: نفس الفحص بألوانهم */
-const DESIGN_THEMES = ["artk2", "artk2:ocean", "artk2:amber", "artk2:indigo", "artk4"].flatMap((design) => {
+const DESIGN_THEMES = ["artk2", ...ARTK2_PALETTES.filter((p) => p.id !== DEFAULT_ARTK2_PALETTE).map((p) => `artk2:${p.id}`), "artk4"].flatMap((design) => {
   const [base, pal] = design.split(":");
   const sheet = readFileSync(path.join(src, "seework", `${pal ? "artk2-palettes" : design}.css`), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const root = `:root[data-design="${base}"][data-skin="seework"]${pal ? `[data-palette="${pal}"]` : ""}`;

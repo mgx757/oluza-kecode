@@ -75,7 +75,7 @@ export function RemoteSection(props: { connected: boolean; send: Send; /** ال�
   return (
     <section aria-labelledby="set-remote" className="field remote-settings">
       <h3 id="set-remote" className={props.titled ? "sr-only" : undefined}>{tx("الوصول البعيد", "Remote access")}</h3>
-      <p className="muted">{tx("افتح SeeWork من جوالك عبر Tailscale، بتشفير وبجهاز مربوط بس. متوقف افتراضياً.", "Open SeeWork from your phone over Tailscale, encrypted and only from linked devices. Off by default.")}</p>
+      <p className="muted">{tx("افتح SeeWork من جوالك عبر Tailscale.", "Open SeeWork from your phone over Tailscale.")}</p>
       <label className="check-row">
         <input type="checkbox" checked={!!s?.enabled} disabled={off || busy} onChange={(e) => props.send({ type: e.target.checked ? "remote-enable" : "remote-disable" })} />
         {tx("السماح بالوصول من الأجهزة المربوطة", "Allow access from linked devices")}
@@ -106,10 +106,9 @@ export function RemoteSection(props: { connected: boolean; send: Send; /** ال�
           {pairing?.lockedUntil && <p className="form-error">{tx("الربط مقفول مؤقتاً بعد محاولات فاشلة.", "Linking is temporarily locked after failed attempts.")}</p>}
         </>
       )}
-      <h4>{tx("الأجهزة المربوطة", "Linked devices")}</h4>
-      {!s?.devices.length ? (
-        <p className="muted">{tx("ما فيه أجهزة مربوطة.", "No linked devices.")}</p>
-      ) : (
+      {!!s?.devices.length && (
+        <>
+        <h4>{tx("الأجهزة المربوطة", "Linked devices")}</h4>
         <ul className="remote-devices">
           {s.devices.map((d) => (
             <li key={d.id}>
@@ -125,16 +124,8 @@ export function RemoteSection(props: { connected: boolean; send: Send; /** ال�
             </li>
           ))}
         </ul>
+        </>
       )}
-      <details className="remote-notes">
-        <summary>{tx("وش يحمي ووش ما يحمي", "What this protects and what it doesn't")}</summary>
-        <ul>
-          <li>{tx("الجوال المربوط وهو مفتوح يقدر يوافق على كل شي يطلبه الوكيل. قفل الجوال ضروري، ولو ضاع اسحب صلاحيته من هنا فوراً.", "An unlocked linked phone can approve anything the agent asks. Keep your phone locked, and if you lose it, revoke it here at once.")}</li>
-          <li>{tx("أي جهاز في الـ tailnet يوصل للمنفذ، والمصادقة بمفتاح الجهاز هي الحماية. ننصح بقاعدة ACL في Tailscale تحصر المنفذ على أجهزتك.", "Any device on your tailnet can reach the port; device-key authentication is what protects it. We recommend a Tailscale ACL rule limiting the port to your own devices.")}</li>
-          <li>{tx("شهادة Tailscale تنكتب في سجلات Certificate Transparency العامة: اسم الجهاز واسم الـ tailnet يصيرون معروفين.", "The Tailscale certificate is published in public Certificate Transparency logs, so the machine and tailnet names become public.")}</li>
-          <li>{tx("الإعدادات الأمنية (الوصول الكامل، الثقة، المحرّكات، الطرفية، هذا القسم) ما تتغيّر إلا من هذا الكمبيوتر.", "Security settings (full access, trust, engines, the terminal, this section) can only be changed on this computer.")}</li>
-        </ul>
-      </details>
       {confirmRevoke && (
         <Modal title={tx("سحب صلاحية الجهاز", "Revoke device")} onClose={() => setConfirmRevoke(null)}>
           <p>{tx(`«${confirmRevoke.name}» ينقطع فوراً وما يقدر يتصل مرة ثانية إلا بربط جديد.`, `“${confirmRevoke.name}” is disconnected at once and can't connect again without being linked again.`)}</p>

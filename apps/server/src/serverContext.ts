@@ -1,4 +1,4 @@
-import type { Engine, EnginePlan, ServerEvent } from "@seework/shared";
+import type { Engine, EnginePlan, Reminder, ServerEvent } from "@seework/shared";
 import type { ClaudeAuth } from "./claudeAuth.js";
 import type { CustomAcpAgents } from "./engines/acp-custom.js";
 import type { EngineAdapter } from "./engines/index.js";
@@ -37,6 +37,8 @@ export interface ServerCtx {
   preferences: PreferencesStore;
   planCache: Map<Engine, EnginePlan>;
   enginePlan: (engine: Engine) => Promise<EnginePlan>;
+  /** يعرض تذكير وصل موعده: إشعار ويندوز، والجوالات، والواجهة */
+  remind: (r: Reminder) => void;
   /** «شغّلها الحين» لمهمة مجدولة */
   runSchedule: (scope: string, dir: string, id: unknown) => Promise<void>;
   /** انربطت مهمة: اللي قبلها ممكن تكون خلصت شغلها */

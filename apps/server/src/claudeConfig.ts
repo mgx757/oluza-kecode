@@ -11,7 +11,7 @@ import { scope } from "./log.js";
 /**
  * مجلد إعدادات Claude الخاص بـ SeeWork (CLAUDE_CONFIG_DIR)، منفصل عن ~/.claude اللي تستخدمه الطرفية وClaude Desktop:
  * - تسجيل الدخول والخروج والجلسات والإعدادات هنا ما تأثر على أي Claude Code ثاني، ولا العكس.
- * - ~/.claude للقراءة فقط: ننسخ منه السكلز والوكلاء والأوامر والقواعد وCLAUDE.md (لو المستخدم ما طفّاها)، وملف محادثة
+ * - ~/.claude للقراءة فقط: ننسخ منه الـ Skills والوكلاء والأوامر والقواعد وCLAUDE.md (لو المستخدم ما طفّاها)، وملف محادثة
  *   جلسة قديمة من SeeWork لما تُستأنف أول مرة.
  * - ما ننسخ أبداً بيانات الدخول (نسختين من نفس refresh token تبطل وحدة منهم الثانية)، ولا settings.json ولا ‎.claude.json
  *   (قواعد allow وhooks وخوادم MCP).
@@ -108,7 +108,7 @@ export function ownClaudeEnv(source: NodeJS.ProcessEnv): Record<string, string |
   return env;
 }
 
-// ------------------------------------------------------------------ نسخ السكلز والوكلاء وCLAUDE.md
+// ------------------------------------------------------------------ نسخ الـ Skills والوكلاء وCLAUDE.md
 
 /** المجلدات اللي ننسخها من ~/.claude (غيرها ما ينلمس) */
 const COPIED_DIRS = ["skills", "agents", "commands", "rules"];
@@ -140,7 +140,7 @@ function readManifest(dir: string): Manifest {
   }
 }
 
-/** كل ملفات عنصر (يتبع الروابط: السكلز غالباً روابط)؛ null = تعدى الحد */
+/** كل ملفات عنصر (يتبع الروابط: الـ Skills غالباً روابط)؛ null = تعدى الحد */
 function filesOf(root: string, rel: string): string[] | null {
   const out: string[] = [];
   let bytes = 0;
@@ -275,9 +275,9 @@ export function syncClaudeConfig(share: boolean): void {
     }
     if (!changed) return;
     atomicWriteFileSync(path.join(dest, MANIFEST), JSON.stringify({ v: 1, files }));
-    log.info("حُدّثت نسخة السكلز والوكلاء وCLAUDE.md في مجلد Claude الخاص بـ SeeWork", { data: { changed, files: Object.keys(files).length } });
+    log.info("حُدّثت نسخة الـ Skills والوكلاء وCLAUDE.md في مجلد Claude الخاص بـ SeeWork", { data: { changed, files: Object.keys(files).length } });
   } catch (err) {
-    log.warn("تعذّر تحديث نسخة السكلز والوكلاء وCLAUDE.md", { err });
+    log.warn("تعذّر تحديث نسخة الـ Skills والوكلاء وCLAUDE.md", { err });
   }
 }
 

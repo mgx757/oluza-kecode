@@ -112,7 +112,7 @@ export function SwSettings(props: {
                 </Row>
               )}
               {props.design === "artk2" && (
-                <Row title={L.artk2Palette} setting="palette">
+                <Row title={L.artk2Palette} setting="palette" stacked>
                   <PaletteSwatches />
                 </Row>
               )}
@@ -154,7 +154,7 @@ export function SwSettings(props: {
           <Panel id="sw-set-security" title={L.securityAndPermissions}>
             <Legacy>
               <DefaultPolicy mode={defaultApprovalMode()} />
-              <div className={`border-t ${BOV} pt-gutter-md`}>
+              <div className={`border-t ${BOV} pt-gutter-md empty:hidden`}>
                 <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
               </div>
             </Legacy>
@@ -214,9 +214,9 @@ function Panel(props: { id: string; title: string; children: ReactNode }) {
   );
 }
 
-function Row(props: { title: string; setting?: string; children: ReactNode }) {
+function Row(props: { title: string; setting?: string; /** المحتوى تحت العنوان بعرض البطاقة */ stacked?: boolean; children: ReactNode }) {
   return (
-    <div data-setting={props.setting} className="p-gutter-md flex items-center justify-between gap-gutter-md">
+    <div data-setting={props.setting} className={`p-gutter-md ${props.stacked ? "space-y-gutter-sm" : "flex items-center justify-between gap-gutter-md"}`}>
       <p className={`font-label text-label-lg ${TS}`}>{props.title}</p>
       {props.children}
     </div>

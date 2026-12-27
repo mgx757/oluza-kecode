@@ -13,6 +13,7 @@ import { Ms } from "./Ms";
 import { serverText } from "../composerLocale";
 import { isActiveSession } from "../sidebarModel";
 import { L } from "./strings";
+import { AddAgent, type AddAgentProps } from "./AddAgent";
 import { AgentSettings } from "./AgentSettings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
@@ -32,13 +33,15 @@ export function SwAgents(props: {
   connected: boolean;
   modelsOf: (engine: Engine) => ModelChoice[];
   onRecheck: () => void;
-  onAddAgent: () => void;
+  acpAgents: AddAgentProps["acpAgents"];
+  send: AddAgentProps["send"];
   /** الوكيل المفتوحة إعداداته */
   openFor: Engine | null;
   onOpen: (engine: Engine | null) => void;
   accountOf: (engine: Engine) => ReactNode;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [adding, setAdding] = useState(false);
   const { openFor, onOpen: setOpenFor } = props;
   const agents = ENGINES.filter((e) => e.available).map((e) => {
     const st = props.engines?.statuses.find((x) => x.engine === e.id);
@@ -48,7 +51,8 @@ export function SwAgents(props: {
   });
   const chosen = agents.find((a) => a.e.id === openFor);
   const count = (f: Filter) => agents.filter((a) => f === "all" || (f === "on") === a.on).length;
-  const shown = agents.filter((a) => filter === "all" || (filter === "on") === a.on);
+  // المتصل أول؛ وداخل كل مجموعة الترتيب المعتاد
+  const shown = agents.filter((a) => filter === "all" || (filter === "on") === a.on).sort((a, b) => Number(b.on) - Number(a.on));
   const tab = (f: Filter, label: string) => (
     <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={filter === f ? `rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-md py-gutter-xs font-label text-label-sm ${TS}` : `rounded-sm px-gutter-md py-gutter-xs font-label text-label-sm ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>{label} ({count(f)})</button>
   );
@@ -66,7 +70,7 @@ export function SwAgents(props: {
             <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
               <Ms n="refresh" className={`text-[16px]${props.checking ? " animate-spin" : ""}`} />
             </button>
-            <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={props.onAddAgent} className={`inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary ${HV}`}>
+            <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={() => setAdding(true)} className={`inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary ${HV}`}>
               <Ms n="add" className="text-[16px]" />
             </button>
           </div>
@@ -105,6 +109,7 @@ export function SwAgents(props: {
         </section>
 
       </div>
+      {adding && <AddAgent engines={props.engines} acpAgents={props.acpAgents} connected={props.connected} send={props.send} onClose={() => setAdding(false)} />}
       {chosen && (
         <AgentSettings
           key={chosen.e.id}

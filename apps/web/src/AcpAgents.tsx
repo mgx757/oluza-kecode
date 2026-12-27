@@ -14,10 +14,18 @@ export interface AcpAgentsState {
  * «إضافة وكيل ACP» في إدارة المحرّكات: أي وكيل يتكلم ACP على stdio ينضاف بالاسم والأمر والوسائط ومتغيرات بيئة اختيارية.
  * ينحفظ في مجلد بيانات SeeWork ويطلع في قائمة المحرّكات. الأمر يحتاج تأكيداً صريحاً عند الإضافة وعند أي تغيير.
  */
-export function AcpAgentsSection(props: { state: AcpAgentsState | null; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
+export function AcpAgentsSection(props: {
+  state: AcpAgentsState | null;
+  connected: boolean;
+  send: (cmd: ClientCommand) => boolean;
+  /** نموذج الإضافة لحاله بدون القائمة (نافذة «إضافة وكيل») */
+  adding?: boolean;
+  onCancel?: () => void;
+  onAdded?: () => void;
+}) {
   const agents = props.state?.agents ?? [];
   /** null = النموذج مقفل، "" = إضافة، غيره = تعديل الوكيل بهذا المعرّف */
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(props.adding ? "" : null);
   const [form, setForm] = useState<AcpAgentForm>(emptyAgentForm);
   const [confirming, setConfirming] = useState(false);
   const [waiting, setWaiting] = useState<number | null>(null);
@@ -32,8 +40,10 @@ export function AcpAgentsSection(props: { state: AcpAgentsState | null; connecte
     if (props.state.error) {
       setError(props.state.error);
       setConfirming(false);
-    } else if (props.state.savedId) close();
-    else return;
+    } else if (props.state.savedId) {
+      if (props.adding) props.onAdded?.();
+      else close();
+    } else return;
     setWaiting(null);
   }, [props.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -44,6 +54,7 @@ export function AcpAgentsSection(props: { state: AcpAgentsState | null; connecte
     setError(null);
   };
   function close() {
+    if (props.adding) return props.onCancel?.();
     setEditing(null);
     setConfirming(false);
     setError(null);
@@ -57,23 +68,23 @@ export function AcpAgentsSection(props: { state: AcpAgentsState | null; connecte
   const setEnv = (i: number, patch: Partial<AcpAgentForm["env"][number]>) => setForm((f) => ({ ...f, env: f.env.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
 
   return (
-    <section aria-labelledby="set-acp" className="field">
-      <div className="row">
+    <section aria-labelledby={props.adding ? undefined : "set-acp"} className="field">
+      {!props.adding && <div className="row">
         <h3 id="set-acp">{tx("وكلاء ACP المضافة", "Added ACP agents")}</h3>
         {editing === null && (
           <button type="button" className="btn small push" disabled={offline} onClick={() => open()}>
             {tx("إضافة وكيل ACP", "Add ACP agent")}
           </button>
         )}
-      </div>
+      </div>}
       <p className="muted small-text">
         {tx(
-          "أي وكيل يدعم Agent Client Protocol على stdio. ينحفظ في مجلد بيانات SeeWork (مو في المشروع)، ويشتغل بدون shell: الأمر ملف تنفيذي، وكل وسيط يوصل كما كتبته. ملفات .cmd و.bat تشتغل عن طريق cmd.exe فوسائطها حروف وأرقام و _ . : - فقط (وإلا استخدم .exe أو node مع ملف .js)، و.ps1 غير مقبولة.",
-          "Any agent that speaks the Agent Client Protocol over stdio. Saved in SeeWork's data folder (not in the project) and run without a shell: the command is an executable, and each argument is passed exactly as written. .cmd and .bat files run through cmd.exe, so their arguments may only use letters, digits and _ . : - (otherwise use an .exe, or node with a .js file); .ps1 is not accepted.",
+          "أي وكيل يدعم Agent Client Protocol على stdio. يتم حفظه في مجلد بيانات SeeWork.",
+          "Any agent that speaks the Agent Client Protocol over stdio. It is saved in SeeWork's data folder.",
         )}
       </p>
 
-      {agents.length > 0 && (
+      {!props.adding && agents.length > 0 && (
         <ul className="trust-entries">
           {agents.map((a) => (
             <li key={a.id} className="box">
