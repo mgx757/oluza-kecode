@@ -14,13 +14,13 @@ describe("صفحة التخصيص", () => {
   });
 
   it("التعديل أيقونة باسمها، وبدون «لكل المشاريع»", () => {
-    const html = renderToStaticMarkup(createElement(SwToolkit, { data: { items: [item({ name: "mine" })] }, projects: [], connected: true, send: () => {} }));
+    const html = renderToStaticMarkup(createElement(SwToolkit, { data: { items: [item({ name: "mine" })] }, projects: [], connected: true, send: () => {}, start: "skills" }));
     expect(html).toMatch(/aria-label="\S+ mine"[^>]*><svg/);
     expect(html).not.toMatch(/لكل المشاريع|All projects/);
   });
 
   it("رد مشروع ثاني ما ينعرض", () => {
-    const html = (dir?: string) => renderToStaticMarkup(createElement(SwToolkit, { data: { items: [item({ name: "mine" })], ...(dir ? { dir } : {}) }, projects: [], connected: true, send: () => {} }));
+    const html = (dir?: string) => renderToStaticMarkup(createElement(SwToolkit, { data: { items: [item({ name: "mine" })], ...(dir ? { dir } : {}) }, projects: [], connected: true, send: () => {}, start: "skills" }));
     expect(html()).toContain("mine");
     expect(html("D:/other")).not.toContain("mine");
   });
