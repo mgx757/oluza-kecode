@@ -577,7 +577,7 @@ export function modelLabel(model: string | undefined, list: ModelChoice[] = FALL
 
 /**
  * حالة جاهزية المحرّك على هذا الجهاز؛ unsupported = مثبّت لكن إصداره أقدم من أقل إصدار مدعوم،
- * needs-api-key = Claude بطريقة «مفتاح API» وما فيه مفتاح محفوظ
+ * needs-api-key = Claude أو Codex بطريقة «مفتاح API» وما فيه مفتاح محفوظ
  */
 export type EngineState = "ready" | "not-installed" | "needs-login" | "needs-api-key" | "unsupported" | "unknown" | "error";
 
@@ -597,6 +597,25 @@ export interface ClaudeAuthInfo {
   storeError?: string;
   /** الحساب المسجّل في Claude Code حالياً (من claude auth status)؛ غير معرّف = ما انفحص بعد أو تعذّر */
   account?: ClaudeAccount;
+}
+
+/** سر في مشروع: متغيّر بيئة قيمته في مخزن كلمات المرور وما ترجع للواجهة. agent = الوكيل وأوامره تشوفه */
+export interface ProjectSecret {
+  name: string;
+  agent: boolean;
+}
+export const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
+export const MAX_PROJECT_SECRETS = 50;
+/** مخزن ويندوز ياخذ 2560 بايت للقيمة (1280 حرف) */
+export const MAX_SECRET_CHARS = 1200;
+
+/** طريقة اتصال Codex: حساب ChatGPT أو مفتاح OpenAI API */
+export type CodexAuthMode = "chatgpt" | "apiKey";
+/** المفتاح نفسه ما يرجع أبداً، بس آخر 4 أحرف */
+export interface CodexAuthInfo {
+  mode: CodexAuthMode;
+  keySaved: boolean;
+  keyHint?: string;
 }
 
 /** حساب Claude Code المسجّل (للعرض فقط) */
@@ -952,6 +971,8 @@ export interface FolderInfo {
   packages?: PackagesChoice;
   /** سياسة المشروع؛ error = سبب رفض آخر حفظ، broken = الملف ما ينقرأ (كل شي يسأل لين ينحفظ من جديد) */
   policy?: ProjectPolicy & { error?: string; broken?: true };
+  /** أسماء أسرار المشروع بدون قيمها */
+  secrets?: { list: ProjectSecret[]; error?: string };
   /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
   trust?: ProjectTrustInfo;
   openCodeTrust?: ProjectTrustInfo;
@@ -1834,6 +1855,7 @@ export type ServerEvent =
   /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
   | { type: "opencode-key"; saved: boolean; error?: string }
+  | { type: "codex-auth"; info: CodexAuthInfo; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
   /** حالة تسجيل دخول محرّك من داخل SeeWork (عند الاتصال ومع كل تغيّر) */
@@ -2007,6 +2029,9 @@ type ClientCommandBody =
    * يحفظ إعداد مشروع المجلد؛ الرد folder-info (فيه copy.error أو mergeGuard.error لو رُفض).
    * الحقل الغائب ما يتغيّر؛ mergeGuard = null يرجّع الفحص للافتراضي
    */
+  /** أسرار المشروع؛ الرد folder-info بالأسماء. value بدون قيمة = تغيير السماح للوكيل بس */
+  | { type: "save-secret"; path: string; name: string; value?: string; agent: boolean }
+  | { type: "delete-secret"; path: string; name: string }
   | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean; packages?: PackagesChoice; policy?: ProjectPolicy }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
   /** main = في المشروع الأصلي ثم نربط النسخة به */
@@ -2187,6 +2212,10 @@ type ClientCommandBody =
   /** مفتاح OpenCode Go في مخزن كلمات المرور حق النظام؛ الرد opencode-key بدون المفتاح */
   | { type: "save-opencode-key"; key: string }
   | { type: "delete-opencode-key" }
+  /** طريقة اتصال Codex ومفتاحه؛ الرد codex-auth بدون المفتاح */
+  | { type: "set-codex-auth"; mode: CodexAuthMode }
+  | { type: "save-codex-key"; key: string }
+  | { type: "delete-codex-key" }
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
   /** يبدأ تسجيل دخول المحرّك (يفتح المتصفح)؛ الحالة ترجع في engine-login */
@@ -3090,6 +3119,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "clear-session": "remote",
   // إعداد المشروع (ملفات تنسخ للنسخة، وفحص الدمج) يحدد وش يمر بدون مراجعة
   "set-project-config": "local-only",
+  "save-secret": "local-only",
+  "delete-secret": "local-only",
   "install-packages": "remote",
   "link-packages": "remote",
   "dismiss-packages": "remote",
@@ -3188,6 +3219,9 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "delete-claude-key": "local-only",
   "save-opencode-key": "local-only",
   "delete-opencode-key": "local-only",
+  "set-codex-auth": "local-only",
+  "save-codex-key": "local-only",
+  "delete-codex-key": "local-only",
   "test-claude-key": "local-only",
   // تسجيل دخول المحرّكات بدون طرفية = يشغّل أمر المحرّك على الكمبيوتر ويغيّر الحساب اللي تشتغل به الجلسات، زي الطرفية
   "engine-login-start": "local-only",
@@ -4014,6 +4048,16 @@ const CATALOG: readonly Entry[] = [
   ["المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: {0} ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Run this in a terminal: {0} then press “Recheck”."],
   ["المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Sign in from a terminal the way the agent itself does, then press “Recheck”."],
   ["المجلد غير موجود: {0}", "The folder doesn't exist: {0}"],
+  ["اسم السر حروف إنجليزية وأرقام و _ بس، ويبدأ بحرف. مثل DATABASE_URL.", "A secret's name uses English letters, digits, and _ only, and starts with a letter. For example, DATABASE_URL."],
+  ["هذا الاسم يستخدمه النظام أو أدواته، فما ينحفظ كسر. اختر اسماً ثانياً.", "The system or its tools use this name, so it can't be saved as a secret. Choose another name."],
+  ["هذا الاسم يستخدمه المحرّك لدخوله، فما ينعطى للوكيل. احفظه للطرفية بس، أو غيّر اسمه.", "The engine uses this name to sign in, so it can't be given to the agent. Save it for the terminal only, or rename it."],
+  ["قيمة السر لازم تكون من 1 إلى 1200 حرف.", "A secret's value must be 1 to 1200 characters."],
+  ["الحد 50 سر لكل مشروع.", "Each project can have up to 50 secrets."],
+  ["السر غير موجود.", "That secret doesn't exist."],
+  ["مفتاح OpenAI غير صحيح. يبدأ بـ sk- وينسخ كامل بدون مسافات.", "That OpenAI key isn’t valid. It starts with sk-. Copy the whole key, without spaces."],
+  ["ما فيه مفتاح API محفوظ لـ Codex. افتح إعدادات Codex وأدخل المفتاح، أو اختر حساب ChatGPT.", "No API key is saved for Codex. Open the Codex settings and enter the key, or choose your ChatGPT account."],
+  ["رفض OpenAI المفتاح المحفوظ (invalid api key). احفظ مفتاحاً صحيحاً من إعدادات Codex.", "OpenAI rejected the saved key (invalid api key). Save a valid key in the Codex settings."],
+  ["إعدادات Codex توجّه الطلبات لمزوّد أو عنوان غير OpenAI، فما أرسلت المفتاح. احذف model_provider وopenai_base_url من config.toml، أو اختر حساب ChatGPT.", "Your Codex settings send requests to a provider or address other than OpenAI, so the key wasn’t sent. Remove model_provider and openai_base_url from config.toml, or choose your ChatGPT account."],
   ["مفتاح OpenCode Go غير صحيح. انسخه كامل بدون مسافات.", "That OpenCode Go key isn’t valid. Copy the whole key, without spaces."],
   ["OpenCode رفض مفتاح Go المحفوظ. احفظ مفتاح جديد من الإعدادات وأرسل رسالتك مرة ثانية.", "OpenCode rejected the saved Go key. Save a new one in Settings, then send your message again."],
   ["{0} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go. اختر نموذج من القائمة.", "{0} isn’t one of the models your OpenCode Go key unlocks. Choose a model from the list."],

@@ -217,6 +217,8 @@ export interface EngineStartOptions {
   seeworkTools?: () => SeeWorkTools | null;
   /** خوادم MCP اللي أضافها المستخدم (mcpServers.ts)؛ مو في التخطيط. Claude وCodex بس */
   mcpServers?: () => McpLaunch[];
+  /** أسرار المشروع اللي المستخدم سمح للوكيل فيها: تنضاف لبيئة عملية المحرّك عند كل تشغيل */
+  projectEnv?: () => Record<string, string>;
   /**
    * القراءة اللي المحرّك يسمح بها لنفسه بدون طلب: لو تذكر ملف أسرار أو مفتاح (isSensitiveRead) لازم تمر على requestApproval.
    * false = وضع الوصول الكامل بس؛ غيابها = true. المحرّكات اللي ما تقدر تعترض قراءتها تتجاهلها

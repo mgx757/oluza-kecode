@@ -5,6 +5,8 @@ import path from "node:path";
 import { setDefaultKeyStore, setDefaultSettingsResolver } from "../src/claudeAuth.js";
 import { setMcpSecretStore } from "../src/mcpServers.js";
 import { setOpenCodeKeyStore } from "../src/openCodeKey.js";
+import { setCodexKeyStore } from "../src/codexAuth.js";
+import { setProjectSecretStore } from "../src/projectSecrets.js";
 import { setDefaultSharedClaudeDir } from "../src/claudeConfig.js";
 import { setReapOnExit } from "../src/procs.js";
 import { setAdvisoryFetch } from "../src/npmAdvisories.js";
@@ -27,6 +29,13 @@ const mcpSecrets = new Map<string, string>();
 setMcpSecretStore((name) => ({ get: () => mcpSecrets.get(name) ?? null, set: (v) => void mcpSecrets.set(name, v), delete: () => void mcpSecrets.delete(name) }));
 let goKey: string | null = null;
 setOpenCodeKeyStore({ get: () => goKey, set: (v) => void (goKey = v), delete: () => void (goKey = null) });
+const projectSecrets = new Map<string, string>();
+setProjectSecretStore((scope, name) => {
+  const id = `${scope}:${name}`;
+  return { get: () => projectSecrets.get(id) ?? null, set: (v) => void projectSecrets.set(id, v), delete: () => void projectSecrets.delete(id) };
+});
+let openAiKey: string | null = null;
+setCodexKeyStore({ get: () => openAiKey, set: (v) => void (openAiKey = v), delete: () => void (openAiKey = null) });
 setDefaultKeyStore(() => {
   let value: string | null = "sk-ant-test-" + "0".repeat(40);
   return {

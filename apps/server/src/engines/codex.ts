@@ -61,14 +61,20 @@ import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineSt
 import { loadProjectInstructions } from "./instructions.js";
 import { commandName, commandText } from "./command-metadata.js";
 import { partialCommand } from "../fileReads.js";
+import { withVars } from "../projectSecrets.js";
+import type { ConfigReadResponse } from "./codex-protocol/v2/ConfigReadResponse.js";
+import { codexLaunchAuth, type CodexLaunchAuth } from "../codexAuth.js";
+import type { LoginAccountParams } from "./codex-protocol/v2/LoginAccountParams.js";
+import type { LoginAccountResponse } from "./codex-protocol/v2/LoginAccountResponse.js";
 
 /**
  * محوّل Codex عبر `codex app-server`: نفس البروتوكول اللي تستخدمه إضافة Codex الرسمية في VS Code
  * (JSON-RPC سطراً سطراً على stdio). الأنواع مولّدة من codex نفسه (codex-protocol، انظر versions.ts).
  *
  * الأمان:
- *  - المصادقة: تسجيل دخول ChatGPT اللي سواه المستخدم بنفسه (codex login). ما نقرأ أي ملف بيانات دخول،
- *    وما نمرر مفاتيح API (نشيلها من بيئة العملية)، ونرفض التشغيل لو Codex مسجّل بمفتاح API.
+ *  - المصادقة: تسجيل دخول ChatGPT اللي سواه المستخدم بنفسه (codex login)، أو مفتاح API حفظه في إعدادات SeeWork
+ *    (codexAuth.ts) نرسله عبر stdin لذاكرة العملية بس. ما نقرأ أي ملف بيانات دخول، ونشيل مفاتيح API من بيئة العملية،
+ *    ونرفض التشغيل لو طريقة الدخول الفعلية غير اللي اختارها المستخدم.
  *  - الصلاحيات: صندوق workspace-write وسياسة untrusted: كل أمر وكل تعديل ملف يطلب موافقة (جرّبناه:
  *    حتى قراءة ملف بـ Get-Content تطلب موافقة). ما نستخدم أي وضع "اسمح بالكل"، ونتحقق من رد codex إنه طبّقها.
  *  - النموذج وإعدادات config.toml ما نلمسها: نترك الافتراضي حق المستخدم.
@@ -79,6 +85,10 @@ const RESUME_NOT_FOUND = /no rollout found/i;
 
 /** متغيرات بيئة لمفاتيح API: ما نمررها لـ codex حتى ما يستخدمها بدل اشتراك ChatGPT */
 const API_KEY_ENV = /^(OPENAI_API_KEY|CODEX_API_KEY|AZURE_OPENAI_API_KEY)$/i;
+/** يغيّر العنوان اللي يروح له المفتاح */
+const BASE_URL_ENV = /^OPENAI_(BASE_URL|API_BASE)$/i;
+/** بيانات الدخول في ذاكرة العملية بس: ما تقرا auth.json ولا تكتبه (جرّبناه على 0.174.0) */
+const KEY_IN_MEMORY = ["-c", 'cli_auth_credentials_store="ephemeral"'];
 
 /** أحداث معروفة ما نحتاجها (كثيرة ومتكررة، فما نسجّلها) */
 const IGNORED = new Set([
@@ -120,7 +130,11 @@ const WARNINGS = new Set(["warning", "configWarning", "deprecationNotice", "guar
 export const NOT_INSTALLED_MESSAGE = "Codex غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @openai/codex ثم أرسل رسالتك من جديد.";
 export const NEEDS_LOGIN_MESSAGE = "Codex يحتاج تسجيل دخول بحساب ChatGPT. شغّل في الطرفية: codex login ثم أرسل رسالتك من جديد.";
 export const API_KEY_MESSAGE =
-  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وSeeWork يشغّل Codex باشتراك ChatGPT فقط ولا يستخدم مفاتيح API. شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
+  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وأنت مختار حساب ChatGPT. احفظ مفتاحك في إعدادات Codex داخل SeeWork واختر «مفتاح API»، أو شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
+export const NO_KEY_MESSAGE = "ما فيه مفتاح API محفوظ لـ Codex. افتح إعدادات Codex وأدخل المفتاح، أو اختر حساب ChatGPT.";
+export const KEY_REJECTED_MESSAGE = "رفض OpenAI المفتاح المحفوظ (invalid api key). احفظ مفتاحاً صحيحاً من إعدادات Codex.";
+export const KEY_REDIRECT_MESSAGE =
+  "إعدادات Codex توجّه الطلبات لمزوّد أو عنوان غير OpenAI، فما أرسلت المفتاح. احذف model_provider وopenai_base_url من config.toml، أو اختر حساب ChatGPT.";
 export const POLICY_MESSAGE =
   "Codex ما طبّق وضع الأمان المطلوب (صندوق workspace-write وموافقة على كل أمر وتعديل)، فأوقفته احتياطاً. ممكن إعدادات requirements في Codex تفرض وضعاً ثانياً.";
 export const crashMessage = (detail: string) =>
@@ -143,6 +157,15 @@ export interface CodexAdapterOptions {
   launchSpec?: () => LaunchSpec | null;
   /** اسم العميل وإصداره كما يظهر لـ codex */
   clientVersion?: string;
+  /** طريقة الاتصال وقت كل تشغيل؛ الافتراضي اختيار المستخدم في الإعدادات */
+  auth?: () => CodexLaunchAuth;
+}
+
+/** المفتاح يروح لـ OpenAI بس: إعدادات المستخدم أو المشروع ممكن توجّه الطلبات لعنوان ثاني */
+export function redirectsKey(config: Record<string, unknown>): boolean {
+  const provider = config.model_provider;
+  const custom = config.model_providers as Record<string, unknown> | null | undefined;
+  return (provider != null && provider !== "openai") || config.openai_base_url != null || (!!custom && typeof custom === "object" && "openai" in custom);
 }
 
 /** خطأ اتصال بدون رد من الخادم. كود HTTP موجود = الخادم رد ورفض، وهذا مو انقطاع شبكة */
@@ -164,6 +187,11 @@ export class CodexAdapter implements EngineAdapter {
   private host!: EngineHost;
   private readonly launchSpec: () => LaunchSpec | null;
   private readonly clientVersion: string;
+  private readonly auth: () => CodexLaunchAuth;
+  /** طريقة الاتصال في التشغيل الحالي */
+  private usesKey = false;
+  /** تغيّرت طريقة الاتصال والدور شغّال: العملية تتجدد مع الرسالة الجاية */
+  private authStale = false;
 
   private proc: ChildProcess | null = null;
   private rpc: RpcConnection | null = null;
@@ -219,6 +247,7 @@ export class CodexAdapter implements EngineAdapter {
   constructor(opts: CodexAdapterOptions = {}) {
     this.launchSpec = opts.launchSpec ?? (() => codexLaunchSpec());
     this.clientVersion = opts.clientVersion ?? "0.1.0";
+    this.auth = opts.auth ?? codexLaunchAuth;
   }
 
   private get log() {
@@ -316,6 +345,7 @@ export class CodexAdapter implements EngineAdapter {
   send(text: string, attachments: SavedAttachment[]) {
     // /compact أمر للـ thread نفسه (thread/compact/start) مو نص للنموذج
     if (/^\/compact\s*$/i.test(text.trim())) return void this.compact();
+    if (this.authStale) void this.credentialsChanged();
     const input = buildInput(text, attachments, this.skills);
     if (!this.proc) {
       this.queued.push(input);
@@ -396,6 +426,8 @@ export class CodexAdapter implements EngineAdapter {
       if (this.rateLimits) return codexPlan([...this.rateLimits.byId.values()]);
       throw new Error("Codex مو جاهز.");
     }
+    // مفتاح API ينحسب بالاستهلاك، ما له حدود خطة
+    if (this.usesKey) return null;
     try {
       const res = await this.rpc.request<GetAccountRateLimitsResponse>("account/rateLimits/read", { excludeResetCreditDetails: true } satisfies GetAccountRateLimitsParams);
       const byId = new Map<string, RateLimitSnapshot>();
@@ -470,6 +502,14 @@ export class CodexAdapter implements EngineAdapter {
     }
   }
 
+  /** تغيّر المفتاح أو طريقة الاتصال: الرسالة الجاية تشغّل Codex بالجديد. وسط الدور نتركه يخلص */
+  async credentialsChanged() {
+    if (!this.proc) return;
+    if (!this.ready || this.turnId || this.turnStarting || this.compacting) return void (this.authStale = true);
+    this.teardown();
+    this.rateLimits = null;
+  }
+
   close() {
     if (this.proc) this.log.info("إغلاق عملية Codex");
     this.teardown();
@@ -488,14 +528,17 @@ export class CodexAdapter implements EngineAdapter {
       spec = null;
     }
     if (!spec) return this.fail(NOT_INSTALLED_MESSAGE);
+    const auth = this.auth();
+    this.usesKey = auth.mode === "apiKey";
+    if (auth.mode === "apiKey" && !auth.key) return this.fail(NO_KEY_MESSAGE);
 
     mkdirSync(this.options.uploadsDir, { recursive: true });
     // stdio كله pipe ومحدد صراحةً: ما نورث stdin (stdin الغريب في ويندوز يجمّد العمليات)، وبدون shell
     const planning = this.options.planMode === true;
     if (spec.verbatim) return this.fail(planning ? CODEX_PLAN_POLICY_ERROR : SUBAGENT_POLICY_DENIED);
-    const child = spawn(spec.file, [...spec.args, ...(planning ? codexPlanArgs : codexSubagentArgs)], {
+    const child = spawn(spec.file, [...spec.args, ...(planning ? codexPlanArgs : codexSubagentArgs), ...(this.usesKey ? KEY_IN_MEMORY : [])], {
       cwd: this.options.cwd,
-      env: { ...safeEnv(), ...(process.versions.electron && spec.file === process.execPath ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
+      env: { ...withVars(safeEnv(this.usesKey), this.options.projectEnv?.() ?? {}), ...(process.versions.electron && spec.file === process.execPath ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       windowsVerbatimArguments: spec.verbatim,
@@ -538,11 +581,16 @@ export class CodexAdapter implements EngineAdapter {
       }
       rpc.notify("initialized", {});
 
+      if (auth.mode === "apiKey") {
+        const { config } = await rpc.request<ConfigReadResponse>("config/read", { cwd: this.options.cwd });
+        if (redirectsKey(config as unknown as Record<string, unknown>)) throw new UserFacingError(KEY_REDIRECT_MESSAGE);
+        await rpc.request<LoginAccountResponse>("account/login/start", { type: "apiKey", apiKey: auth.key! } satisfies LoginAccountParams);
+      }
       // حالة الدخول بأمر codex الرسمي؛ ما نسجّل البريد أو معرّف الحساب
       const acc = await rpc.request<GetAccountResponse>("account/read", { refreshToken: false } satisfies GetAccountParams);
-      if (!acc.account) throw new UserFacingError(NEEDS_LOGIN_MESSAGE);
-      if (acc.account.type !== "chatgpt") throw new UserFacingError(API_KEY_MESSAGE);
-      this.log.info("Codex جاهز", { data: { version, auth: "chatgpt", plan: acc.account.planType } });
+      if (!acc.account) throw new UserFacingError(this.usesKey ? KEY_REJECTED_MESSAGE : NEEDS_LOGIN_MESSAGE);
+      if (this.usesKey ? acc.account.type !== "apiKey" : acc.account.type !== "chatgpt") throw new UserFacingError(API_KEY_MESSAGE);
+      this.log.info("Codex جاهز", { data: { version, auth: auth.mode, ...(acc.account.type === "chatgpt" ? { plan: acc.account.planType } : {}) } });
       if (!planning) await verifyCodexSubagentsDisabled(rpc, this.options.cwd);
 
       // Use the account's advertised default instead of a machine-wide model that may
@@ -633,6 +681,7 @@ export class CodexAdapter implements EngineAdapter {
   /** يقتل العملية بشجرتها ويصفّر حالة التشغيل؛ معرّف الـ thread يبقى للاستئناف */
   private teardown(kill = true) {
     this.generation++;
+    this.authStale = false;
     const { proc, rpc } = this;
     this.proc = null;
     this.rpc = null;
@@ -757,7 +806,7 @@ export class CodexAdapter implements EngineAdapter {
       const info = err?.codexErrorInfo;
       errorCode = typeof info === "string" ? info : info ? Object.keys(info)[0] : undefined;
       const unauthorized = typeof info === "string" ? info === "unauthorized" : !!info && "unauthorized" in info;
-      errorMessage = unauthorized ? `${NEEDS_LOGIN_MESSAGE} (${raw})` : `انتهى الدور بخطأ من Codex: ${raw}`;
+      errorMessage = unauthorized ? (this.usesKey ? KEY_REJECTED_MESSAGE : `${NEEDS_LOGIN_MESSAGE} (${raw})`) : `انتهى الدور بخطأ من Codex: ${raw}`;
       this.log.warn("فشل دور Codex", { data: { codexError: raw } });
     }
     this.host.onTurnDone({ plan: turn.status === "completed" ? this.proposedPlan : undefined, usage: sumUsage(this.carried, this.current), isError: failed, errorMessage, ...(turn.error?.codexErrorInfo ? { network: codexConnectionLost(turn.error.codexErrorInfo) } : {}), ...(errorCode ? { errorCode } : {}) });
@@ -1089,8 +1138,8 @@ function commandSummary(command: string, actions: { command: string }[] | null |
 }
 
 /** بيئة العملية بدون مفاتيح API (أسماء متغيرات البيئة في ويندوز ما تفرّق بين الحروف) */
-function safeEnv(): NodeJS.ProcessEnv {
+function safeEnv(withKey = false): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(process.env)) if (!API_KEY_ENV.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) if (!API_KEY_ENV.test(k) && !(withKey && BASE_URL_ENV.test(k))) env[k] = v;
   return env;
 }

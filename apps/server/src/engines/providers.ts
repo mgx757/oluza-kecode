@@ -3,6 +3,7 @@ import path from "node:path";
 import type { BuiltinEngine, Engine, EngineStatus, LoginEngine } from "@seework/shared";
 import { claudeLoginEnv } from "../claudeAuth.js";
 import { claudeConfigDir } from "../claudeConfig.js";
+import { codexAuthInfo } from "../codexAuth.js";
 import { codexDir } from "../codexDir.js";
 import type { PlanUsage } from "../planProbe.js";
 import { parseAgyUsage } from "./agy-usage.js";
@@ -93,6 +94,8 @@ export const PROVIDERS: readonly EngineProvider[] = [
     // المصدر: توثيق Codex CLI: «codex login status» يخرج بكود 0 عند وجود بيانات دخول.
     // كود الفشل عند عدم الدخول غير موثّق، فأي كود غير صفر نسمّيه «غير معروف» ولا نخمّن
     async login(run) {
+      const auth = codexAuthInfo();
+      if (auth.mode === "apiKey") return auth.keySaved ? { state: "ready" } : { state: "needs-api-key", message: "ما فيه مفتاح API محفوظ لـ Codex. افتح إعدادات Codex وأدخل المفتاح، أو اختر حساب ChatGPT." };
       const r = await run(["login", "status"]);
       if (r.kind === "timeout") return LOGIN_CHECK_TIMEOUT;
       if (r.kind !== "done") return LOGIN_CHECK_FAILED;

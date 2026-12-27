@@ -8,6 +8,7 @@ import { ProjectConfigError, writeMergeGuard, writeProjectConfig } from "./proje
 import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import type { Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
+import { deleteSecret, listSecrets, saveSecret, SecretError } from "./projectSecrets.js";
 import { memoryScope } from "./projectMemory.js";
 import { readLimits, writeLimits } from "./workLimits.js";
 import { readMergeNotes, writeMergeNotes } from "./mergeNotes.js";
@@ -40,10 +41,18 @@ export const mcpChoices = (raw: unknown): Record<string, boolean> => {
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, v === true]));
 };
 
-const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-toolkit", "read-toolkit", "save-toolkit", "add-mcp", "set-mcp", "remove-mcp", "list-trust", "set-trust", "forget-trust", "set-project-config"]);
-export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-toolkit" | "read-toolkit" | "save-toolkit" | "add-mcp" | "set-mcp" | "remove-mcp" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" }>;
+const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-toolkit", "read-toolkit", "save-toolkit", "add-mcp", "set-mcp", "remove-mcp", "list-trust", "set-trust", "forget-trust", "set-project-config", "save-secret", "delete-secret"]);
+export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-toolkit" | "read-toolkit" | "save-toolkit" | "add-mcp" | "set-mcp" | "remove-mcp" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" | "save-secret" | "delete-secret" }>;
 export const isProjectCommand = (cmd: ClientCommand): cmd is ProjectCommand => PROJECT_COMMANDS.has(cmd.type);
 
+const secretsInfo = (dir: string) => {
+  try {
+    return { list: listSecrets(memoryScope(dir)) };
+  } catch (err) {
+    log.warn("تعذّرت قراءة قائمة أسرار المشروع", { err });
+    return { list: [], error: "ملف أسرار المشروع ما ينقرأ." };
+  }
+};
 const policyInfo = (dir: string) => readPolicy(memoryScope(dir)) ?? { ...EMPTY_POLICY, broken: true as const };
 
 /** أوامر المجلدات والثقة وإعداد المشروع: ردودها للطالب بس إلا ما ينبث صراحة */
@@ -68,7 +77,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
   if (cmd.type === "inspect-folder") {
     const dir = path.resolve(String(cmd.path ?? ""));
     if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
-    return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await engines.currentGitProblem())), limits: readLimits(memoryScope(dir)), mergeNotes: readMergeNotes(memoryScope(dir)), packages: readPackagesChoice(memoryScope(dir)), policy: policyInfo(dir), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
+    return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await engines.currentGitProblem())), limits: readLimits(memoryScope(dir)), mergeNotes: readMergeNotes(memoryScope(dir)), packages: readPackagesChoice(memoryScope(dir)), policy: policyInfo(dir), secrets: secretsInfo(dir), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
   }
 
   if (cmd.type === "list-toolkit") {
@@ -120,6 +129,22 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     return reply({ type: "trust-list", entries: listTrust() });
   }
 
+  if (cmd.type === "save-secret" || cmd.type === "delete-secret") {
+    const dir = path.resolve(String(cmd.path ?? ""));
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+    let error: string | undefined;
+    try {
+      if (cmd.type === "save-secret") saveSecret(memoryScope(dir), dir, cmd);
+      else deleteSecret(memoryScope(dir), dir, cmd.name);
+    } catch (err) {
+      // سبب المخزن ما فيه القيمة، بس نقصّه احتياطاً
+      error = err instanceof SecretError ? err.message : `تعذّر الوصول لمخزن كلمات المرور في النظام: ${clip((err as Error).message, 200)}`;
+      log.warn("رُفض سر للمشروع", { data: { command: cmd.type, reason: error } });
+    }
+    const info = await inspectFolder(dir, await engines.currentGitProblem());
+    return reply({ type: "folder-info", info: { ...info, limits: readLimits(memoryScope(dir)), mergeNotes: readMergeNotes(memoryScope(dir)), packages: readPackagesChoice(memoryScope(dir)), policy: policyInfo(dir), secrets: { ...secretsInfo(dir), ...(error ? { error } : {}) }, trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
+  }
+
   if (cmd.type === "set-project-config") {
     const dir = path.resolve(String(cmd.path ?? ""));
     if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
@@ -153,6 +178,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     info.mergeNotes = readMergeNotes(memoryScope(dir));
     info.packages = readPackagesChoice(memoryScope(dir));
     info.policy = { ...policyInfo(dir), ...(policyError ? { error: policyError } : {}) };
+    info.secrets = secretsInfo(dir);
     return reply({ type: "folder-info", info });
   }
 }

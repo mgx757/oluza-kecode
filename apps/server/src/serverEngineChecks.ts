@@ -1,6 +1,7 @@
 import type { ClaudeAuthInfo, Engine, EngineErrorKind, EngineStatus, GitStatus, ServerEvent } from "@seework/shared";
 import { engineCaps, ENGINES } from "@seework/shared";
 import { NO_KEY_MESSAGE, type ClaudeAuth } from "./claudeAuth.js";
+import { codexAuthMode } from "./codexAuth.js";
 import type { CustomAcpAgents } from "./engines/acp-custom.js";
 import { gitProblem } from "./engines/check.js";
 import { isSignInError, type Verdict } from "./engineWatch.js";
@@ -88,6 +89,7 @@ export class EngineChecks {
     if (!kind) return;
     // OpenCode: الخطأ غالباً عن مفتاح نموذج واحد، والنماذج المجانية تبقى تشتغل. Claude بمفتاح API: المفتاح من الإعدادات
     if (kind === "invalid_credentials" && engineCaps(engine).subscriptionKey) return;
+    if (engine === "codex" && isSignInError(kind) && codexAuthMode() === "apiKey") return;
     if (isSignInError(kind)) return engine === "claude-code" && this.deps.auth.info().mode !== "claudeLogin" ? undefined : this.markNeedsLogin(engine, SIGNED_OUT_MESSAGE);
     if (kind === "missing_dependency" || kind === "unsupported_version" || kind === "startup_failed" || kind === "engine_stopped") return void this.recheckOne(engine);
     if (kind !== "quota_limit" && kind !== "rate_limit" && kind !== "connection_failed" && kind !== "provider_unavailable") return;

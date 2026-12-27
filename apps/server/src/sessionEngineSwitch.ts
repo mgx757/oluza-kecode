@@ -136,6 +136,7 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     handoff: () => (s.adapter === adapter ? s.takeHandoff() : ""),
     seeworkTools: () => (s.adapter === adapter ? seeworkToolsFor(s) : null),
     mcpServers: () => (s.adapter === adapter ? launchMcp() : []),
+    projectEnv: () => (s.adapter === adapter && !s.planning ? s.secrets("agent") : {}),
     askSensitiveReads: () => s.approvalMode !== "full",
     askWebFetch: () => projectSitesActive(s),
   }, s.engineHost(adapter));
