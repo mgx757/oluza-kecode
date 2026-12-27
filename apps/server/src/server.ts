@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PushNotifier } from "./remote/push.js";
-import { isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@kecode/shared";
+import { APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -19,6 +19,10 @@ import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { deleteOpenCodeKey, openCodeKey, saveOpenCodeKey } from "./openCodeKey.js";
 import { ClaudeAuth, claudeLoginEnv } from "./claudeAuth.js";
+import { Connectors } from "./connectors.js";
+import { Voice } from "./voice.js";
+import { setConnectedApps } from "./mcpServers.js";
+import { EngineWatch, signInStamp, verdictOf, type Verdict } from "./engineWatch.js";
 import { claudeAccount as readClaudeAccount, claudeLogout, EngineLogin, type SpawnCli } from "./engineLogin.js";
 import { createNativePicker, type NativePicker } from "./nativeFolder.js";
 import { CloneManager, GIT_MISSING } from "./clone.js";
@@ -28,7 +32,7 @@ import { runGh, type GhRunner } from "./pr.js";
 import { isEngineFailure, markEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore, type SessionMeta } from "./store.js";
 import { adoptCliRuns } from "./cliRuns.js";
-import { TaskOutcomes } from "./taskChain.js";
+import { taskFinished, TaskOutcomes } from "./taskChain.js";
 import { BrowserManager } from "./sessionBrowser.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns, readTurnLogs } from "./usage.js";
@@ -44,7 +48,7 @@ import { outputStylePrompt } from "./outputStyle.js";
 import { EngineChecks } from "./serverEngineChecks.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleProjectCommand, isProjectCommand } from "./serverProject.js";
-import { handleSessionCommand, handleStartSession } from "./serverSession.js";
+import { handleSessionCommand, handleStartSession, removeSession } from "./serverSession.js";
 import { probePlan } from "./planProbe.js";
 import { RemoteAccess, remoteAttachmentProblem, type ClientOrigin, type RemoteOptions } from "./remote/index.js";
 
@@ -251,7 +255,10 @@ export async function startServer({
     // نقل السياق عند تبديل المحرّك: الإعداد العام وقت التبديل نفسه
     handoffEnabled: () => preferences.get().handoff,
     warnLargeReads: () => preferences.get().warnLargeReads,
-    autoCompact: () => preferences.get().autoCompact,
+    autoCompact: () => {
+      const p = preferences.get();
+      return p.autoCompact ? p.autoCompactAt : 0;
+    },
     outputStyle: () => outputStylePrompt(preferences.get()),
     delegation,
     ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
@@ -287,6 +294,9 @@ export async function startServer({
     const data = JSON.stringify(event);
     for (const [ws, c] of clients) if (!(isRemoteWs(ws) && localOnlyEvent(event))) c.deliver(event, data);
   };
+  const connectors = new Connectors({ changed: () => broadcastLocal({ type: "apps", apps: connectors.list() }) });
+  setConnectedApps(() => connectors.launch());
+  const voice = new Voice({ changed: (v) => broadcastLocal({ type: "voice-state", voice: v }) });
   /** أحداث للاتصالات المحلية بس (إدارة الوصول البعيد) */
   const broadcastLocal = (event: ServerEvent) => {
     const data = JSON.stringify(event);
@@ -302,14 +312,21 @@ export async function startServer({
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
   /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
   let outcomes: TaskOutcomes;
+  const failedNow = new Set<string>();
   const sessionEmit = (event: ServerEvent) => {
     if (event.type === "models") modelsEvents.set(event.engine, event);
     broadcast(event);
     if ((event.type === "turn-done" || event.type === "checks-result" || event.type === "error") && event.sessionId) outcomes.watch(event.sessionId);
-    // المحرّك رفض لأنه يحتاج تسجيل دخول (وكلاء ACP ما لهم فحص دخول قبل التشغيل): حالته تصير «يحتاج تسجيل دخول» لين إعادة الفحص
-    if (event.type === "error" && event.engineFailure && event.sessionId && classifyEngineError(event.message) === "authentication_required") {
-      const engine = sessions.get(event.sessionId)?.engine;
-      if (engine && engine !== "claude-code") engines.markNeedsLogin(engine, event.message);
+    // تشخيص فوري: خطأ المحرّك في أي محادثة يحدّث حالته للكل، والدور الناجح يمسحها
+    const engine = event.type === "error" || event.type === "turn-done" ? sessions.get(event.sessionId ?? "")?.engine : undefined;
+    if (engine && event.type === "error" && event.engineFailure) {
+      failedNow.add(event.sessionId!);
+      engines.noteFailure(engine, classifyEngineError(event.message, event.errorCode));
+    } else if (engine && event.type === "turn-done") {
+      // خطأ الدور ينرسل بعد نهايته مباشرة، فننتظر نشوف هل جا
+      const id = event.sessionId;
+      failedNow.delete(id);
+      setImmediate(() => void (failedNow.delete(id) || engines.noteSuccess(engine)));
     }
   };
 
@@ -334,7 +351,31 @@ export async function startServer({
     broadcast({ type: "claude-auth", info: authInfo() });
   };
   void refreshClaudeAccount();
-  const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, recheckEngine, auth, authInfo: () => authInfo(), agents, broadcast });
+  /** سؤال فعلي بدون رسالة ولا استهلاك: حدود الخطة تفشل بخطأ دخول لو الحساب انلغى */
+  const verifyEngine = async (engine: Engine): Promise<Verdict> => {
+    try {
+      probes.delete(engine);
+      const plan = await probe(engine);
+      if (!plan || plan === "unsupported") return "unknown";
+      planCache.set(engine, { engine, state: "ok", subscription: plan.subscription, limits: plan.limits, at: Date.now() });
+      return "ok";
+    } catch (err) {
+      return verdictOf(err);
+    }
+  };
+  const watching = checkEngines === realCheckEngines;
+  const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, recheckEngine, auth, authInfo: () => authInfo(), agents, broadcast, ...(watching ? { verify: verifyEngine } : {}) });
+  const engineWatch = new EngineWatch({
+    engines: () => ENGINES.filter((e) => e.available).map((e) => e.id),
+    ready: (engine) => !!engines.enginesEvent?.statuses.some((s) => s.engine === engine && s.state === "ready"),
+    provenRecently: (engine) => engines.provenRecently(engine),
+    stamp: signInStamp,
+    changed: (engine) => {
+      engines.signedIn(engine);
+      return engines.recheckOne(engine);
+    },
+    verify: (engine) => engines.verifyOne(engine),
+  });
   let listeningPort: number | null = null;
   const loopbackHost = isLoopback(host);
   const delegateEndpoint = new DelegateEndpoint({ port: () => listeningPort, timeoutMin: () => preferences.get().delegationTimeoutMin });
@@ -353,13 +394,22 @@ export async function startServer({
     },
     prefs: () => {
       const p = preferences.get();
-      return { allow: p.allowAgentDelegation, timeoutMin: p.delegationTimeoutMin, listProjects: p.agentListsProjects, chats: p.agentChats };
+      return { allow: p.allowAgentDelegation, timeoutMin: p.delegationTimeoutMin, listProjects: p.agentListsProjects, chats: p.agentChats, app: p.agentApp };
     },
-    tasksChanged: (s) => {
-      const { scope, dir } = s.memory;
-      if (!dir) return;
+    tasksChanged: ({ scope, dir }, s) => {
       broadcast({ type: "tasks", sessionId: s.id, scope, dir, tasks: readTasks(scope) });
       broadcast({ type: "schedules", sessionId: s.id, scope, dir, schedules: publicSchedules(scope) });
+    },
+    app: {
+      window: (action) => {
+        broadcast({ type: "app-control", action });
+        return clients.size > 0;
+      },
+      startTask: (board, id, o) => handleStartSession(ctx, { type: "start-session", cwd: board.dir, engine: o.engine, approvalMode: o.approvalMode, task: { id, lang: o.lang } }),
+      startChat: (o) => handleStartSession(ctx, { type: "start-session", cwd: o.dir ?? "", ...(o.dir ? {} : { scratch: true }), engine: o.engine, approvalMode: o.approvalMode, ...(o.text ? { prompt: { text: o.text } } : {}) }),
+      removeChat: (target, files) => removeSession(ctx, target, files),
+      taskDone: (board, id) => void taskFinished(ctx, board.scope, board.dir, id).catch((err) => log.error("تعذّر بدء المهام المربوطة", { err })),
+      setPreference: (key, value) => void preferences.set(key, value),
     },
     busyElsewhere: (s) => [...sessions.values()].find((o) => o !== s && !o.closed && folderKey(o.cwd) === folderKey(s.cwd) && (o.busy || !!o.delegationRun)),
     readyEngines: () => (engines.enginesEvent?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine),
@@ -736,6 +786,7 @@ export async function startServer({
         const login = loginFor(cmd.engine);
         // نجح: الجلسات الجاية تستخدم الحساب الجديد؛ نحدّث الحساب المعروض وفحص المحرّكات
         return login.start(() => {
+          engines.signedIn(login.engine);
           if (login.engine === "claude-code") void refreshClaudeAccount();
           void engines.runEngineCheck().then(broadcast, (err: unknown) => log.warn("تعذّر إعادة فحص المحرّكات بعد تسجيل الدخول", { err }));
         });
@@ -746,6 +797,7 @@ export async function startServer({
         return loginFor(cmd.engine).cancel();
       case "claude-logout":
         await claudeLogout(...(engineCli ? [engineCli] : []));
+        engines.signedOutByUser("claude-code");
         await refreshClaudeAccount();
         return void engines.runEngineCheck().then(broadcast, (err: unknown) => log.warn("تعذّر إعادة فحص المحرّكات بعد تسجيل الخروج", { err }));
       case "set-claude-auth":
@@ -866,6 +918,19 @@ export async function startServer({
   }
 
   async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
+    if (cmd.type === "voice-state") return reply({ type: "voice-state", voice: voice.state() });
+    if (cmd.type === "voice-install") return void voice.install();
+    if (cmd.type === "voice-install-cancel") return voice.cancel();
+    if (cmd.type === "voice-transcribe") {
+      const id = String(cmd.id ?? "").slice(0, 100);
+      return void voice.transcribe(Buffer.from(String(cmd.wav ?? ""), "base64")).then((text) => reply({ type: "voice-text", id, text }), (err: unknown) => reply({ type: "voice-text", id, error: (err as Error).message }));
+    }
+    if (cmd.type === "list-apps") return reply({ type: "apps", apps: connectors.list() });
+    if (cmd.type === "connect-app" || cmd.type === "disconnect-app") {
+      if (!APP_CONNECTORS.some((a) => a.id === cmd.id)) throw new Error("التطبيق غير معروف.");
+      const run = cmd.type === "disconnect-app" ? connectors.disconnect(cmd.id) : connectors.connect(cmd.id, { id: optionalText(cmd.clientId), secret: optionalText(cmd.clientSecret) });
+      return void run.catch((err: unknown) => connectors.fail(cmd.id, (err as Error).message));
+    }
     if (isProjectCommand(cmd)) return handleProjectCommand(ctx, cmd, reply);
 
     if (cmd.type === "check-engines") {
@@ -946,6 +1011,8 @@ export async function startServer({
   // KECODE_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
   if (process.env.KECODE_UPDATE_CHECK !== "0") updates.start();
   scheduler.start(scheduleTickMs);
+  if (watching) engineWatch.start();
+  void connectors.start().catch((err: unknown) => log.warn("تعذّر تشغيل التطبيقات المربوطة", { err }));
   prWatch.start();
   pruneStats();
   pruneAudit();
@@ -960,6 +1027,9 @@ export async function startServer({
       updates.stop();
       clearInterval(adoptTimer);
       outcomes.stop();
+      engineWatch.stop();
+      connectors.stop();
+      voice.stop();
       scheduler.stop();
       prWatch.stop();
       push.stop();
@@ -1017,4 +1087,5 @@ export const isLoopback = (h: string) => h === "127.0.0.1" || h === "localhost" 
 const LOCAL_HOST_HEADER = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
 /** أحداث ما توصل لجهاز بعيد: الطرفيات وإعداد المحرّكات وإدارة الوصول البعيد */
-const localOnlyEvent = (e: ServerEvent) => e.type.startsWith("terminal-") || e.type.startsWith("browser-") || e.type.startsWith("engine-setup") || e.type === "engine-login" || e.type.startsWith("remote-");
+const optionalText = (v: unknown) => (typeof v === "string" && v.length <= 1000 ? v : undefined);
+const localOnlyEvent = (e: ServerEvent) => e.type.startsWith("terminal-") || e.type.startsWith("browser-") || e.type.startsWith("engine-setup") || e.type === "engine-login" || e.type === "apps" || e.type.startsWith("voice-") || e.type.startsWith("remote-");

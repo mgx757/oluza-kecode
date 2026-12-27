@@ -64,6 +64,8 @@ export const MULTI_ANSWER_SEPARATOR = ", ";
 /** بداية كل ملاحظات تبديل المحرّك (sessionEngineSwitch.ts): الواجهة تعرضها في لوحة «البيئة» بدل المحادثة */
 /** تنبيهات تبديل النموذج المحفوظة قبل علامة warn */
 export const MODEL_FALLBACK_TEXT = "فكمّلت المحادثة بـ";
+/** الخادم توقف والدور شغّال. الواجهة تعرضه علامة جنب الرسالة لين يكمل الشغل (chatLayout.ts) */
+export const INTERRUPTED_NOTICE = "انقطع الدور بسبب إعادة تشغيل الخادم.";
 export const ENGINE_SWITCH_PREFIX = "تم تبديل المحرّك إلى ";
 
 /** حد طول الجواب الواحد (الإجابة الحرة) */
@@ -82,6 +84,8 @@ export interface UsageTotals {
 // وما يحوّل استيراد "./x.js" إلى "./x.ts".
 const ENGINE_ERROR_PATTERNS = [
   ["subagent_blocked", /أوقف طلب الوكيل الفرعي/i],
+  // الدخول انلغى من حساب المستخدم أو انتهى. قبل الباقي: الرسالة تجي أحياناً داخل «تعذّر تشغيل…» أو مع رقم 401
+  ["invalid_credentials", /انسجّل خروج|\brefresh token (?:was|has been|is) (?:already )?(?:revoked|expired|invalid(?:ated)?|used)|\baccess token could not be refreshed|\binvalidated oauth token|\boauth (?:access )?token (?:has |is |was )?(?:been )?(?:expired|revoked|invalid)|\b(?:log|sign) out and (?:log|sign) (?:back )?in\b/i],
   ["plan_policy_blocked", /تعذّر تقييد أدوات .*لوضع التخطيط|تعذّر التحقق.*وضع التخطيط|تعذّر تفعيل التخطيط الآمن/i],
   ["policy_blocked", /ما طبّق (?:وضع الأمان|قواعد الموافقة) المطلوب/i],
   ["managed_auth_blocked", /ما بدأنا Claude: .*إعدادات Claude/i],
@@ -322,6 +326,30 @@ export interface McpDraft {
   token?: string;
   command?: string;
   env?: string;
+}
+
+/** تطبيقات تنربط بتسجيل دخول من المتصفح (connectors.ts). setup = المستخدم ينشئ عميلاً في حسابه أول مرة */
+export const APP_CONNECTORS = [
+  { id: "google", label: "Google Docs + Drive", setup: true },
+  { id: "canva", label: "Canva" },
+  { id: "notion", label: "Notion" },
+  { id: "linear", label: "Linear" },
+] as const satisfies readonly { id: string; label: string; setup?: true }[];
+/** أطول تسجيل من المايك */
+export const MAX_VOICE_SECONDS = 180;
+/** تحويل الصوت لنص على الجهاز (voice.ts) */
+export type VoiceState =
+  | { state: "unsupported" }
+  | { state: "missing" | "ready"; bytes?: number; error?: string }
+  | { state: "installing"; percent: number };
+
+export type AppConnectorId = (typeof APP_CONNECTORS)[number]["id"];
+export interface AppConnectorState {
+  id: AppConnectorId;
+  state: "off" | "waiting" | "on" | "expired";
+  /** رابط الدخول وقت الانتظار */
+  url?: string;
+  error?: string;
 }
 
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
@@ -607,6 +635,10 @@ export interface EngineStatus {
   loginCommand?: string;
   /** Claude فقط: طريقة الاتصال اللي انفحصت بها الحالة */
   auth?: ClaudeAuthMode;
+  /** كان يشتغل وانسجّل خروجه (من الموقع، أو من الجهاز): الواجهة تنبّه فوراً */
+  signedOut?: true;
+  /** آخر مشكلة من محادثة حقيقية (حد استهلاك، شبكة، خدمة)؛ تروح مع أول دور ناجح */
+  issue?: { kind: EngineErrorKind; at: number };
   /** الفحص ما رد في وقته (جهاز مضغوط غالباً): مؤقت، والخادم يعيد فحص المحرّك لحاله بمهلة أطول */
   slow?: boolean;
 }
@@ -1706,6 +1738,9 @@ export type ServerEvent =
   | { type: "toolkit-file"; file: string; content?: ToolkitFile; error?: string }
   /** رد save-toolkit؛ file = وين انحفظ */
   | { type: "toolkit-saved"; file?: string; error?: string }
+  | { type: "apps"; apps: AppConnectorState[] }
+  | { type: "voice-state"; voice: VoiceState }
+  | { type: "voice-text"; id: string; text?: string; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /** جزء من صورة أو فيديو (رد read-media)، للاتصال اللي طلبه بس */
@@ -1737,6 +1772,8 @@ export type ServerEvent =
   | { type: "browser-log"; sessionId: string; reset?: boolean; console: BrowserConsoleEntry[]; requests: BrowserRequest[] }
   /** صورة الصفحة (JPEG بـ base64)؛ للنوافذ المحلية بس، وما تنحفظ */
   | { type: "browser-frame"; sessionId: string; data: string }
+  /** الوكيل غيّر شي محفوظ في الواجهة نفسها (أسماء، تثبيت، مظهر، صفحة): تطبّقه النوافذ المفتوحة */
+  | { type: "app-control"; action: AppControlAction }
   | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string; setup?: { engine: Engine; action: EngineSetupAction; command: string } }
   /** مخرجات الطرفية مجمّعة (كل ~16ms) */
   | { type: "terminal-output"; terminalId: string; data: string }
@@ -1762,10 +1799,27 @@ export type ServerEvent =
   /** الوصول البعيد: للاتصالات المحلية بس */
   | RemoteEvent;
 
+/** مفتاح لوحة المهام اللي ما لها مشروع. مفاتيح المشاريع بصمات، فما تتطابق معه */
+export const GENERAL_BOARD = "general";
+
+export const APP_PAGES = ["chats", "projects", "tasks", "agents", "toolkit", "usage", "settings", "activity"] as const;
+export type AppPage = (typeof APP_PAGES)[number];
+
+/** أشياء محفوظة في الواجهة (مو الخادم) يقدر الوكيل يغيّرها بأداة kecode_app */
+export type AppControlAction =
+  | { kind: "project"; dir: string; name?: string; pinned?: boolean }
+  /** إخفاء من القائمة مثل زر «إزالة»: الملفات والمحادثات تبقى */
+  | { kind: "hide-project"; dir: string; chats: string[] }
+  | { kind: "chat"; id: string; name?: string; pinned?: boolean }
+  | { kind: "page"; page: AppPage }
+  | { kind: "theme"; theme: "light" | "dark" };
+
 /** إعدادات عامة على مستوى Kecode كله (مو لمشروع ولا جلسة) */
 export interface Preferences {
   /** يضغط سياق المحادثة لحاله لما يقرب من حد النموذج */
   autoCompact: boolean;
+  /** النسبة اللي يبدأ عندها الضغط التلقائي (AUTO_COMPACT_RANGE) */
+  autoCompactAt: number;
   /** نقل سياق المحادثة للمحرّك الجديد لما يتبدّل المحرّك (مفعّل افتراضياً) */
   handoff: boolean;
   /** وكيل الجلسة يقدر يفوّض مهمة لمحرّك ثاني بأداة kecode_delegate (كل طلب ببطاقة). يطبّق من تشغيل المحرّك الجاي */
@@ -1774,6 +1828,8 @@ export interface Preferences {
   agentListsProjects: boolean;
   /** وكيل المحادثة يقرأ محادثات مشروعه الثانية ويراسلها (أدوات project_chats وmessage_chat) */
   agentChats: boolean;
+  /** الوكيل يدير التطبيق لما يطلب المستخدم: مهام ومواعيد ومشاريع ومحادثات (أداة kecode_app). الحذف دايماً ببطاقة */
+  agentApp: boolean;
   /** ينسخ سكلز المستخدم ووكلاءه وأوامره وCLAUDE.md من ~/.claude لمجلد Claude الخاص بـ Kecode. يطبّق من تشغيل المحرّك الجاي */
   shareClaudeExtras: boolean;
   /** مهلة التفويض بالدقائق (DELEGATION_TIMEOUT_RANGE) */
@@ -1792,10 +1848,10 @@ export interface Preferences {
 export const OUTPUT_STYLES = ["default", "concise", "explain", "custom"] as const;
 export type OutputStyle = (typeof OUTPUT_STYLES)[number];
 export const MAX_OUTPUT_STYLE_TEXT = 2000;
-/** الضغط التلقائي يبدأ لما يوصل السياق هذي النسبة من حجم النموذج */
-export const AUTO_COMPACT_AT = 0.85;
+/** الضغط التلقائي يبدأ لما يوصل السياق نسبة من حجم النموذج يختارها المستخدم */
+export const AUTO_COMPACT_RANGE = { min: 50, max: 95 } as const;
 
-export const DEFAULT_PREFERENCES: Preferences = { autoCompact: true, handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
+export const DEFAULT_PREFERENCES: Preferences = { autoCompact: true, autoCompactAt: 85, handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, agentApp: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
 
 /**
  * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
@@ -1848,6 +1904,16 @@ type ClientCommandBody =
   | { type: "add-mcp"; draft: McpDraft }
   | { type: "set-mcp"; name: string; on: boolean }
   | { type: "remove-mcp"; name: string }
+  | { type: "voice-state" }
+  /** بعد موافقة المستخدم: ينزّل البرنامج والنموذج */
+  | { type: "voice-install" }
+  | { type: "voice-install-cancel" }
+  /** wav = ملف WAV ‏base64؛ الرد voice-text بنفس id */
+  | { type: "voice-transcribe"; id: string; wav: string }
+  | { type: "list-apps" }
+  /** clientId وclientSecret من حساب المستخدم عند الخدمة (Google إلزامي أول مرة) */
+  | { type: "connect-app"; id: AppConnectorId; clientId?: string; clientSecret?: string }
+  | { type: "disconnect-app"; id: AppConnectorId }
   /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
   | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean>; hooks?: Record<string, boolean> }
   /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
@@ -1940,20 +2006,21 @@ type ClientCommandBody =
   /** allow = بصمة الأسرار المحتملة اللي راجعها المستخدم ووافق يرفعها (من pr-result) */
   | { type: "create-pr"; sessionId: string; draftId: string; title: string; body: string; allow?: string }
   /** لوحة مهام المشروع: عرض، تقسيم الخطة المقترحة لمهام، إضافة، تعديل أو «تمت»، حذف */
-  | { type: "get-tasks"; sessionId: string }
+  /** general في أوامر المهام والمواعيد: لوحة «عام» بدل لوحة مشروع الجلسة */
+  | { type: "get-tasks"; sessionId: string; general?: true }
   | { type: "plan-to-tasks"; sessionId: string; planId: string }
   /** «اسأل الحَكَم» عن محاولات المهمة (محرّكه من الإعدادات)؛ lang = لغة الرد */
   | { type: "judge-task"; sessionId: string; id: string; lang?: "ar" | "en" }
-  | { type: "add-tasks"; sessionId: string; tasks: { title: string; detail?: string }[] }
-  | { type: "update-task"; sessionId: string; id: string; title?: string; detail?: string; done?: boolean }
+  | { type: "add-tasks"; sessionId: string; general?: true; tasks: { title: string; detail?: string }[] }
+  | { type: "update-task"; sessionId: string; general?: true; id: string; title?: string; detail?: string; done?: boolean }
   /** سقف المهمة؛ بدون قيم = يرجع سقف المشروع */
-  | { type: "limit-task"; sessionId: string; id: string; limits: WorkLimits }
-  | { type: "delete-task"; sessionId: string; id: string }
+  | { type: "limit-task"; sessionId: string; general?: true; id: string; limits: WorkLimits }
+  | { type: "delete-task"; sessionId: string; general?: true; id: string }
   /** يربط مهمة تبدأ لحالها بعد مهمة ثانية؛ after = null يلغي الربط */
-  | { type: "link-task"; sessionId: string; id: string; after: Omit<TaskAfter, "failed"> | null }
+  | { type: "link-task"; sessionId: string; general?: true; id: string; after: Omit<TaskAfter, "failed"> | null }
   /** المهام المجدولة: إضافة أو تعديل، وحذف، و«شغّلها الحين»؛ الرد schedules */
-  | { type: "save-schedule"; sessionId: string; schedule: ScheduleInput }
-  | { type: "delete-schedule" | "run-schedule"; sessionId: string; id: string }
+  | { type: "save-schedule"; sessionId: string; general?: true; schedule: ScheduleInput }
+  | { type: "delete-schedule" | "run-schedule"; sessionId: string; general?: true; id: string }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
@@ -2912,6 +2979,13 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "add-mcp": "local-only",
   "set-mcp": "local-only",
   "remove-mcp": "local-only",
+  "voice-state": "local-only",
+  "voice-install": "local-only",
+  "voice-install-cancel": "local-only",
+  "voice-transcribe": "local-only",
+  "list-apps": "local-only",
+  "connect-app": "local-only",
+  "disconnect-app": "local-only",
   "set-trust": "local-only",
   "forget-trust": "local-only",
   "restart-engine": "remote",
@@ -3017,7 +3091,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "skip-update": "local-only",
   "set-update-auto": "local-only",
   // التفويض يطفى من البعيد بس، ما يشتغل
-  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads" || c.key === "autoCompact") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects" || c.key === "agentChats") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
+  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads" || c.key === "autoCompact") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects" || c.key === "agentChats" || c.key === "agentApp") && c.value === false) || ((c.key === "delegationTimeoutMin" || c.key === "autoCompactAt") && typeof c.value === "number") },
   // الطرفية = صدفة مباشرة على الكمبيوتر
   // يفتح برنامجاً على الجهاز ويوصل لخدماته المحلية
   "browser-open": "local-only",
@@ -3612,6 +3686,24 @@ const CATALOG: readonly Entry[] = [
   ["أقصى عدد {0} مهمة في اللوحة؛ احذف المهام اللي خلصت.", "The board holds at most {0} tasks; delete the finished ones."],
   ["المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).", "The task doesn’t exist (it may have been deleted in another window)."],
   ["المهمة غير موجودة في لوحة هذا المشروع.", "The task isn’t on this project’s board."],
+  ["انسجّل خروج هذا المحرّك أو انتهى دخوله. سجّل الدخول من جديد.", "This engine was signed out or its sign-in ended. Sign in again."],
+  ["التسجيل غير صالح. سجّل مرة ثانية.", "The recording isn't valid. Record again."],
+  ["التسجيل طويل. سجّل أقل من 3 دقايق.", "The recording is too long. Record less than 3 minutes."],
+  ["تحويل الصوت لنص مو جاهز.", "Speech to text isn't ready."],
+  ["فيه تسجيل ثاني يتحوّل الحين. انتظر لحظات.", "Another recording is being written now. Wait a moment."],
+  ["ما قدرنا نحوّل الصوت لنص. سجّل مرة ثانية.", "Couldn't turn the speech into text. Record again."],
+  ["ما كمل التنزيل. تأكد من النت والمساحة وأعد المحاولة.", "The download didn't finish. Check your internet and free space, then try again."],
+  ["الملف اللي نزل ما يطابق الأصلي، فحذفناه وما شغّلناه.", "The downloaded file doesn't match the original, so we deleted it and didn't run it."],
+  ["التطبيق غير معروف.", "Unknown app."],
+  ["أدخل Client ID وClient secret أول.", "Enter the Client ID and Client secret first."],
+  ["ما قدرنا نجهّز استقبال الدخول على الجهاز. أعد المحاولة.", "Couldn't get ready to receive the sign-in on this computer. Try again."],
+  ["الخدمة ما قبلت ربط Kecode مباشرة. أنشئ عميلاً في حسابك عندهم وأدخل رقمه.", "The service didn't accept Kecode directly. Create a client in your account there and enter its ID."],
+  ["ما قدرنا نوصل للخدمة. تأكد من النت.", "Couldn't reach the service. Check your internet connection."],
+  ["انتهى وقت تسجيل الدخول. أعد المحاولة.", "The sign-in timed out. Try again."],
+  ["ما وافقت على الربط في صفحة الخدمة.", "You didn't approve the connection on the service's page."],
+  ["الخدمة رفضت تسجيل الدخول.", "The service rejected the sign-in."],
+  ["ما قدرنا نحفظ الدخول في مخزن كلمات المرور.", "Couldn't save the sign-in in the password store."],
+  ["ما قدرنا نحذف الدخول من مخزن كلمات المرور.", "Couldn't remove the sign-in from the password store."],
   ["لوحة المهام للمشاريع، مو للمحادثات السريعة.", "The task board is for projects, not quick chats."],
   ["الخطة ما عادت موجودة.", "The plan no longer exists."],
   ["ما لقيت خطوات في الخطة.", "No steps were found in the plan."],

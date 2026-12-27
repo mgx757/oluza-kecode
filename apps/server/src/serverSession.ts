@@ -21,6 +21,7 @@ import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
 import { fixPrBlock, fixPrPrompt, prFailures } from "./prFailure.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
+import { boardAt, boardOf, generalBoard, isGeneral } from "./taskBoards.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, setTaskLimits, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { moveSession } from "./sessionMove.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
@@ -67,7 +68,9 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
   if (cmd.type === "start-session") {
     const engine = cmd.engine ?? "claude-code";
     const info = await engines.checkEngineReady(engine);
-    const scratch = cmd.scratch === true;
+    // مهمة من لوحة «عام» ما لها مشروع: جلستها محادثة سريعة
+    const board = cmd.task ? boardAt(cmd.cwd) : null;
+    const scratch = cmd.scratch === true || (!!board && isGeneral(board));
     // المحادثة السريعة: مجلد فاضي خاص بها داخل مجلد البيانات (ما نلمس أي مشروع)
     const scratchId = scratch ? randomUUID() : null;
     const dir = scratchId ? path.join(scratchDir(), scratchId.slice(0, 8)) : path.resolve(cmd.cwd);
@@ -80,7 +83,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
     }
     if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
     // جلسة لمهمة من لوحة المشروع: المهمة لازم تكون موجودة في لوحة هذا المجلد
-    const taskScope = !scratch && cmd.task ? memoryScope(dir) : null;
+    const taskScope = board && (!scratch || isGeneral(board)) ? board.scope : null;
     const task = taskScope ? readTasks(taskScope).find((t) => t.id === cmd.task?.id) : undefined;
     if (cmd.task && !task) throw new Error("المهمة غير موجودة في لوحة هذا المشروع.");
     // محاولة متوازية: الحد قبل ما تنشأ النسخة (المحاولات المحذوفة ما تنحسب)
@@ -143,9 +146,9 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
     // تعليمات الوكيل تنبني مع أول رسالة، فننتظر الفحص شوي بس
     if (!scratch) await Promise.race([checkNodeVersion(s), new Promise((r) => setTimeout(r, 1500))]);
     if (task && taskScope) {
-      const tasks = updateTask(taskScope, dir, task.id, attempt ? { attempt: s.id, live: (x) => sessions.has(x) } : { sessionId: s.id });
+      const tasks = updateTask(taskScope, board!.dir, task.id, attempt ? { attempt: s.id, live: (x) => sessions.has(x) } : { sessionId: s.id });
       log.info(attempt ? "بدأت محاولة متوازية لمهمة من لوحة المشروع" : "بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8), engine } });
-      broadcast({ type: "tasks", sessionId: s.id, scope: taskScope, dir, tasks });
+      broadcast({ type: "tasks", sessionId: s.id, scope: taskScope, dir: board!.dir, tasks });
       const prompt = taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar");
       await sendAfterPackages(s, taskContext ? `${prompt}\n\n${taskContext}` : prompt);
     }
@@ -154,7 +157,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
       log.info("بدأت جلسة برسالتها الأولى", { sessionId: s.id, data: { attachments: first.attachments.length } });
       if (typeof cmd.clientId === "string") reply?.({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId });
     }
-    return;
+    return s.id;
   }
 }
 
@@ -337,8 +340,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "link-task":
     case "limit-task":
     case "delete-task": {
-      const { scope, dir } = s.memory;
-      if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
+      const { scope, dir } = cmd.type !== "plan-to-tasks" && cmd.general === true ? generalBoard() : boardOf(s);
       const send = (tasks: ProjectTask[]) => ({ type: "tasks" as const, sessionId: s.id, scope, dir, tasks });
       try {
         if (cmd.type === "get-tasks") {
@@ -373,8 +375,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "save-schedule":
     case "delete-schedule":
     case "run-schedule": {
-      const { scope, dir } = s.memory;
-      if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
+      const { scope, dir } = cmd.general === true ? generalBoard() : boardOf(s);
       const event = () => ({ type: "schedules" as const, sessionId: s.id, scope, dir, schedules: publicSchedules(scope) });
       try {
         if (cmd.type === "save-schedule") saveSchedule(scope, dir, cmd.schedule);

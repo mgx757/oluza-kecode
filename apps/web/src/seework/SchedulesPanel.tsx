@@ -21,6 +21,8 @@ export interface ScheduleProject {
   key: string;
   name: string;
   sessionId: string;
+  /** لوحة «عام» */
+  general?: true;
   info?: SchedulesInfo;
 }
 
@@ -88,10 +90,10 @@ export function SchedulesPanel(props: {
               )}
             </div>
             <div className="flex items-center gap-1">
-              <button type="button" className={TOOL} disabled={props.off} title={L.runNow} aria-label={L.runNowFor(s.title)} onClick={() => props.send({ type: "run-schedule", sessionId: p.sessionId, id: s.id })}><Ms n="play_arrow" className="text-[16px]" /></button>
+              <button type="button" className={TOOL} disabled={props.off} title={L.runNow} aria-label={L.runNowFor(s.title)} onClick={() => props.send({ type: "run-schedule", sessionId: p.sessionId, ...(p.general ? { general: true as const } : {}), id: s.id })}><Ms n="play_arrow" className="text-[16px]" /></button>
               <button type="button" className={TOOL} disabled={props.off} title={L.editSchedule} aria-label={L.editScheduleFor(s.title)} onClick={() => setEditing(s.id)}><Ms n="edit" className="text-[15px]" /></button>
-              <button type="button" className={`${TOOL} w-auto px-gutter-xs font-label text-label-sm`} disabled={props.off} aria-label={paused ? L.resumeScheduleFor(s.title) : L.pauseScheduleFor(s.title)} onClick={() => props.send({ type: "save-schedule", sessionId: p.sessionId, schedule: { ...rest, ...(paused ? {} : { paused: true }) } })}>{paused ? L.resumeSchedule : L.pauseSchedule}</button>
-              <button type="button" className={TOOL} disabled={props.off} title={L.deleteSchedule} aria-label={L.deleteScheduleFor(s.title)} onClick={() => props.send({ type: "delete-schedule", sessionId: p.sessionId, id: s.id })}><Ms n="delete" className="text-[15px]" /></button>
+              <button type="button" className={`${TOOL} w-auto px-gutter-xs font-label text-label-sm`} disabled={props.off} aria-label={paused ? L.resumeScheduleFor(s.title) : L.pauseScheduleFor(s.title)} onClick={() => props.send({ type: "save-schedule", sessionId: p.sessionId, ...(p.general ? { general: true as const } : {}), schedule: { ...rest, ...(paused ? {} : { paused: true }) } })}>{paused ? L.resumeSchedule : L.pauseSchedule}</button>
+              <button type="button" className={TOOL} disabled={props.off} title={L.deleteSchedule} aria-label={L.deleteScheduleFor(s.title)} onClick={() => props.send({ type: "delete-schedule", sessionId: p.sessionId, ...(p.general ? { general: true as const } : {}), id: s.id })}><Ms n="delete" className="text-[15px]" /></button>
             </div>
           </article>
         );
@@ -135,7 +137,7 @@ function ScheduleForm(props: {
     const d = detail.trim();
     const sent = props.send({
       type: "save-schedule",
-      sessionId: target.sessionId,
+      sessionId: target.sessionId, ...(target.general ? { general: true as const } : {}),
       schedule: {
         ...(old ? { id: old.id } : {}),
         title: title.trim(),

@@ -1,14 +1,14 @@
 /*
- * تصميم ARTK2 (seework/Artk2Shell.tsx): ألوان Mocha (بنّي هادي وكريمي)، وزوايا دائرية، وخط Readex Pro.
+ * تصميم ARTK2 (seework/Artk2Shell.tsx): ألوان Mocha (بنّي هادي وكريمي)، وزوايا دائرية، وخط الواجهة المشترك.
  * الجزء الأول متغيّرات: ألوان Tailwind (--sw-*، ثلاثي RGB؛ tailwind.seework.config.cjs) وألوان المكوّنات المشتركة
  * (skin-seework.css) والزجاج (glass.css). الجزء الثاني أشكال المحادثة والصفحات.
  * كل القواعد تحت :root[data-design="artk2"][data-skin="seework"] (أقوى من كلاسات Tailwind الداكنة)، والتباين مفحوص في test/artk-designs.test.ts.
  */
 
 :root[data-design="artk2"][data-skin="seework"] {
-  --sw-font-head: "Readex Pro";
-  --sw-font-label: "Readex Pro";
-  --sw-font-body: "Readex Pro";
+  --sw-font-head: "SeeWork Text";
+  --sw-font-label: "SeeWork Text";
+  --sw-font-body: "SeeWork Text";
   --sw-r-sm: 8px;
   --sw-r-default: 12px;
   --sw-r-md: 14px;
@@ -23,8 +23,8 @@
 
 :root[data-design="artk2"][data-skin="seework"],
 :root[data-design="artk2"][data-skin="seework"]:lang(en) {
-  --font: "Readex Pro", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-brand: "Readex Pro", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font: "SeeWork Text", system-ui, sans-serif;
+  --font-brand: "SeeWork Text", system-ui, sans-serif;
 }
 
 /* ===== الداكن (الافتراضي) ===== */
@@ -201,15 +201,14 @@
   --sw-glass-added: rgb(69 102 76);
 }
 
-/* الإنجليزي: seework.css يفرض IBM Plex Sans على كلاسات الخط، وهنا خط التصميم للغتين */
-:root[data-design="artk2"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "Readex Pro", "IBM Plex Sans", sans-serif; }
+/* الإنجليزي: نفس الخط للغتين */
+:root[data-design="artk2"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "SeeWork Text", sans-serif; }
 
 /* ===== تدرّج Mocha: الشعار والصفحة المفتوحة وزر الإرسال، والكتابة فوقه بلون --on-oluza ===== */
 :root[data-design="artk2"][data-skin="seework"] { --a2-grad: linear-gradient(135deg, #91745f 0%, #b49a80 50%, #d8c6ae 100%); }
 :root[data-design="artk2"][data-skin="seework"][data-theme="light"] { --a2-grad: linear-gradient(135deg, #70543f 0%, #80634c 50%, #967759 100%); }
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-logo],
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-dock] [aria-current="page"],
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-submit.send:not(:disabled) { background: var(--a2-grad); color: var(--on-oluza); }
+:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-dock] [aria-current="page"] { background: var(--a2-grad); color: var(--on-oluza); }
 
 /* ===== الهيكل ===== */
 :root[data-design="artk2"][data-skin="seework"] [data-artk2-tabs] { scrollbar-width: none; }
@@ -217,39 +216,20 @@
 /* في الفاتح للشريط العائم لون لحاله، أغمق من اللوحات */
 :root[data-design="artk2"][data-skin="seework"][data-theme="light"] .sw-root [data-artk2-dock] { background: #f1eae0; }
 
-/* ===== المحادثة: رسالتك فقاعة ملوّنة، ومربع الكتابة كبسولة ===== */
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] .sw-chat .chat-scroll { padding: 16px 24px 20px; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] .sw-chat footer.composer { padding: 4px 24px 14px; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-sw-msg="user"] {
-  border-color: transparent;
-  border-radius: 24px;
-  border-start-start-radius: 6px;
-  background: rgb(var(--sw-dark-primary-container));
-  box-shadow: none;
+/* ===== ألوان المحادثة. شكلها مشترك لكل التصاميم في chat.css ===== */
+:root[data-design="artk2"][data-skin="seework"] {
+  --chat-bubble: rgb(var(--sw-dark-primary-container));
+  --chat-bubble-ink: rgb(var(--sw-dark-on-primary-container));
+  --chat-send: var(--a2-grad);
+  --chat-send-ink: var(--on-oluza);
+  --chat-focus: var(--oluza);
 }
-:root[data-design="artk2"][data-skin="seework"][data-theme="light"] .sw-root [data-sw-msg="user"] { background: rgb(var(--sw-light-primary-container)); }
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-sw-msg="user"] > p { color: rgb(var(--sw-dark-on-primary-container)); }
-:root[data-design="artk2"][data-skin="seework"][data-theme="light"] .sw-root [data-sw-msg="user"] > p { color: rgb(var(--sw-light-on-primary-container)); }
-
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer { --composer-r: 24px; --run-gap: #3d3228; --run-1: #91745f; --run-2: #b49a80; --run-3: #d8c6ae; --run-glow: #b49a80; }
+:root[data-design="artk2"][data-skin="seework"][data-theme="light"] {
+  --chat-bubble: rgb(var(--sw-light-primary-container));
+  --chat-bubble-ink: rgb(var(--sw-light-on-primary-container));
+}
+:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer { --run-gap: #3d3228; --run-1: #91745f; --run-2: #b49a80; --run-3: #d8c6ae; --run-glow: #b49a80; }
 :root[data-design="artk2"][data-skin="seework"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #ede2d4; --run-1: #70543f; --run-2: #80634c; --run-3: #967759; --run-glow: #80634c; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer::before {
-  border-radius: var(--composer-r);
-  background: var(--raised);
-  box-shadow: 0 6px 20px -12px var(--shadow-ink);
-}
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer:has(.composer-input:focus-within)::before { border-color: var(--oluza); }
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-input { padding: 16px 20px; padding-inline-end: 0; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-attachment { border-radius: 999px; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer :is(.composer-tool, .composer-submit, .composer-selector) { border-radius: 999px; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-toolbar-end { padding: 0 16px 16px; }
-
-:root[data-design="artk2"][data-skin="seework"] .sw-root .unmerged-bar { border-radius: 20px; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-prose :not(pre) > code { border-radius: 8px; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-prose pre,
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-approval-body .approval-files,
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-approval-details .diff-body { border-radius: 14px; }
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] .term-panel { margin: 0 16px 14px; border-radius: 18px; overflow: hidden; }
 
 /* ===== الصفحات: أشرطة التصفية كبسولات ===== */
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] [role="tablist"] {
@@ -263,18 +243,6 @@
   background: var(--oluza);
   color: var(--on-oluza);
 }
-
-/* ===== الموافقات المعلّقة فوق مربع الكتابة ===== */
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .pending-approval-bar {
-  align-items: center;
-  margin-bottom: 6px;
-  padding: 8px 16px;
-  border: 1px solid var(--signal);
-  border-radius: 20px;
-  background: var(--raised);
-  color: var(--ink);
-}
-:root[data-design="artk2"][data-skin="seework"] .sw-root .sw-chat .pending-approval-count strong { color: var(--signal); }
 
 /* ===== اللون الرئيسي بنّي، فاللي معناه «تمام» ياخذ الأخضر عشان يتميّز ===== */
 :root[data-design="artk2"][data-skin="seework"] .conn-status.connected,

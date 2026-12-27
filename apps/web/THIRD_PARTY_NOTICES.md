@@ -62,21 +62,21 @@ Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/Re
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/red-hat-mono/LICENSE`.
 
-## Readex Pro
+## Montserrat
 
-The ARTK2 look uses Readex Pro for all interface text, bundled locally through `@fontsource/readex-pro`.
+The interface uses Montserrat for Latin text, bundled locally through `@fontsource/montserrat`.
 
-Copyright 2019 The Readex Pro Project Authors (https://github.com/ThomasJockin/readexpro)
+Copyright 2024 The Montserrat.Git Project Authors (https://github.com/JulietaUla/Montserrat.git)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/readex-pro/LICENSE`.
 
-## Alexandria
+## Google Sans
 
-The ARTK4 look uses Alexandria for all interface text, bundled locally through `@fontsource/alexandria`.
+The interface uses Google Sans for Arabic text, bundled locally through `@fontsource/google-sans`.
 
-Copyright 2022 The Alexandria Project Authors (https://github.com/Gue3bara/Alexandria)
+Copyright 2025 The Google Sans Project Authors (https://github.com/googlefonts/googlesans)
 
-This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/changa/LICENSE`.
+This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/readex-pro/LICENSE`.
 
 ## Material Symbols
 

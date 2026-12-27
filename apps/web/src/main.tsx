@@ -1,38 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 // الخطوط محلية (بدون إنترنت وبدون Google Fonts): الأوزان المستخدمة فقط
-import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
-import "@fontsource/ibm-plex-sans-arabic/arabic-500.css";
-import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
-import "@fontsource/ibm-plex-sans-arabic/latin-400.css";
-import "@fontsource/ibm-plex-sans-arabic/latin-500.css";
-import "@fontsource/ibm-plex-sans-arabic/latin-600.css";
-// الواجهة الإنجليزية: IBM Plex Sans (محلي مثل الباقي؛ المتصفح ما ينزّله إلا لو انستخدم)
-import "@fontsource/ibm-plex-sans/latin-400.css";
-import "@fontsource/ibm-plex-sans/latin-500.css";
-import "@fontsource/ibm-plex-sans/latin-600.css";
-import "@fontsource/ibm-plex-sans/latin-700.css";
+import "./fonts.css";
 // SeeWork: خط الكود Red Hat Mono (المتصفح ما ينزّله إلا لو انستخدم).
-// ما نضيف وزن 700 لـ IBM Plex: يغيّر رسم الخط العريض في تخطيط الجوال (اللي يستخدم 600 مكبّر الحين)
 import "@fontsource/red-hat-mono/latin-400.css";
 import "@fontsource/red-hat-mono/latin-500.css";
-import "@fontsource/space-grotesk/latin-500.css";
-import "@fontsource/space-grotesk/latin-600.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
-// ARTK2: Readex Pro، وARTK4: Alexandria. المتصفح ينزّل الخط لما ينطلب بس، فباقي التصاميم ما تتأثر
-import "@fontsource/readex-pro/arabic-400.css";
-import "@fontsource/readex-pro/arabic-500.css";
-import "@fontsource/readex-pro/arabic-600.css";
-import "@fontsource/readex-pro/latin-400.css";
-import "@fontsource/readex-pro/latin-500.css";
-import "@fontsource/readex-pro/latin-600.css";
-import "@fontsource/alexandria/arabic-400.css";
-import "@fontsource/alexandria/arabic-500.css";
-import "@fontsource/alexandria/arabic-600.css";
-import "@fontsource/alexandria/latin-400.css";
-import "@fontsource/alexandria/latin-500.css";
-import "@fontsource/alexandria/latin-600.css";
 import { App } from "./App";
 import { isRemoteMode, pairedDeviceId } from "./deviceAuth";
 import { PairPage, UnpairedScreen } from "./RemotePair";

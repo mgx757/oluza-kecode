@@ -34,7 +34,7 @@ const visible = (html: string) => html.replace(/<svg[\s\S]*?<\/svg>/g, " ").repl
 describe("ARTK1: لوحة البيئة", () => {
   const panels = () => [
     renderToStaticMarkup(createElement(ArtkInspector, { session: session(1), onClose: noop, slotRef: noop })),
-    renderToStaticMarkup(createElement(SwChangesInspector, { session: session(1), changes: { files: [], loading: false } as unknown as ChangesInfo, loading: false, onClose: noop, docked: true })),
+    renderToStaticMarkup(createElement(SwChangesInspector, { session: session(1), changes: { files: [{ path: "a.ts", before: "a", after: "b" }] } as unknown as ChangesInfo, loading: false, onClose: noop, docked: true })),
     renderToStaticMarkup(createElement(ArtkPageInspector, { ...shellProps({ page: "tasks", sessions: [session(1), session(2)] }), onClose: noop })),
     renderToStaticMarkup(createElement(ArtkPageInspector, { ...shellProps({ sessions: [session(1), session(2)] }), active: session(1), onClose: noop })),
   ];
@@ -47,10 +47,10 @@ describe("ARTK1: لوحة البيئة", () => {
       expect(visible(html)).not.toMatch(/\b(Environment|Workspace|Branch|Mode|Engine|Model|usage|Input|Output|Cache|Cost|tok|Board|Total|tasks|status|Project|worktrees|worktree|merged|active|activity|changes|files?|error)\b/);
     }
     stubLang("en");
-    for (const html of panels()) expect(visible(html)).toMatch(/Environment|Changes 0 files/);
+    for (const html of panels()) expect(visible(html)).toMatch(/Environment|Changes 1 file/);
   });
 
-  it("الأرقام الأربعة في سطر بس، بدون مساحة العمل والفرع والوضع والمحرّك؛ والخانات موجودة حتى قبل ما توصل أرقامها", () => {
+  it("الأرقام الأربعة في سطر بس، بدون مساحة العمل والفرع والوضع والمحرّك؛ وما تطلع قبل أول استهلاك", () => {
     stubLang("ar");
     const cells = (s: SessionInfo) => {
       const html = renderToStaticMarkup(createElement(EnvFacts, { session: s }));
@@ -61,9 +61,11 @@ describe("ARTK1: لوحة البيئة", () => {
     const full = cells(session(1));
     expect(full.map((c) => c[0])).toEqual(order);
     expect(full.map((c) => c[1])).toEqual(["1.2k", "30", "500", "$0.00"]);
-    const empty = cells(session(2, { usage: undefined, workspace: { mode: "direct", originalDir: "D:\\p2" } } as unknown as Partial<SessionInfo>));
-    expect(empty.map((c) => c[0])).toEqual(order);
-    expect(empty.map((c) => c[1])).toEqual(["0", "0", "0", "—"]);
+    // محرّك ما يبلّغ عن التكلفة
+    expect(cells(session(2, { usage: { inputTokens: 5, outputTokens: 0, cacheReadTokens: 0 } } as unknown as Partial<SessionInfo>)).map((c) => c[1])).toEqual(["5", "0", "0", "—"]);
+    for (const usage of [undefined, { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, costUsd: 0 }]) {
+      expect(renderToStaticMarkup(createElement(EnvFacts, { session: session(2, { usage } as unknown as Partial<SessionInfo>) }))).toBe("");
+    }
   });
 });
 

@@ -89,16 +89,21 @@ export async function probePlan(engine: Engine, deps: ProbeDeps): Promise<PlanUs
     await adapter.close();
     return "unsupported";
   }
+  // المحرّك يبلّغ سبب فشل تشغيله هنا؛ بدونه ما نعرف إن الدخول انلغى
+  let failure = "";
+  const host: EngineHost = { ...silentHost, onError: (message) => void (failure ||= message) };
   const cwd = await mkdtemp(path.join(tmpdir(), "kecode-plan-"));
   let timer: NodeJS.Timeout | undefined;
   try {
-    adapter.start({ cwd, uploadsDir: cwd, log, askSensitiveReads: () => true }, silentHost);
+    adapter.start({ cwd, uploadsDir: cwd, log, askSensitiveReads: () => true }, host);
     return await Promise.race([
       adapter.planUsage(),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error("المحرّك ما رد بحدود الخطة")), ms);
       }),
     ]);
+  } catch (err) {
+    throw failure ? new Error(failure) : err;
   } finally {
     clearTimeout(timer);
     await Promise.resolve(adapter.close()).catch((err: unknown) => log.warn("تعذّر إغلاق المحرّك بعد جلب الحدود", { err }));

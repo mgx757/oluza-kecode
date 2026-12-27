@@ -459,6 +459,11 @@ export function AgentProjectsSection(props: { preferences?: Preferences | null; 
       </label>
       <p className="muted small-text">{tx("لما يستخدمها، توصل أسماء المشاريع ومساراتها وعناوين مهامها للمحرّك اللي تكلمه. نص محادثاتك ما ينرسل معها.", "When it uses the list, project names, folder paths and task titles go to the engine you are chatting with. What was said in your chats is not included.")}</p>
       <label className="check-row">
+        <input type="checkbox" checked={p?.agentApp ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentApp", value: e.target.checked })} />
+        {tx("الوكيل يقدر يدير التطبيق لما تطلب منه: المهام والمواعيد والمشاريع والمحادثات", "The agent can manage the app when you ask: tasks, schedules, projects and chats")}
+      </label>
+      <p className="muted small-text">{tx("الحذف يطلع لك فيه بطاقة موافقة دايماً، حتى في الوصول الكامل. وما يقدر يغيّر الصلاحيات أو المفاتيح أو تسجيل الدخول. ينطبق من تشغيل المحرّك الجاي.", "Deleting always asks you with a card, even with full access. It can't change permissions, keys or sign-ins. Applies from the next engine start.")}</p>
+      <label className="check-row">
         <input type="checkbox" checked={p?.agentChats ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentChats", value: e.target.checked })} />
         {tx("الوكيل يقدر يقرأ محادثات نفس المشروع ويراسل وكلاءها", "The agent can read other chats of the same project and message their agents")}
       </label>

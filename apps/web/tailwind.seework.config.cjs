@@ -123,11 +123,11 @@ theme: {
         'page-margin': '20px',
       },
       fontFamily: {
-        'display': ['var(--sw-font-head, "SeeWork Plex")', '"IBM Plex Sans Arabic"', 'sans-serif'],
-        'headline': ['var(--sw-font-head, "SeeWork Plex")', '"IBM Plex Sans Arabic"', 'sans-serif'],
-        'title': ['var(--sw-font-head, "SeeWork Plex")', '"IBM Plex Sans Arabic"', 'sans-serif'],
-        'body': ['var(--sw-font-body, "SeeWork Plex")', '"IBM Plex Sans Arabic"', 'sans-serif'],
-        'label': ['var(--sw-font-label, "SeeWork Plex")', '"IBM Plex Sans Arabic"', 'sans-serif'],
+        'display': ['var(--sw-font-head, "SeeWork Text")', 'system-ui', 'sans-serif'],
+        'headline': ['var(--sw-font-head, "SeeWork Text")', 'system-ui', 'sans-serif'],
+        'title': ['var(--sw-font-head, "SeeWork Text")', 'system-ui', 'sans-serif'],
+        'body': ['var(--sw-font-body, "SeeWork Text")', 'system-ui', 'sans-serif'],
+        'label': ['var(--sw-font-label, "SeeWork Text")', 'system-ui', 'sans-serif'],
         'mono': ['"Red Hat Mono"', 'ui-monospace', 'monospace'],
       },
       fontSize: {

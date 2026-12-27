@@ -298,8 +298,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
         ) : (
           <div className="browser-empty">
             <IconGlobe size={28} />
-            <strong>{opening ? tx("المتصفح يفتح…", "Opening the browser…") : tx("شف مشروعك وهو شغّال", "See your project running")}</strong>
-            {!opening && <span>{tx("شغّل خادم التطوير واكتب عنوانه فوق.", "Start the dev server and enter its address above.")}</span>}
+            <strong>{opening ? tx("المتصفح يفتح…", "Opening the browser…") : tx("متصفح SeeWork", "SeeWork browser")}</strong>
             {!opening && links.length > 0 && (
               <div className="browser-links">
                 {links.map((u) => (

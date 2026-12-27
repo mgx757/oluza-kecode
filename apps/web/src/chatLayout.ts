@@ -1,12 +1,15 @@
 /** ترتيب صفحة المحادثة: وش ينعرض برّا الرسائل، والرسالة الجديدة تبدأ من أعلى الشاشة. */
 import { useCallback, useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { ENGINE_SWITCH_PREFIX, MODEL_FALLBACK_TEXT } from "@kecode/shared";
+import { ENGINE_SWITCH_PREFIX, INTERRUPTED_NOTICE, MODEL_FALLBACK_TEXT } from "@kecode/shared";
 import type { FeedItem } from "./useServer";
 
 type FailedItem = Extract<FeedItem, { kind: "error" }>;
 
-/** تبديل المحرّك ونقل السياق: مكانهم لوحة «البيئة»، مو وسط الرسائل */
+/** تبديل المحرّك ونقل السياق: سطر في تغييرات لوحة «البيئة»، مو وسط الرسائل */
 export const isEngineSwitch = (it: FeedItem) => it.kind === "handoff" || (it.kind === "notice" && !it.action && it.text.startsWith(ENGINE_SWITCH_PREFIX));
+
+/** تبدّل المحرّك في هذي المحادثة (نقل المحادثة لمشروع ما هو تبديل) */
+export const engineSwitched = (feed: readonly FeedItem[]) => feed.some((it) => isEngineSwitch(it) && (it.kind !== "handoff" || it.from !== it.to));
 
 /** تنبيه من المحرّك (نموذج تبدّل، إعداد ما اشتغل). المحادثات القديمة محفوظة بدون العلامة، فنعرف تبديل النموذج من نصه */
 const isWarning = (it: FeedItem): boolean => it.kind === "notice" && !it.action && !it.compact && (!!it.warn || it.text.includes(MODEL_FALLBACK_TEXT));
@@ -21,8 +24,16 @@ export function failedPrompts(feed: readonly FeedItem[]): { byUser: Map<string, 
   let lastUser: string | null = null;
   const hidden = new Set<string>();
   let user: string | null = null;
+  // انقطاع الدور علامة على آخر رسالة، وتروح أول ما يصير بعده شي (رسالة أو رد)
+  let cut: string | null = null;
   for (const it of feed) {
     if (it.kind === "user") lastUser = it.key;
+    if (it.kind === "notice" && it.text === INTERRUPTED_NOTICE) {
+      if (lastUser) hidden.add(it.key);
+      cut = lastUser;
+      continue;
+    }
+    if (it.kind !== "notice" && it.kind !== "handoff") cut = null;
     if (it.kind === "notice" && isWarning(it)) {
       // تنبيه قبل أول رسالة يبقى سطر: ما فيه رسالة نعلّقه عليها
       if (!lastUser) continue;
@@ -36,6 +47,7 @@ export function failedPrompts(feed: readonly FeedItem[]): { byUser: Map<string, 
       hidden.add(it.key);
     } else if (it.kind !== "notice" && it.kind !== "handoff" && it.kind !== "turn") user = null;
   }
+  if (cut) warnings.set(cut, [...(warnings.get(cut) ?? []), INTERRUPTED_NOTICE]);
   return { byUser, warnings, hidden };
 }
 

@@ -35,6 +35,14 @@ export function setMcpSecretStore(make: (name: string) => SecretStore) {
   storeFor = make;
 }
 
+/** التطبيقات المربوطة بتسجيل دخول (connectors.ts)؛ خادم أضافه المستخدم بنفس الاسم له الأولوية */
+let connectedApps: () => McpLaunch[] = () => [];
+export function setConnectedApps(fn: () => McpLaunch[]) {
+  connectedApps = fn;
+}
+
+export const secretStoreFor = (name: string) => storeFor(name);
+
 export const mcpFile = () => path.join(userDataDir(), "mcp.json");
 
 function read(): Saved[] {
@@ -148,6 +156,11 @@ export function listMcp(): ToolkitItem[] {
 
 /** للمحرّك وقت التشغيل. خادم مفتاحه ما ينقرا ينترك، والمحادثة تكمل بدونه */
 export function launchMcp(): McpLaunch[] {
+  const own = launchOwn();
+  return [...own, ...connectedApps().filter((a) => !own.some((o) => o.name === a.name))];
+}
+
+function launchOwn(): McpLaunch[] {
   let servers: Saved[];
   try {
     servers = read().filter((s) => !s.off);

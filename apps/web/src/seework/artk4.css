@@ -1,14 +1,14 @@
 /*
- * تصميم ARTK4 (seework/Artk4Shell.tsx): إطار بنفسجي حول ورقة المحتوى، وبطاقات، وخط Alexandria.
+ * تصميم ARTK4 (seework/Artk4Shell.tsx): إطار بنفسجي حول ورقة المحتوى، وبطاقات، وخط الواجهة المشترك.
  * الجزء الأول متغيّرات: ألوان Tailwind (--sw-*، ثلاثي RGB؛ tailwind.seework.config.cjs) وألوان المكوّنات المشتركة
  * (skin-seework.css) والزجاج (glass.css). الجزء الثاني الإطار وأشكال المحادثة والصفحات.
  * كل القواعد تحت :root[data-design="artk4"][data-skin="seework"] (أقوى من كلاسات Tailwind الداكنة)، والتباين مفحوص في test/artk-designs.test.ts.
  */
 
 :root[data-design="artk4"][data-skin="seework"] {
-  --sw-font-head: "Alexandria";
-  --sw-font-label: "Alexandria";
-  --sw-font-body: "Alexandria";
+  --sw-font-head: "SeeWork Text";
+  --sw-font-label: "SeeWork Text";
+  --sw-font-body: "SeeWork Text";
   --sw-r-sm: 6px;
   --sw-r-default: 8px;
   --sw-r-md: 10px;
@@ -23,8 +23,8 @@
 
 :root[data-design="artk4"][data-skin="seework"],
 :root[data-design="artk4"][data-skin="seework"]:lang(en) {
-  --font: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-brand: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font: "SeeWork Text", system-ui, sans-serif;
+  --font-brand: "SeeWork Text", system-ui, sans-serif;
 }
 
 /* ===== الداكن (الافتراضي) ===== */
@@ -236,43 +236,21 @@
 :root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-window] button { color: var(--a4-muted); }
 :root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-head] [aria-expanded] .bg-warning { background: #ffc66b; }
 
-/* الإنجليزي: seework.css يفرض IBM Plex Sans على كلاسات الخط، وهنا خط التصميم للغتين */
-:root[data-design="artk4"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "Alexandria", "IBM Plex Sans", sans-serif; }
+/* الإنجليزي: نفس الخط للغتين */
+:root[data-design="artk4"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "SeeWork Text", sans-serif; }
 
 :root[data-design="artk4"][data-skin="seework"] .sw-root :is([data-artk4-cards], [data-artk4-rail]) { scrollbar-width: none; }
 
-/* ===== المحادثة: رسالتك بلون التصميم كامل، ومربع الكتابة بطاقة مرفوعة ===== */
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] .sw-chat .chat-scroll { padding: 24px 28px; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] .sw-chat footer.composer { padding: 0 28px 18px; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-sw-msg="user"] {
-  border-color: transparent;
-  border-radius: 14px;
-  border-end-start-radius: 4px;
-  background: #5b2bb5;
-  box-shadow: none;
+/* ===== ألوان المحادثة. شكلها مشترك لكل التصاميم في chat.css ===== */
+:root[data-design="artk4"][data-skin="seework"] {
+  --chat-bubble: #5b2bb5;
+  --chat-bubble-ink: #ffffff;
+  --chat-send: var(--oluza);
+  --chat-send-ink: var(--on-oluza);
+  --chat-focus: var(--oluza);
 }
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-sw-msg="user"] > p { color: #fff; }
-
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer { --composer-r: 16px; --run-gap: #3b2a66; --run-1: #c0a1ff; --run-2: #ff8fc7; --run-3: #ffc66b; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer { --run-gap: #3b2a66; --run-1: #c0a1ff; --run-2: #ff8fc7; --run-3: #ffc66b; }
 :root[data-design="artk4"][data-skin="seework"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #dccbfb; --run-1: #6d28d9; --run-2: #e0559f; --run-3: #f0a83c; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer::before {
-  border-radius: var(--composer-r);
-  background: var(--raised);
-  box-shadow: 0 10px 28px -16px var(--shadow-ink);
-}
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer:has(.composer-input:focus-within)::before {
-  border-color: var(--oluza);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oluza) 22%, transparent);
-}
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-input { padding: 16px 18px; padding-inline-end: 0; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer :is(.composer-attachment, .composer-tool, .composer-submit, .composer-selector) { border-radius: 10px; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-toolbar-end { padding: 0 14px 16px; }
-
-:root[data-design="artk4"][data-skin="seework"] .sw-root .unmerged-bar { border-radius: 12px; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-prose :not(pre) > code { border-radius: 6px; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-prose pre,
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-approval-body .approval-files,
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-approval-details .diff-body { border-radius: 12px; }
 
 /* ===== الصفحات: أشرطة التصفية أزرار منفصلة ===== */
 :root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] [role="tablist"] { gap: 6px; border: 0; background: transparent; }
@@ -286,16 +264,5 @@
   color: var(--on-oluza);
 }
 
-/* ===== الموافقات المعلّقة فوق مربع الكتابة ===== */
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .pending-approval-bar {
-  align-items: center;
-  margin-bottom: 8px;
-  padding: 8px 14px;
-  border: 1px solid var(--signal);
-  border-radius: 12px;
-  background: var(--raised);
-  color: var(--ink);
-}
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .pending-approval-count strong { color: var(--signal); }
 /* «متصل» أخضر: البنفسجي لون الإطار نفسه، فما ينشاف عليه */
 :root[data-design="artk4"][data-skin="seework"] .conn-status.connected { background: #57d9a3; }

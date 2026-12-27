@@ -1,3 +1,4 @@
+import { appRequestText } from "./appControl";
 import { createContext, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, currentActivity, feedWindowStart, foldActivity, isFailedCommand, isPendingApproval, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeActivity, type Block, type RequestItem, type ToolItem } from "./chatModel";
@@ -106,18 +107,6 @@ export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }
 }
 
 /** سطر «تغيّرت إعدادات الثقة» مع زر يعيد تشغيل المحرّك (الخادم يرفض لو الدور شغّال، والرد يطلع خطأ في المحادثة) */
-/** تبديلات المحرّك في لوحة «البيئة»: الأحدث أول */
-export function EngineSwitches({ feed }: { feed: FeedItem[] }) {
-  // التنبيه «ينتقل السياق مع أول رسالة» يخلص دوره لما ينتقل السياق فعلاً
-  const items = feed.filter(isEngineSwitch).filter((it, i, all) => it.kind !== "notice" || all[i + 1]?.kind !== "handoff").slice(-6).reverse();
-  if (!items.length) return null;
-  return (
-    <section className="env-switches" aria-label={tx("تبديل المحرّك", "Engine switches")}>
-      <strong>{tx("تبديل المحرّك", "Engine switches")}</strong>
-      {items.map((it) => (it.kind === "handoff" ? <HandoffLine key={it.key} item={it} /> : it.kind === "notice" ? <p key={it.key} className="env-switch">{serverText(it.text)}</p> : null))}
-    </section>
-  );
-}
 
 function RestartNotice(props: { text: string; onRestart: () => void }) {
   const [sent, setSent] = useState(false);
@@ -760,6 +749,10 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
   const desc = typeof request.input.description === "string" ? request.input.description : "";
   // رسالة الوكيل لمحادثة ثانية (أداة message_chat): لمين، وبأي صلاحيات، ونصها
   const chatMessage = request.tool === "MessageChat" && typeof request.input.message === "string" ? request.input.message : null;
+  // إدارة التطبيق (أداة kecode_app): وش يصير بكلام واضح، والتفاصيل تحته
+  const app = request.tool === "kecode_app" ? appRequestText(request.input, tx) : null;
+  const appMessage = app && typeof request.input.message === "string" ? request.input.message : null;
+  const appFolder = app && typeof request.input.folder === "string" ? request.input.folder : null;
   const input = command === null && chatMessage === null ? JSON.stringify(request.input, null, 2) : undefined;
   // باقي مدخلات الأمر (تشغيل بالخلفية، بدون sandbox…) تبان تحته، ما تختفي
   const extra = command === null ? null : extraCommandInput(request.input);
@@ -780,7 +773,7 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       nav={props.nav}
       icon={command === null ? <IconFile size={16} /> : <IconTerminal size={16} />}
       copyText={command ?? chatMessage ?? input}
-      head={chatMessage !== null ? tx("رسالة لمحادثة ثانية", "Message to another chat") : steps ? tx("ضغط وكتابة في المعاينة", "Click and type in the preview") : <>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
+      head={app ? app.head : chatMessage !== null ? tx("رسالة لمحادثة ثانية", "Message to another chat") : steps ? tx("ضغط وكتابة في المعاينة", "Click and type in the preview") : <>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
       details={input && <pre className="tool-input" dir="ltr"><Reveal text={input} /></pre>}
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
@@ -797,6 +790,9 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
           <pre className="tool-input approval-command" dir="auto"><Reveal text={chatMessage} /></pre>
         </>
       )}
+      {app && <p className="approval-description" dir="auto"><Reveal text={app.body} /></p>}
+      {appFolder && <pre className="tool-input approval-command" dir="ltr"><Reveal text={appFolder} /></pre>}
+      {appMessage && <pre className="tool-input approval-command" dir="auto"><Reveal text={appMessage} /></pre>}
       {steps && <pre className="tool-input approval-command" dir="ltr"><Reveal text={steps.join("\n")} /></pre>}
       {command !== null && <pre className="tool-input approval-command" dir="ltr"><Reveal text={command} /></pre>}
       {extraText && (
@@ -1634,6 +1630,11 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
   const { failure, warnings } = props;
   const [why, setWhy] = useState(false);
   const whyId = useId();
+  const whyRef = useRef<HTMLDivElement>(null);
+  // آخر رسالة: السبب ينفتح تحت حد الشاشة، فننزل له
+  useEffect(() => {
+    if (why) whyRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [why]);
   return (
     <div data-user-msg={item.key}>
     <div className="flex justify-start items-center gap-gutter-sm">
@@ -1667,8 +1668,8 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
         </button>
       )}
     </div>
-    {failure && why && <div id={whyId} className="msg-failed-why" role="status"><EngineErrorMessage message={failure.text} code={failure.errorCode} engine={props.engine} onRetry={props.onRetry} />{warnings?.map((t) => <p key={t}>{serverText(t)}</p>)}</div>}
-    {!failure && warnings && why && <div id={whyId} className="msg-failed-why warn" role="status">{warnings.map((t) => <p key={t}>{serverText(t)}</p>)}</div>}
+    {failure && why && <div ref={whyRef} id={whyId} className="msg-failed-why" role="status"><EngineErrorMessage message={failure.text} code={failure.errorCode} engine={props.engine} onRetry={props.onRetry} />{warnings?.map((t) => <p key={t}>{serverText(t)}</p>)}</div>}
+    {!failure && warnings && why && <div ref={whyRef} id={whyId} className="msg-failed-why warn" role="status">{warnings.map((t) => <p key={t}>{serverText(t)}</p>)}</div>}
     </div>
   );
 }

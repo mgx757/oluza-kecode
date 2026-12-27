@@ -23,6 +23,7 @@ export const stateLabel = (state: EngineState) => tx(...STATE_LABELS[state]);
 
 export { openSettings, onOpenSettingsRequest } from "./settingsNav";
 import { openSettings } from "./settingsNav";
+import { engineTrouble } from "./EngineAlert";
 
 /** زر «فتح الإعدادات» لحالة «يحتاج مفتاح API» */
 export function OpenSettingsButton() {
@@ -87,6 +88,7 @@ export function EngineCards({ engines, inSettings }: { engines: EnginesInfo | nu
               <i aria-hidden="true" />
               {soon ? tx("قريباً", "Coming soon") : st ? stateLabel(st.state) : tx("جاري الفحص…", "Checking…")}
             </span>
+            {st?.issue && <span className="muted small-text">{engineTrouble(st)}</span>}
             {st?.version && (
               <span className="mono muted" dir="ltr">
                 {st.version}

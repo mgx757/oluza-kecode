@@ -125,6 +125,16 @@
 .composer-command-row { display: flex; }
 
 .composer-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 6px; padding: 6px 10px; border-radius: 10px; background: var(--soft); color: var(--oluza); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+/* فوق المربع لثواني، بدون ما يحرّك اللي حوله */
+.composer-toast { position: absolute; inset-block-end: calc(100% + 8px); inset-inline: 0; z-index: 20; inline-size: fit-content; max-inline-size: 90%; margin-inline: auto; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--ink); box-shadow: var(--shadow); font-size: 13px; line-height: 1.6; text-align: center; animation: composer-toast 160ms ease-out; }
+@keyframes composer-toast { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .composer-toast { animation: none; } }
+.voice-live { justify-content: flex-start; }
+.voice-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: voice-pulse 1.2s ease-in-out infinite; }
+.voice-live bdi { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.voice-btn[aria-pressed="true"] { color: var(--danger); }
+@keyframes voice-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .voice-live i { animation: none; } }
 .composer-status-error { background: var(--del-bg); color: var(--danger); }
 
 .composer-toolbar {

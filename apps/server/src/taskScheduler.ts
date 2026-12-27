@@ -3,6 +3,7 @@ import { clip, scope as logScope } from "./log.js";
 import { allSchedules, lastSlot, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleStartSession, removeSession } from "./serverSession.js";
+import { boardAnchor } from "./taskBoards.js";
 import { addTasks, deleteTask, readTasks, setTaskLimits, TasksError, taskSessions } from "./tasks.js";
 import { unmergedCount } from "./workspace.js";
 
@@ -145,7 +146,7 @@ export class TaskScheduler {
 
   private finish(scope: string, dir: string, s: StoredSchedule, last: ScheduleRun) {
     recordRun(scope, dir, s.id, { last });
-    const anchor = [...this.ctx.sessions.values()].find((x) => x.memory.scope === scope);
+    const anchor = boardAnchor(this.ctx.sessions.values(), scope);
     if (!anchor) return;
     this.ctx.broadcast({ type: "tasks", sessionId: anchor.id, scope, dir, tasks: readTasks(scope) });
     this.ctx.broadcast({ type: "schedules", sessionId: anchor.id, scope, dir, schedules: publicSchedules(scope, this.now()) });

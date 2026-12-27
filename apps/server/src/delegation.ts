@@ -24,6 +24,8 @@ import { publishMedia } from "./sessionMedia.js";
 import { askApproval } from "./sessionAsk.js";
 import { workspaceChanges } from "./workspace.js";
 import { projectSitesActive } from "./projectPolicy.js";
+import type { AppDeps } from "./agentApp.js";
+import type { Board } from "./taskBoards.js";
 import type { Session } from "./session.js";
 
 /**
@@ -38,9 +40,11 @@ export interface DelegationDeps {
   /** يتأكد إن المحرّك جاهز للمجلد ويبني له محوّلاً جديداً، أو يرمي سبباً واضحاً (مثل تسجيل الدخول) */
   prepare(engine: Engine, cwd: string): Promise<EngineAdapter>;
   /** الإعدادات العامة وقت الطلب. listProjects: الوكيل ياخذ أداة list_projects */
-  prefs(): { allow: boolean; timeoutMin: number; listProjects?: boolean; /** أدوات محادثات المشروع (agentChats.ts) */ chats?: boolean };
-  /** الوكيل أضاف مهمة أو جدولة: نحدّث صفحة المهام في كل النوافذ */
-  tasksChanged?(s: Session): void;
+  prefs(): { allow: boolean; timeoutMin: number; listProjects?: boolean; /** أدوات محادثات المشروع (agentChats.ts) */ /** أداة إدارة التطبيق (agentApp.ts) */ app?: boolean; chats?: boolean };
+  /** الوكيل غيّر لوحة مهام: نحدّثها في كل النوافذ */
+  tasksChanged?(board: Board, s: Session): void;
+  /** إدارة التطبيق نفسه (agentApp.ts) */
+  app?: AppDeps;
   /** جلسة ثانية شغّالة الحين في نفس المجلد (غير s) */
   busyElsewhere(s: Session): Session | undefined;
   /** المحرّكات الجاهزة الحين (لوصف الأداة) */

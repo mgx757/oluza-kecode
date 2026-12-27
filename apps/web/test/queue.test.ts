@@ -54,7 +54,8 @@ describe("قائمة الانتظار في الواجهة", () => {
     stubLang("ar");
     const paused = renderToStaticMarkup(createElement(QueueList, { ...base, paused: true }));
     expect(paused).toContain("كمّل");
-    expect(paused).toContain("متوقفة");
+    expect(paused).toContain("queue-resume");
+    expect(paused).not.toContain("متوقفة");
     expect(renderToStaticMarkup(createElement(QueueList, { ...base, waitingFor: "جاري الدمج…" }))).toContain("جاري الدمج…");
     expect(renderToStaticMarkup(createElement(QueueList, { ...base, queue: [] }))).toBe("");
     const off = renderToStaticMarkup(createElement(QueueList, { ...base, paused: true, disabled: "غير متصل" }));

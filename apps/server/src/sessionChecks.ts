@@ -13,6 +13,7 @@ import { trustRoot } from "./projectTrust.js";
 import { linkShared, protectOriginalPackages, unlinkPackages, type SharedInstall } from "./packages.js";
 import { cancelDelegation, checkCanDelegate, runDelegation } from "./delegation.js";
 import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
+import { boardOf } from "./taskBoards.js";
 import { readTasks } from "./tasks.js";
 import {
   CHECK_ARG,
@@ -310,5 +311,5 @@ export function stopInstall(s: Session) {
 
 /** الجلسة محاولة من محاولات مهمة فيها أكثر من محاولة وحدة */
 export function isParallelAttempt(s: Session): boolean {
-  return readTasks(s.memory.scope).some((t) => (t.attempts?.length ?? 0) > 1 && t.attempts!.includes(s.id));
+  return readTasks(boardOf(s).scope).some((t) => (t.attempts?.length ?? 0) > 1 && t.attempts!.includes(s.id));
 }

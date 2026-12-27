@@ -128,7 +128,7 @@ export class Session {
   handoffEnabledFn: () => boolean = () => true;
   /** تنبيه الملفات الكبيرة: الإعداد العام يفعّله (server.ts) */
   largeReadsFn: () => boolean = () => false;
-  autoCompactFn: () => boolean = () => false;
+  autoCompactFn: () => number = () => 0;
   /** حجم السياق عند المحرّك (sessionContext.ts) */
   context: SessionInfo["context"];
   /** دور الضغط التلقائي شغّال */

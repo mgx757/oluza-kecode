@@ -67,8 +67,8 @@
 
 /* ===== الخطوط والحركة والأحجام (للوضعين) ===== */
 :root[data-skin="seework"] {
-  --font: "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-brand: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font: "SeeWork Text", system-ui, sans-serif;
+  --font-brand: "SeeWork Text", system-ui, sans-serif;
   --mono: "Red Hat Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
   --speed: 100ms;
   --ease-enter: cubic-bezier(0.2, 0, 0, 1);
@@ -83,10 +83,10 @@
   --signal-wash: color-mix(in srgb, var(--signal) 14%, transparent);
 }
 
-/* الإنجليزي: IBM Plex Sans، وأي عربي داخله (اسم مشروع مثلاً) يرجع لخط Plex العربي */
+/* الإنجليزي: نفس الخط، والعربي داخله يطلع بخطه */
 :root[data-skin="seework"]:lang(en) {
-  --font: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
-  --font-brand: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font: "SeeWork Text", system-ui, sans-serif;
+  --font-brand: "SeeWork Text", system-ui, sans-serif;
 }
 
 @media (prefers-reduced-motion: reduce) {

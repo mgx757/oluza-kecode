@@ -3,6 +3,7 @@ import { clip, scope as logScope } from "./log.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleStartSession } from "./serverSession.js";
 import { outcomeText, sessionActive, sessionOutcome } from "./sessionOutcome.js";
+import { boardAnchor, boardOf } from "./taskBoards.js";
 import { dropFailureLinks, failFollower, followersOf, readTasks, taskSessions } from "./tasks.js";
 
 /**
@@ -22,7 +23,7 @@ export async function sessionMerged(ctx: ServerCtx, scope: string, dir: string, 
 }
 
 function announce(ctx: ServerCtx, scope: string, dir: string, tasks: ProjectTask[] | null) {
-  const anchor = [...ctx.sessions.values()].find((s) => s.memory.scope === scope);
+  const anchor = boardAnchor(ctx.sessions.values(), scope);
   if (tasks && anchor) ctx.broadcast({ type: "tasks", sessionId: anchor.id, scope, dir, tasks });
 }
 
@@ -80,7 +81,7 @@ export class TaskOutcomes {
   /** بعد دور أو فحوص: نشوف لو فيه مهمة تنتظر نتيجة هذي الجلسة */
   watch(sessionId: string) {
     const s = this.ctx.sessions.get(sessionId);
-    if (!s || this.watching.has(sessionId) || !this.waiting(s.memory.scope, sessionId)) return;
+    if (!s || this.watching.has(sessionId) || !this.waiting(boardOf(s).scope, sessionId)) return;
     this.watching.add(sessionId);
     void this.run(sessionId)
       .catch((err) => log.error("تعذّر بدء المهام المربوطة", { sessionId, err }))

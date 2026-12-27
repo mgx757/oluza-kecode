@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type PrFailure, type ReportKind, type ReportLang, type ToolkitFile, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { voiceRecorder } from "./voiceRecorder";
+import { type AppConnectorState, ASK_TOOL, GENERAL_BOARD, type PrFailure, type ReportKind, type ReportLang, type ToolkitFile, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { browserStore } from "./browserStore";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { liveReplies } from "./liveReply";
+import { emitAppControl } from "./appControl";
 import type { PrCommentResult } from "./PrReview";
 import type { SessionReport } from "./ExportDialog";
 import { mediaStore } from "./media";
@@ -375,6 +377,9 @@ export function reducer(state: State, action: Action): State {
     case "toolkit":
     case "toolkit-file":
     case "toolkit-saved":
+    case "apps":
+    case "voice-state":
+    case "voice-text":
     case "workspace-changes":
     case "media-chunk":
     case "workspace-confirm":
@@ -388,6 +393,7 @@ export function reducer(state: State, action: Action): State {
     case "pr-comment-result":
     case "tasks":
     case "schedules":
+    case "app-control":
     case "judge":
     case "pr-draft":
     case "pr-result":
@@ -466,6 +472,7 @@ export function useServer() {
   /** لكل مراجعة طلب دمج: نتيجة آخر تعليق أرسلناه */
   const [prComments, setPrComments] = useState<Record<string, PrCommentResult>>({});
   const [toolkitFile, setToolkitFile] = useState<{ file: string; content?: ToolkitFile; error?: string } | null>(null);
+  const [apps, setApps] = useState<AppConnectorState[] | null>(null);
   const [toolkitSaved, setToolkitSaved] = useState<{ file?: string; error?: string; at: number } | null>(null);
   const [toolkit, setToolkit] = useState<{ dir?: string; items: ToolkitItem[] } | null>(null);
   const [prFailures, setPrFailures] = useState<Record<string, PrFailure[]>>({});
@@ -716,6 +723,7 @@ export function useServer() {
         // أحداث الطرفية (والمخرجات كثيرة) تروح لمخزنها مباشرة بدون الـ reducer
         // إعداد المحرّكات (تثبيت/دخول/تحديث) يتابع طرفيته قبل ما تروح لمخزن الطرفيات
         if (engineSetupStore.handle(event)) return;
+        if (voiceRecorder.handle(event)) return;
         // الوصول البعيد (للاتصالات المحلية بس) في مخزنه
         if (remoteStore.handle(event)) return;
         if (pushStore.handle(event)) return;
@@ -758,6 +766,7 @@ export function useServer() {
         if (event.type === "folder-info") return setFolderInfo(event.info);
         if (event.type === "native-folder") return setNativeFolder({ path: event.path, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "toolkit-file") return setToolkitFile({ file: event.file, ...(event.content ? { content: event.content } : {}), ...(event.error ? { error: event.error } : {}) });
+        if (event.type === "apps") return setApps(event.apps);
         if (event.type === "toolkit-saved") return setToolkitSaved({ at: Date.now(), ...(event.file ? { file: event.file } : {}), ...(event.error ? { error: event.error } : {}) });
         if (event.type === "toolkit") return setToolkit({ items: event.items, ...(event.dir !== undefined ? { dir: event.dir } : {}) });
         if (event.type === "trust-list") return setTrustList({ entries: event.entries, ...(event.error ? { error: event.error } : {}) });
@@ -824,11 +833,13 @@ export function useServer() {
           const { type: _t, ...result } = event;
           return setPrResults((m) => ({ ...m, [event.sessionId]: { ...result, at: Date.now() } }));
         }
+        if (event.type === "app-control") return emitAppControl(event.action);
         if (event.type === "schedules") {
           return setSchedules((m) => ({ ...m, [event.scope]: { dir: event.dir, schedules: event.schedules, ...(event.error ? { error: event.error } : {}) } }));
         }
         if (event.type === "tasks") {
-          setTaskScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
+          // لوحة «عام» تمر عبر أي جلسة، فما تصير لوحة مشروعها
+          if (event.scope !== GENERAL_BOARD) setTaskScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
           return setTasks((m) => ({ ...m, [event.scope]: { dir: event.dir, tasks: event.tasks, ...(event.error ? { error: event.error } : {}), at: Date.now() } }));
         }
         if (event.type === "memory") {
@@ -892,6 +903,8 @@ export function useServer() {
     if (cmd.type === "get-usage-page") setUsagePage((p) => (p ? { ...p, pending: true } : p));
     return true;
   }, []);
+  // المايك يشتغل على جهاز المستخدم بس
+  useEffect(() => voiceRecorder.connect(connected && !isRemoteMode() ? send : null), [connected, send]);
 
   /**
    * رسالة المستخدم: ينحل بعد ما يأكّد الخادم استلامها، ويُرفض برسالة عربية غير كذا (والنص يبقى في المربع).
@@ -1050,6 +1063,7 @@ export function useServer() {
     toolkit,
     toolkitFile,
     toolkitSaved,
+    apps,
     prComments,
     tasks,
     schedules,

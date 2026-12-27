@@ -19,7 +19,7 @@ export const projectToolSpec = (): KecodeToolSpec => ({
   description: [
     "List the user's projects in Kecode, the same ones as on its Projects page: folder, last activity, number of chats, other chats that are working or waiting for the user, and open tasks.",
     "Call it first, before searching files, when the user says things like \"my projects\", \"check the projects page\" or \"what is running or waiting\" in any language: they usually mean Kecode, the app you are running in, unless they clearly mean a page in this project's own code.",
-    "Read-only: it can't open or change a project, and it doesn't include what was said in chats.",
+    "Read-only, and it doesn't include what was said in chats. To add, rename or remove a project, use kecode_app if you have it.",
     "Names are folder names; the user may have renamed a project in Kecode.",
   ].join(" "),
   inputSchema: {
@@ -29,7 +29,7 @@ export const projectToolSpec = (): KecodeToolSpec => ({
   },
 });
 
-interface Row {
+export interface ProjectRow {
   scope: string;
   dir: string;
   name: string;
@@ -51,8 +51,8 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export const projectDir = (s: Session) => s.workspace.originalDir ?? s.cwd;
 
 /** self: المحادثة اللي طلبت؛ تنحسب من المحادثات، بس مو من الشغّالة (هي شغّالة دايماً وقت الاستدعاء) */
-function rows(all: Session[], self: Session): Row[] {
-  const map = new Map<string, Row>();
+export function projectRows(all: Session[], self: Session): ProjectRow[] {
+  const map = new Map<string, ProjectRow>();
   for (const s of all) {
     if (s.closed || s.workspace.scratch) continue;
     const dir = projectDir(s);
@@ -69,7 +69,7 @@ function rows(all: Session[], self: Session): Row[] {
   return [...map.values()].sort((a, b) => b.lastActivity - a.lastActivity);
 }
 
-function describe(r: Row, own: boolean): string {
+function describe(r: ProjectRow, own: boolean): string {
   const state = [r.working ? `${r.working} working` : "", r.waiting ? `${r.waiting} waiting for the user` : ""].filter(Boolean).join(", ");
   const lines = [
     `- ${r.name}${own ? " (this chat's project)" : ""}`,
@@ -87,7 +87,7 @@ function describe(r: Row, own: boolean): string {
 
 export function listProjects(s: Session, args: Record<string, unknown>): KecodeToolResult {
   const query = typeof args.query === "string" ? args.query.trim().toLowerCase() : "";
-  const all = rows(s.siblings(s), s);
+  const all = projectRows(s.siblings(s), s);
   if (!all.length) return { text: "The user has no projects in Kecode yet.", isError: false };
   const found = query ? all.filter((r) => r.name.toLowerCase().includes(query) || r.dir.toLowerCase().includes(query)) : all;
   if (!found.length) return { text: `No projects match (${all.length} in total).`, isError: false };
