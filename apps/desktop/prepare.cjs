@@ -54,6 +54,8 @@ for (const [name, pinned] of Object.entries(dependencies)) {
   if (installed !== pinned) throw new Error(`Desktop runtime pins ${name} to ${pinned}, but the server uses ${installed}. Update and test both lockfiles together.`);
 }
 
+// هذي المجلدات تنشحن كاملة: ملفات بناء سابق فيها كانت تدخل المثبّت
+for (const dir of ["bin", "web"]) fs.rmSync(path.join(stage, dir), { recursive: true, force: true });
 fs.mkdirSync(runtime, { recursive: true });
 for (const file of ["package.json", "pnpm-lock.yaml"]) fs.copyFileSync(path.join(lockedRuntime, file), path.join(runtime, file));
 const install = ["--dir", ".desktop-build/runtime", "install", "--prod", "--frozen-lockfile", "--ignore-scripts", "--node-linker=hoisted", "--ignore-workspace"];
