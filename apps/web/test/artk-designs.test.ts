@@ -4,23 +4,23 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyUsage, type SessionInfo } from "@seework/shared";
 import { groupProjects, type Project } from "../src/sidebarModel";
-import { applyPalette, ARTK2_PALETTES, ARTK2_PALETTE_KEY, DEFAULT_ARTK2_PALETTE, setPalette, storedPalette } from "../src/seework/artk2Palettes";
+import { applyPalette, PALETTE_KEYS, PALETTES as SETS, setPalette, storedPalette } from "../src/seework/palettes";
 import { closeTab, firstTabs, MAX_TABS, openTab, readTabs, saveTabs, startTabs, TABS_KEY } from "../src/seework/artk2Tabs";
 import { chatState } from "../src/seework/chatState";
 import { AVATAR_COLORS, avatarColors, entryChat, initials, LOOSE_KEY, railGroups, topState } from "../src/seework/artk4Projects";
-import { ARTK_DESIGNS, DESIGN_NAMES, DESIGNS, hidesConnDot } from "../src/seework/design";
+import { applyDesign, DESIGN_NAMES, DESIGNS, hidesConnDot } from "../src/seework/design";
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file: string) => readFileSync(path.join(web, file), "utf8");
 const tokens = [...read("tailwind.seework.config.cjs").matchAll(/token\('([\w-]+)'/g)].map((m) => m[1]!);
 
-/** أنماط ARTK2 في ملف لحاله، والاسم artk2:ocean = ARTK2 بنمط ocean */
-const sheetOf = (design: string) => read(`src/seework/${design.includes(":") ? "artk2-palettes" : design}.css`);
+/** الأنماط المشتركة بين ARTK2 وARTK4 في ملف لحالها، والاسم palettes:ocean = نمط ocean */
+const sheetOf = (design: string) => read(`src/seework/${design.split(":")[0]}.css`);
 const rootOf = (design: string) => {
   const [name, pal] = design.split(":");
-  return `:root[data-design="${name}"][data-skin="seework"]${pal ? `[data-palette="${pal}"]` : ""}`;
+  return pal ? `:root:is([data-design="artk2"], [data-design="artk4"])[data-skin="seework"][data-palette="${pal}"]` : `:root[data-design="${name}"][data-skin="seework"]`;
 };
-const PALETTES = ARTK2_PALETTES.filter((p) => p.id !== DEFAULT_ARTK2_PALETTE).map((p) => `artk2:${p.id}`);
+const PALETTES = SETS.artk2.map((p) => `palettes:${p.id}`);
 
 function rules(design: string) {
   const css = sheetOf(design).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -60,7 +60,11 @@ describe("شكل المحادثة", () => {
     }
   });
 });
-describe.each([...THEMED, ...PALETTES])("%s: الألوان والأشكال", (design) => {
+it("artk2.css: كل قواعده مشروطة بتصميمه، وألوانه من الأنماط بس", () => {
+  for (const s of rules("artk2").flatMap((r) => r.selectors)) expect(s.startsWith(rootOf("artk2")), s).toBe(true);
+  expect(read("src/seework/artk2.css")).not.toMatch(/--sw-(dark|light)-[\w-]+:|#[0-9a-f]{6}/);
+});
+describe.each(["artk4", ...PALETTES])("%s: الألوان والأشكال", (design) => {
   it("كل القواعد مشروطة بالتصميم، فما تغيّر غيره", () => {
     const own = design.includes(":");
     const all = rules(design).flatMap((r) => r.selectors);
@@ -100,16 +104,15 @@ describe.each([...THEMED, ...PALETTES])("%s: الألوان والأشكال", (
 it("التصاميم ما تتشابه: اللون والخلفية والزوايا، والخط واحد للكل", () => {
   const pick = (design: string, name: string) => rules(design).map((r) => new RegExp(`--sw-${name}:\\s*([^;]+)`).exec(r.body)?.[1]).find(Boolean);
   for (const d of THEMED) expect(pick(d, "font-head") ?? "", d).toContain('"SeeWork Text"');
-  for (const name of ["dark-primary", "dark-background", "r-lg"]) {
-    const values = THEMED.map((d) => pick(d, name));
+  for (const [name, from] of [["dark-primary", ["palettes:ocean", "artk4"]], ["dark-background", ["palettes:ocean", "artk4"]], ["r-lg", THEMED]] as const) {
+    const values = from.map((d) => pick(d, name));
     expect(values.every(Boolean), name).toBe(true);
     expect(new Set(values).size, `${name}: ${values.join(" | ")}`).toBe(THEMED.length);
   }
 });
 
-it("قائمة التبديل فيها تصاميم ARTK بالترتيب، وSeeWork من الإعدادات بس", () => {
-  expect(ARTK_DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4"]);
-  expect(DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK3", "ARTK4"]);
+it("ثلاثة تصاميم بالترتيب", () => {
+  expect(DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4"]);
   // اللي له ملف ألوان ما فيه نقطة «متصل» خضراء، وملفه مستورد
   expect(DESIGNS.filter(hidesConnDot)).toEqual(THEMED);
   for (const d of THEMED) expect(read("src/App.tsx")).toContain(`import "./seework/${d}.css";`);
@@ -125,6 +128,12 @@ it("إطار ARTK4: كتابته مقروءة عليه وعلى بطاقاته،
   const low = frames.flatMap((frame) => [0, 0.08, 0.1, 0.15].flatMap((alpha) => [...color("ink"), ...color("muted")].map((text) => contrast(text, white(frame, alpha)))).concat(frames.flatMap(() => color("ink").map((ink) => contrast(ink, white(frame, 0.2))))));
   expect(Math.min(...low)).toBeGreaterThanOrEqual(4.5);
   for (const c of AVATAR_COLORS) expect(contrast([255, 255, 255], hexRgb(c)), c).toBeGreaterThanOrEqual(4.5);
+  // باقي الأنماط: الإطار حاوية لونها الغامقة (--a4-frame في artk4.css)
+  for (const pal of PALETTES) {
+    const p = palette(pal, "dark");
+    const back = p.get("primary-container")!;
+    for (const alpha of [0, 0.08, 0.1, 0.15]) for (const name of ["on-surface", "on-primary-container"]) expect(contrast(p.get(name)!, white(back, alpha)), `${pal} ${name} ${alpha}`).toBeGreaterThanOrEqual(4.5);
+  }
   // رسالتك بيضاء على بنفسجي ثابت
   const bubble = /--chat-bubble: (#[0-9a-f]{6})/.exec(css)![1]!;
   expect(contrast([255, 255, 255], hexRgb(bubble))).toBeGreaterThanOrEqual(4.5);
@@ -132,22 +141,17 @@ it("إطار ARTK4: كتابته مقروءة عليه وعلى بطاقاته،
 
 /** تدرّج كل نمط كما أعطاه المستخدم (0% و50% و100%) */
 const GRADIENTS: Record<string, { dark: string[]; light: string[] }> = {
-  "artk2": { dark: ["#91745f", "#b49a80", "#d8c6ae"], light: ["#70543f", "#80634c", "#967759"] },
-  "artk2:ocean": { dark: ["#4584c2", "#49bae1", "#70e0d9"], light: ["#10558f", "#006e8c", "#048d87"] },
-  "artk2:amber": { dark: ["#d46b21", "#f5a32f", "#fed260"], light: ["#8b3f01", "#915b00", "#9c7b1e"] },
-  "artk2:indigo": { dark: ["#5577c4", "#9a9af0", "#e0aef6"], light: ["#2347ae", "#5a4ebf", "#9c5ab7"] },
-  "artk2:emerald": { dark: ["#129175", "#3cc483", "#aade70"], light: ["#035e4b", "#0a7448", "#618a2f"] },
-  "artk2:teal": { dark: ["#108d9f", "#29c1b7", "#76e2b6"], light: ["#005c67", "#07726b", "#318d6b"] },
-  "artk2:sapphire": { dark: ["#6379e1", "#7baffd", "#7bdaff"], light: ["#3c4c9f", "#2f65b2", "#1688ab"] },
-  "artk2:violet": { dark: ["#826fe3", "#c998fe", "#ffb7f7"], light: ["#5544a1", "#7d50ab", "#b260ac"] },
-  "artk2:orchid": { dark: ["#ac61cc", "#f487df", "#febcd4"], light: ["#75388e", "#9b458b", "#c45a88"] },
-  "artk2:rose": { dark: ["#c55c96", "#fd8aa7", "#fec0af"], light: ["#883463", "#a44560", "#c2634b"] },
-  "artk2:coral": { dark: ["#d5565d", "#fd906a", "#fdc474"], light: ["#942f36", "#a84823", "#a97314"] },
-  "artk2:gold": { dark: ["#b17318", "#cdaa2d", "#dad25b"], light: ["#744a08", "#79630e", "#888015"] },
-  "artk2:olive": { dark: ["#4a903a", "#9cb84b", "#e3cf58"], light: ["#255f17", "#586d06", "#8f7e0f"] },
-  "artk2:silver": { dark: ["#808080", "#adadad", "#cecece"], light: ["#535353", "#656565", "#7e7e7e"] },
+  "palettes:ocean": { dark: ["#4584c2", "#49bae1", "#70e0d9"], light: ["#10558f", "#006e8c", "#048d87"] },
+  "palettes:amber": { dark: ["#d46b21", "#f5a32f", "#fed260"], light: ["#8b3f01", "#915b00", "#9c7b1e"] },
+  "palettes:indigo": { dark: ["#5577c4", "#9a9af0", "#e0aef6"], light: ["#2347ae", "#5a4ebf", "#9c5ab7"] },
+  "palettes:teal": { dark: ["#108d9f", "#29c1b7", "#76e2b6"], light: ["#005c67", "#07726b", "#318d6b"] },
+  "palettes:sapphire": { dark: ["#6379e1", "#7baffd", "#7bdaff"], light: ["#3c4c9f", "#2f65b2", "#1688ab"] },
+  "palettes:violet": { dark: ["#826fe3", "#c998fe", "#ffb7f7"], light: ["#5544a1", "#7d50ab", "#b260ac"] },
+  "palettes:orchid": { dark: ["#ac61cc", "#f487df", "#febcd4"], light: ["#75388e", "#9b458b", "#c45a88"] },
+  "palettes:gold": { dark: ["#b17318", "#cdaa2d", "#dad25b"], light: ["#744a08", "#79630e", "#888015"] },
+  "palettes:silver": { dark: ["#808080", "#adadad", "#cecece"], light: ["#535353", "#656565", "#7e7e7e"] },
 };
-describe.each(["artk2", ...PALETTES])("تدرّج %s", (design) => {
+describe.each(PALETTES)("تدرّج %s", (design) => {
   const css = sheetOf(design).replace(/\r\n/g, "\n");
 
   it.each(["dark", "light"] as const)("الكتابة فوق كل درجة في التدرّج مقروءة في الوضع %s", (theme) => {
@@ -165,26 +169,23 @@ describe.each(["artk2", ...PALETTES])("تدرّج %s", (design) => {
   });
 });
 
-describe("أنماط ARTK2", () => {
+describe("أنماط ARTK2 وARTK4", () => {
   const vars = (design: string, extra: string) => {
     const own = rules(design).filter((r) => r.selectors.includes(rootOf(design) + extra)).map((r) => r.body).join(";");
-    // الزوايا والخط أشكال من artk2.css، مشتركة بين الأنماط
-    return new Set([...own.matchAll(/(--[\w-]+):/g)].map((m) => m[1]!).filter((v) => !/^--(sw-)?(font|r-|radius)/.test(v)));
+    // الزوايا والخط أشكال، ومتغيّرات الإطار والمحادثة من artk4.css
+    return new Set([...own.matchAll(/(--[\w-]+):/g)].map((m) => m[1]!).filter((v) => !/^--(sw-)?(font|r-|radius|a4-|chat-)/.test(v)));
   };
 
-  it.each(PALETTES)("%s يعطي كل متغيّرات Mocha في كل وضع، فما يبقى لون بنّي تحته", (design) => {
+  it.each(PALETTES)("%s يعطي كل ألوان ARTK4 في كل وضع، فما يبقى لون بنفسجي تحته", (design) => {
     for (const extra of ["", '[data-glass="on"]', '[data-theme="light"]', '[data-theme="light"][data-glass="on"]']) {
-      expect(vars("artk2", extra).size, extra).toBeGreaterThan(10);
-      expect([...vars("artk2", extra)].filter((v) => !v.startsWith("--chat-") && !vars(design, extra).has(v)), extra).toEqual([]);
+      expect(vars("artk4", extra).size, extra).toBeGreaterThan(10);
+      expect([...vars("artk4", extra)].filter((v) => !vars(design, extra).has(v)), extra).toEqual([]);
     }
-    // وألوان Mocha المكتوبة مباشرة على العناصر: الشريط العائم وإطار مربع الكتابة
-    const direct = (d: string) => rules(d).filter((r) => /#[0-9a-f]{6}/.test(r.body)).flatMap((r) => r.selectors).filter((s) => s.startsWith(rootOf(d))).map((s) => s.slice(rootOf(d).length));
-    expect(direct("artk2").filter((s) => !direct(design).includes(s))).toEqual([]);
   });
 
-  it("ملف الأنماط ينحمّل بعد artk2.css، وإلا يغطيه", () => {
+  it("ملف الأنماط ينحمّل بعد artk2.css وartk4.css، وإلا يغطونه", () => {
     const app = read("src/App.tsx");
-    expect(app.indexOf("artk2-palettes.css")).toBeGreaterThan(app.indexOf("artk2.css"));
+    for (const d of THEMED) expect(app.indexOf("seework/palettes.css")).toBeGreaterThan(app.indexOf(`seework/${d}.css`));
   });
 
   it("الطرفية المفتوحة تتبع تبديل التصميم والنمط، وأخضرها لون النجاح", () => {
@@ -194,25 +195,29 @@ describe("أنماط ARTK2", () => {
     expect(src).toMatch(/green: v\("--success"\)/);
   });
 
-  it("الأساسي Mocha، والاختيار ينحفظ وينكتب على الجذر، والقيمة المجهولة ترجع للأساسي", () => {
+  it("لكل تصميم اختياره، ينحفظ وينكتب على الجذر مع التصميم، والمحذوف أو المجهول يرجع للأساسي", () => {
     const store = new Map<string, string>();
     vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
     const root = { dataset: {} as DOMStringMap };
     vi.stubGlobal("document", { documentElement: root });
-    expect(storedPalette()).toBe("mocha");
-    setPalette("ocean");
-    expect(store.get(ARTK2_PALETTE_KEY)).toBe("ocean");
-    expect(root.dataset.palette).toBe("ocean");
-    expect(storedPalette()).toBe("ocean");
-    store.set(ARTK2_PALETTE_KEY, "lava");
-    expect(storedPalette()).toBe("mocha");
-    setPalette("mocha");
-    applyPalette("indigo", root);
-    expect(root.dataset.palette).toBe("indigo");
+    expect([storedPalette("artk2"), storedPalette("artk4")]).toEqual(["ocean", "purple"]);
+    for (const gone of ["mocha", "emerald", "rose", "coral", "olive", "lava", "purple"]) {
+      store.set(PALETTE_KEYS.artk2, gone);
+      expect(storedPalette("artk2"), gone).toBe("ocean");
+    }
+    setPalette("artk2", "teal");
+    setPalette("artk4", "gold");
+    expect([store.get("seework.artk2.palette"), store.get("seework.artk4.palette"), root.dataset.palette]).toEqual(["teal", "gold", "gold"]);
+    applyDesign("artk2");
+    expect(root.dataset.palette).toBe("teal");
+    applyDesign("artk1");
+    expect("palette" in root.dataset).toBe(false);
+    applyPalette("artk4", root);
+    expect(root.dataset.palette).toBe("gold");
     vi.unstubAllGlobals();
   });
 
-  it("«متصل» و«جاهز» يبقون أخضر، مو باللون الرئيسي البنّي", () => {
+  it("«متصل» و«جاهز» يبقون أخضر، مو باللون الرئيسي", () => {
     for (const mark of [".conn-status.connected", ".engine-state.ready", ".checks-list li.ok .checks-mark"]) {
       const rule = rules("artk2").find((r) => r.selectors.some((s) => s.includes(mark)));
       expect(rule?.body, mark).toContain("var(--success)");

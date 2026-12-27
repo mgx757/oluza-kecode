@@ -579,7 +579,6 @@ export const L = catalog({
   /* تصميم ARTK1 */
   design: ["التصميم", "Design"],
   palette: ["الألوان", "Colors"],
-  artk2Palette: ["ألوان ARTK2", "ARTK2 colors"],
   /* ARTK2 وARTK4 */
   openChats: ["المحادثات المفتوحة", "Open chats"],
   closeTab: (name: string) => tx(`إقفال تبويب ${name}`, `Close tab ${name}`),

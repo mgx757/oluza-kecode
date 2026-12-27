@@ -1,6 +1,5 @@
 /**
- * هيكل واجهة SeeWork (docs/seework-design/stitch/seework_1): الشريط العلوي، وشريط الأقسام، وشجرة المشاريع والمحادثات.
- * markup منقول من التصميم كما هو (نفس كلاسات Tailwind)، مربوط ببيانات SeeWork الحقيقية.
+ * المشترك بين هياكل الواجهة: بياناتها (ShellProps)، والتنبيهات، والبحث السريع، وقائمة الصف، وشجرة المشاريع.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ENGINES, isMerged, type Engine, type EngineStatus, type SessionInfo } from "@seework/shared";
@@ -9,13 +8,9 @@ import type { FeedItem, TasksInfo } from "../useServer";
 import type { ListEntryPreference, ListPreferences } from "../titles";
 import { hideProject, onHiddenChange, readHidden } from "../appControl";
 import { isScratch, relTime, visibleProjects, type Project } from "../sidebarModel";
-import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import type { Theme } from "../theme";
 import { Ms } from "./Ms";
-import { IconGlobe } from "../icons";
-import type { MsName } from "./icons.gen";
 import { L } from "./strings";
-import { isSearchKey, shortcutLabel } from "../shortcuts";
 import type { Design } from "./design";
 import { ArtkShell } from "./ArtkShell";
 import { Artk2Shell } from "./Artk2Shell";
@@ -35,28 +30,8 @@ export const bridge = (): Bridge | undefined => (typeof window === "undefined" ?
 
 /* ===== كلاسات مكررة في التصميم (نفس النص حرفياً) ===== */
 const TOP_BTN = "inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
-const TOP_BTN_ON = "inline-flex size-7 items-center justify-center rounded bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change";
-const RAIL_BTN = "size-8 rounded flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change";
-const RAIL_BTN_ON = "size-8 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center text-light-on-surface dark:text-dark-on-surface";
 const TREE_ROW = "w-full flex items-center gap-gutter-sm rounded px-gutter-sm py-gutter-xs text-start text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
-const TREE_ROW_ON = "w-full flex items-center gap-gutter-sm rounded bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-sm py-gutter-xs text-start";
 const SEP = "h-4 w-px bg-light-outline-variant dark:bg-dark-outline-variant";
-
-const RAIL_TOP: Array<{ page: SwPage; icon: MsName; label: string }> = [
-  { page: "overview", icon: "home", get label() { return L.overview; } },
-  { page: "chats", icon: "forum", get label() { return L.allChats; } },
-  { page: "projects", icon: "folder_open", get label() { return L.projects; } },
-  { page: "chat", icon: "chat_bubble", get label() { return L.chats; } },
-  { page: "workspace", icon: "view_quilt", get label() { return L.workspace; } },
-  { page: "tasks", icon: "checklist", get label() { return L.tasks; } },
-  { page: "git", icon: "commit", get label() { return L.reviewGit; } },
-  { page: "agents", icon: "smart_toy", get label() { return L.agents; } },
-  { page: "toolkit", icon: "tune", get label() { return L.toolkit; } },
-];
-const RAIL_BOTTOM: Array<{ page: SwPage; icon: MsName; label: string }> = [
-  { page: "usage", icon: "data_usage", get label() { return L.usage; } },
-  { page: "settings", icon: "settings", get label() { return L.settings; } },
-];
 
 export interface SwNotice {
   id: string;
@@ -159,130 +134,10 @@ export interface ShellProps {
 /** هيكل سطح المكتب حسب التصميم المختار (design.ts) */
 export function SeeworkShell(props: ShellProps) {
   switch (props.design) {
-    case "artk1": return <ArtkShell {...props} />;
     case "artk2": return <Artk2Shell {...props} />;
     case "artk4": return <Artk4Shell {...props} />;
-    default: return <ClassicShell {...props} />;
+    default: return <ArtkShell {...props} />;
   }
-}
-
-function ClassicShell(props: ShellProps) {
-  const [treeOpen, setTreeOpen] = useState(true);
-  const [searchOpen, setSearchOpen] = useState(false);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isSearchKey(e)) {
-        e.preventDefault();
-        setSearchOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-  const showTree = props.page === "chat" && treeOpen;
-
-  return (
-    // .sw-root على غلاف خارجي: أدوات Tailwind محصورة بـ «.sw-root .x»، فما تنطبق على الجذر نفسه
-    <div className="sw-root">
-    <div data-sw-canvas="" className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body">
-      <TitleBar {...props} treeOpen={treeOpen} onToggleTree={() => setTreeOpen((v) => !v)} onSearch={() => setSearchOpen(true)} />
-      <div className="flex-1 flex min-h-0">
-        <Rail page={props.page} onPage={props.onPage} />
-        {showTree && <Tree {...props} />}
-        <div className="flex-1 min-w-0 flex flex-col">{props.children}</div>
-      </div>
-      {searchOpen && <QuickSearch sessions={props.sessions} titleOf={props.titleOf} onPage={props.onPage} onSelectSession={props.onSelectSession} onClose={() => setSearchOpen(false)} />}
-    </div>
-    </div>
-  );
-}
-
-function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => void; onSearch: () => void }) {
-  const frameless = !!bridge()?.frameless;
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [readIds, setReadIds] = useState<string[]>([]);
-  const unread = props.notices.some((n) => !readIds.includes(n.id));
-  const tools = props.chatTools;
-  return (
-    <header data-sw-glass="bar" className={`h-11 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md flex items-center justify-between gap-gutter-lg${frameless ? " sw-drag" : ""}`}>
-      {/* يمين: طي القائمة، والتنقل، واسم التطبيق */}
-      <div className="flex items-center gap-gutter-sm">
-        <button type="button" aria-label={L.toggleSidebar} aria-pressed={props.treeOpen} className={TOP_BTN} onClick={props.onToggleTree}>
-          <Ms n="dock_to_right" className="text-[15px] ms-flip" />
-        </button>
-        <div className="flex items-center gap-gutter-xs" aria-label={L.navHistory}>
-          <button type="button" aria-label={L.back} disabled={!props.canBack} className={props.canBack ? TOP_BTN : `${TOP_BTN} opacity-40 cursor-not-allowed`} onClick={props.onBack}>
-            <Ms n="chevron_right" className="text-[15px] ms-flip" />
-          </button>
-          <button type="button" aria-label={L.forward} disabled={!props.canForward} className={props.canForward ? TOP_BTN : `${TOP_BTN} opacity-40 cursor-not-allowed`} onClick={props.onForward}>
-            <Ms n="chevron_left" className="text-[15px] ms-flip" />
-          </button>
-        </div>
-        <div className={`${SEP} mx-gutter-xs`} />
-        <div className="flex items-center gap-gutter-sm">
-          <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">SeeWork</span>
-        </div>
-      </div>
-      {/* الوسط: البحث السريع */}
-      <div className="flex-1 max-w-md">
-        <button type="button" onClick={props.onSearch} className="w-full h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm flex items-center justify-between gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:border-light-outline dark:hover:border-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface">
-          <span className="flex items-center gap-gutter-sm">
-            <Ms n="search" className="text-[14px]" />
-            <span className="font-body text-body-sm">{L.quickSearchBar}</span>
-          </span>
-          <kbd className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs rounded-sm" dir="ltr">{shortcutLabel("search")}</kbd>
-        </button>
-      </div>
-      {/* يسار: أدوات المحادثة، والتنبيهات، والمظهر، وأزرار النافذة */}
-      <div className="flex items-center gap-gutter-sm">
-        <div className="flex items-center gap-gutter-xs" role="group" aria-label={L.chatTools}>
-          <button type="button" title={L.code} aria-label={L.code} className={TOP_BTN} disabled={!tools?.code} onClick={tools?.code}>
-            <Ms n="code" className="text-[15px]" />
-          </button>
-          <button type="button" title={L.changes} aria-label={L.changes} aria-pressed={!!tools?.changes} className={tools?.changes ? TOP_BTN_ON : TOP_BTN} disabled={!tools} onClick={tools?.onChanges}>
-            <Ms n="difference" className="text-[15px]" />
-          </button>
-          <button type="button" title={tools?.terminalDisabled ?? L.terminal} aria-label={L.terminal} aria-pressed={!!tools?.terminal} className={tools?.terminal ? TOP_BTN_ON : TOP_BTN} disabled={!tools || (!!tools.terminalDisabled && !tools.terminal)} onClick={tools?.onTerminal}>
-            <Ms n="terminal" className="text-[15px]" />
-          </button>
-          {tools?.onBrowser && (
-            <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? TOP_BTN_ON : TOP_BTN} onClick={tools.onBrowser}>
-              <IconGlobe size={15} />
-            </button>
-          )}
-        </div>
-        <div className={SEP} />
-        <div className="relative">
-          <button type="button" aria-label={L.notifications} aria-expanded={notifOpen} className={`relative ${TOP_BTN}`} onClick={() => setNotifOpen((v) => !v)}>
-            <Ms n="notifications" className="text-[15px]" />
-            {unread && <span className="absolute top-1 start-1 size-1.5 rounded-full bg-warning" aria-hidden="true" />}
-          </button>
-          {notifOpen && (
-            <Notifications
-              notices={props.notices}
-              readIds={readIds}
-              onReadAll={() => setReadIds(props.notices.map((n) => n.id))}
-              onOpen={(n) => {
-                setNotifOpen(false);
-                setReadIds((ids) => [...ids, n.id]);
-                openNotice(props, n);
-                props.onPage("chat");
-              }}
-              onActivity={() => {
-                setNotifOpen(false);
-                props.onPage("activity");
-              }}
-              onClose={() => setNotifOpen(false)}
-            />
-          )}
-        </div>
-        <button type="button" aria-label={L.toggleTheme} className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
-          <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[15px]" />
-        </button>
-        <WindowControls bare={false} />
-      </div>
-    </header>
-  );
 }
 
 /** أزرار النافذة (تصغير، تكبير، إغلاق) في نافذة Electron بدون إطار بس */
@@ -327,20 +182,6 @@ export function SeeworkBare(props: { theme: Theme; onTheme: (t: Theme) => void; 
   );
 }
 
-function Rail(props: { page: SwPage; onPage: (p: SwPage) => void }) {
-  const btn = (item: { page: SwPage; icon: MsName; label: string }) => (
-    <button key={item.page} type="button" title={item.label} aria-label={item.label} aria-current={navOn(props.page, item.page) ? "page" : undefined} className={navOn(props.page, item.page) ? RAIL_BTN_ON : RAIL_BTN} onClick={() => props.onPage(item.page)}>
-      <Ms n={item.icon} className="text-[15px]" />
-    </button>
-  );
-  return (
-    <nav aria-label={L.sections} data-sw-glass="bar" className="w-12 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container py-gutter-sm flex flex-col items-center justify-between">
-      <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_TOP.filter((x) => shownPage(x.page)).map(btn)}</div>
-      <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_BOTTOM.map(btn)}</div>
-    </nav>
-  );
-}
-
 const OPEN_KEY = "seework.treeOpen";
 function readOpen(): Record<string, boolean> {
   try {
@@ -382,76 +223,6 @@ export function useTreeModel(props: ShellProps) {
     }
   };
   return { projects, pinnedList, chats, isOpen, toggle, removeProject };
-}
-
-function Tree(props: ShellProps) {
-  const { projects, pinnedList, chats, isOpen, toggle, removeProject } = useTreeModel(props);
-  const row = (s: SessionInfo, icon: MsName) => {
-    const active = s.id === props.activeId;
-    return (
-      <button key={s.id} type="button" data-session={s.id} aria-current={active ? "page" : undefined} className={active ? TREE_ROW_ON : TREE_ROW} onClick={() => props.onSelectSession(s.id)}>
-        <Ms n={icon} className={active ? "text-[13px] text-light-on-surface dark:text-dark-on-surface shrink-0" : "text-[13px] shrink-0"} />
-        <span className={active ? "flex-1 truncate font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" : "flex-1 truncate font-body text-body-sm"}>{props.titleOf(s)}</span>
-        {hasUnmerged(s) && <UnmergedMark />}
-      </button>
-    );
-  };
-  return (
-    <aside aria-label={L.projectsAndChats} data-sw-glass="tree" className="w-56 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col">
-      <div className="p-gutter-sm flex items-center gap-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
-        <button type="button" onClick={props.onNewChat} className="flex-1 h-8 inline-flex items-center justify-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm font-label text-label-lg text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
-          <Ms n="add_comment" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
-          <span>{L.newChat}</span>
-        </button>
-        <button type="button" title={L.newProject} aria-label={L.addProject} onClick={props.onNewProject} className="inline-flex size-8 shrink-0 items-center justify-center rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
-          <Ms n="create_new_folder" className="text-[14px]" />
-        </button>
-      </div>
-      <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-lg">
-        <section aria-label={L.projects}>
-          <div className="px-gutter-sm pb-gutter-xs flex items-center justify-between">
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.projects}</span>
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">{projects.length}</span>
-          </div>
-          <div className="space-y-gutter-xs">
-            {projects.map((p) => (
-              <ProjectNode
-                key={p.key}
-                project={p}
-                open={isOpen(p)}
-                pinned={!!props.projectPreferences[p.key]?.pinned}
-                onToggle={() => toggle(p)}
-                onNew={() => props.onNewSessionIn(p.dir)}
-                onRename={(name) => props.onProjectPreference(p.key, { name })}
-                onPin={() => props.onProjectPreference(p.key, { pinned: !props.projectPreferences[p.key]?.pinned })}
-                onSettings={() => props.onProjectSettings(p.dir)}
-                onRemove={() => removeProject(p)}
-              >
-                {p.sessions.map((s) => row(s, "chat_bubble_outline"))}
-              </ProjectNode>
-            ))}
-          </div>
-        </section>
-        {pinnedList.length > 0 && (
-          <section aria-label={L.pinnedChats}>
-            <div className="px-gutter-sm pb-gutter-xs flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <Ms n="push_pin" className="text-[12px]" />
-              <span className="font-label text-label-sm">{L.pinned}</span>
-            </div>
-            <div className="space-y-gutter-xs">{pinnedList.map((s) => row(s, "push_pin"))}</div>
-          </section>
-        )}
-        {chats.length > 0 && (
-          <section aria-label={L.standaloneChats}>
-            <div className="px-gutter-sm pb-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.chats}</span>
-            </div>
-            <div className="space-y-gutter-xs">{chats.map((s) => row(s, "chat_bubble_outline"))}</div>
-          </section>
-        )}
-      </div>
-    </aside>
-  );
 }
 
 export const MENU_ROW = "w-full flex items-center gap-gutter-sm rounded-sm px-gutter-sm py-gutter-xs text-start font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high focus:outline-none";

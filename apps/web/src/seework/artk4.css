@@ -1,5 +1,6 @@
 /*
- * تصميم ARTK4 (seework/Artk4Shell.tsx): إطار بنفسجي حول ورقة المحتوى، وبطاقات، وخط الواجهة المشترك.
+ * تصميم ARTK4 (seework/Artk4Shell.tsx): إطار ملوّن حول ورقة المحتوى، وبطاقات، وخط الواجهة المشترك.
+ * الألوان هنا نمطه الأصلي Royal Purple، وباقي أنماطه في palettes.css.
  * الجزء الأول متغيّرات: ألوان Tailwind (--sw-*، ثلاثي RGB؛ tailwind.seework.config.cjs) وألوان المكوّنات المشتركة
  * (skin-seework.css) والزجاج (glass.css). الجزء الثاني الإطار وأشكال المحادثة والصفحات.
  * كل القواعد تحت :root[data-design="artk4"][data-skin="seework"] (أقوى من كلاسات Tailwind الداكنة)، والتباين مفحوص في test/artk-designs.test.ts.
@@ -201,20 +202,32 @@
   --sw-glass-added: rgb(21 104 64);
 }
 
-/* ===== الإطار: بنفسجي في الوضعين، فكتابته فاتحة دائماً ===== */
+/* ===== الإطار: غامق في الوضعين، فكتابته فاتحة دائماً ===== */
 :root[data-design="artk4"][data-skin="seework"] {
   --a4-frame: #2c1a52;
   --a4-ink: #f5f0ff;
   --a4-muted: #cbbde8;
+  --a4-glow-a: rgb(255 143 199 / .1);
+  --a4-glow-b: rgb(124 196 255 / .1);
 }
 :root[data-design="artk4"][data-skin="seework"][data-theme="light"] { --a4-frame: #3a1c71; }
+/* باقي الأنماط: الإطار ورسالتك من لون النمط الغامق في الوضعين */
+:root[data-design="artk4"][data-skin="seework"][data-palette]:not([data-palette="purple"]) {
+  --a4-frame: rgb(var(--sw-dark-primary-container));
+  --a4-ink: rgb(var(--sw-dark-on-surface));
+  --a4-muted: rgb(var(--sw-dark-on-primary-container));
+  --a4-glow-a: rgb(var(--sw-dark-primary) / .1);
+  --a4-glow-b: rgb(var(--sw-dark-primary) / .06);
+  --chat-bubble: rgb(var(--sw-dark-primary-container));
+  --chat-bubble-ink: rgb(var(--sw-dark-on-primary-container));
+}
 
-/* الزجاج: الإطار يبقى بنفسجي بتوهّج خفيف، والورقة هي اللي تاخذ خلفية الزجاج */
+/* الزجاج: الإطار يبقى بلونه بتوهّج خفيف، والورقة هي اللي تاخذ خلفية الزجاج */
 :root[data-design="artk4"][data-skin="seework"][data-glass="on"] .sw-root [data-artk4] { background: var(--a4-frame); }
 :root[data-design="artk4"][data-skin="seework"][data-glass="on"] [data-artk4]::before {
   background:
-    radial-gradient(50vmax 40vmax at 100% 0%, rgb(255 143 199 / .1), transparent 70%),
-    radial-gradient(50vmax 40vmax at 0% 100%, rgb(124 196 255 / .1), transparent 70%),
+    radial-gradient(50vmax 40vmax at 100% 0%, var(--a4-glow-a), transparent 70%),
+    radial-gradient(50vmax 40vmax at 0% 100%, var(--a4-glow-b), transparent 70%),
     var(--a4-frame);
 }
 :root[data-design="artk4"][data-skin="seework"][data-glass="on"] .sw-root [data-artk4-sheet] { background: transparent; }
@@ -264,5 +277,5 @@
   color: var(--on-seework);
 }
 
-/* «متصل» أخضر: البنفسجي لون الإطار نفسه، فما ينشاف عليه */
+/* «متصل» أخضر: اللون الرئيسي قريب من الإطار، فما ينشاف عليه */
 :root[data-design="artk4"][data-skin="seework"] .conn-status.connected { background: #57d9a3; }
