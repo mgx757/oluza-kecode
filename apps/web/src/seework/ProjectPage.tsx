@@ -56,6 +56,8 @@ export function SwProjectPage(props: {
   onDeleteChat: (s: SessionInfo) => void;
   onPin: () => void;
   onSettings: () => void;
+  /** يفتح مجلد المشروع في مستكشف الملفات، من بيانات محادثة فيه. الكمبيوتر بس */
+  onOpenFolder?: (sessionId: string) => void;
   /** هيكل الجوال (تحت 760px) */
   phone?: boolean;
 }) {
@@ -85,31 +87,28 @@ export function SwProjectPage(props: {
     <main className="flex-1 min-w-0 flex flex-col bg-light-surface dark:bg-dark-surface">
       <div className={`flex-1 min-h-0 overflow-y-auto ${phone ? "px-gutter-md py-gutter-md" : "px-gutter-xl py-gutter-lg"}`}>
         <div className={`mx-auto ${width} space-y-gutter-lg`}>
-          <header className="flex items-start justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
-            <div className="flex items-center gap-gutter-sm min-w-0">
-              <span className={`inline-flex size-10 shrink-0 items-center justify-center ${round} bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant ${TS}`}>
-                <Ms n="folder_open" className="text-[18px]" />
-              </span>
-              <div className="min-w-0">
-                <h1 className={`font-headline text-headline-md ${TS} truncate`} dir="auto">{name}</h1>
-                <p dir="ltr" className={`font-mono text-mono-sm ${TV} truncate`} title={props.dir}>{props.dir}</p>
+          <header className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
+            {props.tasks ? (
+              <div role="tablist" aria-label={name} className="sw-ring-tabs flex w-fit max-w-full items-center gap-gutter-xs">
+                {tabButton("chats", L.projectChats, chats.length)}
+                {tabButton("tasks", L.projectTasks, props.taskCount)}
               </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-gutter-xs">
-              <PinButton pinned={props.pinned} onClick={props.onPin} className={`${headBtn} ${round}`} iconClass="text-[20px]" />
-              <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={props.onSettings} className={`inline-flex ${headBtn} items-center justify-center ${round} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+            ) : <h2 className={`m-0 font-label text-label-lg ${TV}`}>{L.projectChats} ({chats.length})</h2>}
+            <div className={`flex min-w-0 items-center gap-gutter-xs${phone ? " w-full" : ""}`}>
+              <h1 className={`m-0 min-w-0 truncate font-headline text-headline-md ${TS} ${phone ? "flex-1" : "me-gutter-xs max-w-[320px]"}`} dir="auto" title={props.dir}>{name}</h1>
+              {props.onOpenFolder && (
+                <button type="button" title={L.openProjectFolder} aria-label={L.openProjectFolder} disabled={!anchor} onClick={() => anchor && props.onOpenFolder!(anchor)} className={`inline-flex shrink-0 ${headBtn} items-center justify-center ${round} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+                  <Ms n="folder_open" className="text-[22px]" />
+                </button>
+              )}
+              <PinButton pinned={props.pinned} onClick={props.onPin} className={`shrink-0 ${headBtn} ${round}`} iconClass="text-[20px]" />
+              <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={props.onSettings} className={`inline-flex shrink-0 ${headBtn} items-center justify-center ${round} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
                 <Ms n="settings" className="text-[22px]" />
               </button>
             </div>
           </header>
 
           <section aria-label={tab === "tasks" ? L.projectTasks : L.projectChats} className="space-y-gutter-sm">
-            {props.tasks ? (
-              <div role="tablist" className="flex w-fit max-w-full items-center gap-gutter-xs">
-                {tabButton("chats", L.projectChats, chats.length)}
-                {tabButton("tasks", L.projectTasks, props.taskCount)}
-              </div>
-            ) : <h2 className={`font-label text-label-lg ${TV}`}>{L.projectChats} ({chats.length})</h2>}
             {tab === "tasks" ? props.tasks : chats.length === 0 ? (
               <div className={`${card} border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg text-center`}>
                 <p className={`font-body text-body-md ${TV}`}>{L.noProjectChats}</p>

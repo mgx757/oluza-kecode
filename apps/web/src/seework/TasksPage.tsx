@@ -228,7 +228,7 @@ export function SwTasks(props: {
       <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
         <div className="mx-auto max-w-[1160px] space-y-gutter-lg">
           <div className="relative flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
-            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterTasks}>
+            <div className="sw-ring-tabs flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterTasks}>
               {tab("all", L.all)}
               {tab("todo", L.notStarted)}
               {tab("progress", L.inProgress)}
@@ -236,17 +236,14 @@ export function SwTasks(props: {
               {tab("done", L.done)}
             </div>
             <div className="flex items-center gap-gutter-xs">
-            <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg border border-light-outline-variant dark:border-dark-outline-variant px-gutter-md font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
-              <GithubMark size={15} />
-              <span>{L.fromGithub}</span>
+            <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="gh-connect">
+              <span className="gh-connect-in"><GithubMark size={16} /><span>{L.fromGithub}</span></span>
             </button>
-            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
-              <Ms n="schedule" className="text-[15px]" />
-              <span>{L.schedule}</span>
+            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="gh-connect">
+              <span className="gh-connect-in !text-light-primary dark:!text-dark-primary"><Ms n="schedule" className="text-[16px]" /><span>{L.schedule}</span></span>
             </button>
-            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
-              <Ms n="add" className="text-[15px]" />
-              <span>{L.newTask}</span>
+            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="gh-connect">
+              <span className="gh-connect-in !text-light-primary dark:!text-dark-primary"><Ms n="add" className="text-[18px]" /><span>{L.newTask}</span></span>
             </button>
             </div>
             {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
@@ -265,7 +262,7 @@ export function SwTasks(props: {
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-[1160px] mx-auto space-y-gutter-lg">
         <div className="relative flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
-          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterTasks}>
+          <div className="sw-ring-tabs flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterTasks}>
             {tab("all", L.all)}
             {tab("progress", L.inProgress)}
             {tab("approval", L.needsApproval)}

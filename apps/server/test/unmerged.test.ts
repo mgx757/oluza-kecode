@@ -226,6 +226,7 @@ describe("افتح المجلد", () => {
 
   it("من الكمبيوتر بس: الجوال ما يقدر يفتح نافذة على الجهاز", () => {
     expect(remoteAllowed({ type: "open-folder", sessionId: "a" })).toBe(false);
+    expect(remoteAllowed({ type: "open-folder", sessionId: "a", project: true })).toBe(false);
     expect(remoteAllowed({ type: "set-preference", key: "warnLargeReads", value: true })).toBe(true);
   });
 });

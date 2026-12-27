@@ -62,7 +62,7 @@ export function SwProjects(props: {
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-6xl mx-auto space-y-gutter-lg">
         <div className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
-          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterProjects}>
+          <div className="sw-ring-tabs flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterProjects}>
             {tab("all", L.all)}
             {tab("local", L.local)}
             {tab("github", "GitHub")}
@@ -156,7 +156,7 @@ function ArtkProjects(props: {
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="mx-auto max-w-[1160px] space-y-gutter-lg">
         <div className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
-          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterProjects}>
+          <div className="sw-ring-tabs flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterProjects}>
             {props.tab("all", L.all)}
             {props.tab("local", L.local)}
             {props.tab("github", "GitHub")}

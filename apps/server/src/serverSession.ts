@@ -277,6 +277,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       // المستخدم ممكن عدّل أو حذف في النسخة بنفسه من آخر دور
       return void countUnmerged(s);
     case "open-folder":
+      if (cmd.project) {
+        if (s.workspace.scratch) throw new Error("هذي المحادثة بدون مشروع.");
+        return openFolder(s.workspace.originalDir ?? s.cwd);
+      }
       if (!s.hasActiveWorktree) throw new Error("الجلسة ما لها نسخة.");
       return openFolder(s.workspace.worktreePath!);
     case "get-changes":

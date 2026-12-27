@@ -611,6 +611,7 @@ export function App() {
                   updateProjectPreference(key, { pinned: !projectPreferences[key]?.pinned });
                 }}
                 onSettings={() => openProjectSettings(swProjectDir)}
+                {...(isRemoteMode() ? {} : { onOpenFolder: (sessionId: string) => void send({ type: "open-folder", sessionId, project: true }) })}
               />
             )
             : swPage === "tasks" ? tasksPage()

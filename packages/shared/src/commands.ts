@@ -193,7 +193,7 @@ type ClientCommandBody =
   /** جزء من صورة أو فيديو في مجلد الجلسة، من offset؛ الرد media-chunk */
   | { type: "read-media"; sessionId: string; path: string; offset: number }
   /** يفتح مجلد نسخة الجلسة في مستكشف الملفات */
-  | { type: "open-folder"; sessionId: string }
+  | { type: "open-folder"; sessionId: string; /** مجلد المشروع الأصلي بدل نسخة المحادثة */ project?: true }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
   /**
    * review: رد على بطاقة المراجعة. exclude = يستبعد المشبوهة (info/exclude الخاص بالنسخة) ويعيد الفحص؛
