@@ -1,4 +1,4 @@
-import { ENGINES, type ClientCommand, type Engine, type Preferences, type TaskKind } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type Engine, type Preferences, type TaskKind } from "@seework/shared";
 import type { AutoPick } from "./pickEngine";
 import { composerText as tx } from "./composerLocale";
 
@@ -25,7 +25,7 @@ export function autoPickText(p: AutoPick): string {
   return tx(`تلقائي: ${name}. خلص بدون خطأ ${p.n} من ${p.of}${where}.`, `Auto: ${name}. It finished without errors in ${p.n} of ${p.of}${where}.`);
 }
 
-/** سطر تحت مربع الكتابة: وش اختار Kecode وليش، أو زر الرجوع للتلقائي بعد اختيار يدوي */
+/** سطر تحت مربع الكتابة: وش اختار SeeWork وليش، أو زر الرجوع للتلقائي بعد اختيار يدوي */
 export function AutoEngineNote(props: { pick: AutoPick | null; onAuto: () => void }) {
   return (
     <p className="muted small-text auto-engine-note" role="status">
@@ -54,7 +54,7 @@ export function EngineChoiceSection(props: { preferences?: Preferences | null; e
       <label className="check-row">
         {tx("الحَكَم: محرّك يقارن المحاولات المتوازية", "Judge: an engine that compares parallel attempts")}
         <select className="input judge-select" value={judge} disabled={off} onChange={(e) => props.send({ type: "set-preference", key: "judgeEngine", value: e.target.value as Engine | "" })}>
-          <option value="">{tx("مطفّي", "Off")}</option>
+          <option value="">{tx("متوقف", "Off")}</option>
           {choices.map((e) => <option key={e} value={e}>{label(e)}</option>)}
         </select>
       </label>

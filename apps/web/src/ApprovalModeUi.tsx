@@ -1,7 +1,7 @@
 import { useSeework } from "./seework/ui";
 import { Ms } from "./seework/Ms";
 import { useRef, useState } from "react";
-import { APPROVAL_MODES, type ApprovalMode } from "@kecode/shared";
+import { APPROVAL_MODES, type ApprovalMode } from "@seework/shared";
 import { modeInfo } from "./approvalMode";
 import { IconCheck, IconChevron, IconModeAsk, IconModeFull, IconModePartial } from "./icons";
 import { Modal } from "./Modal";

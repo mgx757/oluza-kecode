@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, remoteAllowed, toEnglish, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, remoteAllowed, toEnglish, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { openFolder, type OpenSpawn } from "../src/openFolder.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -13,15 +13,15 @@ import { FakeAdapter } from "./fake-adapter.js";
 let dataDir: string;
 let repo: string;
 const servers: ServerHandle[] = [];
-const savedData = process.env.KECODE_DATA_DIR;
+const savedData = process.env.SEEWORK_DATA_DIR;
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" });
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-um-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-um-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-um-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-um-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "one\ntwo\n");
   writeFileSync(path.join(repo, "b.txt"), "one\ntwo\n");
   sh(repo, "add", "-A");
@@ -29,8 +29,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
-  if (savedData === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = savedData;
+  if (savedData === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = savedData;
   for (const d of [repo, dataDir]) rmSync(d, { recursive: true, force: true, maxRetries: 40, retryDelay: 100 });
 });
 

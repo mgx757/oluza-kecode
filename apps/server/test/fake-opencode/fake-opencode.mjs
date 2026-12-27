@@ -1,4 +1,4 @@
-// خادم opencode serve وهمي (HTTP + SSE) يحاكي ما يستخدمه Kecode من V2 HttpApi في opencode 2.4.4
+// خادم opencode serve وهمي (HTTP + SSE) يحاكي ما يستخدمه SeeWork من V2 HttpApi في opencode 2.4.4
 // (docs/opencode-compat.md). ما فيه نموذج: الوكيل ينفّذ «سكربت» مكتوب في نص الرسالة.
 //
 // node fake-opencode.mjs <log.jsonl> <state.json> [--old] [--ignore-perms] [--limits] serve --hostname 127.0.0.1 --port N
@@ -25,7 +25,7 @@ const projectEnabled = !truthy(process.env.OPENCODE_CONFIG_PROJECT_DISABLE ?? pr
 
 const log = (o) => appendFileSync(logFile, JSON.stringify(o) + "\n");
 // كلمة السر نفسها ما تنكتب؛ بس هل وصلت
-log({ pid: process.pid, host, port, cwd, argv, env: { hasPassword: !!password, disableProject: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null, disableClaude: process.env.OPENCODE_DISABLE_CLAUDE_CODE ?? null, configContent: process.env.OPENCODE_CONFIG_CONTENT ?? null, kecodeVars: Object.keys(process.env).filter((k) => /^KECODE_/i.test(k)) } });
+log({ pid: process.pid, host, port, cwd, argv, env: { hasPassword: !!password, disableProject: process.env.OPENCODE_DISABLE_PROJECT_CONFIG ?? null, disableClaude: process.env.OPENCODE_DISABLE_CLAUDE_CODE ?? null, configContent: process.env.OPENCODE_CONFIG_CONTENT ?? null, seeworkVars: Object.keys(process.env).filter((k) => /^SEEWORK_/i.test(k)) } });
 
 const readJson = (f) => {
   try {
@@ -134,9 +134,9 @@ async function runScript(sid, text) {
   running.set(sid, r);
   emit("session.execution.started", { sessionID: sid });
   const memoryEnd = "[End of project memory]\n\n";
-  if (text.startsWith("[Kecode project memory]")) text = text.slice(text.indexOf(memoryEnd) + memoryEnd.length);
+  if (text.startsWith("[SeeWork project memory]")) text = text.slice(text.indexOf(memoryEnd) + memoryEnd.length);
   const prompt = text.startsWith("[Workspace instructions from AGENTS.md]") ? text.slice(text.indexOf("[End of workspace instructions]\n\n") + "[End of workspace instructions]\n\n".length) : text;
-  const body = prompt.startsWith("[Kecode plan mode]") ? prompt.slice(prompt.indexOf("\n\n") + 2) : prompt;
+  const body = prompt.startsWith("[SeeWork plan mode]") ? prompt.slice(prompt.indexOf("\n\n") + 2) : prompt;
   let ord = 0;
   try {
     for (const step of body.split(" ;; ")) {
@@ -302,7 +302,7 @@ const server = http.createServer(async (req, res) => {
   // والكتالوج يتحمّل بالخلفية: أول طلب للافتراضي يرجع null
   if (p === "/api/model/default" && flags.has("--empty-catalog") && !defaultAsked++) return json(res, 200, { data: null });
   if (p === "/api/model/default" && flags.has("--empty-catalog")) return json(res, 200, { data: { id: "seaglass-alpha-free", modelID: "seaglass-alpha-free", providerID: "opencode", type: "chat", name: "Seaglass Alpha Free" } });
-  // اتصال حساب محفوظ: المدفوع معروض ومفعّل، واستخدامه ممنوع بسياسة Kecode
+  // اتصال حساب محفوظ: المدفوع معروض ومفعّل، واستخدامه ممنوع بسياسة SeeWork
   const paid = { id: "kimi-k3", providerID: "opencode", name: "Kimi K3", enabled: true, variants: [], cost: [{ input: 4, output: 20 }] };
   if (p === "/api/model" && flags.has("--account")) return json(res, 200, { location: { directory: cwd }, data: [paid, ...[["free-a", "Free A"], ["big-pickle", "Big Pickle"]].map(([id, name]) => ({ id, name, providerID: "opencode", enabled: true, variants: [], cost: [{ input: 0, output: 0 }] }))] });
   if (p === "/api/model/default" && flags.has("--account")) return json(res, 200, { data: paid });

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Engine } from "@kecode/shared";
+import type { Engine } from "@seework/shared";
 import { COMMAND_GROUPS, skillLabels, type MenuCommand } from "./commands";
 import { composerText as tx } from "./composerLocale";
 import { EngineErrorMessage } from "./EngineErrorMessage";
@@ -9,7 +9,7 @@ export const commandOptionId = (menuId: string, i: number) => `${menuId}-opt-${i
 
 /** عنوان كل مجموعة في القائمة */
 export function groupTitle(group: MenuCommand["group"], engineLabel: string) {
-  if (group === "kecode") return tx("أوامر Kecode", "Kecode commands");
+  if (group === "seework") return tx("أوامر SeeWork", "SeeWork commands");
   return group === "engine" ? tx(`أوامر ${engineLabel}`, `${engineLabel} commands`) : tx("المهارات", "Skills");
 }
 
@@ -42,7 +42,7 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
         const heading = `${props.id}-${group}`;
         return (
           <div className="cmd-section" key={group} role="group" aria-labelledby={heading}>
-            <div className="composer-menu-title" id={heading}>{tx(groupTitle(group, props.engineLabel), group === "kecode" ? "Kecode commands" : group === "engine" ? `${props.engineLabel} commands` : "Skills")}</div>
+            <div className="composer-menu-title" id={heading}>{tx(groupTitle(group, props.engineLabel), group === "seework" ? "SeeWork commands" : group === "engine" ? `${props.engineLabel} commands` : "Skills")}</div>
             {rows.map(({ command: c, index }) => {
               const on = index === props.active;
               return (

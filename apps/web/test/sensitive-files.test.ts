@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { isSensitivePath, sensitiveTargets } from "@kecode/shared";
+import { isSensitivePath, sensitiveTargets } from "@seework/shared";
 import { Feed } from "../src/Chat";
 import { ArmDelay } from "../src/armDelay";
 import { bulkApprovalIds } from "../src/PendingApprovalBar";

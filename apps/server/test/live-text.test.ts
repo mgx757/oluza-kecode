@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { AcpAdapter } from "../src/engines/acp.js";
 import { CodexAdapter } from "../src/engines/codex.js";
 import { OpenCodeAdapter } from "../src/engines/opencode.js";
@@ -45,7 +45,7 @@ describe("البث في الجلسة", () => {
   async function start() {
     const events: ServerEvent[] = [];
     const adapter = new FakeAdapter();
-    const cwd = mkdtempSync(path.join(tmpdir(), "kecode-live-"));
+    const cwd = mkdtempSync(path.join(tmpdir(), "seework-live-"));
     dirs.push(cwd);
     const s = new Session(cwd, (e) => events.push(e), "claude-code", adapter, {});
     await s.submit("سؤال", []);

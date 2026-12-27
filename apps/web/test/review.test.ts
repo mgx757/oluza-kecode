@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClientCommand, EngineStatus } from "@kecode/shared";
+import type { ClientCommand, EngineStatus } from "@seework/shared";
 import { ReviewBar, ReviewCard, ReviewDialog, findingsPrompt, reviewEngines } from "../src/Review";
 import { reducer, type FeedItem } from "../src/useServer";
 

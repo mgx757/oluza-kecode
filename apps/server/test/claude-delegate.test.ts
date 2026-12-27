@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import type { DelegationDeps } from "../src/delegation.js";
 import { DelegationLock } from "../src/delegationLock.js";
 import { ClaudeAdapter } from "../src/engines/claude.js";
@@ -13,9 +13,9 @@ import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { startFakeAnthropic, type ScriptedCall } from "./fake-anthropic.js";
 
-/** Claude Code الحقيقي (المرفق مع SDK) على خادم Anthropic وهمي: يستدعي mcp__kecode__delegate من خادم SDK داخل العملية */
+/** Claude Code الحقيقي (المرفق مع SDK) على خادم Anthropic وهمي: يستدعي mcp__seework__delegate من خادم SDK داخل العملية */
 let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
-const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-claude-delegate-")));
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seework-claude-delegate-")));
 const saved: Record<string, string | undefined> = {};
 
 beforeAll(async () => {
@@ -52,7 +52,7 @@ class SubAdapter extends FakeAdapter {
   }
 }
 
-const call: ScriptedCall = { name: "mcp__kecode__delegate", input: { engine: "codex", task: "write the tests", mode: "execute" } };
+const call: ScriptedCall = { name: "mcp__seework__delegate", input: { engine: "codex", task: "write the tests", mode: "execute" } };
 
 async function run(opts: { allow?: boolean; planMode?: boolean; decide?: "approve" | "reject"; call?: ScriptedCall } = {}) {
   const dir = path.join(root, `p-${Math.random().toString(36).slice(2)}`);
@@ -84,10 +84,10 @@ async function run(opts: { allow?: boolean; planMode?: boolean; decide?: "approv
   return { events, subs, tools, bodies: [...fake.bodies] };
 }
 
-describe("Claude الحقيقي: أداة kecode_delegate", () => {
+describe("Claude الحقيقي: أداة seework_delegate", () => {
   it("الأداة تنعرض، والاستدعاء يطلع بطاقة delegation-request (حتى في full)، والنتيجة ترجع لـ Claude كنتيجة الأداة", async () => {
     const r = await run();
-    expect(r.tools).toContain("mcp__kecode__delegate");
+    expect(r.tools).toContain("mcp__seework__delegate");
     expect(r.events.find((e) => e.type === "error")).toBeUndefined();
     const card = r.events.find((e): e is Extract<ServerEvent, { type: "delegation-request" }> => e.type === "delegation-request");
     expect(card).toMatchObject({ from: "claude-code", engine: "codex", mode: "execute", task: "write the tests" });
@@ -95,7 +95,7 @@ describe("Claude الحقيقي: أداة kecode_delegate", () => {
     expect(r.subs).toHaveLength(1);
     expect(r.events.find((e) => e.type === "delegation-result")).toMatchObject({ engine: "codex", ok: true });
     // رسالة النموذج الثانية فيها نتيجة الأداة
-    expect(r.bodies.join("\n")).toContain("kecode_delegation engine=\\\"codex\\\"");
+    expect(r.bodies.join("\n")).toContain("seework_delegation engine=\\\"codex\\\"");
     expect(r.bodies.join("\n")).toContain("Codex خلّص المهمة.");
   }, 60_000);
 
@@ -105,13 +105,13 @@ describe("Claude الحقيقي: أداة kecode_delegate", () => {
     expect(r.bodies.join("\n")).toContain("The user did not approve the delegation");
   }, 60_000);
 
-  it("الإعداد مطفّي ووضع التخطيط: الأداة ما تنعرض أصلاً (وباقي أدوات Kecode تبقى بدون التفويض، وتختفي كلها في التخطيط)", async () => {
+  it("الإعداد مطفّي ووضع التخطيط: الأداة ما تنعرض أصلاً (وباقي أدوات SeeWork تبقى بدون التفويض، وتختفي كلها في التخطيط)", async () => {
     const off = await run({ allow: false });
-    expect(off.tools).not.toContain("mcp__kecode__delegate");
-    expect(off.tools).toEqual(expect.arrayContaining(["mcp__kecode__run_checks", "mcp__kecode__update_plan", "mcp__kecode__proc_start", "mcp__kecode__proc_logs", "mcp__kecode__proc_stop", "mcp__kecode__proc_list"]));
+    expect(off.tools).not.toContain("mcp__seework__delegate");
+    expect(off.tools).toEqual(expect.arrayContaining(["mcp__seework__run_checks", "mcp__seework__update_plan", "mcp__seework__proc_start", "mcp__seework__proc_logs", "mcp__seework__proc_stop", "mcp__seework__proc_list"]));
     const plan = await run({ planMode: true });
     expect(plan.tools.length).toBeGreaterThan(0);
-    expect(plan.tools.filter((t) => t.startsWith("mcp__kecode__"))).toEqual([]);
+    expect(plan.tools.filter((t) => t.startsWith("mcp__seework__"))).toEqual([]);
   }, 90_000);
 
   it.skipIf(!findBrowser())("preview_screenshot من Claude الحقيقي: الصورة توصل للنموذج كمحتوى image", async () => {
@@ -122,7 +122,7 @@ describe("Claude الحقيقي: أداة kecode_delegate", () => {
     await new Promise<void>((r) => page.listen(0, "127.0.0.1", r));
     try {
       const url = `http://127.0.0.1:${(page.address() as { port: number }).port}/`;
-      const r = await run({ call: { name: "mcp__kecode__preview_screenshot", input: { url } } });
+      const r = await run({ call: { name: "mcp__seework__preview_screenshot", input: { url } } });
       expect(r.events.find((e) => e.type === "error")).toBeUndefined();
       const second = r.bodies.at(-1)!;
       expect(second).toContain(`Screenshot of ${url} (\\"Shot\\")`);
@@ -133,7 +133,7 @@ describe("Claude الحقيقي: أداة kecode_delegate", () => {
   }, 90_000);
 
   it("update_plan من Claude الحقيقي: سماح تلقائي، خطة في المحادثة، ونتيجة الأداة ترجع له", async () => {
-    const r = await run({ call: { name: "mcp__kecode__update_plan", input: { steps: [{ step: "Write tests", status: "in_progress" }, { step: "Run them", status: "pending" }] } } });
+    const r = await run({ call: { name: "mcp__seework__update_plan", input: { steps: [{ step: "Write tests", status: "in_progress" }, { step: "Run them", status: "pending" }] } } });
     expect(r.events.find((e) => e.type === "error")).toBeUndefined();
     expect(r.events.some((e) => e.type === "tool-request")).toBe(false);
     expect(r.events.find((e) => e.type === "agent-plan")).toMatchObject({ steps: [{ step: "Write tests", status: "in_progress" }, { step: "Run them", status: "pending" }] });

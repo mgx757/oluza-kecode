@@ -1,9 +1,9 @@
-import type { SecretFinding } from "@kecode/shared";
+import type { SecretFinding } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { num } from "./sessionUi";
 
 function what(s: SecretFinding): string {
-  if (s.kind === "unscanned") return tx("ما قدر Kecode يفحص كل التغييرات، فراجعها بنفسك.", "Kecode couldn't scan all the changes, so check them yourself.");
+  if (s.kind === "unscanned") return tx("ما قدر SeeWork يفحص كل التغييرات، فراجعها بنفسك.", "SeeWork couldn't scan all the changes, so check them yourself.");
   if (s.kind === "private-key") return tx("مفتاح خاص", "Private key");
   if (s.kind === "password") return tx("كلمة سر أو رمز", "Password or token");
   return s.label ? tx(`مفتاح ${s.label}`, `${s.label} key`) : tx("مفتاح", "Key");

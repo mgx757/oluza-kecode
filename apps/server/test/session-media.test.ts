@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MEDIA_CHUNK_BYTES, STORED_MEDIA, mediaType, type MediaChunk, type ServerEvent } from "@kecode/shared";
+import { MEDIA_CHUNK_BYTES, STORED_MEDIA, mediaType, type MediaChunk, type ServerEvent } from "@seework/shared";
 import { AcpAdapter } from "../src/engines/acp.js";
 import { ClaudeAdapter } from "../src/engines/claude.js";
 import { CodexAdapter } from "../src/engines/codex.js";
@@ -16,19 +16,19 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 let base: string;
 let project: string;
 let outside: string;
-const before = process.env.KECODE_DATA_DIR;
+const before = process.env.SEEWORK_DATA_DIR;
 beforeEach(() => {
-  base = mkdtempSync(path.join(tmpdir(), "kecode-media-"));
+  base = mkdtempSync(path.join(tmpdir(), "seework-media-"));
   project = path.join(base, "project");
   outside = path.join(base, "outside");
   for (const d of [project, outside, path.join(project, "out")]) mkdirSync(d);
   writeFileSync(path.join(project, "out", "a.png"), PNG);
   writeFileSync(path.join(outside, "secret.png"), PNG);
-  process.env.KECODE_DATA_DIR = path.join(base, "data");
+  process.env.SEEWORK_DATA_DIR = path.join(base, "data");
 });
 afterEach(() => {
-  if (before === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = before;
+  if (before === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = before;
   rmSync(base, { recursive: true, force: true });
 });
 
@@ -140,14 +140,14 @@ describe("كل محرّك يبلّغ عن صوره", () => {
   }
   const image = (data: string) => ({ type: "image", data, mimeType: "image/png" });
 
-  it("Codex: توليد الصور ونتائج MCP، بدون لقطات أدوات Kecode", () => {
+  it("Codex: توليد الصور ونتائج MCP، بدون لقطات أدوات SeeWork", () => {
     const { seen, a } = rig(new CodexAdapter(), { threadId: "t" });
     const done = (item: object) => a.onNotification!("item/completed", { threadId: "t", turnId: "1", item });
     done({ type: "imageGeneration", id: "1", status: "completed", result: "AAA", savedPath: "/x/a.png" });
     done({ type: "imageGeneration", id: "2", status: "completed", result: "", savedPath: "/x/b.png" });
     done({ type: "imageGeneration", id: "3", status: "failed", result: "" });
     done({ type: "mcpToolCall", id: "4", server: "art", tool: "draw", result: { content: [{ type: "text", text: "ok" }, image("BBB")] } });
-    done({ type: "mcpToolCall", id: "5", server: "kecode", tool: "preview", result: { content: [image("NO")] } });
+    done({ type: "mcpToolCall", id: "5", server: "seework", tool: "preview", result: { content: [image("NO")] } });
     done({ type: "mcpToolCall", id: "6", server: "art", tool: "draw", result: null });
     expect(seen).toEqual(["media:AAA", "media:/x/b.png", "media:BBB"]);
   });
@@ -158,7 +158,7 @@ describe("كل محرّك يبلّغ عن صوره", () => {
     const result = (id: string, data: string, is_error = false) => a.handle!({ type: "user", session_id: "s", message: { content: [{ type: "tool_result", tool_use_id: id, is_error, content: [{ type: "image", source: { type: "base64", media_type: "image/png", data } }] }] } });
     use("1", "mcp__art__draw");
     use("2", "Read");
-    use("3", "mcp__kecode__preview_screenshot");
+    use("3", "mcp__seework__preview_screenshot");
     use("4", "mcp__art__draw");
     result("1", "AAA");
     result("2", "NO");
@@ -175,7 +175,7 @@ describe("كل محرّك يبلّغ عن صوره", () => {
     const tool = (toolCallId: string, kind: string, data: string, rawInput: object = {}) => up({ sessionUpdate: "tool_call", toolCallId, title: "x", kind, status: "completed", rawInput, content: [{ type: "content", content: image(data) }] });
     tool("1", "other", "BBB");
     tool("2", "read", "NO");
-    tool("3", "other", "NO", { ServerName: "kecode" });
+    tool("3", "other", "NO", { ServerName: "seework" });
     expect(seen).toEqual(["text:هذي", "media:AAA", "media:BBB", "done:1", "done:2", "done:3"]);
   });
 });

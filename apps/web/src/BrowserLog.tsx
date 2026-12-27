@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { requestFailed, type BrowserConsoleEntry, type BrowserRequest } from "@kecode/shared";
+import { requestFailed, type BrowserConsoleEntry, type BrowserRequest } from "@seework/shared";
 import { IconClose } from "./icons";
 import { composerText as tx } from "./composerLocale";
 

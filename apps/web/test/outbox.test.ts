@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ClientCommand } from "@kecode/shared";
+import type { ClientCommand } from "@seework/shared";
 import { LOST_UNCONFIRMED_MESSAGE, Outbox, SESSION_GONE_MESSAGE, STALE_MESSAGE, newMsgId } from "../src/outbox";
 import { PromptTracker } from "../src/promptAck";
 import { emptyState, reducer } from "../src/useServer";

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from "react";
-import { ENGINES, type ClientCommand, type DelegationRunning, type Engine } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type DelegationRunning, type Engine } from "@seework/shared";
 import { ActionLock, ApprovalFrame } from "./Chat";
 import { buildBlocks, foldActivity, isPendingDecision, type Block, type DelegationItem } from "./chatModel";
 import { Markdown } from "./Markdown";

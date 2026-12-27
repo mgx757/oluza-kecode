@@ -1,4 +1,4 @@
-import { acpConfirmText, type ClientCommand, type CustomAcpAgentInfo } from "@kecode/shared";
+import { acpConfirmText, type ClientCommand, type CustomAcpAgentInfo } from "@seework/shared";
 
 /** نموذج «إضافة وكيل ACP» كما يكتبه المستخدم */
 export interface AcpAgentForm {
@@ -31,7 +31,7 @@ export const parseArgs = (text: string): string[] =>
 
 /**
  * يجهّز أمر الحفظ. needsConfirm = وكيل جديد، أو تغيّر الأمر أو الوسائط أو متغيرات البيئة (اسم أو قيمة جديدة)،
- * أو الملف تغيّر من برا Kecode. وقتها لازم تأكيد صريح قبل الإرسال، والتأكيد نصه confirmText بالضبط.
+ * أو الملف تغيّر من برا SeeWork. وقتها لازم تأكيد صريح قبل الإرسال، والتأكيد نصه confirmText بالضبط.
  */
 export function prepareSave(form: AcpAgentForm, existing?: CustomAcpAgentInfo): { command: Extract<ClientCommand, { type: "acp-agent-save" }>; needsConfirm: boolean; confirmText: string } {
   const command = form.command.trim();

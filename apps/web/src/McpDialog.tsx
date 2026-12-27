@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ClientCommand, McpDraft } from "@kecode/shared";
+import type { ClientCommand, McpDraft } from "@seework/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import { Modal } from "./Modal";
 import type { ToolkitSaved } from "./ToolkitDialog";
@@ -8,7 +8,7 @@ import type { ToolkitSaved } from "./ToolkitDialog";
 export const FIGMA_MCP: McpDraft = { name: "figma", url: "http://127.0.0.1:3845/mcp" };
 
 /** نفس شرط الخادم (mcpServers.ts) */
-export const validMcpName = (s: string) => /^[a-z0-9](?:[a-z0-9]|[-_](?![-_])){0,31}$/.test(s) && s !== "kecode";
+export const validMcpName = (s: string) => /^[a-z0-9](?:[a-z0-9]|[-_](?![-_])){0,31}$/.test(s) && s !== "seework";
 
 export function McpDialog(props: { figma: boolean; saved: ToolkitSaved; connected: boolean; send: (cmd: ClientCommand) => unknown; onClose: () => void; onSaved: () => void }) {
   const { figma, onSaved } = props;

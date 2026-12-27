@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ENGINES } from "@kecode/shared";
+import { ENGINES } from "@seework/shared";
 import { planEngines } from "../src/enginePicker";
 import { popoverShift } from "../src/ComposerPopover";
 import { barModel } from "../src/EngineModelPicker";

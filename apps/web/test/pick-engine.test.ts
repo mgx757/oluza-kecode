@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Engine, EngineStats } from "@kecode/shared";
+import type { Engine, EngineStats } from "@seework/shared";
 import { autoPickText } from "../src/AutoEngine";
 import { pickEngine } from "../src/pickEngine";
 

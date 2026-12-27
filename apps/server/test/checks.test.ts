@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent } from "@seework/shared";
 import { ChecksError, normalizeChecks, parseCheck, readChecks, suggestChecks, turnChangedFiles, writeChecks } from "../src/checks.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
@@ -20,10 +20,10 @@ let logDir: string;
 const sessions: Session[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-checks-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-checks-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-checks-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-checks-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-checks-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-checks-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -42,7 +42,7 @@ const ev = (e: Record<string, unknown>) => ({ sessionId: "s", ...e }) as History
 
 describe("أوامر الفحص", () => {
   it("تنقسم لبرنامج ووسائط، وأي شي يحتاج shell يُرفض برسالة", () => {
-    expect(parseCheck("  pnpm   --filter @kecode/web test ")).toEqual(["pnpm", "--filter", "@kecode/web", "test"]);
+    expect(parseCheck("  pnpm   --filter @seework/web test ")).toEqual(["pnpm", "--filter", "@seework/web", "test"]);
     expect(parseCheck("go test ./...")).toEqual(["go", "test", "./..."]);
     for (const bad of ["pnpm test && rm -rf .", "echo \"x\"", "a|b", "type %PATH%", "echo $HOME", "npm test > out.txt", "a;b", "x `y`", ""]) {
       expect(() => parseCheck(bad), bad).toThrow(ChecksError);

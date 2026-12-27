@@ -1,5 +1,5 @@
-import type { ClaudeAuthInfo, Engine, EngineErrorKind, EngineStatus, GitStatus, ServerEvent } from "@kecode/shared";
-import { ENGINES } from "@kecode/shared";
+import type { ClaudeAuthInfo, Engine, EngineErrorKind, EngineStatus, GitStatus, ServerEvent } from "@seework/shared";
+import { ENGINES } from "@seework/shared";
 import { NO_KEY_MESSAGE, type ClaudeAuth } from "./claudeAuth.js";
 import type { CustomAcpAgents } from "./engines/acp-custom.js";
 import { gitProblem } from "./engines/check.js";
@@ -12,7 +12,7 @@ const checkLog = scope("check");
 export type EnginesEvent = Extract<ServerEvent, { type: "engines-status" }>;
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
-const NEEDS_KEY_MESSAGE = "Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
+const NEEDS_KEY_MESSAGE = "SeeWork يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
 
 /**
  * حالة Claude حسب طريقة الاتصال. بالمفتاح: SDK يشغّل نسخة Claude المرفقة معه، فتثبيت أداة Claude Code وتسجيل
@@ -98,7 +98,7 @@ export class EngineChecks {
   /** دخول جديد: ننسى الفشل القديم */
   readonly signedIn = (engine: Engine) => void this.loginFailures.delete(engine);
 
-  /** المستخدم سجّل خروجه بنفسه من Kecode: ما نطلّع له تنبيه */
+  /** المستخدم سجّل خروجه بنفسه من SeeWork: ما نطلّع له تنبيه */
   readonly signedOutByUser = (engine: Engine) => {
     this.loginFailures.delete(engine);
     this.wasReady.delete(engine);
@@ -223,8 +223,8 @@ export class EngineChecks {
     }
     // وكيل ACP مضاف ما له أمر تثبيت ولا دخول معروف: رسالة الفحص نفسها تشرح
     if (status?.state === "not-installed") throw markEngineFailure(new Error(status.installCommand ? `المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».` : `${status.message ?? "أمر المحرّك غير موجود."} ثم اضغط «إعادة الفحص».`));
-    // «claude auth login» في طرفية عادية يسجّل في ~/.claude مو في مجلد Kecode، فما نعرض الأمر
-    if (status?.state === "needs-login" && ENGINES.find((e) => e.id === engine)?.caps.ownLogin) throw markEngineFailure(new Error("المحرّك يحتاج تسجيل دخول. سجّل الدخول من إعدادات Kecode ثم أرسل رسالتك من جديد؛ دخوله هنا مستقل عن الطرفية وClaude Desktop."));
+    // «claude auth login» في طرفية عادية يسجّل في ~/.claude مو في مجلد SeeWork، فما نعرض الأمر
+    if (status?.state === "needs-login" && ENGINES.find((e) => e.id === engine)?.caps.ownLogin) throw markEngineFailure(new Error("المحرّك يحتاج تسجيل دخول. سجّل الدخول من إعدادات SeeWork ثم أرسل رسالتك من جديد؛ دخوله هنا مستقل عن الطرفية وClaude Desktop."));
     if (status?.state === "needs-login") throw markEngineFailure(new Error(status.loginCommand ? `المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».` : "المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص»."));
     // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
     if (engine === "claude-code" && this.deps.auth.info().mode === "apiKey" && !this.deps.auth.info().keySaved) throw markEngineFailure(new Error(NO_KEY_MESSAGE));

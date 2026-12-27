@@ -2,17 +2,17 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import type { ClaudeAccount, EngineLoginState, LoginEngine } from "@kecode/shared";
+import type { ClaudeAccount, EngineLoginState, LoginEngine } from "@seework/shared";
 import { claudeLoginEnv } from "./claudeAuth.js";
 import { killTree, resolveCommand } from "./engines/check.js";
 import { codexCommand } from "./engines/codex-rpc.js";
 import { scope } from "./log.js";
 
 /**
- * تسجيل دخول المحرّكات من داخل Kecode بدون طرفية، بأوامرها الرسمية:
+ * تسجيل دخول المحرّكات من داخل SeeWork بدون طرفية، بأوامرها الرسمية:
  * - Claude: «claude auth login» (النسخة المرفقة مع SDK، وهي نفسها اللي تشغّل الجلسات)
  * - Codex: «codex login»
- * الأمر يفتح المتصفح ويحفظ تسجيل الدخول في مكانه (Claude: مجلد Kecode المستقل، فما يتغيّر حساب Claude Code على الجهاز)،
+ * الأمر يفتح المتصفح ويحفظ تسجيل الدخول في مكانه (Claude: مجلد SeeWork المستقل، فما يتغيّر حساب Claude Code على الجهاز)،
  * فالجلسات تستخدمه مباشرة.
  * ما نقرأ أي توكن ولا نحفظ شي: نعرض الرابط، ونمرّر الرمز لو المستخدم لصقه، ونقرأ حالة Claude بـ «claude auth status».
  * البريد واسم المنظمة يروحون للواجهة بس (عشان يعرف المستخدم أي حساب مسجّل)، وما يُكتبون في السجل.
@@ -137,7 +137,7 @@ export class EngineLogin {
       return this.set({ state: "failed", message: (err as Error).message });
     }
     this.child = child;
-    log.info("بدأ تسجيل دخول محرّك من Kecode", { engine: this.engine });
+    log.info("بدأ تسجيل دخول محرّك من SeeWork", { engine: this.engine });
     this.set({ state: "waiting" });
     let out = "";
     let tail = "";

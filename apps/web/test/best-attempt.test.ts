@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionInfo, TaskVerdict } from "@kecode/shared";
+import type { SessionInfo, TaskVerdict } from "@seework/shared";
 import { AttemptCompare, bestText, currentVerdict, type JudgeProps } from "../src/seework/AttemptCompare";
 import { bestAttempt, type AttemptFile } from "../src/seework/bestAttempt";
 

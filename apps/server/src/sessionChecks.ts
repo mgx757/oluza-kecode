@@ -6,7 +6,7 @@ import {
   type ChangedFile,
   type Engine,
   type PendingPlan,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { detectInstall, detectRebuild, INSTALL_TIMEOUT_MS, runProcess, type InstallPlan, type RunningProc } from "./install.js";
 import { clearProblem, noteOutput } from "./problems.js";
 import { trustRoot } from "./projectTrust.js";

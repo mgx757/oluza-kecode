@@ -1,12 +1,13 @@
 /** أجزاء مشتركة بين هياكل ARTK2 وARTK4: السلوك هنا، والشكل من كلاسات كل تصميم */
-import { useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { activeLang, selectLang } from "../locale";
 import { groupProjects, projectKey } from "../sidebarModel";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
+import { isSearchKey } from "../shortcuts";
 import { DEFAULT_DESIGN } from "./design";
 import { DesignRow } from "./DesignRow";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
@@ -32,7 +33,7 @@ export function useSearchKey(): [boolean, (open: boolean) => void] {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (isSearchKey(e)) {
         e.preventDefault();
         setOpen(true);
       }
@@ -113,12 +114,30 @@ export function MoreMenu(props: ShellProps & { className: string; beside?: boole
   );
 }
 
+interface MenuPoint { session: SessionInfo; x: number; y: number; from: HTMLElement | null }
+
+/** قائمة المحادثة بالزر الأيمن على تبويبها (ومن الكيبورد Shift+F10): on = للتبويب، وmenu = ترسم المفتوحة */
+export function useChatMenu(props: ShellProps, onRename: (id: string) => void) {
+  const [point, setPoint] = useState<MenuPoint | null>(null);
+  const on = (session: SessionInfo) => (e: ReactMouseEvent<HTMLElement>) => {
+    // حقل إعادة التسمية له قائمة النسخ واللصق العادية
+    if ((e.target as HTMLElement).closest("input")) return;
+    e.preventDefault();
+    setPoint({ session, x: e.clientX, y: e.clientY, from: e.currentTarget.querySelector<HTMLElement>("[data-session]") });
+  };
+  const live = point && props.sessions.find((s) => s.id === point.session.id);
+  const menu = point && live && <ChatMenu key={`${live.id}:${point.x}:${point.y}`} {...props} session={live} className="" onRename={() => onRename(live.id)} point={point} onClose={() => setPoint(null)} />;
+  return { on, menu };
+}
+
 /**
  * ⋯ خيارات محادثة: تثبيت، وإعادة تسمية، ونقل لمشروع ثاني، وحذف (الحذف يمر بنافذة التأكيد المعتادة).
  * layer = ارسم القائمة فوق هذا العنصر: داخل قائمة تتمرر تنقص حوافها.
+ * point = مفتوحة بدون زر عند مكان الماوس (useChatMenu)، وonClose لما تنقفل.
  */
-export function ChatMenu(props: ShellProps & { session: SessionInfo; className: string; onRename: () => void; onMove?: (dir: string, name: string) => void; layer?: RefObject<HTMLElement | null> }) {
-  const { menu, setMenu, wrap, trigger, box, choose } = useRowMenu();
+export function ChatMenu(props: ShellProps & { session: SessionInfo; className: string; onRename: () => void; onMove?: (dir: string, name: string) => void; layer?: RefObject<HTMLElement | null>; point?: MenuPoint; onClose?: () => void }) {
+  const { point, onClose } = props;
+  const { menu, setMenu, wrap, trigger, box, choose } = useRowMenu(!!point);
   const [moving, setMoving] = useState(false);
   const [at, setAt] = useState<CSSProperties>();
   const s = props.session;
@@ -130,6 +149,18 @@ export function ChatMenu(props: ShellProps & { session: SessionInfo; className: 
   useEffect(() => {
     if (!menu) setMoving(false);
   }, [menu]);
+  useEffect(() => {
+    if (point && !menu) onClose?.();
+  }, [menu]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!point || !menu || !el) return;
+    // Esc يرجّع التركيز للتبويب
+    (trigger as { current: HTMLElement | null }).current = point.from;
+    const x = getComputedStyle(el).direction === "rtl" ? point.x - el.offsetWidth : point.x;
+    const fit = (v: number, size: number, space: number) => Math.max(8, Math.min(v, space - size - 8));
+    setAt({ position: "fixed", left: fit(x, el.offsetWidth, innerWidth), top: fit(point.y, el.offsetHeight, innerHeight) });
+  }, [menu, moving, point]);
   useLayoutEffect(() => {
     const host = layer?.current;
     if (!menu || !host || !trigger.current) return;
@@ -152,7 +183,7 @@ export function ChatMenu(props: ShellProps & { session: SessionInfo; className: 
   const projects = moving ? groupProjects(props.sessions).filter((p) => p.key !== own) : [];
   const move = props.onMove ?? ((dir: string) => void props.onMoveSession?.(s, dir, true));
   const list = (
-    <div ref={box} role="menu" aria-label={moving ? L.chooseProject : L.optionsFor(title)} data-chat-menu="" style={layer ? at : undefined} className={`${MENU_BOX} ${layer ? "" : "end-0 top-full mt-gutter-xs"}`}>
+    <div ref={box} role="menu" aria-label={moving ? L.chooseProject : L.optionsFor(title)} data-chat-menu="" style={layer || point ? at : undefined} className={`${MENU_BOX} ${layer || point ? "" : "end-0 top-full mt-gutter-xs"}`}>
       {moving ? (
         <>
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => setMoving(false)}>
@@ -190,6 +221,7 @@ export function ChatMenu(props: ShellProps & { session: SessionInfo; className: 
       )}
     </div>
   );
+  if (point) return <span ref={wrap} hidden>{menu && createPortal(list, document.querySelector("[data-sw-canvas]") ?? document.body)}</span>;
   return (
     <div ref={wrap} className="relative shrink-0">
       <button ref={trigger} type="button" title={L.optionsFor(title)} aria-label={L.optionsFor(title)} aria-haspopup="menu" aria-expanded={menu} className={props.className} onClick={() => setMenu((v) => !v)}>

@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 /**
  * تسجيل الـ service worker (sw.ts) بشروط:
  * - نسخة الإنتاج بس: في وضع التطوير ما يتسجّل، عشان ما يكاش ملفات Vite ويخرّب HMR
- * - مو داخل Electron (window.kecode) ولا داخل iframe (OLUZA Shell): هناك ما فيه تثبيت ولا فايدة
- * - http/https بس (kecode:// حق Electron يعتبر secure، فنمنعه صراحة)
+ * - مو داخل Electron (window.seework) ولا داخل iframe (SeeWork Shell): هناك ما فيه تثبيت ولا فايدة
+ * - http/https بس (seework:// حق Electron يعتبر secure، فنمنعه صراحة)
  */
 export function shouldRegisterSW(env: { prod: boolean; supported: boolean; protocol: string; electron: boolean; framed: boolean }): boolean {
   return env.prod && env.supported && !env.electron && !env.framed && (env.protocol === "http:" || env.protocol === "https:");
@@ -21,7 +21,7 @@ function currentEnv() {
     prod: import.meta.env.PROD,
     supported: "serviceWorker" in navigator,
     protocol: window.location.protocol,
-    electron: !!(window as { kecode?: unknown }).kecode,
+    electron: !!(window as { seework?: unknown }).seework,
     framed,
   };
 }

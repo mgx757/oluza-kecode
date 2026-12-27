@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@seework/shared";
 import { startServer } from "../src/server.js";
 import { scratchDir } from "../src/datadir.js";
 
@@ -28,8 +28,8 @@ const outcome = (ws: WebSocket, got: ServerEvent[] = []) =>
     ws.once("error", () => {});
   });
 
-/** مجلد مشروع مؤقت (مو مستودع git): ما نبدأ أي جلسة في مجلد Kecode نفسه */
-const tempProject = () => mkdtempSync(path.join(os.tmpdir(), "kecode-server-proj-"));
+/** مجلد مشروع مؤقت (مو مستودع git): ما نبدأ أي جلسة في مجلد SeeWork نفسه */
+const tempProject = () => mkdtempSync(path.join(os.tmpdir(), "seework-server-proj-"));
 
 async function waitFor(cond: () => boolean) {
   for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
@@ -168,12 +168,12 @@ describe("رمز الاتصال", () => {
 
   it("يقبل أصل واجهة سطح المكتب مع الرمز الصحيح فقط", async () => {
     const ordinary = await start();
-    expect(await outcome(open(ordinary.port, ordinary.token, "kecode://app"))).toBe(401);
+    expect(await outcome(open(ordinary.port, ordinary.token, "seework://app"))).toBe(401);
     await ordinary.stop();
-    const desktop = await start({ desktopOrigin: "kecode://app" });
-    expect(await outcome(open(desktop.port, "wrong", "kecode://app"))).toBe(401);
-    expect(await outcome(open(desktop.port, desktop.token, "kecode://other"))).toBe(401);
-    expect(await outcome(open(desktop.port, desktop.token, "kecode://app"))).toBe("open");
+    const desktop = await start({ desktopOrigin: "seework://app" });
+    expect(await outcome(open(desktop.port, "wrong", "seework://app"))).toBe(401);
+    expect(await outcome(open(desktop.port, desktop.token, "seework://other"))).toBe(401);
+    expect(await outcome(open(desktop.port, desktop.token, "seework://app"))).toBe("open");
     await desktop.stop();
   });
 
@@ -188,7 +188,7 @@ describe("رمز الاتصال", () => {
   });
 
   it("stop() يحذف ملف الرمز، ولا يحذف رمز نسخة أحدث", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-test-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-test-"));
     const tokenFile = path.join(dir, "sub", "dev-token");
     try {
       const h = await start({ tokenFile });
@@ -215,7 +215,7 @@ describe("حالة المحرّك بعد فشل الدخول", () => {
     const { acpAgent } = await import("../src/engines/acp-agents.js");
     const { fileURLToPath } = await import("node:url");
     const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-acp", "fake-acp.mjs");
-    const fakeLog = path.join(mkdtempSync(path.join(os.tmpdir(), "kecode-acp-srv-")), "fake.jsonl");
+    const fakeLog = path.join(mkdtempSync(path.join(os.tmpdir(), "seework-acp-srv-")), "fake.jsonl");
     const h = await startServer({
       port: 0,
       host: "127.0.0.1",

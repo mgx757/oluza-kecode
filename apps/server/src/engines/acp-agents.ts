@@ -1,12 +1,12 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import { ACP_FOREIGN_ENV, type Engine, type EngineState } from "@kecode/shared";
+import { ACP_FOREIGN_ENV, type Engine, type EngineState } from "@seework/shared";
 import { resolveCommand } from "./check.js";
 import type { LaunchSpec } from "./codex-rpc.js";
 
 /**
- * وكلاء ACP (Agent Client Protocol) اللي يعرفهم Kecode. كل وكيل هنا يشتغل بنفس المحوّل (acp.ts):
- * عملية جانبية تتكلم JSON-RPC على stdio، وKecode هو "العميل" (client) في البروتوكول.
+ * وكلاء ACP (Agent Client Protocol) اللي يعرفهم SeeWork. كل وكيل هنا يشتغل بنفس المحوّل (acp.ts):
+ * عملية جانبية تتكلم JSON-RPC على stdio، وSeeWork هو "العميل" (client) في البروتوكول.
  *
  * إضافة وكيل جديد = سطر هنا + معرّف في ENGINES (packages/shared) + فحص في check.ts. ما يحتاج محوّل جديد.
  * والمستخدم يقدر يضيف وكيلاً من الإعدادات بدون تعديل الكود (acp-custom.ts).
@@ -30,14 +30,14 @@ export interface AcpAgentSpec {
   stripEnv: RegExp;
   /**
    * ملفات ومجلدات في المشروع يقرأها الوكيل بنفسه وتقدر تغيّر صلاحياته أو تشغّل كود (قوائم سماح، خوادم MCP، hooks).
-   * Kecode ما يقدر يمنعها في كل وكيل، فلو لقاها ينبّه في المحادثة (القرار: تنبيه بدون منع).
+   * SeeWork ما يقدر يمنعها في كل وكيل، فلو لقاها ينبّه في المحادثة (القرار: تنبيه بدون منع).
    */
   projectConfig: string[];
   /** وكيل أضافه المستخدم من الإعدادات (acp-custom.ts): أمره وسائطه كما كتبها، بدون shell أبداً */
   custom?: true;
-  /** متغيرات بيئة إضافية للوكيل المضاف (أسماؤها انفحصت: ما فيها مفاتيح مزوّدين ثانيين ولا KECODE_) */
+  /** متغيرات بيئة إضافية للوكيل المضاف (أسماؤها انفحصت: ما فيها مفاتيح مزوّدين ثانيين ولا SEEWORK_) */
   env?: Record<string, string>;
-  /** الملف المحفوظ تغيّر من برا Kecode بعد آخر تأكيد: ما يشتغل لين يأكده المستخدم من جديد */
+  /** الملف المحفوظ تغيّر من برا SeeWork بعد آخر تأكيد: ما يشتغل لين يأكده المستخدم من جديد */
   unconfirmed?: true;
 }
 
@@ -164,7 +164,7 @@ export function scriptProblem(label: string, command: string, args: readonly str
  */
 export function customLaunch(spec: AcpAgentSpec, platform: NodeJS.Platform = process.platform): LaunchSpec | { state: EngineState; message: string } {
   const command = spec.commands[0] ?? "";
-  if (spec.unconfirmed) return { state: "error", message: `إعدادات ${spec.label} تغيّرت من برا Kecode بعد آخر تأكيد. افتحها في إدارة المحرّكات وأكّد الأمر من جديد.` };
+  if (spec.unconfirmed) return { state: "error", message: `إعدادات ${spec.label} تغيّرت من برا SeeWork بعد آخر تأكيد. افتحها في إدارة المحرّكات وأكّد الأمر من جديد.` };
   const refuse = (message: string) => ({ state: "error" as const, message });
   const win = platform === "win32";
   if (win) {
@@ -181,7 +181,7 @@ export function customLaunch(spec: AcpAgentSpec, platform: NodeJS.Platform = pro
     }
     resolved = file ? command : null;
   } else resolved = resolveCommand(command, platform);
-  if (!resolved || !existsSync(resolved)) return { state: "not-installed", message: `ما لقينا الأمر ${command}. تأكد إنه مثبّت وموجود في PATH حق Kecode، أو اكتب مساره الكامل.` };
+  if (!resolved || !existsSync(resolved)) return { state: "not-installed", message: `ما لقينا الأمر ${command}. تأكد إنه مثبّت وموجود في PATH حق SeeWork، أو اكتب مساره الكامل.` };
   if (win) {
     // الأمر اسم في PATH وطلع ملفاً دفعياً أو PowerShell (مثل gemini.cmd من npm)
     const problem = scriptProblem(spec.label, resolved, spec.args);
@@ -200,16 +200,16 @@ export function foundProjectConfig(spec: AcpAgentSpec, cwd: string): string[] {
 }
 
 export const projectConfigNotice = (spec: AcpAgentSpec, files: string[]) =>
-  `${spec.label} يقرأ إعدادات من هذا المشروع بنفسه (${files.join("، ")}). هذي الإعدادات ممكن تسمح بأوامر أو أدوات بدون ما تمر على موافقتك في Kecode، فراجعها لو المشروع مو من مصدر تثق فيه.`;
+  `${spec.label} يقرأ إعدادات من هذا المشروع بنفسه (${files.join("، ")}). هذي الإعدادات ممكن تسمح بأوامر أو أدوات بدون ما تمر على موافقتك في SeeWork، فراجعها لو المشروع مو من مصدر تثق فيه.`;
 
-/** بيئة عملية الوكيل: بيئة Kecode بدون مفاتيح المزوّدين الثانيين ولا متغيرات Kecode الداخلية */
+/** بيئة عملية الوكيل: بيئة SeeWork بدون مفاتيح المزوّدين الثانيين ولا متغيرات SeeWork الداخلية */
 export function acpEnvironment(spec: AcpAgentSpec, source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(source)) {
-    if (spec.stripEnv.test(k) || /^KECODE_/i.test(k)) continue;
+    if (spec.stripEnv.test(k) || /^SEEWORK_/i.test(k)) continue;
     env[k] = v;
   }
-  // متغيرات الوكيل المضاف فوق بيئة Kecode، بنفس القاعدة: ما فيها مفتاح مزوّد ثاني ولا متغير Kecode
+  // متغيرات الوكيل المضاف فوق بيئة SeeWork، بنفس القاعدة: ما فيها مفتاح مزوّد ثاني ولا متغير SeeWork
   for (const [k, v] of Object.entries(spec.env ?? {})) {
     if (spec.stripEnv.test(k) || ACP_FOREIGN_ENV.test(k)) continue;
     // ويندوز ما يفرّق بين حالة الأحرف في أسماء المتغيرات: نشيل النسخة القديمة بأي حالة

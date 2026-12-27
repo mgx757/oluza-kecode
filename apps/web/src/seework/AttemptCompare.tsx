@@ -6,7 +6,7 @@
  * - بعد ما تندمج محاولة: شريط «احذف المحاولات الباقية» بتأكيد داخل النافذة (يحذف نسخها وتغييراتها اللي ما اندمجت).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, isMerged, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskVerdict } from "@kecode/shared";
+import { ENGINES, isMerged, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskVerdict } from "@seework/shared";
 import { DiffView, diffCounts } from "../DiffView";
 import { Modal } from "../Modal";
 import { costLabel } from "../cost";

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import type { ClientCommand, EngineStatus, UpdateInfo } from "@kecode/shared";
+import type { ClientCommand, EngineStatus, UpdateInfo } from "@seework/shared";
 import { composerText as tx, serverText } from "./composerLocale";
+import { Ms } from "./seework/Ms";
 import { CopyButton } from "./EngineUi";
 import { Modal } from "./Modal";
 import { checkedAtText, openReleasePage, outdatedEngines, releaseDate, updateErrorText, updaterBridge, type UpdaterState } from "./updateModel";
@@ -61,7 +62,7 @@ export function UpdatePanel(props: {
 
         {latest.sha256 && (
           <section aria-labelledby="update-sha" className="field">
-            <h3 id="update-sha">SHA256 (Kecode-Setup.exe)</h3>
+            <h3 id="update-sha">SHA256 (SeeWork-Setup.exe)</h3>
             <div className="row update-sha">
               <code className="mono" dir="ltr">{latest.sha256}</code>
               <CopyButton text={latest.sha256} />
@@ -153,10 +154,10 @@ function UpdateProgress({ state, running }: { state: UpdaterState; running: numb
     );
   }
   if (state.phase === "verifying") return <p role="status">{tx("نتحقق من الملف وتوقيعه…", "Checking the file and its signature…")}</p>;
-  if (state.phase === "installing") return <p role="status">{tx("يقفل Kecode ويبدأ المثبّت…", "Kecode is closing and the installer will start…")}</p>;
+  if (state.phase === "installing") return <p role="status">{tx("يقفل SeeWork ويبدأ المثبّت…", "SeeWork is closing and the installer will start…")}</p>;
   return (
     <p role="status">
-      {tx("التحديث جاهز. بيقفل Kecode ويفتح المثبّت.", "The update is ready. Kecode will close and open the installer.")}
+      {tx("التحديث جاهز. بيقفل SeeWork ويفتح المثبّت.", "The update is ready. SeeWork will close and open the installer.")}
       {running > 0 && <strong> {tx(`فيه ${running} محادثة شغّالة بتوقف.`, `${running} running chat${running === 1 ? "" : "s"} will stop.`)}</strong>}
     </p>
   );
@@ -170,8 +171,8 @@ export function UpdatesSection(props: { info: UpdateInfo | null; connected: bool
     <section aria-labelledby="set-updates" className="field">
       <div className="row">
         <h3 id="set-updates">{tx("التحديثات", "Updates")}</h3>
-        <button type="button" className="btn small push" disabled={offline || info?.checking} onClick={() => props.send({ type: "check-updates" })}>
-          {info?.checking ? tx("جارٍ التحقق…", "Checking…") : tx("تحقق الآن", "Check now")}
+        <button type="button" className="icon-btn push" title={info?.checking ? tx("جارٍ التحقق…", "Checking…") : tx("تحقق الآن", "Check now")} aria-label={info?.checking ? tx("جارٍ التحقق…", "Checking…") : tx("تحقق الآن", "Check now")} disabled={offline || info?.checking} onClick={() => props.send({ type: "check-updates" })}>
+          <Ms n="sync" className={`text-[17px]${info?.checking ? " animate-spin" : ""}`} />
         </button>
       </div>
       <label className="check-row">
@@ -193,7 +194,6 @@ export function UpdatesSection(props: { info: UpdateInfo | null; connected: bool
           </button>
         </div>
       )}
-      <p className="muted small-text">{tx("Kecode يشعرك بالإصدار الجديد بس؛ التنزيل والتثبيت يدويان.", "Kecode only lets you know about a new version; downloading and installing are manual.")}</p>
     </section>
   );
 }

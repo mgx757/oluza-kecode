@@ -1,4 +1,4 @@
-import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type SessionInfo } from "@seework/shared";
 import { composerText as tx, dateLocale } from "./composerLocale";
 
 /** المجلد اللي اختاره المستخدم (مو مسار النسخة داخل مجلد البيانات) */

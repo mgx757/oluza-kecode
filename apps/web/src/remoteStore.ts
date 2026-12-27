@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { PairingInfo, RemoteStatus, ServerEvent } from "@kecode/shared";
+import type { PairingInfo, RemoteStatus, ServerEvent } from "@seework/shared";
 
 export interface RemoteState {
   status: RemoteStatus | null;

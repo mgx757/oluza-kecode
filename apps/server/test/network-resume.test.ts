@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { toEnglish, MAX_QUEUE, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { toEnglish, MAX_QUEUE, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -17,10 +17,10 @@ const servers: ServerHandle[] = [];
 const realDelays = networkRetry.delaysMs;
 beforeEach(() => {
   networkRetry.delaysMs = [30, 30];
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-network-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-network-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-network-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-network-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-network-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-network-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {

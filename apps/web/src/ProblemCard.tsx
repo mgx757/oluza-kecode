@@ -1,4 +1,4 @@
-import type { ClientCommand, SessionInfo } from "@kecode/shared";
+import type { ClientCommand, SessionInfo } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 
 /** مسار من مجلد الجلسة لو الملف داخله، وإلا المسار كامل */

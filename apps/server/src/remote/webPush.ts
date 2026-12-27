@@ -93,11 +93,11 @@ export function validVapid(k: unknown): k is VapidKeys {
 
 /**
  * خدمات الإشعارات تطلب وسيلة تواصل في التوقيع. ما نرسل بريد المستخدم ولا اسم جهازه: عنوان عام،
- * واللي يبي يحط بريده يستخدم KECODE_PUSH_CONTACT (mailto: أو https:).
+ * واللي يبي يحط بريده يستخدم SEEWORK_PUSH_CONTACT (mailto: أو https:).
  */
 const contact = () => {
-  const own = process.env.KECODE_PUSH_CONTACT ?? "";
-  return /^(mailto:\S+@\S+|https:\/\/\S+)$/.test(own) ? own : "mailto:kecode@example.com";
+  const own = process.env.SEEWORK_PUSH_CONTACT ?? "";
+  return /^(mailto:\S+@\S+|https:\/\/\S+)$/.test(own) ? own : "mailto:seework@example.com";
 };
 
 export function vapidHeader(endpoint: string, keys: VapidKeys, now = Date.now()): string {

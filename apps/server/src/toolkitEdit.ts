@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import type { ToolkitDraft, ToolkitEditable, ToolkitFile, ToolkitScope } from "@kecode/shared";
+import type { ToolkitDraft, ToolkitEditable, ToolkitFile, ToolkitScope } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { sharedClaudeDir } from "./claudeConfig.js";
 import { codexDir, listToolkit, readHead } from "./toolkit.js";

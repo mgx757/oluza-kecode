@@ -1,11 +1,11 @@
-import { engineCaps, ENGINES, KECODE_COMMANDS, terminalOnlyMessage, type Engine, type EngineCommand, type KecodeCommandName, type SkillSource } from "@kecode/shared";
+import { engineCaps, ENGINES, SEEWORK_COMMANDS, terminalOnlyMessage, type Engine, type EngineCommand, type SeeWorkCommandName, type SkillSource } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 
-export type { KecodeCommandName };
+export type { SeeWorkCommandName };
 // نفس رسالة الخادم (يرفض هذي الأوامر بعد)
 export { terminalOnlyMessage };
 
-export const COMMAND_GROUPS = ["kecode", "engine", "skill"] as const;
+export const COMMAND_GROUPS = ["seework", "engine", "skill"] as const;
 export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 
 export interface MenuCommand extends EngineCommand {
@@ -26,11 +26,11 @@ export function skillLabels(skill: NonNullable<MenuCommand["skill"]>) {
 
 /** A slash name renders once. Keep provider ordering for otherwise equal skills. */
 export function buildMenu(engine: readonly EngineCommand[]): MenuCommand[] {
-  const own = KECODE_COMMANDS.map((c): MenuCommand => ({ group: "kecode", name: c.name, description: tx(c.description, c.descriptionEn), ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
+  const own = SEEWORK_COMMANDS.map((c): MenuCommand => ({ group: "seework", name: c.name, description: tx(c.description, c.descriptionEn), ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
   const picked = new Map<string, MenuCommand>(own.map((c) => [c.name, c]));
   for (const command of engine) {
     const key = command.name.toLowerCase();
-    if (kecodeCommand(key)) continue;
+    if (seeworkCommand(key)) continue;
     const previous = picked.get(key);
     if (!previous || (previous.group === "skill" && !command.skill))
       picked.set(key, { ...command, group: command.skill ? "skill" : "engine" });
@@ -89,22 +89,22 @@ export function parseSlash(text: string): { name: string; args: string } | null 
   return m ? { name: m[1], args: m[2]?.trim() ?? "" } : null;
 }
 
-/** اسم أمر Kecode (أو مرادفه) كما في التعريف، وإلا undefined */
-export function kecodeCommand(name: string): KecodeCommandName | undefined {
+/** اسم أمر SeeWork (أو مرادفه) كما في التعريف، وإلا undefined */
+export function seeworkCommand(name: string): SeeWorkCommandName | undefined {
   const n = name.toLowerCase();
-  return KECODE_COMMANDS.find((c) => c.name === n || c.aliases?.includes(n))?.name;
+  return SEEWORK_COMMANDS.find((c) => c.name === n || c.aliases?.includes(n))?.name;
 }
 
 export type SlashRoute =
   | { kind: "text" }
-  | { kind: "kecode"; name: KecodeCommandName; args: string }
+  | { kind: "seework"; name: SeeWorkCommandName; args: string }
   /** قائمة المحرّك ما انجابت بعد: لازم نجيبها قبل ما نقرر */
   | { kind: "need-list" }
   | { kind: "engine" }
   /** مو في قائمة المحرّك: ما ينرسل */
   | { kind: "blocked"; name: string };
 
-/** وين يروح النص: Kecode ينفّذه، أو للمحرّك، أو يُمنع، أو نص عادي. engine = undefined لو القائمة ما انجابت */
+/** وين يروح النص: SeeWork ينفّذه، أو للمحرّك، أو يُمنع، أو نص عادي. engine = undefined لو القائمة ما انجابت */
 /** المحرّك عنده /compact */
 export const canCompact = (engine: Engine, commands?: readonly EngineCommand[]) =>
   !!engineCaps(engine).compact || !!commands?.some((c) => c.name === "compact");
@@ -112,8 +112,8 @@ export const canCompact = (engine: Engine, commands?: readonly EngineCommand[]) 
 export function routeSlash(text: string, engine: readonly EngineCommand[] | undefined): SlashRoute {
   const cmd = parseSlash(text);
   if (!cmd) return { kind: "text" };
-  const own = kecodeCommand(cmd.name);
-  if (own) return { kind: "kecode", name: own, args: cmd.args };
+  const own = seeworkCommand(cmd.name);
+  if (own) return { kind: "seework", name: own, args: cmd.args };
   if (!engine) return { kind: "need-list" };
   const n = cmd.name.toLowerCase();
   return engine.some((c) => c.name.toLowerCase() === n || c.aliases?.some((a) => a.toLowerCase() === n)) ? { kind: "engine" } : { kind: "blocked", name: cmd.name };
@@ -154,4 +154,4 @@ export function stepActive(active: number, count: number, action: MenuNavigation
 }
 
 /** الأمر ياخذ معطيات (فيه argument-hint): الاختيار يكتبه في المربع بدل ما يرسله مباشرة */
-export const takesArgs = (c: MenuCommand) => c.group !== "kecode" && !!c.argumentHint;
+export const takesArgs = (c: MenuCommand) => c.group !== "seework" && !!c.argumentHint;

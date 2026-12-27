@@ -1,13 +1,13 @@
 /**
- * المراجعة وGit (docs/seework-design/stitch/git_seework): تغييرات نسخة الجلسة المستقلة ببيانات Kecode الحقيقية.
+ * المراجعة وGit (docs/seework-design/stitch/git_seework): تغييرات نسخة الجلسة المستقلة ببيانات SeeWork الحقيقية.
  * - الجلسة: المفتوحة لو لها نسخة مستقلة (worktree)، وإلا آخر جلسة بنسخة مستقلة.
- * - «اعتماد الالتزام» = حفظ ودمج Kecode: commit لكل تغييرات النسخة في فرعها ثم دمجه في الفرع الأصلي.
+ * - «اعتماد الالتزام» = حفظ ودمج SeeWork: commit لكل تغييرات النسخة في فرعها ثم دمجه في الفرع الأصلي.
  *   الدمج يشمل كل الملفات، فمربعات الاختيار معلّمة وما تنشال.
- * - «رفع التغييرات» يفتح نافذة طلب الدمج (PR)، و«تحديث» يعيد حساب التغييرات (Kecode ما يسحب من الخادم البعيد).
- * - «آخر الالتزامات»: جلسات المشروع اللي انحفظت واندمجت (Kecode ما يقرأ سجل git).
+ * - «رفع التغييرات» يفتح نافذة طلب الدمج (PR)، و«تحديث» يعيد حساب التغييرات (SeeWork ما يسحب من الخادم البعيد).
+ * - «آخر الالتزامات»: جلسات المشروع اللي انحفظت واندمجت (SeeWork ما يقرأ سجل git).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, isMerged, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type ClientCommand, type SessionInfo } from "@seework/shared";
 import { DiffView, diffCounts } from "../DiffView";
 import type { ChangesInfo, FeedItem } from "../useServer";
 import { folderName, projectDir, projectKey, relTime } from "../sidebarModel";
@@ -162,7 +162,7 @@ export function SwGit(props: {
                       <p className={`font-label text-label-lg ${TS} truncate`} dir="auto">{props.titleOf(m)}</p>
                       <p className={`font-body text-body-sm ${TV}`}>{engineLabel(m.engine)} · {relTime(m.lastActivity)}</p>
                     </div>
-                    <span dir="ltr" className={`font-mono text-mono-sm ${TV} shrink-0`}>{m.workspace?.branch?.replace(/^kecode\//, "")}</span>
+                    <span dir="ltr" className={`font-mono text-mono-sm ${TV} shrink-0`}>{m.workspace?.branch?.replace(/^[a-z]+\//, "")}</span>
                   </div>
                 ))}
               </div>

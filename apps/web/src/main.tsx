@@ -1,3 +1,4 @@
+import "./legacy";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 // الخطوط محلية (بدون إنترنت وبدون Google Fonts): الأوزان المستخدمة فقط

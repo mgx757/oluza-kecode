@@ -1,4 +1,4 @@
-import { checksFailurePrompt, type CheckRun, type ChecksConfig } from "@kecode/shared";
+import { checksFailurePrompt, type CheckRun, type ChecksConfig } from "@seework/shared";
 import type { Session } from "./session.js";
 
 /**

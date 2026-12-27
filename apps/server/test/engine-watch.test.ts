@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { classifyEngineError, type Engine, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { classifyEngineError, type Engine, type EngineStatus, type ServerEvent } from "@seework/shared";
 import { EngineWatch, verdictOf, type Verdict } from "../src/engineWatch.js";
 import { EngineChecks } from "../src/serverEngineChecks.js";
 

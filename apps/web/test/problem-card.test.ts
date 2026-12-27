@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type SessionInfo, type SessionProblem } from "@kecode/shared";
+import { emptyUsage, type SessionInfo, type SessionProblem } from "@seework/shared";
 import { ProblemCard } from "../src/ProblemCard";
 
 const html = (problem?: SessionProblem, extra: Partial<SessionInfo> = {}) =>
@@ -22,7 +22,7 @@ describe("بطاقة الخطأ المعروف", () => {
     expect(html({ id: "1", kind: "native" })).not.toContain("أعد بناء المكتبات");
   });
 
-  it("ملف مقفول: زر الإيقاف للي شغّله Kecode بس", () => {
+  it("ملف مقفول: زر الإيقاف للي شغّله SeeWork بس", () => {
     const one = (h: object) => html({ id: "1", kind: "locked", path: "D:\\p\\a.node", holders: [{ pid: 42, name: "Node.js", ...h }] });
     expect(one({ ours: true })).toContain("أوقفه");
     expect(one({})).not.toContain("أوقفه");

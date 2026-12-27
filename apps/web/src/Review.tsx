@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { ENGINES, type ClientCommand, type DelegationRunning, type Engine, type EngineStatus, type ReviewScope } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type DelegationRunning, type Engine, type EngineStatus, type ReviewScope } from "@seework/shared";
 import { ActionLock } from "./Chat";
 import { Modal } from "./Modal";
 import { Markdown } from "./Markdown";

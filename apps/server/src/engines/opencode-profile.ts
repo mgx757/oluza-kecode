@@ -22,7 +22,7 @@ export function assertNoManagedOpenCodeConfig(): void {
         path.join("/Library/Managed Preferences", os.userInfo().username, "ai.opencode.managed.plist"),
         path.join(os.homedir(), "Library/Preferences/ai.opencode.managed.plist")]
       : ["/etc/opencode"];
-  if (locations.some(existsOrThrow)) throw new Error("إعدادات OpenCode المُدارة على الجهاز تمنع تشغيله بسياسة موافقات Kecode.");
+  if (locations.some(existsOrThrow)) throw new Error("إعدادات OpenCode المُدارة على الجهاز تمنع تشغيله بسياسة موافقات SeeWork.");
 }
 
 export function openCodeProfile() {
@@ -45,7 +45,7 @@ export function openCodeProfile() {
   };
 }
 
-const blockedEnv = /^(?:KECODE_.*|OPENCODE_.*|XDG_(?:CONFIG|DATA|STATE|CACHE)_(?:HOME|DIRS)|ELECTRON_RUN_AS_NODE|NODE_OPTIONS|BUN_OPTIONS|LD_PRELOAD|DYLD_.*)$/i;
+const blockedEnv = /^(?:SEEWORK_.*|OPENCODE_.*|XDG_(?:CONFIG|DATA|STATE|CACHE)_(?:HOME|DIRS)|ELECTRON_RUN_AS_NODE|NODE_OPTIONS|BUN_OPTIONS|LD_PRELOAD|DYLD_.*)$/i;
 
 export function openCodeEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {

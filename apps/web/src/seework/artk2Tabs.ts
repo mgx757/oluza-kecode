@@ -2,7 +2,7 @@
  * تبويبات المحادثات في ARTK2 (Artk2Shell.tsx): أي محادثة تنفتح يصير لها تبويب، والترتيب ثابت (ما يتغيّر مع النشاط)،
  * والإقفال يشيل التبويب بس، والمحادثة نفسها باقية. تنحفظ في المتصفح.
  */
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { lsGet, lsSet } from "../sessionUi";
 
 export const TABS_KEY = "artk2.tabs";

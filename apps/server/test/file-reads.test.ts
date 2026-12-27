@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { toEnglish, type ServerEvent } from "@kecode/shared";
+import { toEnglish, type ServerEvent } from "@seework/shared";
 import { LARGE_READS_PROMPT, partialCommand, partialRead } from "../src/fileReads.js";
 import { PreferencesStore } from "../src/preferences.js";
 import { Session } from "../src/session.js";
@@ -12,12 +12,12 @@ import { FakeAdapter } from "./fake-adapter.js";
 let dir: string;
 let dataDir: string;
 const sessions: Session[] = [];
-const savedData = process.env.KECODE_DATA_DIR;
+const savedData = process.env.SEEWORK_DATA_DIR;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-reads-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-reads-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-reads-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-reads-"));
   mkdirSync(path.join(dir, "src"));
   writeFileSync(path.join(dir, "src", "big.html"), "x".repeat(100 * 1024));
   writeFileSync(path.join(dir, "small.txt"), "x".repeat(50 * 1024));
@@ -25,8 +25,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const s of sessions.splice(0)) await s.close();
-  if (savedData === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = savedData;
+  if (savedData === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = savedData;
   for (const d of [dir, dataDir]) rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 });
 

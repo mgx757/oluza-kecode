@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { ReasoningEffort } from "@kecode/shared";
+import type { ReasoningEffort } from "@seework/shared";
 import { IconCheck } from "./icons";
 import { composerText as tx } from "./composerLocale";
 import { ComposerPopover } from "./ComposerPopover";

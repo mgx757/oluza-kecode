@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { BrowserConsoleEntry, BrowserRequest } from "@kecode/shared";
+import type { BrowserConsoleEntry, BrowserRequest } from "@seework/shared";
 import { consoleText, MAX_ENTRIES, PageLog, type LogUpdate } from "../src/browserLog.js";
 
 /** أحداث DevTools مصنوعة: التجميع والتكرار والتحويلات والإخفاء */

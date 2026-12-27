@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareVersions, isPrereleaseVersion } from "@kecode/shared";
+import { compareVersions, isPrereleaseVersion } from "@seework/shared";
 import { compareVersions as fromEngines } from "../src/engines/versions.js";
 
 describe("compareVersions", () => {

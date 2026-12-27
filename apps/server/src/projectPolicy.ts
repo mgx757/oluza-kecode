@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { EDIT_TOOLS, EMPTY_POLICY, NETWORK_TOOLS, SHELL_TOOLS, isReadOnlyCommand, isSensitiveRead, type ProjectPolicy } from "@kecode/shared";
+import { EDIT_TOOLS, EMPTY_POLICY, NETWORK_TOOLS, SHELL_TOOLS, isReadOnlyCommand, isSensitiveRead, type ProjectPolicy } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { memoryScope } from "./projectMemory.js";
 import { ProjectConfigError } from "./projects.js";
@@ -9,7 +9,7 @@ import { hostOf, isLoopback, siteListed, siteRule, sitesInCommand } from "./site
 
 /**
  * سياسة المشروع: أوامر تشتغل بدون سؤال، وأوامر تسأل دائماً، وأوامر ممنوعة، وملفات ما تتعدّل.
- * الملف في مجلد بيانات Kecode مو في المستودع: مستودع منسوخ أو وكيل يعدّل ملفاته ما يقدر يوسّع صلاحياته.
+ * الملف في مجلد بيانات SeeWork مو في المستودع: مستودع منسوخ أو وكيل يعدّل ملفاته ما يقدر يوسّع صلاحياته.
  *
  * ومواقع يفتحها الوكيل بدون سؤال، واللي برا القائمة يسأل أو ينرفض (sitePolicy.ts).
  *

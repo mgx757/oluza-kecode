@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { ApprovalMode, ChangedFile, Engine, ServerEvent, UsageTotals, WorkLimits } from "@kecode/shared";
+import type { ApprovalMode, ChangedFile, Engine, ServerEvent, UsageTotals, WorkLimits } from "@seework/shared";
 import { ClaudeAuth } from "./claudeAuth.js";
 import { createRunDir, finishRunDir } from "./cliRuns.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
@@ -17,7 +17,7 @@ import { sessionActive } from "./sessionOutcome.js";
 import { SessionStore } from "./store.js";
 
 /**
- * مهمة وحدة بدون واجهة ولا خادم (`kecode run`): نفس طريق «ابدأ جلسة» وفحوصه.
+ * مهمة وحدة بدون واجهة ولا خادم (`seework run`): نفس طريق «ابدأ جلسة» وفحوصه.
  * ما فيه أحد يوافق، فأي طلب موافقة أو سؤال ينرفض بسبب واضح للوكيل، ويطلع في النتيجة.
  */
 export interface HeadlessOptions {

@@ -1,4 +1,4 @@
-import type { HistoryEvent, ServerEvent } from "@kecode/shared";
+import type { HistoryEvent, ServerEvent } from "@seework/shared";
 import type { WebSocket } from "ws";
 import type { ScopedLogger } from "./log.js";
 

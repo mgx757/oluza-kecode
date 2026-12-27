@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
-import { prOutcome, type SessionInfo } from "@kecode/shared";
+import { prOutcome, type SessionInfo } from "@seework/shared";
 import { createSoundGate, playTone, showNotification, type AlertSettings } from "./alerts";
 import { isBusy } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 import { composerText as tx } from "./composerLocale";
 
-export const BASE_TITLE = "Kecode";
+export const BASE_TITLE = "SeeWork";
 
 type DecisionItem = Extract<FeedItem, { kind: "edit" | "request" | "question" }>;
 const isPending = (it: FeedItem): it is DecisionItem => (it.kind === "edit" || it.kind === "request" || it.kind === "question") && it.state === "pending";
@@ -146,7 +146,7 @@ export function useAlerts(opts: {
       notified.add(sessionId);
       const session = list.find((x) => x.id === sessionId);
       const many = fresh.filter((f) => f.sessionId === sessionId).length;
-      showNotification(session ? titleOf(session) : BASE_TITLE, many > 1 ? tx(`${many} طلبات تنتظرك`, `${many} requests are waiting for you`) : requestLabel(item), `kecode-${sessionId}`, () => onOpenSession(sessionId));
+      showNotification(session ? titleOf(session) : BASE_TITLE, many > 1 ? tx(`${many} طلبات تنتظرك`, `${many} requests are waiting for you`) : requestLabel(item), `seework-${sessionId}`, () => onOpenSession(sessionId));
     }
   }, [feeds]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -160,10 +160,10 @@ export function useAlerts(opts: {
     if (finished.length) sound();
     const { settings: st, titleOf, onOpenSession } = latest.current;
     if (!st.notify || document.visibilityState === "visible") return;
-    for (const s of waiting) showNotification(titleOf(s), waitingLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
-    for (const s of quiet) showNotification(titleOf(s), quietLabel(), `kecode-${s.id}`, () => onOpenSession(s.id));
-    for (const s of prs) showNotification(titleOf(s), prLabel(s), `kecode-pr-${s.id}`, () => onOpenSession(s.id));
-    for (const s of finished) showNotification(titleOf(s), finishedLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id), !st.sound);
+    for (const s of waiting) showNotification(titleOf(s), waitingLabel(s), `seework-${s.id}`, () => onOpenSession(s.id));
+    for (const s of quiet) showNotification(titleOf(s), quietLabel(), `seework-${s.id}`, () => onOpenSession(s.id));
+    for (const s of prs) showNotification(titleOf(s), prLabel(s), `seework-pr-${s.id}`, () => onOpenSession(s.id));
+    for (const s of finished) showNotification(titleOf(s), finishedLabel(s), `seework-${s.id}`, () => onOpenSession(s.id), !st.sound);
   }, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { count };

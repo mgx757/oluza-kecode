@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, type Engine, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, type Engine, type ModelChoice } from "@seework/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import type { PlanRunner } from "./planRunner";
 import { SW_BTN_PRIMARY, SW_INPUT, SW_LABEL } from "./seework/cardUi";

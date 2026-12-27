@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { InstallInfo, PackageManager } from "@kecode/shared";
+import type { InstallInfo, PackageManager } from "@seework/shared";
 import { killTree, resolveCommand } from "./engines/check.js";
 import { trackProcess } from "./procs.js";
 

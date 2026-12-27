@@ -1,4 +1,4 @@
-import { engineCaps } from "@kecode/shared";
+import { engineCaps } from "@seework/shared";
 import type { Session } from "./session.js";
 
 /**

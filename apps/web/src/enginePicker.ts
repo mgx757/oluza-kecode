@@ -1,4 +1,4 @@
-import { ENGINES, type Engine, type EngineStatus } from "@kecode/shared";
+import { ENGINES, type Engine, type EngineStatus } from "@seework/shared";
 import type { EnginesInfo } from "./useServer";
 
 /** محرّك في قائمة المحرّكات مع حالته؛ selectable = يقدر المستخدم يختاره الحين */
@@ -11,7 +11,7 @@ export interface PickerEntry {
 }
 
 /**
- * كل المحرّكات المتاحة في Kecode مع حالتها: اللي تنختار أولاً (الشغّالة والحالي) ثم الباقي، كلها بترتيب ENGINES.
+ * كل المحرّكات المتاحة في SeeWork مع حالتها: اللي تنختار أولاً (الشغّالة والحالي) ثم الباقي، كلها بترتيب ENGINES.
  * غير الشغّال يظهر معطّلاً بسببه بدل ما يختفي، والمحرّك الحالي يقدر ينختار دائماً حتى لو تعطّل.
  */
 export function pickerEntries(engines: EnginesInfo | null, current: Engine): PickerEntry[] {

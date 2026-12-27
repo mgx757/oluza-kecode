@@ -14,9 +14,9 @@ export interface DevConnectionTools {
   offline(seconds: number): string;
 }
 
-type Target = { __kecode?: Partial<DevConnectionTools> & Record<string, unknown> };
+type Target = { __seework?: Partial<DevConnectionTools> & Record<string, unknown> };
 
-/** يركّب window.__kecode.dropConnection وoffline، ويرجع دالة تشيلهم */
+/** يركّب window.__seework.dropConnection وoffline، ويرجع دالة تشيلهم */
 export function installDevConnectionTools(target: Target, api: DevConnectionApi): () => void {
   const tools: DevConnectionTools = {
     dropConnection() {
@@ -30,12 +30,12 @@ export function installDevConnectionTools(target: Target, api: DevConnectionApi)
       return `منقطع ${seconds} ث؛ بعدها يرجع الاتصال طبيعي.`;
     },
   };
-  target.__kecode = { ...target.__kecode, ...tools };
+  target.__seework = { ...target.__seework, ...tools };
   return () => {
-    if (target.__kecode?.dropConnection === tools.dropConnection) {
-      const { dropConnection: _d, offline: _o, ...rest } = target.__kecode;
-      if (Object.keys(rest).length) target.__kecode = rest;
-      else delete target.__kecode;
+    if (target.__seework?.dropConnection === tools.dropConnection) {
+      const { dropConnection: _d, offline: _o, ...rest } = target.__seework;
+      if (Object.keys(rest).length) target.__seework = rest;
+      else delete target.__seework;
     }
   };
 }

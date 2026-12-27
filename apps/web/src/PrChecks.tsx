@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { MAX_PR_FIX_ROUNDS, type ClientCommand, type PrAutoFix, type PrFailure, type PrStatus } from "@kecode/shared";
+import { MAX_PR_FIX_ROUNDS, type ClientCommand, type PrAutoFix, type PrFailure, type PrStatus } from "@seework/shared";
 import { isRemoteMode } from "./deviceAuth";
 import { CopyButton } from "./EngineUi";
 import { composerText as tx, isEnglish } from "./composerLocale";
@@ -119,7 +119,7 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; failures
           <span>
             {tx("إصلاح تلقائي", "Automatic fix")}
             {!!props.auto?.round && <span className="muted"> {tx(`(المحاولة ${props.auto.round} من ${MAX_PR_FIX_ROUNDS})`, `(attempt ${props.auto.round} of ${MAX_PR_FIX_ROUNDS})`)}</span>}
-            <small className="muted">{tx("لو فشلت الفحوص يصلحها الوكيل، ويرفع Kecode الإصلاح على هذا الطلب بدون ما تراجعه.", "If checks fail, the agent fixes them and Kecode pushes the fix to this pull request without your review.")}</small>
+            <small className="muted">{tx("لو فشلت الفحوص يصلحها الوكيل، ويرفع SeeWork الإصلاح على هذا الطلب بدون ما تراجعه.", "If checks fail, the agent fixes them and SeeWork pushes the fix to this pull request without your review.")}</small>
           </span>
         </label>
       )}

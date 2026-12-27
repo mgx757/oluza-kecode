@@ -1,18 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { checkCloneBranch, checkCloneFolderName, repoNameFromUrl, validateRepoUrl, type ClientCommand } from "@kecode/shared";
+import { checkCloneBranch, checkCloneFolderName, repoNameFromUrl, validateRepoUrl, type ClientCommand } from "@seework/shared";
 import { IconClone, IconFolder } from "./icons";
 import { Modal } from "./Modal";
 import { composerText as tx, serverText } from "./composerLocale";
 import { lsGet, lsSet } from "./sessionUi";
 import type { CloneState } from "./useServer";
 
-const PARENT_KEY = "kecode.cloneParent";
+const PARENT_KEY = "seework.cloneParent";
 
 /** المجلد الأب الافتراضي: آخر مجلد استنسخنا فيه، وإلا المجلد اللي فوق آخر مشروع انفتح */
 export function defaultCloneParent(): string {
   const saved = lsGet(PARENT_KEY);
   if (saved) return saved;
-  const last = (lsGet("kecode.cwd") ?? "").replace(/[\\/]+$/, "");
+  const last = (lsGet("seework.cwd") ?? "").replace(/[\\/]+$/, "");
   const cut = Math.max(last.lastIndexOf("\\"), last.lastIndexOf("/"));
   if (cut <= 0) return "";
   const parent = last.slice(0, cut);
@@ -20,7 +20,8 @@ export function defaultCloneParent(): string {
   return /^[a-zA-Z]:$/.test(parent) ? `${parent}\\` : parent;
 }
 
-const newCloneId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+export const saveCloneParent = (dir: string) => lsSet(PARENT_KEY, dir);
+export const newCloneId = () => `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /**
  * «استنساخ من Git…»: الرابط والمجلد الأب والاسم والفرع، ثم تقدّم git clone مع زر إيقاف.
@@ -91,7 +92,7 @@ export function CloneDialog(props: {
     setTouched(true);
     if (!urlCheck.ok || checkCloneFolderName(name) || branchError || !parent.trim() || !props.connected) return;
     const id = newCloneId();
-    lsSet(PARENT_KEY, parent.trim());
+    saveCloneParent(parent.trim());
     doneRef.current = false;
     setCloneId(id);
     props.send({ type: "clone-repo", cloneId: id, url: urlCheck.url, parent: parent.trim(), name, ...(branch.trim() ? { branch: branch.trim() } : {}) });
@@ -215,7 +216,7 @@ export function CloneDialog(props: {
           )}
           {st?.state === "failed" && st.cancelled && <p className="muted small-text">{serverText(st.error)}</p>}
 
-          <p className="muted small-text">{tx("الدخول للمستودعات الخاصة من git على جهازك (مدير بيانات الاعتماد أو مفاتيح SSH). Kecode ما يطلب كلمة المرور ولا يحفظها. المستودع الجديد غير موثوق، وبنسألك عنه قبل أول جلسة.", "Access to private repositories comes from git on your device (credential manager or SSH keys). Kecode never asks for or stores your password. The new repository is untrusted, and you'll be asked about it before the first session.")}</p>
+          <p className="muted small-text">{tx("الدخول للمستودعات الخاصة من git على جهازك (مدير بيانات الاعتماد أو مفاتيح SSH). SeeWork ما يطلب كلمة المرور ولا يحفظها. المستودع الجديد غير موثوق، وبنسألك عنه قبل أول جلسة.", "Access to private repositories comes from git on your device (credential manager or SSH keys). SeeWork never asks for or stores your password. The new repository is untrusted, and you'll be asked about it before the first session.")}</p>
         </div>
         <footer className="modal-foot">
           {running ? (

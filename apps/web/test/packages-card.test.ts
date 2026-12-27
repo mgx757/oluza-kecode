@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type InstallInfo, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, type InstallInfo, type SessionInfo } from "@seework/shared";
 import { PackagesCard, showPackagesCard } from "../src/PackagesCard";
 
 const session = (install?: InstallInfo, dismissed = false): SessionInfo =>

@@ -1,4 +1,4 @@
-import { isReadRequest, type EditFile } from "@kecode/shared";
+import { isReadRequest, type EditFile } from "@seework/shared";
 import { diffCounts, DiffStats } from "./DiffView";
 import { composerText as tx } from "./composerLocale";
 import { editStatus, plural } from "./chatModel";

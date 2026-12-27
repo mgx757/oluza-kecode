@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ASK_TOOL, EDIT_TOOLS, PLAN_READ_ONLY, type Engine } from "@kecode/shared";
+import { ASK_TOOL, EDIT_TOOLS, PLAN_READ_ONLY, type Engine } from "@seework/shared";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { PLAN_TOOLS } from "./engines/planning.js";
 import { isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./engines/subagent-policy.js";

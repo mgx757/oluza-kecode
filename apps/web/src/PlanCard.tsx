@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { DEFAULT_MODEL, MAX_PLAN_CHARS, type ClientCommand, type Engine, type ModelChoice, type PendingPlan } from "@kecode/shared";
+import { DEFAULT_MODEL, MAX_PLAN_CHARS, type ClientCommand, type Engine, type ModelChoice, type PendingPlan } from "@seework/shared";
 import { RichText } from "./RichText";
 import { HiddenCharsWarning } from "./hiddenChars";
 import { EngineIcon } from "./icons";

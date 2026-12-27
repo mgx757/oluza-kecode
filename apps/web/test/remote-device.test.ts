@@ -6,8 +6,8 @@ describe("isRemoteMode", () => {
   it("https بدون رمز محقون = جوال؛ http (التطوير) أو Electron = محلي", () => {
     expect(isRemoteMode({ location: { protocol: "https:" } })).toBe(true);
     expect(isRemoteMode({ location: { protocol: "http:" } })).toBe(false);
-    expect(isRemoteMode({ location: { protocol: "kecode:" }, kecode: { token: "t" } })).toBe(false);
-    expect(isRemoteMode({ location: { protocol: "https:" }, kecode: { token: "t" } })).toBe(false);
+    expect(isRemoteMode({ location: { protocol: "seework:" }, seework: { token: "t" } })).toBe(false);
+    expect(isRemoteMode({ location: { protocol: "https:" }, seework: { token: "t" } })).toBe(false);
   });
 });
 

@@ -5,7 +5,7 @@
  * - مناطق الأمان (الحاجز وشريط الصفحة الرئيسية) بـ env(safe-area-inset-*)، والارتفاع الديناميكي بـ dvh، والكيبورد بـ --kb (mobile.ts).
  */
 import { useEffect, useRef, useState } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { groupProjects } from "../sidebarModel";
 import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { Ms } from "./Ms";

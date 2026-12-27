@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { toEnglish, type HistoryEvent, type ServerEvent } from "@kecode/shared";
+import { toEnglish, type HistoryEvent, type ServerEvent } from "@seework/shared";
 import { readChecks, writeChecks } from "../src/checks.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
@@ -17,10 +17,10 @@ let logDir: string;
 const sessions: Session[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-fix-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-fix-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-fix-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-fix-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-fix-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-fix-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -167,7 +167,7 @@ describe("حلقة الإصلاح التلقائية", () => {
     await sleep(150);
     expect(off.adapter.sent).toHaveLength(1);
 
-    const missing = setup({ command: "kecode-no-such-tool" });
+    const missing = setup({ command: "seework-no-such-tool" });
     await missing.s.send("سو");
     await missing.work("broken");
     await waitFor(() => missing.results() === 1, "الفحص");

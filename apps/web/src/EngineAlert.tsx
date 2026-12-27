@@ -1,7 +1,7 @@
-import { ENGINES, type EngineErrorKind, type EngineStatus } from "@kecode/shared";
+import { ENGINES, type EngineErrorKind, type EngineStatus } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { askInAppLogin, canLoginInApp } from "./engineSetupStore";
-import { openSettings } from "./settingsNav";
+import { openAgents } from "./settingsNav";
 
 /** مشكلة المحرّك بجملة قصيرة، للشريط والجرس وبطاقة المحرّك. null = ما فيه شي يستاهل تنبيه */
 export function engineTrouble(s: EngineStatus | undefined): string | null {
@@ -26,10 +26,10 @@ function issueText(name: string, kind: EngineErrorKind): string | null {
   }
 }
 
-/** يفتح حل المشكلة: تسجيل الدخول من داخل Kecode، أو إدارة المحرّكات */
+/** يفتح حل المشكلة: تسجيل الدخول من داخل SeeWork، أو إدارة المحرّكات */
 export function fixEngine(engine: EngineStatus["engine"]): void {
   if (canLoginInApp(engine)) askInAppLogin(engine);
-  else openSettings("set-eng");
+  else openAgents();
 }
 
 /** فوق صندوق الرسالة: يطلع أول ما تعرف المراقبة إن دخول محرّك المحادثة انلغى، قبل ما ترسل */

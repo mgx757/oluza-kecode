@@ -1,4 +1,4 @@
-import type { HistoryEvent } from "@kecode/shared";
+import type { HistoryEvent } from "@seework/shared";
 import { errorLines, MAX_PR_BODY, PrError, type GhRunner } from "./pr.js";
 import { MAX_REVIEW_DIFF_CHARS } from "./review.js";
 import type { Session } from "./session.js";

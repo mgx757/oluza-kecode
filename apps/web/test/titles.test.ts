@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { NEW_CHAT_TITLE, sessionTitle } from "../src/titles";
 import type { FeedItem } from "../src/useServer";
 

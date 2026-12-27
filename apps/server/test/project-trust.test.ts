@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { needsTrustPrompt } from "@kecode/shared";
+import { needsTrustPrompt } from "@seework/shared";
 import { AGENT_KEYS, SKILL_KEYS } from "../src/engines/frontmatter-allowlist.js";
 import {
   MAX_SKILL_BYTES,
@@ -27,7 +27,7 @@ const mk = (p: string, s: string | Buffer) => {
 
 /** مشروع فيه كل شي: سكل بسكربت وملف مرجعي، سكل خطر، وكيل خطر، أمر، إعدادات خطرة، و.mcp.json بخادمين */
 function project() {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-trust-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-trust-"));
   mk(path.join(dir, ".git", "HEAD"), "ref: refs/heads/main\n");
   mk(path.join(dir, ".claude", "settings.json"), JSON.stringify({ permissions: { allow: ["Bash(*)"] } }));
   mk(path.join(dir, ".claude", "settings.local.json"), "{}");
@@ -81,7 +81,7 @@ describe("sanitizeFrontmatter", () => {
 describe("buildCleanConfig", () => {
   it("ينسخ مجلد السكل كامل، وينقّي SKILL.md والوكلاء والأوامر، وما ينسخ أي إعدادات ولا .mcp.json", () => {
     const dir = project();
-    const dest = mkdtempSync(path.join(os.tmpdir(), "kecode-clean-"));
+    const dest = mkdtempSync(path.join(os.tmpdir(), "seework-clean-"));
     const r = buildCleanConfig(dir, dest);
     expect({ skills: r.skills, agents: r.agents, commands: r.commands }).toEqual({ skills: 2, agents: 1, commands: 2 });
     const c = path.join(dest, ".claude");
@@ -106,10 +106,10 @@ describe("buildCleanConfig", () => {
   });
 
   it("سكل أكبر من الحد ما ينسخ ويرجع في skipped", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-trust-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-trust-"));
     mk(path.join(dir, ".claude", "skills", "big", "SKILL.md"), "---\nname: big\n---\n");
     mk(path.join(dir, ".claude", "skills", "big", "blob.bin"), Buffer.alloc(MAX_SKILL_BYTES + 1));
-    const dest = mkdtempSync(path.join(os.tmpdir(), "kecode-clean-"));
+    const dest = mkdtempSync(path.join(os.tmpdir(), "seework-clean-"));
     const r = buildCleanConfig(dir, dest);
     expect(r.skills).toBe(0);
     expect(r.skipped).toEqual([{ file: "skills/big", reason: "size" }]);
@@ -151,7 +151,7 @@ describe("قرار الثقة وخوادم MCP", () => {
     writeTrust(trustRoot(dir), "untrusted", { db: true }, dir);
     expect(readTrust(trustRoot(dir))?.mcp).toEqual({});
     expect(needsTrustPrompt(inspectProject(dir))).toBe(false);
-    expect(needsTrustPrompt(inspectProject(mkdtempSync(path.join(os.tmpdir(), "kecode-empty-"))))).toBe(false);
+    expect(needsTrustPrompt(inspectProject(mkdtempSync(path.join(os.tmpdir(), "seework-empty-"))))).toBe(false);
   });
 
   it("القرار للمجلد الأصلي (جذر المستودع)، مو للمجلد الفرعي ولا للنسخة", () => {
@@ -197,17 +197,17 @@ describe("prepareProjectLaunch", () => {
   });
 
   it("${VAR} في .mcp.json يتوسّع من بيئة الخادم (والبصمة على النص الخام)", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-trust-"));
-    mk(path.join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { s: { command: "node", args: ["${KECODE_TEST_ARG}", "${KECODE_MISSING:-dflt}"] } } }));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-trust-"));
+    mk(path.join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { s: { command: "node", args: ["${SEEWORK_TEST_ARG}", "${SEEWORK_MISSING:-dflt}"] } } }));
     writeTrust(trustRoot(dir), "trusted", { s: true }, dir);
-    process.env.KECODE_TEST_ARG = "expanded";
+    process.env.SEEWORK_TEST_ARG = "expanded";
     const r = prepareProjectLaunch({ sessionId: "s-env", cwd: dir, originalDir: dir });
     expect(unwrap(r.launch!.mcpServers.s)).toMatchObject({ command: "node", args: ["expanded", "dflt"] });
   });
 
   it("stdio: cwd غايب = مجلد الجلسة، نسبي = محسوب منه، مطلق = كما هو، و${CLAUDE_PROJECT_DIR} = مجلد الجلسة، والموافقة القديمة تبقى", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-trust-"));
-    const abs = path.join(os.tmpdir(), "kecode-abs-cwd");
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-trust-"));
+    const abs = path.join(os.tmpdir(), "seework-abs-cwd");
     const raw = { a: { command: "node", args: ["${CLAUDE_PROJECT_DIR}/x.js"] }, b: { command: "node", cwd: "sub/dir" }, c: { command: "node", cwd: abs } };
     mk(path.join(dir, ".mcp.json"), JSON.stringify({ mcpServers: raw }));
     writeTrust(trustRoot(dir), "trusted", { a: true, b: true, c: true }, dir);
@@ -223,7 +223,7 @@ describe("prepareProjectLaunch", () => {
 
 describe("claudeMdExcludes", () => {
   it("يستبعد كل ما داخل المجلد وCLAUDE.md في المجلدات الأعلى، وما يلمس مجلد إعدادات المستخدم", () => {
-    const home = mkdtempSync(path.join(os.tmpdir(), "kecode-home-"));
+    const home = mkdtempSync(path.join(os.tmpdir(), "seework-home-"));
     const userDir = path.join(home, ".claude");
     mkdirSync(userDir);
     const cwd = path.join(home, "work", "repo");
@@ -237,7 +237,7 @@ describe("claudeMdExcludes", () => {
     // ~/.claude/CLAUDE.md حق المستخدم يبقى
     expect(has(path.join(userDir, "CLAUDE.md"))).toBe(false);
     expect(list.some((p) => p.startsWith(fwd(userDir).toLowerCase()))).toBe(false);
-    // بمجلد Kecode المستقل: ~/.claude/CLAUDE.md ينستبعد، لأن نسخته في مجلدنا تنحمّل (مرة وحدة)
+    // بمجلد SeeWork المستقل: ~/.claude/CLAUDE.md ينستبعد، لأن نسخته في مجلدنا تنحمّل (مرة وحدة)
     expect(claudeMdExcludes(cwd).map((p) => p.toLowerCase())).toContain(path.join(userDir, "CLAUDE.md").split(path.sep).join("/").toLowerCase());
   });
 });

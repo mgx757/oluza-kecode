@@ -1,5 +1,5 @@
 import path from "node:path";
-import { GENERAL_BOARD, type ProjectTask } from "@kecode/shared";
+import { GENERAL_BOARD, type ProjectTask } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { memoryScope } from "./projectMemory.js";
 import type { Session } from "./session.js";

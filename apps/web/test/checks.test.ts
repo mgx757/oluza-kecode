@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CheckRun, ClientCommand } from "@kecode/shared";
-import { FAILURE_OUTPUT_CHARS } from "@kecode/shared";
+import type { CheckRun, ClientCommand } from "@seework/shared";
+import { FAILURE_OUTPUT_CHARS } from "@seework/shared";
 import { ChecksBar, ChecksCard, ChecksDialog, checksBlock, failurePrompt } from "../src/Checks";
 import { reducer, type FeedItem } from "../src/useServer";
 

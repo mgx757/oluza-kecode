@@ -4,11 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStatus, type ServerEvent } from "@seework/shared";
 import { DelegateEndpoint, MAX_DELEGATE_BODY } from "../src/delegateEndpoint.js";
 import { AcpAdapter } from "../src/engines/acp.js";
 import { acpAgent } from "../src/engines/acp-agents.js";
-import { kecodeToolCall } from "../src/engines/acp-mcp.js";
+import { seeworkToolCall } from "../src/engines/acp-mcp.js";
 import { DELEGATE_TOOL_SCHEMA } from "../src/delegation.js";
 import type { EngineHost } from "../src/engines/types.js";
 import { startServer } from "../src/server.js";
@@ -19,8 +19,8 @@ let projectDir: string;
 let fakeLog: string;
 
 beforeEach(() => {
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-dep-proj-"));
-  fakeLog = path.join(mkdtempSync(path.join(os.tmpdir(), "kecode-dep-log-")), "fake.jsonl");
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-dep-proj-"));
+  fakeLog = path.join(mkdtempSync(path.join(os.tmpdir(), "seework-dep-log-")), "fake.jsonl");
 });
 afterEach(() => {
   rmSync(projectDir, { recursive: true, force: true });
@@ -54,7 +54,7 @@ const fakeLines = (): Record<string, unknown>[] => {
   }
 };
 
-/** خادم حقيقي: جلسة Antigravity على وكيل ACP وهمي (يشغّل kecode-mcp.mjs فعلاً)، والفرعي Codex وهمي */
+/** خادم حقيقي: جلسة Antigravity على وكيل ACP وهمي (يشغّل seework-mcp.mjs فعلاً)، والفرعي Codex وهمي */
 async function setup() {
   const h = await startServer({
     port: 0,
@@ -80,12 +80,12 @@ async function setup() {
 /** الرمز كما وصل للوكيل في mcpServers (سجل الوكيل الوهمي) */
 function issued(): { url: string; token: string } {
   const req = fakeLines().filter((l) => l.req === "session/new").at(-1) as { params: { mcpServers: { name: string; env: { name: string; value: string }[] }[] } };
-  const env = Object.fromEntries(req.params.mcpServers.find((m) => m.name === "kecode")!.env.map((e) => [e.name, e.value]));
-  return { url: env.KECODE_DELEGATE_URL!, token: env.KECODE_DELEGATE_TOKEN! };
+  const env = Object.fromEntries(req.params.mcpServers.find((m) => m.name === "seework")!.env.map((e) => [e.name, e.value]));
+  return { url: env.SEEWORK_DELEGATE_URL!, token: env.SEEWORK_DELEGATE_TOKEN! };
 }
 
 function allLogs(): string {
-  const dir = path.join(process.env.KECODE_DATA_DIR!, "logs");
+  const dir = path.join(process.env.SEEWORK_DATA_DIR!, "logs");
   let out = "";
   try {
     for (const f of readdirSync(dir)) if (statSync(path.join(dir, f)).isFile()) out += readFileSync(path.join(dir, f), "utf8");
@@ -96,7 +96,7 @@ function allLogs(): string {
 }
 
 describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي ونقطة /delegate", () => {
-  it("الوكيل يشغّل kecode-mcp.mjs ويستدعي delegate: سماح تلقائي صارم ومسجّل، بطاقة delegation-request، والنتيجة ترجع للوكيل", async () => {
+  it("الوكيل يشغّل seework-mcp.mjs ويستدعي delegate: سماح تلقائي صارم ومسجّل، بطاقة delegation-request، والنتيجة ترجع للوكيل", async () => {
     const t = await setup();
     try {
       t.send({ type: "prompt", sessionId: t.id, text: "delegate" });
@@ -108,17 +108,17 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
       t.send({ type: "approve", sessionId: t.id, id: card.id });
       await waitFor(() => t.got.some((e) => e.type === "assistant-text" && e.text.startsWith("delegate result:")));
       const reply = (t.got.find((e) => e.type === "assistant-text" && e.text.startsWith("delegate result:")) as { text: string }).text;
-      expect(reply).toContain('<kecode_delegation engine="codex" mode="execute" status="completed">');
+      expect(reply).toContain('<seework_delegation engine="codex" mode="execute" status="completed">');
       expect(reply).toContain("Codex wrote the tests.");
       expect(t.got.find((e) => e.type === "delegation-result")).toMatchObject({ engine: "codex", ok: true });
       const mcp = fakeLines().find((l) => l.mcp) as { mcp: { tools: { name: string; description: string }[] } };
-      expect(mcp.mcp.tools.map((x) => x.name).filter((n) => n !== "preview_screenshot" && n !== "browser_page")).toEqual(["delegate", "run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose", "add_tasks", "schedule_task", "kecode_app", "list_projects", "project_chats", "message_chat"]);
+      expect(mcp.mcp.tools.map((x) => x.name).filter((n) => n !== "preview_screenshot" && n !== "browser_page")).toEqual(["delegate", "run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose", "add_tasks", "schedule_task", "seework_app", "list_projects", "project_chats", "message_chat"]);
       expect(mcp.mcp.tools[0]!.description).toContain('"codex" (Codex)');
       expect(mcp.mcp.tools[0]!.description).not.toContain('"antigravity"');
-      expect(allLogs()).toContain("سماح تلقائي لأداة Kecode");
-      expect(allLogs()).toContain("kecode/delegate");
+      expect(allLogs()).toContain("سماح تلقائي لأداة SeeWork");
+      expect(allLogs()).toContain("seework/delegate");
 
-      // نفس الطلب من خادم ثاني اسمه غير kecode: ما ينسمح تلقائياً، يطلع بطاقة عادية
+      // نفس الطلب من خادم ثاني اسمه غير seework: ما ينسمح تلقائياً، يطلع بطاقة عادية
       t.send({ type: "prompt", sessionId: t.id, text: "delegate-foreign" });
       await waitFor(() => t.got.some((e) => e.type === "tool-request"));
       const foreign = t.got.find((e): e is Extract<ServerEvent, { type: "tool-request" }> => e.type === "tool-request")!;
@@ -182,7 +182,7 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
     expect(ep.handle({ ...req, url: "/" } as never, res as never)).toBe(false);
   });
 
-  it("مطابقة السماح التلقائي صارمة: اسم الخادم kecode وأداة معروضة ومدخلاتها بأنواعها بس", () => {
+  it("مطابقة السماح التلقائي صارمة: اسم الخادم seework وأداة معروضة ومدخلاتها بأنواعها بس", () => {
     const tools = [
       { name: "delegate", description: "d", inputSchema: DELEGATE_TOOL_SCHEMA },
       { name: "update_plan", description: "p", inputSchema: { type: "object" as const, additionalProperties: false as const, required: ["steps"], properties: {
@@ -190,34 +190,34 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
           properties: { step: { type: "string" as const, description: "t" }, status: { type: "string" as const, enum: ["pending", "in_progress", "completed"], description: "u" } } } },
       } } },
     ];
-    const match = (raw: unknown) => kecodeToolCall({ toolCallId: "c", rawInput: raw }, tools);
+    const match = (raw: unknown) => seeworkToolCall({ toolCallId: "c", rawInput: raw }, tools);
     const args = { engine: "codex", task: "x" };
-    expect(match({ ServerName: "kecode", ToolName: "delegate", Arguments: args })).toBe("delegate");
-    expect(match({ ServerName: "kecode", ToolName: "delegate", Arguments: { ...args, mode: "review" } })).toBe("delegate");
-    expect(match({ ServerName: "kecode", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "pending" }] } })).toBe("update_plan");
+    expect(match({ ServerName: "seework", ToolName: "delegate", Arguments: args })).toBe("delegate");
+    expect(match({ ServerName: "seework", ToolName: "delegate", Arguments: { ...args, mode: "review" } })).toBe("delegate");
+    expect(match({ ServerName: "seework", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "pending" }] } })).toBe("update_plan");
     // صيغة Cursor
-    expect(match({ providerIdentifier: "kecode", toolName: "delegate", args })).toBe("delegate");
-    expect(match({ providerIdentifier: "kecode", toolName: "update_plan", args: { steps: [{ step: "a", status: "completed" }] } })).toBe("update_plan");
+    expect(match({ providerIdentifier: "seework", toolName: "delegate", args })).toBe("delegate");
+    expect(match({ providerIdentifier: "seework", toolName: "update_plan", args: { steps: [{ step: "a", status: "completed" }] } })).toBe("update_plan");
     for (const raw of [
-      { providerIdentifier: "Kecode", toolName: "delegate", args },
+      { providerIdentifier: "SeeWork", toolName: "delegate", args },
       { providerIdentifier: "other", toolName: "delegate", args },
-      { providerIdentifier: "kecode", toolName: "proc_start", args: { command: "x" } },
-      { providerIdentifier: "kecode", toolName: "delegate", args: { ...args, command: "x" } },
-      { providerIdentifier: "kecode", toolName: "delegate" },
+      { providerIdentifier: "seework", toolName: "proc_start", args: { command: "x" } },
+      { providerIdentifier: "seework", toolName: "delegate", args: { ...args, command: "x" } },
+      { providerIdentifier: "seework", toolName: "delegate" },
       // خلط الصيغتين ما يمر
-      { providerIdentifier: "kecode", ToolName: "delegate", Arguments: args },
-      { ServerName: "Kecode", ToolName: "delegate", Arguments: args },
-      { ServerName: "kecode-evil", ToolName: "delegate", Arguments: args },
-      { ServerName: "kecode", ToolName: "delegate2", Arguments: args },
+      { providerIdentifier: "seework", ToolName: "delegate", Arguments: args },
+      { ServerName: "SeeWork", ToolName: "delegate", Arguments: args },
+      { ServerName: "seework-evil", ToolName: "delegate", Arguments: args },
+      { ServerName: "seework", ToolName: "delegate2", Arguments: args },
       // أداة ما انعرضت لهذي الجلسة
-      { ServerName: "kecode", ToolName: "proc_start", Arguments: { command: "x" } },
-      { ServerName: "kecode", ToolName: "delegate", Arguments: { ...args, command: "rm -rf /" } },
-      { ServerName: "kecode", ToolName: "delegate", Arguments: { ...args, mode: "other" } },
-      { ServerName: "kecode", ToolName: "delegate", Arguments: { engine: 5, task: "x" } },
-      { ServerName: "kecode", ToolName: "delegate", Arguments: { engine: "codex" } },
-      { ServerName: "kecode", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "done" }] } },
-      { ServerName: "kecode", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "pending", extra: 1 }] } },
-      { ServerName: "kecode", ToolName: "delegate" },
+      { ServerName: "seework", ToolName: "proc_start", Arguments: { command: "x" } },
+      { ServerName: "seework", ToolName: "delegate", Arguments: { ...args, command: "rm -rf /" } },
+      { ServerName: "seework", ToolName: "delegate", Arguments: { ...args, mode: "other" } },
+      { ServerName: "seework", ToolName: "delegate", Arguments: { engine: 5, task: "x" } },
+      { ServerName: "seework", ToolName: "delegate", Arguments: { engine: "codex" } },
+      { ServerName: "seework", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "done" }] } },
+      { ServerName: "seework", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "pending", extra: 1 }] } },
+      { ServerName: "seework", ToolName: "delegate" },
       args,
       null,
     ]) expect(match(raw)).toBeNull();

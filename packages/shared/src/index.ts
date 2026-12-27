@@ -124,7 +124,7 @@ export function classifyEngineError(message: string, code?: string): EngineError
 
 /** المحرّكات المعروفة في الكود */
 export type BuiltinEngine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini" | "grok" | "antigravity";
-/** وكيل ACP أضافه المستخدم من الإعدادات (محفوظ في مجلد بيانات Kecode)؛ معرّفه يبدأ بـ acp- */
+/** وكيل ACP أضافه المستخدم من الإعدادات (محفوظ في مجلد بيانات SeeWork)؛ معرّفه يبدأ بـ acp- */
 export type CustomAcpEngine = `acp-${string}`;
 /** المحرّك اللي يشغّل الجلسة */
 export type Engine = BuiltinEngine | CustomAcpEngine;
@@ -138,8 +138,8 @@ export const CUSTOM_ACP_LIMITS = { label: 40, command: 1024, args: 32, arg: 4096
 
 /** اسم متغير بيئة مقبول لوكيل مضاف */
 export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
-/** متغيرات ما توصل لأي وكيل ACP: مفاتيح المزوّدين الثانيين ومتغيرات Kecode الداخلية (نفس قاعدة acpEnvironment) */
-export const ACP_FOREIGN_ENV = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|OPENAI_API_KEY|CODEX_API_KEY|AZURE_OPENAI_API_KEY)$|^KECODE_/i;
+/** متغيرات ما توصل لأي وكيل ACP: مفاتيح المزوّدين الثانيين ومتغيرات SeeWork الداخلية (نفس قاعدة acpEnvironment) */
+export const ACP_FOREIGN_ENV = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|OPENAI_API_KEY|CODEX_API_KEY|AZURE_OPENAI_API_KEY)$|^SEEWORK_/i;
 
 /** وكيل ACP مضاف كما يوصل للواجهة: قيم متغيرات البيئة ما تطلع من الخادم، أسماؤها بس */
 export interface CustomAcpAgentInfo {
@@ -148,7 +148,7 @@ export interface CustomAcpAgentInfo {
   command: string;
   args: string[];
   envKeys: string[];
-  /** الملف المحفوظ تغيّر من برا Kecode بعد آخر تأكيد: ما يشتغل لين يتأكد من جديد */
+  /** الملف المحفوظ تغيّر من برا SeeWork بعد آخر تأكيد: ما يشتغل لين يتأكد من جديد */
   needsConfirm?: true;
 }
 
@@ -183,7 +183,7 @@ export interface EngineInfo {
 export interface EngineCaps {
   /** وضع التخطيط الآمن (للقراءة فقط) */
   planMode: boolean;
-  /** دخوله خاص بـ Kecode (مجلد إعدادات مستقل): أمر الدخول في طرفية عادية يسجّل في الأداة نفسها مو هنا، فما نعرضه */
+  /** دخوله خاص بـ SeeWork (مجلد إعدادات مستقل): أمر الدخول في طرفية عادية يسجّل في الأداة نفسها مو هنا، فما نعرضه */
   ownLogin?: boolean;
   /** مستويات التفكير: static = معروفة من المحرّك نفسه، dynamic = يعلنها الوكيل بعد ما يشتغل (وكلاء ACP) */
   effort?: "static" | "dynamic";
@@ -205,10 +205,10 @@ export interface EngineCaps {
   compact?: boolean;
   /** ملفاته فيها وكلاء، ونموذج لكل ملف، وأوامر للمشروع (toolkitEdit.ts) */
   agentFiles?: boolean;
-  /** نماذج اشتراكه تحتاج مفتاحاً محفوظاً في إعدادات Kecode */
+  /** نماذج اشتراكه تحتاج مفتاحاً محفوظاً في إعدادات SeeWork */
   subscriptionKey?: boolean;
   /**
-   * أداة kecode_delegate: الوكيل نفسه يقدر يفوّض مهمة لمحرّك ثاني (Claude داخل العملية، وغيره عبر خادم MCP محلي).
+   * أداة seework_delegate: الوكيل نفسه يقدر يفوّض مهمة لمحرّك ثاني (Claude داخل العملية، وغيره عبر خادم MCP محلي).
    * التفويض لأي محرّك جاهز من الواجهة يشتغل بدونها
    */
   delegateTool?: boolean;
@@ -290,9 +290,9 @@ export interface ToolkitItem {
   model?: string;
   /** إضافة أو خادم مطفّي */
   off?: true;
-  /** خادم MCP مضاف من Kecode: يشتغل مع Claude وCodex، وينحذف ويتطفّى من الصفحة */
+  /** خادم MCP مضاف من SeeWork: يشتغل مع Claude وCodex، وينحذف ويتطفّى من الصفحة */
   own?: true;
-  /** في إعداد Claude العادي بس، فما يشتغل داخل Kecode */
+  /** في إعداد Claude العادي بس، فما يشتغل داخل SeeWork */
   outside?: true;
 }
 
@@ -354,10 +354,10 @@ export interface AppConnectorState {
 
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
-/** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "export" | "settings" | "help";
+/** أوامر ينفّذها SeeWork بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
+export type SeeWorkCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "export" | "settings" | "help";
 
-export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
+export const SEEWORK_COMMANDS: readonly { name: SeeWorkCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
   { name: "model", description: "اختيار النموذج للرسائل الجاية", descriptionEn: "Choose the model for the next messages" },
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
@@ -440,7 +440,7 @@ export interface ProjectPolicy {
 }
 export const EMPTY_POLICY: ProjectPolicy = { allow: [], ask: [], deny: [], protect: [], sites: [], otherSites: "ask" };
 
-/** ليش سمح Kecode بدون سؤال: وضع الموافقات، أو عنوان معاينة وافقت عليه، أو فحص من إعداد الفحوص، أو سياسة المشروع */
+/** ليش سمح SeeWork بدون سؤال: وضع الموافقات، أو عنوان معاينة وافقت عليه، أو فحص من إعداد الفحوص، أو سياسة المشروع */
 export const AUDIT_WHY = ["partial", "full", "address", "check", "policy"] as const;
 export type AuditWhy = (typeof AUDIT_WHY)[number];
 /** سطر في سجل السماح التلقائي (audit-log) */
@@ -579,8 +579,8 @@ export function modelLabel(model: string | undefined, list: ModelChoice[] = FALL
 export type EngineState = "ready" | "not-installed" | "needs-login" | "needs-api-key" | "unsupported" | "unknown" | "error";
 
 /**
- * طريقة اتصال Kecode بـ Claude:
- * claudeLogin = تسجيل دخول Claude الخاص بـ Kecode، منفصل عن Claude Code على الجهاز (الافتراضي)؛ apiKey = مفتاح API يدخله المستخدم
+ * طريقة اتصال SeeWork بـ Claude:
+ * claudeLogin = تسجيل دخول Claude الخاص بـ SeeWork، منفصل عن Claude Code على الجهاز (الافتراضي)؛ apiKey = مفتاح API يدخله المستخدم
  */
 export type ClaudeAuthMode = "apiKey" | "claudeLogin";
 
@@ -605,10 +605,10 @@ export interface ClaudeAccount {
   authMethod?: string;
 }
 
-/** المحرّكات اللي يقدر Kecode يسجّل دخولها بنفسه (claude auth login و codex login) */
+/** المحرّكات اللي يقدر SeeWork يسجّل دخولها بنفسه (claude auth login و codex login) */
 export type LoginEngine = "claude-code" | "codex";
 
-/** تسجيل دخول محرّك من داخل Kecode */
+/** تسجيل دخول محرّك من داخل SeeWork */
 export type EngineLoginState =
   | { state: "idle" }
   | { state: "waiting"; url?: string }
@@ -681,7 +681,7 @@ export function compareVersions(a: string, b: string): number {
 export const isPrereleaseVersion = (v: string) => !!parseVersion(v)?.pre;
 
 /**
- * المستودع العام اللي ينشر فيه CI إصدارات Kecode (مستودع الكود خاص). منه يقرأ الخادم releases/latest،
+ * المستودع العام اللي ينشر فيه CI إصدارات SeeWork (مستودع الكود خاص). منه يقرأ الخادم releases/latest،
  * وروابط صفحة الإصدار مسموحة عليه فقط.
  */
 export const RELEASES_REPO = "mgx757/seework-releases";
@@ -703,7 +703,7 @@ export function isAllowedReleaseUrl(raw: unknown): boolean {
   return u.pathname === prefix || u.pathname.startsWith(`${prefix}/`);
 }
 
-/** إصدار منشور من Kecode (آخر إصدار نهائي في RELEASES_REPO) */
+/** إصدار منشور من SeeWork (آخر إصدار نهائي في RELEASES_REPO) */
 export interface UpdateRelease {
   /** الرقم بدون v */
   version: string;
@@ -713,13 +713,13 @@ export interface UpdateRelease {
   notes: string;
   /** صفحة الإصدار على GitHub (isAllowedReleaseUrl) */
   url: string;
-  /** SHA256 لملف Kecode-Setup.exe لو عرفناه */
+  /** SHA256 لملف SeeWork-Setup.exe لو عرفناه */
   sha256?: string;
 }
 
 /** حالة التحقق من التحديثات (رد get-updates، وتُبث لكل النوافذ بعد أي تغيير) */
 export interface UpdateInfo {
-  /** إصدار Kecode الشغّال */
+  /** إصدار SeeWork الشغّال */
   current: string;
   /** التحقق التلقائي (بعد 30 ثانية من التشغيل ثم كل 6 ساعات) */
   autoCheck: boolean;
@@ -791,8 +791,8 @@ export function fileType(file: string): { kind: FileKind; mime: string } | null 
 export const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
 /** حجم الجزء الواحد: صغير عشان ما يعطّل باقي الرسائل على نفس الاتصال */
 export const MEDIA_CHUNK_BYTES = 1024 * 1024;
-/** بداية مسار صورة رجّعها المحرّك نفسه وحفظها Kecode مع مرفقات الجلسة (مو ملف في المشروع) */
-export const STORED_MEDIA = "kecode-media:";
+/** بداية مسار صورة رجّعها المحرّك نفسه وحفظها SeeWork مع مرفقات الجلسة (مو ملف في المشروع) */
+export const STORED_MEDIA = "seework-media:";
 
 export type MediaChunk =
   | { offset: number; size: number; mime: string; /** يتغيّر لو تغيّر الملف */ rev: string; /** base64 */ data: string }
@@ -808,16 +808,16 @@ export const MAX_ATTACHMENTS = 4;
 export const MAX_MESSAGE_BYTES = Math.ceil((MAX_ATTACHMENTS * MAX_ATTACHMENT_BYTES * 4) / 3) + 1024 * 1024;
 
 /** مسار الواجهة في وضع التطوير اللي يقدّم رمز الاتصال (Vite middleware) */
-export const DEV_TOKEN_PATH = "/__kecode/token";
+export const DEV_TOKEN_PATH = "/__seework/token";
 
 /** بروتوكول فرعي ثابت يختاره الخادم؛ والرمز نفسه يُرسل كبروتوكول ثاني بهذه البادئة */
-export const WS_PROTOCOL = "kecode.v1";
-export const WS_TOKEN_PREFIX = "kecode.token.";
+export const WS_PROTOCOL = "seework.v1";
+export const WS_TOKEN_PREFIX = "seework.token.";
 /**
  * بروتوكول فرعي إضافي: العميل يتعهّد إن أول رسالة منه resume (ولو فاضي)، فالخادم يحجز أحداث الجلسات لين توصل
  * بدون مهلة. بدونه (عميل قديم) البث الحي يبدأ بعد مهلة قصيرة، وresume يوصل بعدها يكرر أحداث انبثّت
  */
-export const WS_RESUME_PROTOCOL = "kecode.resume";
+export const WS_RESUME_PROTOCOL = "seework.resume";
 
 /** هل العميل عرض WS_RESUME_PROTOCOL في Sec-WebSocket-Protocol؟ */
 export function offersResume(header: string | string[] | undefined): boolean {
@@ -856,7 +856,7 @@ export interface WorkspaceInfo {
   git: boolean;
   /** worktree فقط: مسار النسخة داخل مجلد البيانات */
   worktreePath?: string;
-  /** worktree فقط: فرع الجلسة kecode/<معرّف قصير> */
+  /** worktree فقط: فرع الجلسة seework/<معرّف قصير> */
   branch?: string;
   /** worktree فقط: الـ commit اللي بدأت منه الجلسة */
   baseCommit?: string;
@@ -870,7 +870,7 @@ export interface WorkspaceInfo {
   missing?: boolean;
   /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
   scratch?: boolean;
-  /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من Kecode */
+  /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من SeeWork */
   pr?: { url: string; status?: PrStatus; auto?: PrAutoFix };
   /** worktree فقط: تحديث النسخة من الفرع الأصلي وقف على تعارض، وهذي ملفاته (باقي تنحل وتنحفظ) */
   conflicts?: string[];
@@ -888,10 +888,10 @@ export interface WorkspaceInfo {
 export const isMerged = (ws: Pick<WorkspaceInfo, "state" | "mergedAt"> | undefined): boolean => ws?.state === "merged" || ws?.mergedAt !== undefined;
 
 /** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
-/** نوع مدخل ذاكرة المشروع: summary يكتبه Kecode (ملخص جلسة)، والباقي يكتبها المستخدم */
+/** نوع مدخل ذاكرة المشروع: summary يكتبه SeeWork (ملخص جلسة)، والباقي يكتبها المستخدم */
 export const MEMORY_KINDS = ["decision", "convention", "note", "summary"] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
-/** الأنواع اللي يقدر الوكيل يقترحها (الملخص يكتبه Kecode بنفسه) */
+/** الأنواع اللي يقدر الوكيل يقترحها (الملخص يكتبه SeeWork بنفسه) */
 export const MEMORY_PROPOSAL_KINDS = ["decision", "convention", "note"] as const;
 export type MemoryProposalKind = (typeof MEMORY_PROPOSAL_KINDS)[number];
 export interface MemoryEntry {
@@ -1011,7 +1011,7 @@ export interface ProjectTrustInfo {
   /** سبب تعذّر قراءة .mcp.json (ملف تالف مثلاً) */
   mcpError?: string;
   hooks?: ProjectHook[];
-  /** hooks بنوع ما يشغّله Kecode */
+  /** hooks بنوع ما يشغّله SeeWork */
   unsupportedHooks?: number;
 }
 
@@ -1161,7 +1161,7 @@ export interface InstallInfo {
   linked?: boolean;
 }
 
-/** برنامج ماسك ملف مقفول. ours = شغّله Kecode (سيرفر تجربة مثلاً) فنقدر نوقفه بضغطة */
+/** برنامج ماسك ملف مقفول. ours = شغّله SeeWork (سيرفر تجربة مثلاً) فنقدر نوقفه بضغطة */
 export interface FileHolder {
   pid: number;
   name: string;
@@ -1231,7 +1231,7 @@ export interface CheckRun {
 /** آخر جزء من مخرجات الأمر الفاشل اللي نرسله للوكيل */
 export const FAILURE_OUTPUT_CHARS = 3000;
 
-/** رسالة «صلّح الفحوص» للوكيل: الأوامر اللي فشلت وآخر جزء من مخرجاتها. auto = أرسلها Kecode لحاله ويعيد الفحص بنفسه */
+/** رسالة «صلّح الفحوص» للوكيل: الأوامر اللي فشلت وآخر جزء من مخرجاتها. auto = أرسلها SeeWork لحاله ويعيد الفحص بنفسه */
 export function checksFailurePrompt(results: readonly CheckRun[], english: boolean, auto = false): string {
   const t = (ar: string, en: string) => (english ? en : ar);
   const tail = (s: string) => (s.length > FAILURE_OUTPUT_CHARS ? `…\n${s.slice(s.length - FAILURE_OUTPUT_CHARS)}` : s);
@@ -1243,8 +1243,8 @@ export function checksFailurePrompt(results: readonly CheckRun[], english: boole
     });
   const head = auto
     ? t(
-        "فشلت فحوص المشروع بعد التغييرات. صلّح السبب، ولا تحذف الاختبارات أو تعطّلها عشان تنجح. Kecode بيعيد الفحص بعد ما تخلص:",
-        "The project checks failed after the changes. Fix the cause, and don’t delete or disable tests to make them pass. Kecode will run the checks again when you finish:",
+        "فشلت فحوص المشروع بعد التغييرات. صلّح السبب، ولا تحذف الاختبارات أو تعطّلها عشان تنجح. SeeWork بيعيد الفحص بعد ما تخلص:",
+        "The project checks failed after the changes. Fix the cause, and don’t delete or disable tests to make them pass. SeeWork will run the checks again when you finish:",
       )
     : t("فشلت فحوص المشروع بعد التغييرات. صلّحها وشغّلها مرة ثانية للتأكد:", "The project checks failed after the changes. Please fix them, then run them again to confirm:");
   return `${head}\n\n${parts.join("\n\n")}`;
@@ -1254,7 +1254,7 @@ export function checksFailurePrompt(results: readonly CheckRun[], english: boole
 /** أقصى محاولات متوازية لمهمة وحدة */
 export const MAX_TASK_ATTEMPTS = 4;
 
-/** نتيجة آخر موعد لمهمة مجدولة. skipped: شغل المرة السابقة ما انراجع. missed: Kecode ما كان شغّال وقتها */
+/** نتيجة آخر موعد لمهمة مجدولة. skipped: شغل المرة السابقة ما انراجع. missed: SeeWork ما كان شغّال وقتها */
 export interface ScheduleRun {
   at: number;
   result: "started" | "failed" | "skipped" | "missed";
@@ -1282,7 +1282,7 @@ export interface TaskSchedule {
   time: string;
   /** 0 = الأحد … 6 = السبت */
   days: number[];
-  /** لو فات الموعد (الجهاز مقفول)، تشتغل أول ما يفتح Kecode */
+  /** لو فات الموعد (الجهاز مقفول)، تشتغل أول ما يفتح SeeWork */
   catchUp?: true;
   /** سقف كل مرة تشتغل فيها؛ الحقل غير الموجود يمشي على سقف المشروع */
   limits?: WorkLimits;
@@ -1359,7 +1359,7 @@ export type ReviewScope = "turn" | "session";
  * review = يراجع التغييرات للقراءة فقط
  */
 export type DelegationMode = "execute" | "review";
-/** مين بدأ التفويض: المستخدم من الواجهة، أو وكيل الجلسة بأداة kecode_delegate */
+/** مين بدأ التفويض: المستخدم من الواجهة، أو وكيل الجلسة بأداة seework_delegate */
 export type DelegationSource = "ui" | "tool";
 
 /** تفويض شغّال الحين على الجلسة */
@@ -1426,7 +1426,7 @@ export interface SessionInfo {
   switchingEngine?: boolean;
   /** حجم السياق بعد آخر رد، وأقصى حجم للنموذج (بالتوكن). غير موجود = المحرّك ما بلّغ عنه */
   context?: { used: number; window?: number };
-  /** Kecode يضغط السياق الحين (تلقائي) */
+  /** SeeWork يضغط السياق الحين (تلقائي) */
   compacting?: true;
   /** رسائل تنتظر دورها (بالترتيب) */
   queue?: QueuedPrompt[];
@@ -1444,7 +1444,7 @@ export interface SessionInfo {
   checks?: ChecksRunning;
   /** الإصلاح التلقائي شغّال (الوكيل يصلح فشل الفحوص، أو الفحص ينعاد بعده) */
   fix?: { round: number; max: number };
-  /** Kecode أوقف الشغل لأنه وصل سقف التكلفة أو الوقت؛ يختفي مع الرسالة الجاية */
+  /** SeeWork أوقف الشغل لأنه وصل سقف التكلفة أو الوقت؛ يختفي مع الرسالة الجاية */
   limitHit?: "cost" | "time";
   /** وقت الشغل الفعلي من بداية الجلسة: بدون انتظار المستخدم أو الشبكة */
   workMs?: number;
@@ -1483,9 +1483,9 @@ export interface SessionInfo {
   pendingPlan?: PendingPlan;
   /** بداية الدور الشغّال (ملي ثانية، من الخادم)؛ يُمسح لما ينتهي. مؤقّت الدور يحسب منه فيبقى صحيحاً بعد إعادة تحميل الصفحة */
   turnStartedAt?: number;
-  /** الدور ينتظر رجوع الشبكة (المحرّك يعيد الاتصال، أو Kecode بيكمّل الدور لحاله)؛ مؤقت وما ينحفظ */
+  /** الدور ينتظر رجوع الشبكة (المحرّك يعيد الاتصال، أو SeeWork بيكمّل الدور لحاله)؛ مؤقت وما ينحفظ */
   networkWait?: boolean;
-  /** موعد المحاولة الجاية (ملي ثانية) لو Kecode هو اللي بيكمّل الدور؛ بدونه المحرّك يعيد الاتصال بنفسه */
+  /** موعد المحاولة الجاية (ملي ثانية) لو SeeWork هو اللي بيكمّل الدور؛ بدونه المحرّك يعيد الاتصال بنفسه */
   networkRetryAt?: number;
   /** الدور شغّال وما وصل منه شي من هذا الوقت: ممكن يكون معلّق */
   quietSince?: number;
@@ -1593,7 +1593,7 @@ export type ServerEvent =
    * interrupted = توقف الخادم والتفويض شغّال (يضيفه الخادم عند تحميل السجل)
    */
   | { type: "delegation-result"; sessionId: string; id: string; engine: Engine; mode: DelegationMode; ok: boolean; text: string; files: string[]; commands: string[]; durationMs: number; error?: string; cancelled?: true; timedOut?: true; interrupted?: true }
-  /** وكيل الجلسة يطلب تفويضاً (أداة kecode_delegate): بطاقة موافقة، والقرار approval-resolved بنفس id. ما تنقبل تلقائياً أبداً */
+  /** وكيل الجلسة يطلب تفويضاً (أداة seework_delegate): بطاقة موافقة، والقرار approval-resolved بنفس id. ما تنقبل تلقائياً أبداً */
   | { type: "delegation-request"; sessionId: string; id: string; from: Engine; engine: Engine; mode: DelegationMode; task: string }
   /** نتيجة «شغّل الفحوص» (id للبطاقة)؛ auto = انشغّلت تلقائياً بعد دور */
   /** agent = شغّلها الوكيل بأداة run_checks */
@@ -1729,6 +1729,8 @@ export type ServerEvent =
   | { type: "clone-progress"; cloneId: string; percent: number | null; phase: string; line: string }
   /** انتهى الاستنساخ؛ path = مجلد المستودع الجديد (غير موثوق: الواجهة تعرض نافذة الثقة قبل أول جلسة) */
   | { type: "clone-done"; cloneId: string; path: string }
+  /** نزل المستودع في مجلد مؤقت وينتظر مكانه (stage)؛ error = ما انتقل للمكان المختار، والتنزيل باقي */
+  | { type: "clone-staged"; cloneId: string; error?: string }
   /** فشل أو انلغى؛ المجلد نصف المستنسخ انحذف */
   | { type: "clone-failed"; cloneId: string; error: string; cancelled?: true }
   /** قرارات الثقة المحفوظة (رد على list-trust وset-trust وforget-trust)؛ error لرفض آخر أمر */
@@ -1790,11 +1792,11 @@ export type ServerEvent =
   | { type: "opencode-key"; saved: boolean; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
-  /** حالة تسجيل دخول محرّك من داخل Kecode (عند الاتصال ومع كل تغيّر) */
+  /** حالة تسجيل دخول محرّك من داخل SeeWork (عند الاتصال ومع كل تغيّر) */
   | { type: "engine-login"; engine: LoginEngine; login: EngineLoginState }
   /** حالة التحديثات: رد get-updates، وتُبث لكل النوافذ بعد كل تحقق أو تغيير */
   | { type: "updates"; info: UpdateInfo }
-  /** إعدادات Kecode العامة (عند الاتصال، وتُبث لكل النوافذ بعد أي تغيير) */
+  /** إعدادات SeeWork العامة (عند الاتصال، وتُبث لكل النوافذ بعد أي تغيير) */
   | { type: "preferences"; prefs: Preferences }
   /** الوصول البعيد: للاتصالات المحلية بس */
   | RemoteEvent;
@@ -1805,7 +1807,7 @@ export const GENERAL_BOARD = "general";
 export const APP_PAGES = ["chats", "projects", "tasks", "agents", "toolkit", "usage", "settings", "activity"] as const;
 export type AppPage = (typeof APP_PAGES)[number];
 
-/** أشياء محفوظة في الواجهة (مو الخادم) يقدر الوكيل يغيّرها بأداة kecode_app */
+/** أشياء محفوظة في الواجهة (مو الخادم) يقدر الوكيل يغيّرها بأداة seework_app */
 export type AppControlAction =
   | { kind: "project"; dir: string; name?: string; pinned?: boolean }
   /** إخفاء من القائمة مثل زر «إزالة»: الملفات والمحادثات تبقى */
@@ -1814,7 +1816,7 @@ export type AppControlAction =
   | { kind: "page"; page: AppPage }
   | { kind: "theme"; theme: "light" | "dark" };
 
-/** إعدادات عامة على مستوى Kecode كله (مو لمشروع ولا جلسة) */
+/** إعدادات عامة على مستوى SeeWork كله (مو لمشروع ولا جلسة) */
 export interface Preferences {
   /** يضغط سياق المحادثة لحاله لما يقرب من حد النموذج */
   autoCompact: boolean;
@@ -1822,15 +1824,15 @@ export interface Preferences {
   autoCompactAt: number;
   /** نقل سياق المحادثة للمحرّك الجديد لما يتبدّل المحرّك (مفعّل افتراضياً) */
   handoff: boolean;
-  /** وكيل الجلسة يقدر يفوّض مهمة لمحرّك ثاني بأداة kecode_delegate (كل طلب ببطاقة). يطبّق من تشغيل المحرّك الجاي */
+  /** وكيل الجلسة يقدر يفوّض مهمة لمحرّك ثاني بأداة seework_delegate (كل طلب ببطاقة). يطبّق من تشغيل المحرّك الجاي */
   allowAgentDelegation: boolean;
   /** وكيل الجلسة يقدر يقرأ قائمة مشاريع المستخدم ومهامها بأداة list_projects (قراءة بس). يطبّق من تشغيل المحرّك الجاي، والإطفاء فوراً */
   agentListsProjects: boolean;
   /** وكيل المحادثة يقرأ محادثات مشروعه الثانية ويراسلها (أدوات project_chats وmessage_chat) */
   agentChats: boolean;
-  /** الوكيل يدير التطبيق لما يطلب المستخدم: مهام ومواعيد ومشاريع ومحادثات (أداة kecode_app). الحذف دايماً ببطاقة */
+  /** الوكيل يدير التطبيق لما يطلب المستخدم: مهام ومواعيد ومشاريع ومحادثات (أداة seework_app). الحذف دايماً ببطاقة */
   agentApp: boolean;
-  /** ينسخ سكلز المستخدم ووكلاءه وأوامره وCLAUDE.md من ~/.claude لمجلد Claude الخاص بـ Kecode. يطبّق من تشغيل المحرّك الجاي */
+  /** ينسخ سكلز المستخدم ووكلاءه وأوامره وCLAUDE.md من ~/.claude لمجلد Claude الخاص بـ SeeWork. يطبّق من تشغيل المحرّك الجاي */
   shareClaudeExtras: boolean;
   /** مهلة التفويض بالدقائق (DELEGATION_TIMEOUT_RANGE) */
   delegationTimeoutMin: number;
@@ -1948,7 +1950,9 @@ type ClientCommandBody =
    * استنساخ مستودع git إلى parent/name (الرابط https أو ssh فقط، والمجلد غير موجود أو فاضي).
    * الردود للطالب فقط: clone-progress ثم clone-done أو clone-failed. cloneId من الواجهة يربط الردود بالنافذة
    */
-  | { type: "clone-repo"; cloneId: string; url: string; parent: string; name: string; branch?: string }
+  | { type: "clone-repo"; cloneId: string; url: string; parent: string; name: string; branch?: string; stage?: true }
+  /** ينقل مستودعاً نزل بـ stage للمجلد المختار؛ الرد clone-done أو clone-staged بالسبب. cancel-clone يحذف التنزيل */
+  | { type: "place-clone"; cloneId: string; parent: string }
   /** يوقف استنساخاً شغّالاً ويحذف المجلد نصف المستنسخ */
   | { type: "cancel-clone"; cloneId: string }
   /** يطلب الاستهلاك اليوم والأسبوع وحدود الخطة؛ الرد usage-report */
@@ -2140,7 +2144,7 @@ type ClientCommandBody =
   | { type: "test-claude-key" }
   /** يبدأ تسجيل دخول المحرّك (يفتح المتصفح)؛ الحالة ترجع في engine-login */
   | { type: "engine-login-start"; engine: LoginEngine }
-  /** الرمز اللي يعطيه المتصفح لو ما رجع لـ Kecode تلقائياً */
+  /** الرمز اللي يعطيه المتصفح لو ما رجع لـ SeeWork تلقائياً */
   | { type: "engine-login-code"; engine: LoginEngine; code: string }
   | { type: "engine-login-cancel"; engine: LoginEngine }
   | { type: "claude-logout" }
@@ -2682,8 +2686,16 @@ export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalReq
   return false;
 }
 
-/** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
-export const SESSION_BRANCH = /^kecode\/[0-9a-f]{8}$/;
+/**
+ * اسم التطبيق قبل SeeWork. ينقرا بس، عشان نكمل على المحفوظ قبل التغيير (فروع، مفاتيح، سجلات، إعدادات الواجهة)،
+ * وما ينكتب به شي جديد. تطبيق سطح المكتب عنده نسخته في apps/desktop/legacy.cjs.
+ */
+export const LEGACY_NAME = "kecode";
+/** نفس الاسم كما كان في مجلد البيانات ومخزن كلمات المرور */
+export const LEGACY_LABEL = "Kecode";
+
+/** فرع جلسة SeeWork: seework/ ثم معرّف قصير (حروف hex صغيرة فقط)؛ والمحادثات القديمة فروعها بالاسم السابق */
+export const SESSION_BRANCH = new RegExp(`^(?:seework|${LEGACY_NAME})/[0-9a-f]{8}$`);
 
 export const emptyUsage = (): UsageTotals => ({
   inputTokens: 0,
@@ -2709,10 +2721,10 @@ export function createRateLimiter(max: number, windowMs: number, now: () => numb
   };
 }
 
-/** الأصول المسموح لها تضمين الواجهة في iframe واستقبال رسائل الانتباه (OLUZA Shell على Tauri/ويندوز) */
+/** الأصول المسموح لها تضمين الواجهة في iframe واستقبال رسائل الانتباه (SeeWork Shell على Tauri/ويندوز) */
 export const ALLOWED_PARENT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost"] as const;
 
-/** أصل أب إضافي للتطوير (KECODE_EXTRA_PARENT_ORIGIN): فقط http://127.0.0.1:<منفذ> أو http://localhost:<منفذ> بالضبط؛ أي قيمة ثانية تُتجاهل */
+/** أصل أب إضافي للتطوير (SEEWORK_EXTRA_PARENT_ORIGIN): فقط http://127.0.0.1:<منفذ> أو http://localhost:<منفذ> بالضبط؛ أي قيمة ثانية تُتجاهل */
 export function parseExtraParentOrigin(value: string | undefined | null): string | null {
   const v = value?.trim();
   if (!v) return null;
@@ -2737,7 +2749,7 @@ export const SECURITY_HEADERS: Record<string, string> = securityHeaders();
 
 /** رسالة انتباه من الواجهة للإطار الأب: أعداد فقط، بدون أسماء ملفات أو مسارات أو محتوى */
 export interface AttentionMessage {
-  type: "kecode:attention";
+  type: "seework:attention";
   pending: number;
   working: boolean;
 }
@@ -2879,11 +2891,11 @@ export function parseCloneProgress(line: string): CloneProgress | null {
  * أي أمر جديد في ClientCommand بدون تصنيف هنا يكسر الـ typecheck، وأي نوع ما له تصنيف وقت التشغيل ممنوع من البعيد.
  */
 
-/** المنفذ الافتراضي للمستمع البعيد (KECODE_REMOTE_PORT يغيّره). برا منافذ ويندوز المؤقتة (49152+) وبعيد عن 4317/4318 (OTLP) */
+/** المنفذ الافتراضي للمستمع البعيد (SEEWORK_REMOTE_PORT يغيّره). برا منافذ ويندوز المؤقتة (49152+) وبعيد عن 4317/4318 (OTLP) */
 export const REMOTE_DEFAULT_PORT = 47317;
 
-/** بادئة البروتوكول الفرعي اللي يحمل إثبات الجهاز: kecode.dev.<deviceId>.<challenge>.<signature> (كلها base64url) */
-export const WS_DEVICE_PREFIX = "kecode.dev.";
+/** بادئة البروتوكول الفرعي اللي يحمل إثبات الجهاز: seework.dev.<deviceId>.<challenge>.<signature> (كلها base64url) */
+export const WS_DEVICE_PREFIX = "seework.dev.";
 
 /** مسارات HTTP على المستمع البعيد */
 export const REMOTE_API = {
@@ -3007,6 +3019,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "get-audit-log": "remote",
   "clone-repo": "remote",
   "cancel-clone": "remote",
+  "place-clone": "local-only",
   "get-usage": "remote",
   "clear-session": "remote",
   // إعداد المشروع (ملفات تنسخ للنسخة، وفحص الدمج) يحدد وش يمر بدون مراجعة
@@ -3275,13 +3288,13 @@ export function fromBase64Url(text: string): Uint8Array | null {
  * الجوال يحسبه من مفتاحه، والكمبيوتر من المفتاح اللي وصله: التطابق = المفتاح اللي بنوافق عليه هو مفتاح الجوال.
  */
 export async function pairingCode(secret: string, spki: string): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`kecode-pair-v1\n${secret}\n${spki}`)));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(`seework-pair-v1\n${secret}\n${spki}`)));
   const n = ((digest[0] << 24) | (digest[1] << 16) | (digest[2] << 8) | digest[3]) >>> 0;
   return String(n % 1_000_000).padStart(6, "0");
 }
 
 /** النص اللي يوقّعه الجهاز لكل اتصال: مربوط بالـ challenge والـ Host ومعرّف الجهاز */
-export const authMessage = (challenge: string, host: string, deviceId: string) => `kecode-auth-v1\n${challenge}\n${host}\n${deviceId}`;
+export const authMessage = (challenge: string, host: string, deviceId: string) => `seework-auth-v1\n${challenge}\n${host}\n${deviceId}`;
 
 /** ترجمات رسائل الوصول البعيد (تنضاف لكتالوج toEnglish) */
 export const REMOTE_CATALOG: readonly (readonly [string, string])[] = [
@@ -3343,6 +3356,8 @@ const CATALOG: readonly Entry[] = [
   ["فشل الاستنساخ (كود {0}).", "Clone failed (code {0})."],
   ["git غير مثبّت على هذا الجهاز أو غير موجود في PATH. ثبّته من git-scm.com ثم أعد المحاولة.", "git isn’t installed on this computer or isn’t on PATH. Install it from git-scm.com, then try again."],
   ["معرّف استنساخ غير صالح.", "Invalid clone ID."],
+  ["التنزيل ما عاد موجود. نزّله من جديد.", "The download is no longer there. Download it again."],
+  ["جاري نقل المشروع؛ انتظر يخلص.", "The project is being moved; wait for it to finish."],
   ["هذا الاستنساخ شغّال.", "This clone is already running."],
   ["تعذّر تشغيل git: {0}", "Couldn’t run git: {0}"],
   ["انلغى الاستنساخ وانحذف المجلد.", "The clone was cancelled and the folder was removed."],
@@ -3388,10 +3403,10 @@ const CATALOG: readonly Entry[] = [
   ["نسخة الجلسة ما عادت مستودع git.", "The session copy is no longer a git repository."],
   ["اكتب رسالة للـ commit.", "Enter a commit message."],
   ["رسالة الـ commit غير صالحة.", "The commit message isn’t valid."],
-  ["نسخة الجلسة مفقودة (انحذفت من برا).", "The session copy is missing (it was deleted outside Kecode)."],
+  ["نسخة الجلسة مفقودة (انحذفت من برا).", "The session copy is missing (it was deleted outside SeeWork)."],
   ["المجلد الأصلي كان على HEAD منفصل (بدون فرع) لما بدأت الجلسة، فما في فرع ندمج فيه. الفرع {0} باقي تقدر تدمجه بنفسك.", "The original folder was on a detached HEAD (no branch) when the session started, so there’s no branch to merge into. Branch {0} is still there for you to merge yourself."],
-  ["المجلد الأصلي الحين على الفرع {0}، والجلسة بدأت من {1}. ارجع للفرع {2} بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.", "The original folder is now on branch {0}, but the session started from {1}. Switch back to {2} yourself and try again; Kecode won’t switch branches for you."],
-  ["المجلد الأصلي الحين على HEAD منفصل، والجلسة بدأت من {0}. ارجع للفرع {1} بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.", "The original folder is now on a detached HEAD, but the session started from {0}. Switch back to {1} yourself and try again; Kecode won’t switch branches for you."],
+  ["المجلد الأصلي الحين على الفرع {0}، والجلسة بدأت من {1}. ارجع للفرع {2} بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.", "The original folder is now on branch {0}, but the session started from {1}. Switch back to {2} yourself and try again; SeeWork won’t switch branches for you."],
+  ["المجلد الأصلي الحين على HEAD منفصل، والجلسة بدأت من {0}. ارجع للفرع {1} بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.", "The original folder is now on a detached HEAD, but the session started from {0}. Switch back to {1} yourself and try again; SeeWork won’t switch branches for you."],
   ["المجلد الأصلي فيه {0} ملف متتبَّع معدّل أو staged. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).\n{1}", "The original folder has {0} modified or staged tracked file. Commit or move it yourself first; merging only happens when your tracked files are clean (new untracked files don’t block it).\n{1}"],
   ["المجلد الأصلي فيه {0} ملفات متتبَّعة معدّلة أو staged. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).\n{1}", "The original folder has {0} modified or staged tracked files. Commit or move them yourself first; merging only happens when your tracked files are clean (new untracked files don’t block it).\n{1}"],
   ["تعذّر فحص تغييرات النسخة.", "Couldn’t check the copy’s changes."],
@@ -3429,7 +3444,7 @@ const CATALOG: readonly Entry[] = [
   ["توقف الدمج قبل الحفظ للمراجعة: فيه كود جديد ممكن يكون ثغرة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before saving, for review: new code may be a vulnerability. Nothing changed in the copy or the original folder."],
   ["ما رفعت شي: فيه حزمة جديدة فيها ثغرة معروفة. راجعها تحت.", "Nothing was pushed: a new package has a known vulnerability. Review it below."],
   ["توقف الدمج قبل الحفظ للمراجعة: فيه حزمة جديدة فيها ثغرة معروفة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before saving, for review: a new package has a known vulnerability. Nothing changed in the copy or the original folder."],
-  ["ما قدر Kecode يفحص ثغرات كل الحزم الجديدة (ما فيه اتصال بسجل npm، أو حزم من سجل خاص).", "Kecode couldn’t check every new package for vulnerabilities (no connection to the npm registry, or packages from a private registry)."],
+  ["ما قدر SeeWork يفحص ثغرات كل الحزم الجديدة (ما فيه اتصال بسجل npm، أو حزم من سجل خاص).", "SeeWork couldn’t check every new package for vulnerabilities (no connection to the npm registry, or packages from a private registry)."],
   ["ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت.", "Nothing was pushed: a possible secret would go up with the pull request. Review it below."],
   ["توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before committing for review: some suspicious files would go into the commit. Nothing changed in the copy or the original folder."],
   ["تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.", "The copy’s files changed since the last review, so nothing was merged. Check the new list."],
@@ -3500,7 +3515,7 @@ const CATALOG: readonly Entry[] = [
   ["الملفات أصلاً على حالتها قبل الرسالة؛ ما تغيّر شي.", "The files are already as they were before the message; nothing changed."],
 
   // ── حالة الجلسة ──
-  ["نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.", "This session’s copy (worktree) was deleted outside Kecode, so the session can’t run. You can delete it from the list."],
+  ["نسخة هذه الجلسة (worktree) انحذفت من برا SeeWork، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.", "This session’s copy (worktree) was deleted outside SeeWork, so the session can’t run. You can delete it from the list."],
   ["انتهت هذه الجلسة (حُفظت ودُمجت). افتح جلسة جديدة للمتابعة.", "This session has ended (committed and merged). Start a new session to continue."],
   ["اندمجت تغييرات هذي الجلسة وانحذفت نسختها. أرسل رسالة وتنفتح لها نسخة جديدة.", "This session’s changes were merged and its copy was deleted. Send a message and a new copy opens for it."],
   ["انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.", "This session’s copy (worktree) has ended, so the session can’t run. Start a new session to continue, or delete it from the list."],
@@ -3627,7 +3642,7 @@ const CATALOG: readonly Entry[] = [
   ["فكّيت ربط الحزم قبل هذا الأمر عشان ما يغيّر حزم مشروعك الأصلي. التثبيت الحين داخل النسخة بس.", "Unlinked the packages before this command so it can't change your original project's packages. Installing now affects only this copy."],
   ["المشكلة ما عادت موجودة.", "That problem is no longer there."],
   ["ما لقيت ملف lock في المشروع، فما نعرف أمر إعادة البناء.", "No lock file was found in the project, so the rebuild command is unknown."],
-  ["نوقف بس البرامج اللي شغّلها Kecode. أغلق البرنامج هذا بنفسك.", "Kecode only stops programs it started. Close this one yourself."],
+  ["نوقف بس البرامج اللي شغّلها SeeWork. أغلق البرنامج هذا بنفسك.", "SeeWork only stops programs it started. Close this one yourself."],
   ["أوقفت {0} ({1}) اللي كان ماسك الملف. قل للوكيل يعيد المحاولة.", "Stopped {0} ({1}), which was holding the file. Tell the agent to try again."],
   ["المشروع يطلب Node {0} (من {1})، والأوامر هنا تشتغل على {2}، فممكن تفشل بعض المكتبات. بدّل إصدار Node على جهازك.", "This project asks for Node {0} (from {1}), but commands here run on {2}, so some packages may fail. Switch the Node version on your computer."],
   ["المشروع يطلب Node {0} (من {1})، والأوامر هنا تشتغل على {2}، فممكن تفشل بعض المكتبات. الإصدار {3} موجود عندك في {4}، بس الثاني قبله في PATH.", "This project asks for Node {0} (from {1}), but commands here run on {2}, so some packages may fail. You do have {3} in {4}, but the other one comes first in PATH."],
@@ -3697,7 +3712,7 @@ const CATALOG: readonly Entry[] = [
   ["التطبيق غير معروف.", "Unknown app."],
   ["أدخل Client ID وClient secret أول.", "Enter the Client ID and Client secret first."],
   ["ما قدرنا نجهّز استقبال الدخول على الجهاز. أعد المحاولة.", "Couldn't get ready to receive the sign-in on this computer. Try again."],
-  ["الخدمة ما قبلت ربط Kecode مباشرة. أنشئ عميلاً في حسابك عندهم وأدخل رقمه.", "The service didn't accept Kecode directly. Create a client in your account there and enter its ID."],
+  ["الخدمة ما قبلت ربط SeeWork مباشرة. أنشئ عميلاً في حسابك عندهم وأدخل رقمه.", "The service didn't accept SeeWork directly. Create a client in your account there and enter its ID."],
   ["ما قدرنا نوصل للخدمة. تأكد من النت.", "Couldn't reach the service. Check your internet connection."],
   ["انتهى وقت تسجيل الدخول. أعد المحاولة.", "The sign-in timed out. Try again."],
   ["ما وافقت على الربط في صفحة الخدمة.", "You didn't approve the connection on the service's page."],
@@ -3709,7 +3724,7 @@ const CATALOG: readonly Entry[] = [
   ["ما لقيت خطوات في الخطة.", "No steps were found in the plan."],
   ["النص فاضي.", "The text is empty."],
   ["نوع مدخل الذاكرة غير معروف.", "Unknown memory entry type."],
-  ["الملخصات يكتبها Kecode بنفسه.", "Summaries are written by Kecode itself."],
+  ["الملخصات يكتبها SeeWork بنفسه.", "Summaries are written by SeeWork itself."],
   ["المدخل غير موجود (يمكن انحذف من نافذة ثانية).", "The entry doesn’t exist (it may have been deleted in another window)."],
   ["طلب الدمج يحتاج جلسة بنسخة مستقلة (فرعها الخاص).", "A pull request needs a session with an isolated copy (its own branch)."],
   ["رد gh على معلومات المستودع غير مفهوم.", "gh’s reply about the repository couldn’t be read."],
@@ -3723,7 +3738,7 @@ const CATALOG: readonly Entry[] = [
   ["فُتح طلب الدمج (PR): {0}", "Pull request opened: {0}"],
 
   // ── أنماط نسخ الملفات للنسخة ──
-  ["مجلد بيانات Kecode داخل المشروع نفسه؛ ما نحفظ إعداد المشروع داخل المستودع. غيّر KECODE_DATA_DIR لمكان برا المشروع.", "Kecode’s data folder is inside the project itself, so project settings aren’t saved in the repository. Point KECODE_DATA_DIR somewhere outside the project."],
+  ["مجلد بيانات SeeWork داخل المشروع نفسه؛ ما نحفظ إعداد المشروع داخل المستودع. غيّر SEEWORK_DATA_DIR لمكان برا المشروع.", "SeeWork’s data folder is inside the project itself, so project settings aren’t saved in the repository. Point SEEWORK_DATA_DIR somewhere outside the project."],
   ["النمط لازم يكون نص.", "The pattern must be text."],
   ["النمط فاضي.", "The pattern is empty."],
   ["النمط أطول من {0} حرف.", "The pattern is longer than {0} characters."],
@@ -3745,13 +3760,13 @@ const CATALOG: readonly Entry[] = [
   ["حد الحجم الكلي لازم يكون رقماً صحيحاً من {0} إلى {1}.", "The total-size limit must be a whole number from {0} to {1}."],
 
   // ── المحرّكات ──
-  ["Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.", "Kecode connects to Claude with an API key. Enter the key in Settings."],
+  ["SeeWork يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.", "SeeWork connects to Claude with an API key. Enter the key in Settings."],
   ["ما فيه مفتاح API محفوظ لـ Claude. افتح الإعدادات وأدخل المفتاح، أو اختر طريقة اتصال ثانية.", "No API key is saved for Claude. Open Settings and enter the key, or choose another connection method."],
   ["المفتاح صالح.", "The key is valid."],
   ["طريقة الاتصال غير معروفة.", "Unknown connection method."],
   ["ما فيه مفتاح محفوظ.", "No key is saved."],
   ["تعذّر تقييد أدوات Claude لوضع التخطيط.", "Couldn’t restrict Claude’s tools for plan mode."],
-  ["أوقفنا الجلسة: Kecode مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.", "The session was stopped: Kecode is set to “API key” but Claude started with another authentication source. Check the key in Settings and try again."],
+  ["أوقفنا الجلسة: SeeWork مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.", "The session was stopped: SeeWork is set to “API key” but Claude started with another authentication source. Check the key in Settings and try again."],
   ["غيّر مستوى الاستدلال من قائمة النموذج.", "Change the reasoning level from the model menu."],
   ["تعذّر تطبيق مستوى الاستدلال في Claude.", "Couldn’t apply the reasoning level in Claude."],
   ["انتهت مهلة فحص تسجيل الدخول (10 ثواني).", "The sign-in check timed out (10 seconds)."],
@@ -3775,7 +3790,7 @@ const CATALOG: readonly Entry[] = [
   ["توقفت عملية Codex", "The Codex process stopped"],
   ["تعذّر بدء الدور في Codex: {0}", "Couldn’t start the turn in Codex: {0}"],
   ["انتهى الدور بخطأ من Codex: {0}", "The turn ended with a Codex error: {0}"],
-  ["Kecode أوقف طلب الوكيل الفرعي لأن حدود صلاحياته غير متحققة.", "Kecode stopped the subagent request because its permission limits couldn’t be verified."],
+  ["SeeWork أوقف طلب الوكيل الفرعي لأن حدود صلاحياته غير متحققة.", "SeeWork stopped the subagent request because its permission limits couldn’t be verified."],
   ["انقطع البث وتعذّر التحقق من نتيجة الدور.", "The stream was cut and the turn’s result couldn’t be verified."],
   ["إدخال لطرفية شغّالة", "Input to a running terminal"],
   ["تشغيل الأمر", "Run the command"],
@@ -3821,7 +3836,7 @@ const CATALOG: readonly Entry[] = [
   ["طلب الإعداد فيه حقول غير مقبولة؛ الواجهة ما ترسل أمراً ولا مساراً.", "The setup request has fields that aren’t accepted; the UI doesn’t send a command or a path."],
   ["محرّك غير معروف.", "Unknown engine."],
   ["إجراء إعداد غير معروف.", "Unknown setup action."],
-  ["الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من Kecode.", "Agents added from Settings have no install or sign-in from Kecode."],
+  ["الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من SeeWork.", "Agents added from Settings have no install or sign-in from SeeWork."],
   ["ما فيه أمر تثبيت لهذا المحرّك.", "This engine has no install command."],
   ["ما فيه أمر تسجيل دخول لهذا المحرّك.", "This engine has no sign-in command."],
   ["ما فيه أمر تحديث لهذا المحرّك.", "This engine has no update command."],
@@ -3829,7 +3844,7 @@ const CATALOG: readonly Entry[] = [
   ["هذا الأمر يحتاج طرفية {0} نفسها.", "This command needs the {0} terminal itself."],
   ["{0} مو جاهز الحين؛ هذي آخر قيم معروفة.", "{0} isn’t ready right now; these are the last known values."],
   ["{0} مو جاهز. جهّزه من إعدادات المحرّكات عشان تطلع حدوده.", "{0} isn’t ready. Set it up in the engine settings to see its limits."],
-  ["{0} ما يعطي Kecode حدود خطته.", "{0} doesn’t give Kecode its plan limits."],
+  ["{0} ما يعطي SeeWork حدود خطته.", "{0} doesn’t give SeeWork its plan limits."],
   ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
   ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],
   ["تعذّر جلب حدود {0}: {1}", "Couldn’t load {0} limits: {1}"],
@@ -3838,8 +3853,8 @@ const CATALOG: readonly Entry[] = [
   ["تعذّر جلب طلب الدمج من GitHub: {0}", "Couldn’t get the pull request from GitHub: {0}"],
   ["انرسل تعليقك على طلب الدمج: {0}", "Your comment was posted on the pull request: {0}"],
   ["ما فيه فحص فاشل في طلب الدمج.", "The pull request has no failed check."],
-  ["إصلاح طلب الدمج: المحاولة {0} من {1}. لما يخلص الوكيل يرفع Kecode الإصلاح على الطلب.", "Pull request fix: attempt {0} of {1}. When the agent finishes, Kecode pushes the fix to the pull request."],
-  ["رفع Kecode إصلاح المحاولة {0} على طلب الدمج، والفحوص تنعاد على GitHub.", "Kecode pushed the fix from attempt {0} to the pull request, and the checks are running again on GitHub."],
+  ["إصلاح طلب الدمج: المحاولة {0} من {1}. لما يخلص الوكيل يرفع SeeWork الإصلاح على الطلب.", "Pull request fix: attempt {0} of {1}. When the agent finishes, SeeWork pushes the fix to the pull request."],
+  ["رفع SeeWork إصلاح المحاولة {0} على طلب الدمج، والفحوص تنعاد على GitHub.", "SeeWork pushed the fix from attempt {0} to the pull request, and the checks are running again on GitHub."],
   ["نجحت فحوص طلب الدمج بعد الإصلاح التلقائي. عدد المحاولات: {0}.", "The pull request checks pass after the automatic fix. Attempts: {0}."],
   ["انطفى إصلاح طلب الدمج: ما نجحت الفحوص بعد {0} محاولات.", "The pull request fix turned off: the checks still fail after {0} attempts."],
   ["انطفى إصلاح طلب الدمج: نفس الخطأ تكرر بعد المحاولة {0}.", "The pull request fix turned off: the same error came back after attempt {0}."],
@@ -3856,10 +3871,10 @@ const CATALOG: readonly Entry[] = [
   ["وقف الإصلاح التلقائي: نفس الخطأ تكرر بعد المحاولة {0}.", "The automatic fix stopped: attempt {0} ended with the same failure."],
   ["وقف الإصلاح التلقائي: الوكيل ما غيّر أي ملف في المحاولة {0}.", "The automatic fix stopped: the agent changed no files in attempt {0}."],
   ["وقف الإصلاح التلقائي: {0}", "The automatic fix stopped: {0}"],
-  ["وقف Kecode الشغل: وصل حد الوقت ({0} دقيقة). أرسل رسالة لو تبي تكمّل.", "Kecode stopped the work: it reached the time limit ({0} min). Send a message to continue."],
-  ["وقف Kecode الشغل: وصلت التكلفة {0} والحد {1}. أرسل رسالة لو تبي تكمّل.", "Kecode stopped the work: the cost reached {0} and the limit is {1}. Send a message to continue."],
-  ["وصلت التكلفة {0} والحد {1}، فما بنبدأ شي جديد لحالنا. أرسل رسالة لو تبي تكمّل.", "The cost reached {0} and the limit is {1}, so Kecode won’t start anything else on its own. Send a message to continue."],
-  ["وصل الشغل الحد وما قدرنا نوقفه: {0}", "The work reached its limit, but Kecode couldn’t stop it: {0}"],
+  ["وقف SeeWork الشغل: وصل حد الوقت ({0} دقيقة). أرسل رسالة لو تبي تكمّل.", "SeeWork stopped the work: it reached the time limit ({0} min). Send a message to continue."],
+  ["وقف SeeWork الشغل: وصلت التكلفة {0} والحد {1}. أرسل رسالة لو تبي تكمّل.", "SeeWork stopped the work: the cost reached {0} and the limit is {1}. Send a message to continue."],
+  ["وصلت التكلفة {0} والحد {1}، فما بنبدأ شي جديد لحالنا. أرسل رسالة لو تبي تكمّل.", "The cost reached {0} and the limit is {1}, so SeeWork won’t start anything else on its own. Send a message to continue."],
+  ["وصل الشغل الحد وما قدرنا نوقفه: {0}", "The work reached its limit, but SeeWork couldn’t stop it: {0}"],
   ["حد التكلفة لازم يكون بين 0.01 و{0} دولار.", "The cost limit must be between $0.01 and ${0}."],
   ["سياسة المشروع تمنع تعديل هذا الملف: {0}", "This project's policy blocks editing this file: {0}"],
   ["سياسة المشروع تمنع هذا الأمر: {0}", "This project's policy blocks this command: {0}"],
@@ -3876,8 +3891,8 @@ const CATALOG: readonly Entry[] = [
   ["اكتب أمراً واحداً في كل سطر، والنجمة في آخره بس: {0}", "Write one command per line, with a star only at the end: {0}"],
   ["اكتب اسم ملف أو مسار داخل المشروع: {0}", "Write a file name or a path inside the project: {0}"],
   ["حد الوقت لازم يكون رقماً صحيحاً بين 1 و{0} دقيقة.", "The time limit must be a whole number from 1 to {0} minutes."],
-  ["انقطع الاتصال بالشبكة وسط الدور. Kecode بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.", "The connection dropped during the turn. Kecode will continue it when the network is back. You can cancel with the stop button."],
-  ["حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».", "Kecode tried to continue after the connection dropped, but it didn’t come back. Press “Try again” when the network is back."],
+  ["انقطع الاتصال بالشبكة وسط الدور. SeeWork بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.", "The connection dropped during the turn. SeeWork will continue it when the network is back. You can cancel with the stop button."],
+  ["حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».", "SeeWork tried to continue after the connection dropped, but it didn’t come back. Press “Try again” when the network is back."],
   ["إشعارات الجوال تتفعّل من الجوال المربوط نفسه.", "Phone notifications are turned on from the linked phone itself."],
   ["بيانات الإشعارات من المتصفح غير صالحة، أو خدمة إشعاراته غير مدعومة.", "The browser's notification details are invalid, or its notification service isn't supported."],
   ["فعّل الإشعارات أول.", "Turn on notifications first."],
@@ -3900,7 +3915,7 @@ const CATALOG: readonly Entry[] = [
   ["المهمة اللي تبي تنتظرها خلصت. ابدأ هذي المهمة مباشرة.", "The task you want to wait for is finished. Start this task directly."],
   ["هذا الربط يخلي المهام تنتظر بعضها بدون نهاية.", "This link would make the tasks wait for each other forever."],
   ["المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: {0} ثم اضغط «إعادة الفحص».", "This engine isn't installed on this computer. Install it from a terminal with: {0} then press “Recheck”."],
-  ["المحرّك يحتاج تسجيل دخول. سجّل الدخول من إعدادات Kecode ثم أرسل رسالتك من جديد؛ دخوله هنا مستقل عن الطرفية وClaude Desktop.", "This engine needs you to sign in. Sign in from Kecode's settings, then send your message again. The sign-in here is separate from the terminal and Claude Desktop."],
+  ["المحرّك يحتاج تسجيل دخول. سجّل الدخول من إعدادات SeeWork ثم أرسل رسالتك من جديد؛ دخوله هنا مستقل عن الطرفية وClaude Desktop.", "This engine needs you to sign in. Sign in from SeeWork's settings, then send your message again. The sign-in here is separate from the terminal and Claude Desktop."],
   ["المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: {0} ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Run this in a terminal: {0} then press “Recheck”."],
   ["المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Sign in from a terminal the way the agent itself does, then press “Recheck”."],
   ["المجلد غير موجود: {0}", "The folder doesn't exist: {0}"],
@@ -3911,7 +3926,7 @@ const CATALOG: readonly Entry[] = [
   ["ما قدرت أشغّل {0}، فكمّلت المحادثة بـ {1}.", "Couldn’t switch to {0}, so the chat continued with {1}."],
   ["{0} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go، فكمّلت المحادثة بـ {1}.", "Your OpenCode Go key doesn’t include {0}, so the chat continued with {1}."],
   ["{0} يحتاج مفتاح OpenCode Go، فكمّلت المحادثة بـ {1}. احفظ المفتاح من الإعدادات عشان تستخدمه.", "{0} needs an OpenCode Go key, so the chat continued with {1}. Save the key in Settings to use it."],
-  ["{0} يحتاج اشتراك OpenCode، وKecode ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.", "{0} needs an OpenCode subscription, and Kecode doesn’t use your account from the OpenCode app. Save an OpenCode Go key in Settings, or choose a free model from the list."],
+  ["{0} يحتاج اشتراك OpenCode، وSeeWork ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.", "{0} needs an OpenCode subscription, and SeeWork doesn’t use your account from the OpenCode app. Save an OpenCode Go key in Settings, or choose a free model from the list."],
   ["شرط بدء المهمة غير معروف.", "Unknown start condition for this task."],
   ["المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».", "A task that starts on its own can't use full access."],
 ];

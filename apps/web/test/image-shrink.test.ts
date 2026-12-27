@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REMOTE_LIMITS } from "@kecode/shared";
+import { REMOTE_LIMITS } from "@seework/shared";
 import { REMOTE_IMAGE_MAX_DIM, REMOTE_JPEG_QUALITY, fitWithin, isShrinkable, jpegName, prepareRemoteFiles, shrinkForUpload, type ImageCodec } from "../src/imageShrink";
 
 /** codec وهمي: يسجّل المقاس المطلوب ويرجّع JPEG بحجم معيّن (بدون أي بايت من الأصل) */

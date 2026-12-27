@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, emptyUsage, type AskQuestion, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, emptyUsage, type AskQuestion, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { FeedEntry } from "../src/Chat";
 import { activeFiles, addDraftFiles, answerText, buildAnswers, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, toggleOption } from "../src/questionModel";
 import { sessionStatus } from "../src/sessionUi";

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ProjectTask, type ScheduleInput, type ServerEvent, type SessionInfo, type TaskSchedule } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ProjectTask, type ScheduleInput, type ServerEvent, type SessionInfo, type TaskSchedule } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { deleteSchedule, lastSlot, MAX_SCHEDULES, nextSlot, publicSchedules, readSchedules, recordRun, saveSchedule } from "../src/schedules.js";
@@ -16,10 +16,10 @@ let projectDir: string;
 let logDir: string;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-sched-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-sched-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-sched-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-sched-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-sched-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-sched-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(() => {
@@ -169,7 +169,7 @@ describe("تشغيل المهام المجدولة عبر الخادم", () => {
     expect(tasks()[0]).toMatchObject({ schedule: s.id, sessionId: sessions()[1]!.id });
   });
 
-  it("موعد فات و Kecode مقفول: ينكتب إنه فات، والتعويض يشغّله", async () => {
+  it("موعد فات و SeeWork مقفول: ينكتب إنه فات، والتعويض يشغّله", async () => {
     let missed = "";
     let caught = "";
     await boot(() => {

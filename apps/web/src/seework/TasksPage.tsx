@@ -1,13 +1,13 @@
 /**
- * المهام (docs/seework-design/stitch/seework_5): لوحة مهام كل المشاريع ببيانات Kecode الحقيقية.
+ * المهام (docs/seework-design/stitch/seework_5): لوحة مهام كل المشاريع ببيانات SeeWork الحقيقية.
  * - المهام لكل مشروع (ProjectTask)، وحالتها تنحسب من الجلسة المربوطة بها (taskStatus).
- * - الأولوية (عالية/متوسطة) ونسبة التقدّم ما لها بيانات في Kecode، فما تنعرض.
+ * - الأولوية (عالية/متوسطة) ونسبة التقدّم ما لها بيانات في SeeWork، فما تنعرض.
  * - أزرار البطاقة (ابدأ، افتح الجلسة، تمت، حذف) تظهر عند المرور أو التركيز، والإضافة من زر +.
  * - «شغّلها في الخلفية»: الجلسة تبدأ بنسختها المستقلة وتبقى في اللوحة (تقدر تشغّل كذا مهمة ورا بعض).
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type WorkLimits } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type WorkLimits } from "@seework/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectKey } from "../sidebarModel";
@@ -38,6 +38,8 @@ export type StartTaskOptions = { background?: boolean; attempt?: boolean };
 const waitingOnUser = (s: SessionInfo) => s.status === "awaiting-approval" || s.status === "awaiting-answer";
 
 export function SwTasks(props: {
+  /** مهام هذا المشروع بس، قائمة داخل صفحته */
+  only?: string;
   sessions: SessionInfo[];
   lost: Record<string, true>;
   tasks: Record<string, TasksInfo | undefined>;
@@ -163,6 +165,7 @@ export function SwTasks(props: {
     open: (id: string) => props.onOpenSession(id),
     compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
   };
+  const only = props.only === undefined ? null : projectKey(props.only);
   const compareRow = comparing ? rows.find((r) => r.scope === comparing.scope && r.task.id === comparing.id) : undefined;
   const judging = compareRow && props.judging?.[`${compareRow.scope}:${compareRow.task.id}`];
   const compare = compareRow && compareRow.attempts.length > 1 && (
@@ -188,6 +191,24 @@ export function SwTasks(props: {
     { id: "done", get title() { return L.done; } },
   ];
 
+  if (only !== null) {
+    const mine = rows.filter((r) => !r.general && projectKey(r.dir) === only);
+    const board = boards.filter((b) => b.key === only);
+    return (
+      <div className="space-y-gutter-sm">
+        <div className="relative">
+          <button type="button" aria-expanded={adding} disabled={!board.length || off} onClick={() => setAdding((v) => !v)} className={`w-full h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+            <Ms n="add" className="text-[16px]" />
+            {L.newTask}
+          </button>
+          {adding && board.length > 0 && <AddTask projects={board} send={props.send} onClose={() => setAdding(false)} />}
+        </div>
+        {mine.length === 0 && <p className={`py-gutter-md text-center font-body text-body-md ${TV}`}>{L.noProjectTasks}</p>}
+        {mine.map((r) => <ArtkTaskRow key={r.task.id} row={r} off={off} actions={actions} />)}
+        {compare}
+      </div>
+    );
+  }
   if (artk) {
     return (
       <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">

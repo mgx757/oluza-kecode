@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type WorkLimits } from "@kecode/shared";
+import { MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type WorkLimits } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { memoryScope } from "./projectMemory.js";
 import { ProjectConfigError } from "./projects.js";

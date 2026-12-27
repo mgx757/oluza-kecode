@@ -4,10 +4,10 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@seework/shared";
 import { findBrowser } from "../src/agentPreview.js";
 import { MAX_STEPS, parseSteps, stepText } from "../src/agentPreviewSteps.js";
-import { callKecodeTool } from "../src/kecodeTools.js";
+import { callSeeWorkTool } from "../src/seeworkTools.js";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer } from "../src/server.js";
 import { Session } from "../src/session.js";
@@ -60,8 +60,8 @@ describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقي
     other.close();
   });
   beforeEach(() => {
-    dirs = ["data", "proj", "log"].map((n) => mkdtempSync(path.join(os.tmpdir(), `kecode-steps-${n}-`)));
-    process.env.KECODE_DATA_DIR = dirs[0];
+    dirs = ["data", "proj", "log"].map((n) => mkdtempSync(path.join(os.tmpdir(), `seework-steps-${n}-`)));
+    process.env.SEEWORK_DATA_DIR = dirs[0];
     setLogger(new Logger({ dir: dirs[2]!, level: "debug", console: false }));
     open = [];
   });
@@ -89,7 +89,7 @@ describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقي
     });
     open.push(s);
     const cards = () => events.filter((e): e is Extract<ServerEvent, { type: "tool-request" }> => e.type === "tool-request");
-    const shot = (steps: unknown, url = base, extra = {}) => callKecodeTool(s, "preview_screenshot", { url, steps, ...extra }, new AbortController().signal);
+    const shot = (steps: unknown, url = base, extra = {}) => callSeeWorkTool(s, "preview_screenshot", { url, steps, ...extra }, new AbortController().signal);
     return { s, cards, shot };
   }
   async function until(cond: () => boolean) {
@@ -140,7 +140,7 @@ describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقي
     expect(left.text).toContain(`Step 2 of 2 (click "Danger") failed: the page left ${base} and is now at ${at(other)}`);
   }, 60_000);
 
-  it("متصفح المعاينة ما يتصل بخادم Kecode حتى بالرمز الصحيح: الوكيل ما يوافق على طلباته بنفسه", async () => {
+  it("متصفح المعاينة ما يتصل بخادم SeeWork حتى بالرمز الصحيح: الوكيل ما يوافق على طلباته بنفسه", async () => {
     const h = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [] });
     const page = await listen(() => `<button onclick="const w=new WebSocket('ws://127.0.0.1:${h.port}',['${WS_PROTOCOL}','${WS_TOKEN_PREFIX}${h.token}']);w.onopen=()=>{out.textContent='ws open'};w.onerror=()=>{out.textContent='ws refused'}">Connect</button><p id="out"></p>`);
     try {

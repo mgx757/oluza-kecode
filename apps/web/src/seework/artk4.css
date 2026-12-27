@@ -82,8 +82,8 @@
   --control-line: #8577a5;
   --ink: #efe9fb;
   --muted: #b5a8cf;
-  --oluza: #c0a1ff;
-  --on-oluza: #240a57;
+  --seework: #c0a1ff;
+  --on-seework: #240a57;
   --mark-arrow: #c0a1ff;
   --soft: #32264e;
   --signal: #ffc66b;
@@ -169,8 +169,8 @@
   --control-line: #786a94;
   --ink: #1f1235;
   --muted: #574a70;
-  --oluza: #6d28d9;
-  --on-oluza: #ffffff;
+  --seework: #6d28d9;
+  --on-seework: #ffffff;
   --mark-arrow: #6d28d9;
   --soft: #ece4fb;
   --signal: #8a4e00;
@@ -245,9 +245,9 @@
 :root[data-design="artk4"][data-skin="seework"] {
   --chat-bubble: #5b2bb5;
   --chat-bubble-ink: #ffffff;
-  --chat-send: var(--oluza);
-  --chat-send-ink: var(--on-oluza);
-  --chat-focus: var(--oluza);
+  --chat-send: var(--seework);
+  --chat-send-ink: var(--on-seework);
+  --chat-focus: var(--seework);
 }
 :root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer { --run-gap: #3b2a66; --run-1: #c0a1ff; --run-2: #ff8fc7; --run-3: #ffc66b; }
 :root[data-design="artk4"][data-skin="seework"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #dccbfb; --run-1: #6d28d9; --run-2: #e0559f; --run-3: #f0a83c; }
@@ -260,8 +260,8 @@
   background: var(--soft);
 }
 :root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] [role="tablist"] > [role="tab"][aria-selected="true"] {
-  background: var(--oluza);
-  color: var(--on-oluza);
+  background: var(--seework);
+  color: var(--on-seework);
 }
 
 /* «متصل» أخضر: البنفسجي لون الإطار نفسه، فما ينشاف عليه */

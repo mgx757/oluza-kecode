@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { MAX_MERGE_NOTES, notesPrompt, parseNotes, readMergeNotes } from "../src/mergeNotes.js";
 import { addMemory, memoryScope, readMemory } from "../src/projectMemory.js";
@@ -43,9 +43,9 @@ describe("بعد دمج فعلي عبر الخادم", () => {
     expect(cond()).toBe(true);
   }
   beforeEach(async () => {
-    dirs = ["data", "proj", "log"].map((n) => mkdtempSync(path.join(os.tmpdir(), `kecode-notes-${n}-`)));
+    dirs = ["data", "proj", "log"].map((n) => mkdtempSync(path.join(os.tmpdir(), `seework-notes-${n}-`)));
     proj = dirs[1]!;
-    process.env.KECODE_DATA_DIR = dirs[0];
+    process.env.SEEWORK_DATA_DIR = dirs[0];
     setLogger(new Logger({ dir: dirs[2]!, level: "debug", console: false }));
     git("init", "-q", "-b", "main");
     for (const [k, v] of [["user.email", "t@example.com"], ["user.name", "t"], ["core.autocrlf", "false"]] as const) git("config", k, v);

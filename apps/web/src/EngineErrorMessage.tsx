@@ -1,7 +1,7 @@
-import { classifyEngineError, ENGINES, type Engine, type EngineErrorKind } from "@kecode/shared";
+import { classifyEngineError, ENGINES, type Engine, type EngineErrorKind } from "@seework/shared";
 import { OnceButton } from "./TurnStatus";
 import { composerText as tx } from "./composerLocale";
-import { openSettings } from "./settingsNav";
+import { openAgents } from "./settingsNav";
 import { askInAppLogin, canLoginInApp } from "./engineSetupStore";
 
 const messages = {
@@ -70,12 +70,12 @@ const messages = {
     "The engine stopped unexpectedly. Send a new message to restart it.",
   ],
   policy_blocked: [
-    "أوقف Kecode العملية لأن المحرّك لم يستوفِ ضوابط الأمان المطلوبة.",
-    "Kecode stopped the operation because the engine did not meet the required security constraints.",
+    "أوقف SeeWork العملية لأن المحرّك لم يستوفِ ضوابط الأمان المطلوبة.",
+    "SeeWork stopped the operation because the engine did not meet the required security constraints.",
   ],
   subagent_blocked: [
-    "أوقف Kecode طلب الوكيل الفرعي لأن حدود صلاحياته غير متحققة.",
-    "Kecode blocked the subagent request because its permission boundaries could not be verified.",
+    "أوقف SeeWork طلب الوكيل الفرعي لأن حدود صلاحياته غير متحققة.",
+    "SeeWork blocked the subagent request because its permission boundaries could not be verified.",
   ],
   plan_policy_blocked: [
     "تعذّر تشغيل المحرّك بالقيود المطلوبة لوضع التخطيط.",
@@ -108,10 +108,10 @@ const SETUP_KINDS: Partial<Record<EngineErrorKind, (name: string) => [string, st
   startup_failed: (n) => [`تعذّر تشغيل ${n}. افتح الإعداد وأعد الفحص.`, `${n} couldn’t start. Open setup and check again.`],
 };
 
-/** Claude وCodex يسجّلون الدخول من داخل Kecode: الزر يفتح نفس تأكيد تسجيل الدخول، بدل الإعداد وأمر الطرفية */
+/** Claude وCodex يسجّلون الدخول من داخل SeeWork: الزر يفتح نفس تأكيد تسجيل الدخول، بدل الإعداد وأمر الطرفية */
 const SIGN_IN_KINDS: Partial<Record<EngineErrorKind, (name: string) => [string, string]>> = {
-  authentication_required: (n) => [`${n} يحتاج تسجيل دخول. سجّل الدخول من داخل Kecode، وبعدها أرسل رسالتك من جديد.`, `${n} needs you to sign in. Sign in from Kecode, then send your message again.`],
-  invalid_credentials: (n) => [`تعذّرت مصادقة ${n}. سجّل الدخول من جديد من داخل Kecode.`, `${n} couldn’t authenticate. Sign in again from Kecode.`],
+  authentication_required: (n) => [`${n} يحتاج تسجيل دخول. سجّل الدخول من داخل SeeWork، وبعدها أرسل رسالتك من جديد.`, `${n} needs you to sign in. Sign in from SeeWork, then send your message again.`],
+  invalid_credentials: (n) => [`تعذّرت مصادقة ${n}. سجّل الدخول من جديد من داخل SeeWork.`, `${n} couldn’t authenticate. Sign in again from SeeWork.`],
 };
 
 export function EngineErrorMessage({ message = "", kind, code, engine, context, inSettings, onRetry }: {
@@ -141,7 +141,7 @@ export function EngineErrorMessage({ message = "", kind, code, engine, context, 
         </button>
       )}
       {setup && (
-        <button type="button" className="engine-setup" onClick={() => openSettings("set-eng")}>
+        <button type="button" className="engine-setup" onClick={() => openAgents()}>
           {tx("إعداد", "Set up")}
         </button>
       )}

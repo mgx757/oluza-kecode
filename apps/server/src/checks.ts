@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MAX_CHECK_COMMANDS, type ChecksConfig, type HistoryEvent } from "@kecode/shared";
+import { MAX_CHECK_COMMANDS, type ChecksConfig, type HistoryEvent } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 
 /**

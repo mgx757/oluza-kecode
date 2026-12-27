@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { AUTO_COMPACT_RANGE, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, type Preferences } from "@kecode/shared";
+import { AUTO_COMPACT_RANGE, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, type Preferences } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -19,7 +19,7 @@ function validValue<K extends keyof Preferences>(key: K, value: unknown): value 
   return typeof value === "boolean";
 }
 
-/** إعدادات Kecode العامة (preferences.json في مجلد البيانات). ملف تالف أو ناقص = الافتراضي */
+/** إعدادات SeeWork العامة (preferences.json في مجلد البيانات). ملف تالف أو ناقص = الافتراضي */
 export class PreferencesStore {
   private prefs: Preferences;
   private listeners = new Set<(prefs: Preferences) => void>();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type HistoryEvent } from "@kecode/shared";
+import { emptyUsage, type HistoryEvent } from "@seework/shared";
 import { buildHandoff, clipText, EXECUTE_PLAN_PREFIX } from "../src/handoff.js";
 
 const sid = "s1";
@@ -37,8 +37,8 @@ describe("buildHandoff", () => {
       done(),
     ];
     const h = buildHandoff({ events }, opts)!;
-    expect(h.text.startsWith('<kecode_handoff from="codex" to="grok">')).toBe(true);
-    expect(h.text.endsWith("</kecode_handoff>")).toBe(true);
+    expect(h.text.startsWith('<seework_handoff from="codex" to="grok">')).toBe(true);
+    expect(h.text.endsWith("</seework_handoff>")).toBe(true);
     expect(h.text).toContain("Do not re-run the commands");
     expect(h.text).toContain("The files on disk are the source of truth");
     const order = ["## Original task", "أضف صفحة تسجيل الدخول", "## Latest plan (approved)", "1. صلّح الاختبارات", "## File changes", "## Commands run", "## Conversation", "### Turn 1", "### Turn 2"];

@@ -1,4 +1,4 @@
-import type { Engine, EngineCommand, ModelChoice, PlanLimit, ReasoningEffort } from "@kecode/shared";
+import type { Engine, EngineCommand, ModelChoice, PlanLimit, ReasoningEffort } from "@seework/shared";
 import type { ScopedLogger } from "../log.js";
 import type { HookDef } from "../projectHooks.js";
 
@@ -200,8 +200,8 @@ export interface EngineStartOptions {
    */
   projectTrusted?: () => boolean;
   /**
-   * ذاكرة المشروع من Kecode (projectMemory.ts): نص جاهز ينضاف لتعليمات المحرّك عند تشغيل جلسة؛ "" = ما فيه.
-   * من مجلد بيانات Kecode (مو من المستودع)، فما يحتاج قرار الثقة
+   * ذاكرة المشروع من SeeWork (projectMemory.ts): نص جاهز ينضاف لتعليمات المحرّك عند تشغيل جلسة؛ "" = ما فيه.
+   * من مجلد بيانات SeeWork (مو من المستودع)، فما يحتاج قرار الثقة
    */
   memory?: () => string;
   /**
@@ -210,11 +210,11 @@ export interface EngineStartOptions {
    */
   handoff?: () => string;
   /**
-   * أدوات Kecode للوكيل (خادم MCP اسمه kecode): delegate وrun_checks وupdate_plan وأدوات العمليات. تُستدعى عند كل تشغيل
+   * أدوات SeeWork للوكيل (خادم MCP اسمه seework): delegate وrun_checks وupdate_plan وأدوات العمليات. تُستدعى عند كل تشغيل
    * لعملية المحرّك (الإعداد العام يطبّق من التشغيل الجاي). null أو غيابها = بدون الخادم.
    * وضع التخطيط ما يعرضها أبداً (القراءة فقط)، والوكيل الفرعي ما ياخذها (عمق واحد)
    */
-  kecodeTools?: () => KecodeTools | null;
+  seeworkTools?: () => SeeWorkTools | null;
   /** خوادم MCP اللي أضافها المستخدم (mcpServers.ts)؛ مو في التخطيط. Claude وCodex بس */
   mcpServers?: () => McpLaunch[];
   /**
@@ -227,51 +227,51 @@ export interface EngineStartOptions {
 }
 
 /** مخطط مدخلات أداة (JSON Schema): كائن بخصائص بسيطة (نص، رقم، منطقي، قائمة، enum) */
-export interface KecodeToolSchema {
+export interface SeeWorkToolSchema {
   type: "object";
-  properties: Record<string, KecodeToolProp>;
+  properties: Record<string, SeeWorkToolProp>;
   required?: readonly string[];
   additionalProperties: false;
 }
-export type KecodeToolProp =
+export type SeeWorkToolProp =
   | { type: "string"; description: string; enum?: readonly string[] }
   | { type: "number"; description: string }
   | { type: "integer"; description: string }
   | { type: "boolean"; description: string }
-  | { type: "array"; description: string; items: KecodeToolProp }
-  | { type: "object"; description: string; properties: Record<string, KecodeToolProp>; required: readonly string[]; additionalProperties: false };
+  | { type: "array"; description: string; items: SeeWorkToolProp }
+  | { type: "object"; description: string; properties: Record<string, SeeWorkToolProp>; required: readonly string[]; additionalProperties: false };
 
-/** أداة من أدوات Kecode كما تنعرض للنموذج */
+/** أداة من أدوات SeeWork كما تنعرض للنموذج */
 /** نتيجة أداة: نص، وصور اختيارية (base64، مثل لقطة preview_screenshot) */
-export interface KecodeToolResult {
+export interface SeeWorkToolResult {
   text: string;
   isError: boolean;
   images?: { data: string; mimeType: "image/png" | "image/jpeg" }[];
 }
 
-export interface KecodeToolSpec {
-  /** اسمها داخل خادم kecode (عند Claude: mcp__kecode__<name>) */
+export interface SeeWorkToolSpec {
+  /** اسمها داخل خادم seework (عند Claude: mcp__seework__<name>) */
   name: string;
   description: string;
-  inputSchema: KecodeToolSchema;
+  inputSchema: SeeWorkToolSchema;
 }
 
 /**
- * أدوات Kecode كما يعرضها المحوّل لوكيله: خادم MCP اسمه kecode. كل استدعاء يتنفّذ في Kecode نفسه، وأي شي يحتاج موافقة
+ * أدوات SeeWork كما يعرضها المحوّل لوكيله: خادم MCP اسمه seework. كل استدعاء يتنفّذ في SeeWork نفسه، وأي شي يحتاج موافقة
  * (تفويض، تشغيل أمر) يطلع بطاقته من الجلسة، فالمحوّل يسمح للأداة تلقائياً بدون بطاقة ثانية
  */
 /** خادم MCP جاهز للتشغيل، ومعه مفاتيحه: ما ينكتب في السجل */
 export type McpLaunch = { name: string } & ({ url: string; headers: Record<string, string> } | { command: string; args: string[]; env: Record<string, string> });
 
-export interface KecodeTools {
-  tools: KecodeToolSpec[];
+export interface SeeWorkTools {
+  tools: SeeWorkToolSpec[];
   /** ينفّذ الأداة ويرجع النص للوكيل؛ ما يرمي. signal = الوكيل ترك الانتظار أو انقطع */
-  call(name: string, args: unknown, signal: AbortSignal): Promise<KecodeToolResult>;
+  call(name: string, args: unknown, signal: AbortSignal): Promise<SeeWorkToolResult>;
   /** خادم MCP محلي (stdio) للمحرّكات اللي تشغّل خوادمها بنفسها (Codex ووكلاء ACP)؛ null = ما يتوفر */
   stdio?(): DelegateStdio | null;
 }
 
-/** أمر تشغيل خادم MCP المحلي (kecode-mcp.mjs) ومتغيّراته: العنوان والرمز بس */
+/** أمر تشغيل خادم MCP المحلي (seework-mcp.mjs) ومتغيّراته: العنوان والرمز بس */
 export interface DelegateStdio {
   command: string;
   args: string[];
@@ -288,7 +288,7 @@ export interface ProjectLaunch {
   mcpServers: Record<string, Record<string, unknown>>;
   /** hooks المشروع الموافَق عليها (projectHooks.ts) */
   hooks?: HookDef[];
-  /** CLAUDE.md اللي يحمّلها Claude بنفسه مع "project": نستبعدها لأن Kecode يقرأ CLAUDE.md بنفسه */
+  /** CLAUDE.md اللي يحمّلها Claude بنفسه مع "project": نستبعدها لأن SeeWork يقرأ CLAUDE.md بنفسه */
   claudeMdExcludes: string[];
 }
 
@@ -353,7 +353,7 @@ export interface EngineAdapter {
    * وتستأنف نفس المحادثة. الجلسة ما تناديها والدور شغّال
    */
   restart?(): Promise<void>;
-  /** تغيّر مفتاح المحرّك المحفوظ في Kecode */
+  /** تغيّر مفتاح المحرّك المحفوظ في SeeWork */
   credentialsChanged?(): Promise<void>;
   /** حدود خطة الاشتراك (null = ما تنطبق، مثل مفتاح API). غير موجودة = المحرّك ما يعطيها */
   planUsage?(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null>;

@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { APP_PAGES, AUTO_COMPACT_RANGE, ENGINES, type AppControlAction, type AppPage, type ApprovalMode, type Engine, type HistoryEvent, type Preferences } from "@kecode/shared";
+import { APP_PAGES, AUTO_COMPACT_RANGE, ENGINES, type AppControlAction, type AppPage, type ApprovalMode, type Engine, type HistoryEvent, type Preferences } from "@seework/shared";
 import { chatTitle } from "./agentChats.js";
 import { userDataDir } from "./datadir.js";
-import type { KecodeToolResult, KecodeToolSpec } from "./engines/types.js";
-import { projectDir, projectRows, type ProjectRow } from "./kecodeProjectTools.js";
+import type { SeeWorkToolResult, SeeWorkToolSpec } from "./engines/types.js";
+import { projectDir, projectRows, type ProjectRow } from "./seeworkProjectTools.js";
 import { redactSecrets } from "./log.js";
 import { memoryScope } from "./projectMemory.js";
 import { deleteSchedule, publicSchedules, readSchedules, saveSchedule } from "./schedules.js";
@@ -14,13 +14,13 @@ import { boardOf, generalBoard, isGeneral, type Board } from "./taskBoards.js";
 import { deleteTask, readTasks, taskSessions, TasksError, updateTask } from "./tasks.js";
 
 /**
- * kecode_app: الوكيل يدير تطبيق Kecode نفسه لما يطلب المستخدم (الإعداد agentApp): المهام والمواعيد والمشاريع والمحادثات
+ * seework_app: الوكيل يدير تطبيق SeeWork نفسه لما يطلب المستخدم (الإعداد agentApp): المهام والمواعيد والمشاريع والمحادثات
  * والصفحات وإعدادات بسيطة. أداة وحدة بإجراءات، عشان ما تكبر قائمة الأدوات في كل محادثة.
  * - الحذف ببطاقة دايماً، حتى في الوصول الكامل: ما يرجع، والطلب ممكن يكون مدسوس في ملف أو صفحة.
  * - اللي يبدأ شغل (مهمة أو محادثة) أو ينشئ مجلد يمشي مع وضع الموافقات، وصلاحيات المحادثة الجديدة ما تتعدّى هذي المحادثة.
  * - ممنوع من هنا: الصلاحيات ووضع الموافقات، والمفاتيح والدخول، والوصول البعيد، وإعدادات الأدوات نفسها.
  */
-export const APP_TOOL = "kecode_app";
+export const APP_TOOL = "seework_app";
 
 export interface AppDeps {
   /** تطبّقه النوافذ المفتوحة. false = ما فيه نافذة مفتوحة */
@@ -47,11 +47,11 @@ const SETTINGS = ["theme", "output_style", "auto_compact", "auto_compact_at", "h
 const MAX_LISTED = 60;
 const MAX_NAME = 80;
 
-export const appToolSpec = (): KecodeToolSpec => ({
+export const appToolSpec = (): SeeWorkToolSpec => ({
   name: APP_TOOL,
   description: [
-    "Manage Kecode itself, the app the user is talking to you in: its tasks, schedules, projects, chats, pages and simple settings.",
-    "When the user asks to change, delete, finish, start, rename, pin, open or add something in the app (\"delete that task\", \"add my site as a project\", \"open the tasks page\", \"احذف المهمة\", \"ضيف مشروع\", \"غيّر اسم المحادثة\"), use this instead of saying you can't, and never edit Kecode's data files.",
+    "Manage SeeWork itself, the app the user is talking to you in: its tasks, schedules, projects, chats, pages and simple settings.",
+    "When the user asks to change, delete, finish, start, rename, pin, open or add something in the app (\"delete that task\", \"add my site as a project\", \"open the tasks page\", \"احذف المهمة\", \"ضيف مشروع\", \"غيّر اسم المحادثة\"), use this instead of saying you can't, and never edit SeeWork's data files.",
     "To add tasks use add_tasks, and for repeating ones schedule_task.",
     "Get ids first with list_tasks (tasks and schedules) or list_chats.",
     "Deleting always asks the user with a card; starting work may ask too. If the user declines, stop.",
@@ -79,8 +79,8 @@ export const appToolSpec = (): KecodeToolSpec => ({
   },
 });
 
-const ok = (text: string): KecodeToolResult => ({ text, isError: false });
-const fail = (text: string): KecodeToolResult => ({ text, isError: true });
+const ok = (text: string): SeeWorkToolResult => ({ text, isError: false });
+const fail = (text: string): SeeWorkToolResult => ({ text, isError: true });
 const str = (v: unknown) => (typeof v === "string" ? redactSecrets(v.trim()) : "");
 const oneLine = (v: unknown) => str(v).replace(/\s+/g, " ").slice(0, MAX_NAME);
 const same = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" }) === 0;
@@ -126,7 +126,7 @@ function allBoards(s: Session): Board[] {
 
 const shortId = (id: string) => id.slice(0, 8);
 
-function listTasks(s: Session, project: unknown): KecodeToolResult {
+function listTasks(s: Session, project: unknown): SeeWorkToolResult {
   const all = str(project).toLowerCase() === "all";
   const one = all ? null : pickBoard(s, project);
   if (typeof one === "string") return fail(one);
@@ -149,7 +149,7 @@ function listTasks(s: Session, project: unknown): KecodeToolResult {
       break;
     }
   }
-  return ok(lines.length ? lines.join("\n") : "There are no tasks or schedules in Kecode.");
+  return ok(lines.length ? lines.join("\n") : "There are no tasks or schedules in SeeWork.");
 }
 
 /** عنصر بمعرّفه (أو أوله) في أي لوحة؛ نص = السبب */
@@ -170,7 +170,7 @@ function findChat(s: Session, raw: unknown): Session | string {
   return found.length === 1 ? found[0]! : found.length ? "More than one chat matches; pass the whole id." : `There is no chat with the id ${want}. Use list_chats.`;
 }
 
-function listChats(s: Session, project: unknown): KecodeToolResult {
+function listChats(s: Session, project: unknown): SeeWorkToolResult {
   const want = str(project);
   const seen = new Set(allBoards(s).map((b) => b.scope));
   const all = s.siblings(s).filter((o) => !o.closed && seen.has(boardOf(o).scope)).sort((a, b) => b.lastActivity - a.lastActivity);
@@ -186,7 +186,7 @@ function listChats(s: Session, project: unknown): KecodeToolResult {
 }
 
 /** بطاقة موافقة. always = تطلع حتى في الوصول الكامل */
-async function ask(s: Session, input: Record<string, unknown>, signal: AbortSignal, always: boolean): Promise<KecodeToolResult | null> {
+async function ask(s: Session, input: Record<string, unknown>, signal: AbortSignal, always: boolean): Promise<SeeWorkToolResult | null> {
   const d = await askApproval(s, { kind: "tool", tool: APP_TOOL, input, signal, ...(always ? { always: true as const } : {}) }, {
     engine: s.engine,
     planning: () => s.planning,
@@ -196,7 +196,7 @@ async function ask(s: Session, input: Record<string, unknown>, signal: AbortSign
   return d.approved ? null : fail(`The user declined, so nothing changed.${d.reason ? ` Reason: ${d.reason}` : ""}`);
 }
 
-export async function appTool(s: Session, a: Record<string, unknown>, signal: AbortSignal): Promise<KecodeToolResult> {
+export async function appTool(s: Session, a: Record<string, unknown>, signal: AbortSignal): Promise<SeeWorkToolResult> {
   const deps = s.delegationDeps;
   const app = deps?.app;
   if (!app) return fail("Managing the app is not available here.");
@@ -208,7 +208,7 @@ export async function appTool(s: Session, a: Record<string, unknown>, signal: Ab
   if (s.schedule && !s.schedule.replied) return fail("This chat was started by a schedule and the user has not written in it, so it can't change the app. Say in your reply what you suggest.");
   s.log.info("الوكيل يدير التطبيق", { data: { action } });
   const changed = (b: Board) => deps.tasksChanged?.(b, s);
-  const inWindow = (act: AppControlAction, done: string) => (app.window(act) ? ok(done) : fail("Kecode's window is not open, so this could not be applied. Ask the user to open it."));
+  const inWindow = (act: AppControlAction, done: string) => (app.window(act) ? ok(done) : fail("SeeWork's window is not open, so this could not be applied. Ask the user to open it."));
   // صلاحيات اللي يبدأ من هنا ما تتعدّى هذي المحادثة، وما تكون وصول كامل
   const approvalMode: ApprovalMode = s.approvalMode === "ask" ? "ask" : "partial";
   const engine = (str(a.engine) || s.engine) as Engine;
@@ -271,9 +271,9 @@ export async function appTool(s: Session, a: Record<string, unknown>, signal: Ab
         const dir = path.resolve(folder);
         if (path.parse(dir).root === dir) return fail("A whole drive can't be a project. Pick a folder inside it.");
         const rel = path.relative(userDataDir(), dir);
-        if (!rel.startsWith("..") && !path.isAbsolute(rel)) return fail("That folder holds Kecode's own data, so it can't be a project.");
+        if (!rel.startsWith("..") && !path.isAbsolute(rel)) return fail("That folder holds SeeWork's own data, so it can't be a project.");
         const known = projectRows(s.siblings(s), s).find((r) => r.scope === memoryScope(dir));
-        if (known) return ok(`"${known.name}" is already a project in Kecode (${known.dir}).`);
+        if (known) return ok(`"${known.name}" is already a project in SeeWork (${known.dir}).`);
         const isNew = !existsSync(dir);
         if (!isNew && !statSync(dir).isDirectory()) return fail("That path is a file, not a folder.");
         const no = await ask(s, { action, name: path.basename(dir), folder: dir, create: isNew }, signal, false);
@@ -292,7 +292,7 @@ export async function appTool(s: Session, a: Record<string, unknown>, signal: Ab
         if (action === "rename_project") {
           const name = oneLine(a.name);
           if (!name) return fail("name is required.");
-          return inWindow({ kind: "project", dir: p.dir, name }, `Renamed the project to "${name}" in Kecode. The folder keeps its name.`);
+          return inWindow({ kind: "project", dir: p.dir, name }, `Renamed the project to "${name}" in SeeWork. The folder keeps its name.`);
         }
         if (action === "remove_project") {
           const chats = s.siblings(s).filter((o) => !o.closed && boardOf(o).scope === p.scope).map((o) => o.id);
@@ -348,7 +348,7 @@ export async function appTool(s: Session, a: Record<string, unknown>, signal: Ab
   }
 }
 
-function changeSetting(app: AppDeps, inWindow: (act: AppControlAction, done: string) => KecodeToolResult, setting: string, value: string): KecodeToolResult {
+function changeSetting(app: AppDeps, inWindow: (act: AppControlAction, done: string) => SeeWorkToolResult, setting: string, value: string): SeeWorkToolResult {
   const flag = value === "on" || value === "true" ? true : value === "off" || value === "false" ? false : undefined;
   const set = <K extends keyof Preferences>(key: K, v: Preferences[K]) => {
     app.setPreference(key, v);

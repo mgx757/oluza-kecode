@@ -1,10 +1,11 @@
 import { useSeework } from "./seework/ui";
 import { Ms } from "./seework/Ms";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, REMOTE_LIMITS, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, REMOTE_LIMITS, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@seework/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
-import { buildMenu, menuKeyAction, menuQuery, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
+import { buildMenu, menuKeyAction, menuQuery, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage, type SeeWorkCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
+import { isShortcut, shortcutLabel } from "./shortcuts";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
 import { EngineModelPicker } from "./EngineModelPicker";
@@ -111,8 +112,8 @@ export function Composer(props: {
   commands?: EngineCommand[];
   /** يجيب القائمة من المحرّك (يشغّله لو ما اشتغل)؛ يُرفض لو تعذّر */
   loadCommands: () => Promise<EngineCommand[]>;
-  /** أمر ينفّذه Kecode بنفسه (غير /model اللي يتنفّذ هنا) */
-  onKecodeCommand: (name: Exclude<KecodeCommandName, "model">) => void;
+  /** أمر ينفّذه SeeWork بنفسه (غير /model اللي يتنفّذ هنا) */
+  onSeeWorkCommand: (name: Exclude<SeeWorkCommandName, "model">) => void;
   /** وضع الموافقات للجلسة (بدونه ما تظهر الحبة) */
   approvalMode?: ApprovalMode;
   planMode?: boolean;
@@ -147,7 +148,7 @@ export function Composer(props: {
     if (!projectsOpen) {
       let hidden: Record<string, string[]> = {};
       try {
-        const value: unknown = JSON.parse(lsGet("kecode.hiddenProjects") ?? "{}");
+        const value: unknown = JSON.parse(lsGet("seework.hiddenProjects") ?? "{}");
         if (value && typeof value === "object" && !Array.isArray(value)) hidden = value as Record<string, string[]>;
       } catch {
         // Ignore a damaged preference.
@@ -237,20 +238,20 @@ export function Composer(props: {
   }, [cmdOpen, props.planMode, props.engine]); // eslint-disable-line react-hooks/exhaustive-deps
   useDismiss(composerRef, cmdOpen, closeCommands);
 
-  /** أمر Kecode: /model يفتح اختيار النموذج (أو «قريباً»)، والباقي ينفّذه الأب */
-  const runKecode = (name: KecodeCommandName) => {
-    if (name !== "model") return props.onKecodeCommand(name as Exclude<KecodeCommandName, "model">);
+  /** أمر SeeWork: /model يفتح اختيار النموذج (أو «قريباً»)، والباقي ينفّذه الأب */
+  const runSeeWork = (name: SeeWorkCommandName) => {
+    if (name !== "model") return props.onSeeWorkCommand(name as Exclude<SeeWorkCommandName, "model">);
     if (!modelSupported) return setNotice(tx("قريباً: اختيار النموذج لـ " + engineLabel, `Coming soon: model choice for ${engineLabel}`));
     setModelOpen(true);
   };
 
   const choose = (c: MenuCommand) => {
     closeCommands();
-    if (c.group === "kecode") {
+    if (c.group === "seework") {
       setText("");
       setNotice(null);
       inputRef.current?.focus();
-      return runKecode(c.name as KecodeCommandName);
+      return runSeeWork(c.name as SeeWorkCommandName);
     }
     // فيه argument-hint: نكتبه في المربع ونخلي المستخدم يكمّل، وغير كذا نرسله مباشرة
     if (takesArgs(c)) {
@@ -316,7 +317,7 @@ export function Composer(props: {
     }
     setSending(true);
     try {
-      // /أمر: Kecode ينفّذه، أو يروح للمحرّك لو هو في قائمته، وغير كذا (أوامر الطرفية مثل /config) ما ينرسل
+      // /أمر: SeeWork ينفّذه، أو يروح للمحرّك لو هو في قائمته، وغير كذا (أوامر الطرفية مثل /config) ما ينرسل
       let route = routeSlash(raw, props.commands);
       if (route.kind === "need-list") {
         try {
@@ -325,10 +326,10 @@ export function Composer(props: {
           return setNotice({ message: (err as Error).message, context: tx("تعذّر تحميل قائمة الأوامر.", "Couldn’t load the command list.") });
         }
       }
-      if (route.kind === "kecode") {
+      if (route.kind === "seework") {
         setText("");
         setNotice(null);
-        return runKecode(route.name);
+        return runSeeWork(route.name);
       }
       if (route.kind === "blocked") return flash(terminalOnly);
       if (queueing && !(files.length && props.onQueueFiles)) {
@@ -507,7 +508,12 @@ export function Composer(props: {
             aria-activedescendant={cmdOpen && cmdItems.length ? commandOptionId(cmdId, cmdActive) : undefined}
             onKeyDown={(e) => {
               if (cmdOpen) handleCommandKeys(e);
-              if (!e.defaultPrevented && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              if (e.defaultPrevented || e.nativeEvent.isComposing) return;
+              if (isShortcut(e, "newLine")) {
+                e.preventDefault();
+                // نفس كتابة سطر جديد: يبقى في سجل التراجع
+                document.execCommand("insertText", false, "\n");
+              } else if (isShortcut(e, "send")) {
                 e.preventDefault();
                 void submit();
               }
@@ -566,13 +572,13 @@ export function Composer(props: {
             void voice.toggle();
           }}>{sw ? <Ms n="mic" className="text-[17px]" /> : <IconMic size={17} />}</button>}
           {showStop && queueing && (text.trim() || files.length > 0) && (
-            <button type="button" className="composer-submit send queue" title={tx("إرسال (Enter): تنتظر دورها، وتوصل للوكيل بعد ما يخلص", "Send (Enter): waits its turn and reaches the agent when it finishes")} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
+            <button type="button" className="composer-submit send queue" title={`${tx("إرسال", "Send")} (${shortcutLabel("send")}): ${tx("تنتظر دورها، وتوصل للوكيل بعد ما يخلص", "waits its turn and reaches the agent when it finishes")}`} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
           )}
           {/* SeeWork: زر واحد مثل التصميم؛ وقت الدور مع نص مكتوب ينعرض الإرسال بس، والإيقاف يرجع لما ينمسح النص */}
           {sw && showStop && queueing && (text.trim() || files.length > 0) ? null : showStop ? (
             <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}>{sw ? <Ms n="stop" className="text-[15px]" /> : <IconStop size={16} />}</button>
           ) : (
-            <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال (Enter)", "Offline: sent once the connection is back (Enter)") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
+            <button type="button" className="composer-submit send" title={`${props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال", "Offline: sent once the connection is back") : queueing ? tx("أضف للانتظار", "Queue") : tx("إرسال", "Send")} (${shortcutLabel("send")})`} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
           )}
         </div>
         {sw && selectedProject !== null && (

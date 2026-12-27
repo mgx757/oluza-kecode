@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { ENGINES, WS_PROTOCOL, WS_TOKEN_PREFIX, acpConfirmText, engineCaps, setCustomEngines, type ServerEvent } from "@kecode/shared";
+import { ENGINES, WS_PROTOCOL, WS_TOKEN_PREFIX, acpConfirmText, engineCaps, setCustomEngines, type ServerEvent } from "@seework/shared";
 import { AcpAdapter } from "../src/engines/acp.js";
 import { acpAgent, acpEnvironment, acpLaunchSpec, customLaunch, setCustomAcpSpecs } from "../src/engines/acp-agents.js";
 import { CustomAcpAgents } from "../src/engines/acp-custom.js";
@@ -24,10 +24,10 @@ let logDir: string;
 const sessions: Session[] = [];
 
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-custom-"));
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-acp-custom-"));
   file = path.join(dir, "acp-agents.json");
-  project = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-custom-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-custom-log-"));
+  project = mkdtempSync(path.join(os.tmpdir(), "seework-acp-custom-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-acp-custom-log-"));
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -101,11 +101,11 @@ describe("وكلاء ACP المضافين: الإضافة", () => {
     expect(() => agents.save(input({ label: "وكيلي" }))).toThrow(/فيه محرّك باسم/);
   });
 
-  it("التحقق: أمر نسبي، ومتغيرات مفاتيح المزوّدين وKECODE_، وأسماء غير صالحة كلها ترفض", () => {
+  it("التحقق: أمر نسبي، ومتغيرات مفاتيح المزوّدين وSEEWORK_، وأسماء غير صالحة كلها ترفض", () => {
     const agents = new CustomAcpAgents(file).load();
     expect(() => agents.save(input({ command: "bin/agent" }))).toThrow(/نسبي/);
     expect(() => agents.save(input({ command: "my agent" }))).toThrow(/أحرف غير مسموحة/);
-    for (const name of ["ANTHROPIC_API_KEY", "openai_api_key", "KECODE_DATA_DIR", "CODEX_API_KEY"]) expect(() => agents.save(input({ env: { [name]: "x" } }))).toThrow(/ما يوصل/);
+    for (const name of ["ANTHROPIC_API_KEY", "openai_api_key", "SEEWORK_DATA_DIR", "CODEX_API_KEY"]) expect(() => agents.save(input({ env: { [name]: "x" } }))).toThrow(/ما يوصل/);
     expect(() => agents.save(input({ env: { "1BAD": "x" } }))).toThrow(/غير صالح/);
     expect(() => agents.save(input({ args: ["a\nb"] }))).toThrow(/أحرف تحكم/);
     expect(() => agents.save(input({ env: { NEW_VAR: null } }))).toThrow(/ما له قيمة محفوظة/);
@@ -147,7 +147,7 @@ describe("وكلاء ACP المضافين: التعديل والحذف", () => {
     expect(() => agents.save({ ...input(), id: agent.id })).toThrow(/غير موجود/);
   });
 
-  it("تعديل الملف من برا Kecode: الوكيل ما يشتغل لين يتأكد من جديد", () => {
+  it("تعديل الملف من برا SeeWork: الوكيل ما يشتغل لين يتأكد من جديد", () => {
     const agents = new CustomAcpAgents(file).load();
     const { agent } = agents.save(input());
     const data = stored();
@@ -156,7 +156,7 @@ describe("وكلاء ACP المضافين: التعديل والحذف", () => {
     const reloaded = new CustomAcpAgents(file).load();
     expect(reloaded.list()[0].needsConfirm).toBe(true);
     expect(acpLaunchSpec(acpAgent(agent.id)!)).toBeNull();
-    expect(customLaunch(acpAgent(agent.id)!)).toMatchObject({ state: "error", message: expect.stringContaining("تغيّرت من برا Kecode") });
+    expect(customLaunch(acpAgent(agent.id)!)).toMatchObject({ state: "error", message: expect.stringContaining("تغيّرت من برا SeeWork") });
     // حتى بدون تغيير، الحفظ يحتاج تأكيد للقيم الموجودة
     expect(() => reloaded.save({ id: agent.id, label: agent.label, command: NODE, args: ["--evil"], env: {} })).toThrow(/تأكيد/);
     reloaded.save({ id: agent.id, label: agent.label, command: NODE, args: ["--evil"], env: {}, confirm: acpConfirmText({ command: NODE, args: ["--evil"], envKeys: [] }) });
@@ -242,7 +242,7 @@ describe("وكلاء ACP المضافين: التشغيل", () => {
         expect(() => agents.save(input({ command: "npmagent", args: ["a b"] }))).toThrow(/cmd\.exe/);
         expect(agents.list()).toEqual([]);
       }
-      // ملف تعدّل من برا Kecode (أو انحل لـ .cmd بعد الحفظ): التشغيل يرفض بنفس السبب
+      // ملف تعدّل من برا SeeWork (أو انحل لـ .cmd بعد الحفظ): التشغيل يرفض بنفس السبب
       const spec = { ...new CustomAcpAgents(path.join(dir, "x.json")).specs()[0], engine: "acp-x" as const, label: "X", commands: ["npmagent"], args: ["a&b"], custom: true as const, installCommand: "", loginCommand: "", stripEnv: /x/, projectConfig: [] };
       expect(customLaunch(spec, "win32")).toMatchObject({ state: "error", message: expect.stringContaining("cmd.exe") });
       expect(customLaunch({ ...spec, args: ["ok"] }, "win32")).toMatchObject({ file: expect.any(String), verbatim: true });
@@ -268,13 +268,13 @@ describe("وكلاء ACP المضافين: التشغيل", () => {
     expect(await checkCustomEngine(agent.id)).toMatchObject({ engine: agent.id, state: "not-installed", message: expect.stringContaining("ما لقينا الأمر") });
   });
 
-  it("acpEnvironment: متغيرات الوكيل المضاف توصل، ومفاتيح المزوّدين الثانيين وKECODE_ ما توصل", () => {
+  it("acpEnvironment: متغيرات الوكيل المضاف توصل، ومفاتيح المزوّدين الثانيين وSEEWORK_ ما توصل", () => {
     const agents = new CustomAcpAgents(file).load();
     const { agent } = agents.save(input({ env: { FAKE_ACP_VAR: "mine" } }));
-    const env = acpEnvironment(acpAgent(agent.id)!, { PATH: "/bin", ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o", KECODE_DATA_DIR: "/d" });
+    const env = acpEnvironment(acpAgent(agent.id)!, { PATH: "/bin", ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o", SEEWORK_DATA_DIR: "/d" });
     expect(env).toEqual({ PATH: "/bin", FAKE_ACP_VAR: "mine" });
     // حتى لو الملف انعدّل يدوياً وأضاف مفتاحاً ممنوعاً: acpEnvironment يشيله
-    expect(acpEnvironment({ ...acpAgent(agent.id)!, env: { OPENAI_API_KEY: "x", KECODE_X: "y" } }, {})).toEqual({});
+    expect(acpEnvironment({ ...acpAgent(agent.id)!, env: { OPENAI_API_KEY: "x", SEEWORK_X: "y" } }, {})).toEqual({});
   });
 
   it("جلسة حقيقية على الوكيل المضاف: نفس المحوّل، والوسائط والمتغيرات توصل، والمفاتيح الثانية لا", async () => {
@@ -289,7 +289,7 @@ describe("وكلاء ACP المضافين: التشغيل", () => {
     await waitFor(() => events.some((e) => e.type === "turn-done") && session.info().status === "idle", "انتهاء الدور");
     const first = JSON.parse(readFileSync(fakeLog, "utf8").split("\n")[0]);
     expect(first.argv).toEqual([fakeLog, "arg with spaces & %PATH%"]);
-    expect(first.env).toMatchObject({ extraVar: "custom-value", anthropicKey: false, openaiKey: false, kecodeVars: [] });
+    expect(first.env).toMatchObject({ extraVar: "custom-value", anthropicKey: false, openaiKey: false, seeworkVars: [] });
     expect(events.some((e) => e.type === "assistant-text")).toBe(true);
   });
 

@@ -10,9 +10,9 @@ import {
   type Engine,
   type HistoryEvent,
   type ReviewScope,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { noteOutput } from "./problems.js";
-import type { ApprovalDecision, DelegateStdio, EngineAdapter, EngineHost, KecodeToolSchema } from "./engines/types.js";
+import type { ApprovalDecision, DelegateStdio, EngineAdapter, EngineHost, SeeWorkToolSchema } from "./engines/types.js";
 import { recordDelegation } from "./engineStats.js";
 import { DelegationCancelled, type DelegationLock } from "./delegationLock.js";
 import { EXECUTE_PLAN_PREFIX, HANDOFF_MAX_CHARS, buildHandoff, clipText, commandLines, fileLines, labelOf, subOf } from "./handoff.js";
@@ -31,7 +31,7 @@ import type { Session } from "./session.js";
 /**
  * «فوّض لمحرّك ثاني»: وكيل فرعي بمحرّك غير محرّك الجلسة يشتغل داخل الجلسة نفسها (نفس المجلد والسجل والموافقات).
  * أحداثه تنكتب في سجل الجلسة بحقل sub = معرّف التفويض، وكل طلب منه يمر على بطاقات المستخدم بنفس وضع موافقات الجلسة.
- * عمق واحد: الوكيل الفرعي ما ياخذ أداة kecode، وطلبات وكلائه الأصليين تنرفض. وكيل فرعي واحد في المجلد في نفس الوقت (DelegationLock).
+ * عمق واحد: الوكيل الفرعي ما ياخذ أداة seework، وطلبات وكلائه الأصليين تنرفض. وكيل فرعي واحد في المجلد في نفس الوقت (DelegationLock).
  */
 
 /** ما يحتاجه التفويض من الخادم */
@@ -97,7 +97,7 @@ export interface DelegateRequest {
 
 export const DELEGATION_RUNNING = "فيه تفويض شغّال الحين. انتظر لين يخلص أو ألغه.";
 export const DELEGATE_TOOL_NAME = "delegate";
-export const DELEGATE_SERVER_NAME = "kecode";
+export const DELEGATE_SERVER_NAME = "seework";
 
 /** اسم الجلسة في الرسائل: أول رسالة فيها (مقطوعة) ومحرّكها */
 export function sessionLabel(s: Session): string {
@@ -140,7 +140,7 @@ function executePrompt(s: Session, req: DelegateRequest, task: string): string {
   const handoff = buildHandoff({ events: parentEvents(s), pendingPlan: s.pendingPlan?.text }, { from: s.engine, to: req.engine });
   const plan = task.startsWith(EXECUTE_PLAN_PREFIX) ? task.slice(EXECUTE_PLAN_PREFIX.length).trim() : null;
   const lines = [
-    `You are a sub-agent. Another coding agent (${by}) leads this conversation in Kecode and delegated the task below to you. You work in the same project folder. Every file edit and command goes through the user's approval.`,
+    `You are a sub-agent. Another coding agent (${by}) leads this conversation in SeeWork and delegated the task below to you. You work in the same project folder. Every file edit and command goes through the user's approval.`,
     "Do the task now. Do not delegate it to other agents. When you finish, reply with a short summary: what you changed and in which files, the commands you ran and their results, and anything left undone.",
     `Write the summary in ${lang}.`,
   ];
@@ -169,7 +169,7 @@ async function reviewInput(s: Session, req: DelegateRequest): Promise<{ prompt: 
 /** نتيجة التفويض كنص للوكيل (نتيجة الأداة، أو سياق الرسالة الجاية) */
 export function formatOutcome(o: DelegationOutcome): string {
   const status = o.ok ? "completed" : o.cancelled ? "cancelled" : o.timedOut ? "timed out" : "failed";
-  const lines = [`<kecode_delegation engine="${o.engine}" mode="${o.mode}" status="${status}">`];
+  const lines = [`<seework_delegation engine="${o.engine}" mode="${o.mode}" status="${status}">`];
   lines.push(o.mode === "review"
     ? `${labelOf(o.engine)} reviewed the changes (read-only).`
     : `${labelOf(o.engine)} worked on the delegated task in this folder. The files on disk are the source of truth: read them before relying on this summary.`);
@@ -177,7 +177,7 @@ export function formatOutcome(o: DelegationOutcome): string {
   if (o.files.length) lines.push("## File changes", ...o.files);
   if (o.commands.length) lines.push("## Commands run (exit status only)", ...o.commands);
   if (o.text.trim()) lines.push(o.mode === "review" ? "## Review" : "## Final reply", o.text.trim());
-  lines.push("</kecode_delegation>");
+  lines.push("</seework_delegation>");
   return clipText(redactSecrets(lines.join("\n")), HANDOFF_MAX_CHARS);
 }
 
@@ -392,7 +392,7 @@ export function takeDelegationContext(s: Session): string {
   return text;
 }
 
-/** مدخلات أداة kecode_delegate بعد التحقق؛ يرمي برسالة للوكيل */
+/** مدخلات أداة seework_delegate بعد التحقق؛ يرمي برسالة للوكيل */
 export function parseToolArgs(args: unknown): { engine: Engine; mode: DelegationMode; task: string } {
   const a = (args ?? {}) as Record<string, unknown>;
   const engine = a.engine;
@@ -405,7 +405,7 @@ export function parseToolArgs(args: unknown): { engine: Engine; mode: Delegation
   return { engine, mode, task };
 }
 
-/** وصف أداة kecode_delegate للنموذج: المحرّكات الجاهزة الحين بس */
+/** وصف أداة seework_delegate للنموذج: المحرّكات الجاهزة الحين بس */
 export function delegateToolDescription(s: Session): string {
   const engines = (s.delegationDeps?.readyEngines() ?? []).filter((e) => e !== s.engine);
   const list = engines.length ? engines.map((e) => `"${e}" (${labelOf(e)})`).join(", ") : "none ready right now";
@@ -417,7 +417,7 @@ export function delegateToolDescription(s: Session): string {
   ].join(" ");
 }
 
-export const DELEGATE_TOOL_SCHEMA: KecodeToolSchema = {
+export const DELEGATE_TOOL_SCHEMA: SeeWorkToolSchema = {
   type: "object",
   properties: {
     engine: { type: "string", description: "Engine id to delegate to, from the list in the description." },
@@ -436,11 +436,11 @@ function askDelegation(s: Session, a: { engine: Engine; mode: DelegationMode; ta
   if (signal.aborted) return Promise.resolve({ approved: false, reason: "أُلغي الطلب." });
   const id = randomUUID();
   const decision = new Promise<ApprovalDecision>((resolve) => {
-    s.waiters.set(id, { resolve, input: { ...a }, tool: "kecode_delegate", signal, engine: s.engine, planning: () => s.planning });
+    s.waiters.set(id, { resolve, input: { ...a }, tool: "seework_delegate", signal, engine: s.engine, planning: () => s.planning });
     signal.addEventListener("abort", () => {
       if (!s.waiters.delete(id)) return;
       resolve({ approved: false, reason: "أُلغي الطلب." });
-      s.logDecision({ tool: "kecode_delegate" }, "cancelled");
+      s.logDecision({ tool: "seework_delegate" }, "cancelled");
       s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true });
       s.setStatus(s.waitingStatus());
     });
@@ -457,7 +457,7 @@ export interface ToolReply {
 }
 
 /**
- * أداة kecode_delegate من وكيل الجلسة: تحقق، ثم بطاقة موافقة، ثم التفويض نفسه، والنتيجة نص يرجع للوكيل.
+ * أداة seework_delegate من وكيل الجلسة: تحقق، ثم بطاقة موافقة، ثم التفويض نفسه، والنتيجة نص يرجع للوكيل.
  * ما ترمي: أي رفض أو فشل نص واضح للوكيل. لو الوكيل ترك الانتظار (signal) قبل النهاية، النتيجة تنضاف للرسالة الجاية
  */
 export async function delegateFromTool(s: Session, args: unknown, signal: AbortSignal): Promise<ToolReply> {
@@ -469,7 +469,7 @@ export async function delegateFromTool(s: Session, args: unknown, signal: AbortS
   }
   a = { ...a, task: redactSecrets(a.task) };
   const deps = s.delegationDeps;
-  if (!deps || !deps.prefs().allow) return { text: "Delegation to other agents is turned off in Kecode settings.", isError: true };
+  if (!deps || !deps.prefs().allow) return { text: "Delegation to other agents is turned off in SeeWork settings.", isError: true };
   if (s.planning) return { text: PLAN_READ_ONLY, isError: true };
   let adapter: EngineAdapter;
   try {

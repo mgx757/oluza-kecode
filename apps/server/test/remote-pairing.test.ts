@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { authMessage, pairingCode, REMOTE_LIMITS, toBase64Url, WS_DEVICE_PREFIX } from "@kecode/shared";
+import { authMessage, pairingCode, REMOTE_LIMITS, toBase64Url, WS_DEVICE_PREFIX } from "@seework/shared";
 import { ChallengeStore, parseDeviceKey, parseDeviceProof, verifyDeviceSignature } from "../src/remote/challenges.js";
 import { cleanName, DeviceStore } from "../src/remote/devices.js";
 import { PairingManager } from "../src/remote/pairing.js";
@@ -216,7 +216,7 @@ describe("التوقيع", () => {
 
 describe("DeviceStore", () => {
   it("يحفظ المفتاح العام بس، ويرجع بعد إعادة التحميل، والسحب يحذفه", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-devices-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-devices-"));
     const store = new DeviceStore(dir);
     const { spki } = await deviceKey();
     const d = store.add({ name: "جوالي", kind: "Android · Chrome", spki }, "100.64.0.2");
@@ -231,7 +231,7 @@ describe("DeviceStore", () => {
   });
 
   it("ملف تالف = بدون أجهزة", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-devices-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-devices-"));
     writeFileSync(path.join(dir, "devices.json"), "{not json");
     expect(new DeviceStore(dir).list()).toEqual([]);
   });

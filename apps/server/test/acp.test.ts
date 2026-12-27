@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { emptyUsage, engineCaps, type ApprovalMode, type ServerEvent } from "@kecode/shared";
+import { emptyUsage, engineCaps, type ApprovalMode, type ServerEvent } from "@seework/shared";
 import { AcpAdapter, acpCrash, acpNeedsLogin, acpUnsafeMode } from "../src/engines/acp.js";
 import { acpAgent, acpEnvironment, acpLaunchSpec, projectConfigNotice } from "../src/engines/acp-agents.js";
 import { editProposal, mcpTarget, permissionOutcome, safeModeFor, toCommands, toolLabel, toolSummary } from "../src/engines/acp-map.js";
@@ -21,9 +21,9 @@ let logDir: string;
 const sessions: Session[] = [];
 
 beforeEach(() => {
-  project = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-proj-"));
-  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-tmp-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-log-"));
+  project = mkdtempSync(path.join(os.tmpdir(), "seework-acp-proj-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "seework-acp-tmp-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-acp-log-"));
   writeFileSync(path.join(project, "a.txt"), "hello\nworld\n");
   writeFileSync(path.join(tmp, "outside.txt"), "secret\nline2\n");
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
@@ -82,7 +82,7 @@ describe("ACP: التشغيل والرد", () => {
     await t.idleAfterTurn(2);
     const texts = t.reqs("session/prompt").map((r) => r.params.prompt[0].text as string);
     expect(texts[0]).toBe("/review src");
-    expect(texts[1]).toContain("[Kecode project memory]");
+    expect(texts[1]).toContain("[SeeWork project memory]");
     expect(texts[1].endsWith("hello")).toBe(true);
   });
 
@@ -97,9 +97,9 @@ describe("ACP: التشغيل والرد", () => {
     expect(t.of("assistant-text").map((e) => e.text)).toEqual(["Hi there"]);
     expect(t.of("assistant-thinking").map((e) => e.text)).toEqual(["thinking..."]);
     expect(await t.adapter.commands()).toEqual([{ name: "review", description: "Review code" }]);
-    // مفاتيح المزوّدين الثانيين ومتغيرات Kecode ما توصل للوكيل
+    // مفاتيح المزوّدين الثانيين ومتغيرات SeeWork ما توصل للوكيل
     const start = t.fake().find((l) => l.env)!;
-    expect(start.env).toEqual({ kecodeVars: [], anthropicKey: false, openaiKey: false, extraVar: null });
+    expect(start.env).toEqual({ seeworkVars: [], anthropicKey: false, openaiKey: false, extraVar: null });
   });
 
   it("النماذج من إعدادات الجلسة، واختيار نموذج ومستوى تفكير ينطبق قبل الدور الجاي", async () => {
@@ -123,12 +123,12 @@ describe("ACP: الموافقات والملفات", () => {
     const t = setup();
     await t.session.send("edit");
     await waitFor(() => t.of("edit-request").length === 1, "بطاقة التعديل");
-    expect(t.of("edit-request")[0].edit).toMatchObject({ filePath: "a.txt", before: "hello\nworld\n", after: "hello\nkecode\n" });
+    expect(t.of("edit-request")[0].edit).toMatchObject({ filePath: "a.txt", before: "hello\nworld\n", after: "hello\nseework\n" });
     await t.session.approve(t.of("edit-request")[0].edit.id);
     await t.idleAfterTurn();
     expect(t.fake().find((l) => l.permission)!.permission.outcome).toEqual({ outcome: "selected", optionId: "yes" });
     expect(t.fake().find((l) => l.write)!.write.ok).toBe(true);
-    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nkecode\n");
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nseework\n");
     expect(t.of("edit-request")).toHaveLength(1);
     expect(t.text()).toContain("edited");
   });
@@ -137,10 +137,10 @@ describe("ACP: الموافقات والملفات", () => {
     const t = setup();
     await t.session.send("edit-fragment");
     await waitFor(() => t.of("edit-request").length === 1, "بطاقة التعديل");
-    expect(t.of("edit-request")[0].edit).toMatchObject({ before: "hello\nworld\n", after: "hello\nkecode\n" });
+    expect(t.of("edit-request")[0].edit).toMatchObject({ before: "hello\nworld\n", after: "hello\nseework\n" });
     await t.session.approve(t.of("edit-request")[0].edit.id);
     await t.idleAfterTurn();
-    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nkecode\n");
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nseework\n");
   });
 
   it("رفض بسبب: الرد reject_once، والملف ما يتغيّر، والسبب يوصل مع الرسالة الجاية", async () => {
@@ -158,7 +158,7 @@ describe("ACP: الموافقات والملفات", () => {
     expect(prompt.trim().endsWith("next")).toBe(true);
   });
 
-  it("كتابة بدون طلب إذن قبلها: Kecode يسأل، والرفض يمنعها", async () => {
+  it("كتابة بدون طلب إذن قبلها: SeeWork يسأل، والرفض يمنعها", async () => {
     const t = setup();
     await t.session.send("sneaky");
     await waitFor(() => t.of("edit-request").length === 1, "بطاقة الكتابة");
@@ -257,9 +257,9 @@ describe("ACP: الأسئلة (elicitation)", () => {
     await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
     const q = t.of("question-request")[0];
     expect(q.questions.map((x) => x.options)).toEqual([[], []]);
-    t.session.answer(q.id, { "Project name?": " kecode ", "How many?": "3" });
+    t.session.answer(q.id, { "Project name?": " seework ", "How many?": "3" });
     await t.idleAfterTurn();
-    expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "accept", content: { name: "kecode", count: 3 } });
+    expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "accept", content: { name: "seework", count: 3 } });
   });
 
   it("جواب ما يصلح لنوع الحقل (رقم غلط) = decline", async () => {
@@ -470,7 +470,7 @@ describe("ACP: وضع التخطيط", () => {
     await t.session.send("make-plan");
     await t.idleAfterTurn();
     expect(t.reqs("session/set_mode").map((r) => r.params.modeId)).toEqual(["plan"]);
-    expect(t.reqs("session/prompt")[0].params.prompt[0].text).toContain("[Kecode plan mode]");
+    expect(t.reqs("session/prompt")[0].params.prompt[0].text).toContain("[SeeWork plan mode]");
     expect(t.session.info().pendingPlan?.text).toBe("1. Change a.txt\n2. Add tests");
     expect(t.text()).toContain("Looked around.");
     expect(t.text()).not.toContain("proposed_plan");
@@ -496,7 +496,7 @@ describe("ACP: وضع التخطيط", () => {
     expect(t.session.planMode).toBe(false);
     const prompts = t.reqs("session/prompt");
     expect(prompts).toHaveLength(2);
-    expect(prompts[1].params.prompt[0].text).not.toContain("[Kecode plan mode]");
+    expect(prompts[1].params.prompt[0].text).not.toContain("[SeeWork plan mode]");
     expect(prompts[1].params.sessionId).toBe(prompts[0].params.sessionId);
     expect(t.reqs("session/load")).toHaveLength(1);
   });
@@ -526,7 +526,7 @@ describe("ACP: التحويلات", () => {
   });
 
   it("acpLaunchSpec على ويندوز: ملف .cmd يمر عبر cmd.exe بوسائط ثابتة", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-bin-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-acp-bin-"));
     const oldPath = process.env.PATH;
     const oldExt = process.env.PATHEXT;
     try {
@@ -543,8 +543,8 @@ describe("ACP: التحويلات", () => {
     }
   });
 
-  it("acpEnvironment: يشيل مفاتيح المزوّدين الثانيين ومتغيرات Kecode، ويخلي مفتاح الوكيل نفسه", () => {
-    const env = acpEnvironment(acpAgent("gemini")!, { PATH: "/bin", OPENAI_API_KEY: "x", GEMINI_API_KEY: "g", KECODE_DATA_DIR: "/d" });
+  it("acpEnvironment: يشيل مفاتيح المزوّدين الثانيين ومتغيرات SeeWork، ويخلي مفتاح الوكيل نفسه", () => {
+    const env = acpEnvironment(acpAgent("gemini")!, { PATH: "/bin", OPENAI_API_KEY: "x", GEMINI_API_KEY: "g", SEEWORK_DATA_DIR: "/d" });
     expect(env).toEqual({ PATH: "/bin", GEMINI_API_KEY: "g" });
   });
 });
@@ -560,7 +560,7 @@ describe("ACP: بدون توجيه", () => {
     expect(t.session.info().queue!.map((q) => q.text)).toEqual(["بعد السؤال"]);
     expect(t.status()).toBe("awaiting-answer");
     expect(t.of("approval-resolved")).toEqual([]);
-    t.session.answer(t.of("question-request")[0].id, { "Project name?": "kecode", "How many?": "3" });
+    t.session.answer(t.of("question-request")[0].id, { "Project name?": "seework", "How many?": "3" });
     await t.idleAfterTurn(2);
     expect(t.of("user-text").map((e) => [e.text, !!e.steered])).toEqual([["ask-text", false], ["بعد السؤال", false]]);
     expect(t.reqs("session/prompt")).toHaveLength(2);
@@ -627,15 +627,15 @@ describe("أدوات MCP في سطر المحادثة", () => {
     const t = setup();
     await t.session.send("mcp-late-name");
     await t.idleAfterTurn();
-    expect(t.of("tool-use").map((e) => [e.tool, e.summary])).toEqual([["MCP", "kecode/update_plan"], ["MCP: tool", "MCP: tool"]]);
+    expect(t.of("tool-use").map((e) => [e.tool, e.summary])).toEqual([["MCP", "seework/update_plan"], ["MCP: tool", "MCP: tool"]]);
   });
 
   it("Cursor وAntigravity: «MCP: خادم/أداة» بدل العنوان العام", () => {
-    const cursor = { toolCallId: "1", title: "MCP: tool", kind: "other" as const, rawInput: { providerIdentifier: "kecode", toolName: "update_plan", args: {} } };
-    const anti = { toolCallId: "2", title: "MCP Tool delegate", rawInput: { ServerName: "kecode", ToolName: "delegate", Arguments: {} } };
-    expect([toolLabel(cursor), toolSummary(cursor, "C:/p")]).toEqual(["MCP", "kecode/update_plan"]);
-    expect([toolLabel(anti), toolSummary(anti, "C:/p")]).toEqual(["MCP", "kecode/delegate"]);
+    const cursor = { toolCallId: "1", title: "MCP: tool", kind: "other" as const, rawInput: { providerIdentifier: "seework", toolName: "update_plan", args: {} } };
+    const anti = { toolCallId: "2", title: "MCP Tool delegate", rawInput: { ServerName: "seework", ToolName: "delegate", Arguments: {} } };
+    expect([toolLabel(cursor), toolSummary(cursor, "C:/p")]).toEqual(["MCP", "seework/update_plan"]);
+    expect([toolLabel(anti), toolSummary(anti, "C:/p")]).toEqual(["MCP", "seework/delegate"]);
     expect(mcpTarget({ toolCallId: "3", title: "x", kind: "execute" as const, rawInput: { command: "ls" } })).toBeNull();
-    expect(mcpTarget({ toolCallId: "4", rawInput: { providerIdentifier: "kecode" } } as never)).toBeNull();
+    expect(mcpTarget({ toolCallId: "4", rawInput: { providerIdentifier: "seework" } } as never)).toBeNull();
   });
 });

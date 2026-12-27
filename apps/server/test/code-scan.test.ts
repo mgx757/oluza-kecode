@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_MERGE_GUARD } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD } from "@seework/shared";
 import { riskInLine, scanCode } from "../src/codeScan.js";
 import { evaluate } from "../src/mergeGuard.js";
 
@@ -64,9 +64,9 @@ describe("فحص نسخة الجلسة", () => {
   };
   const commit = () => (sh("add", "-A"), sh("commit", "-q", "-m", "x"), sh("rev-parse", "HEAD"));
   beforeEach(() => {
-    repo = mkdtempSync(path.join(os.tmpdir(), "kecode-code-"));
+    repo = mkdtempSync(path.join(os.tmpdir(), "seework-code-"));
     sh("init", "-q", "-b", "main");
-    for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh("config", k!, v!);
+    for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh("config", k!, v!);
     put("a.ts", "eval(old);\n");
   });
   afterEach(() => rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));

@@ -1,30 +1,30 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { KECODE_COMMANDS, type EngineCommand } from "@kecode/shared";
+import { SEEWORK_COMMANDS, type EngineCommand } from "@seework/shared";
 import { CommandMenu } from "../src/CommandMenu";
 import { Composer } from "../src/Composer";
 import { HelpDialog } from "../src/CommandDialogs";
-import { buildMenu, kecodeCommand, menuKeyAction, menuQuery, parseSlash, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage } from "../src/commands";
+import { buildMenu, seeworkCommand, menuKeyAction, menuQuery, parseSlash, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage } from "../src/commands";
 
 const engine: EngineCommand[] = [
   { name: "compact", description: "Clear conversation history but keep a summary in context", argumentHint: "<optional custom summarization instructions>" },
-  { name: "oluza-remap", description: "خريطة وإعدادات المشروع", skill: { provider: "claude-code", source: "project" } },
+  { name: "project-map", description: "خريطة وإعدادات المشروع", skill: { provider: "claude-code", source: "project" } },
   { name: "code-review", description: "Review the diff", argumentHint: "[low|medium|high]", aliases: ["review"] },
 ];
 
 describe("قائمة الأوامر", () => {
-  it("أوامر Kecode أولاً (clear وmodel وusage وmemory وchecks وpr وexport وsettings وhelp)، ثم أوامر المحرّك وسكلزه", () => {
+  it("أوامر SeeWork أولاً (clear وmodel وusage وmemory وchecks وpr وexport وsettings وhelp)، ثم أوامر المحرّك وسكلزه", () => {
     const menu = buildMenu(engine);
-    expect(menu.filter((c) => c.group === "kecode").map((c) => c.name)).toEqual(["clear", "model", "usage", "memory", "checks", "pr", "export", "settings", "help"]);
+    expect(menu.filter((c) => c.group === "seework").map((c) => c.name)).toEqual(["clear", "model", "usage", "memory", "checks", "pr", "export", "settings", "help"]);
     expect(menu.filter((c) => c.group === "engine").map((c) => c.name)).toEqual(["compact", "code-review"]);
-    expect(menu.filter((c) => c.group === "skill").map((c) => c.name)).toEqual(["oluza-remap"]);
-    expect(menu.findIndex((c) => c.group === "engine")).toBe(KECODE_COMMANDS.length);
+    expect(menu.filter((c) => c.group === "skill").map((c) => c.name)).toEqual(["project-map"]);
+    expect(menu.findIndex((c) => c.group === "engine")).toBe(SEEWORK_COMMANDS.length);
     expect(menu.find((c) => c.name === "compact")?.argumentHint).toBe("<optional custom summarization instructions>");
   });
 
-  it("بدون أوامر محرّك (ما انجابت بعد): أوامر Kecode بس", () => {
-    expect(buildMenu([]).every((c) => c.group === "kecode")).toBe(true);
+  it("بدون أوامر محرّك (ما انجابت بعد): أوامر SeeWork بس", () => {
+    expect(buildMenu([]).every((c) => c.group === "seework")).toBe(true);
   });
 
   it("keeps sections together and selects the strongest name or alias match", () => {
@@ -33,11 +33,11 @@ describe("قائمة الأوامر", () => {
     expect(names("")).toHaveLength(menu.length);
     expect(names("co")).toEqual(["usage", "compact", "code-review"]);
     expect(searchMenu(menu, "co").best).toBe(1);
-    expect(names("remap")).toEqual(["oluza-remap"]);
+    expect(names("map")).toEqual(["project-map"]);
     expect(names("rev")[0]).toBe("code-review");
-    expect(names("اعدادات")).toEqual(["settings", "oluza-remap"]);
-    expect(names("خَريطة")).toEqual(["oluza-remap"]);
-    expect(names("Claude project")).toEqual(["oluza-remap"]);
+    expect(names("اعدادات")).toEqual(["settings", "project-map"]);
+    expect(names("خَريطة")).toEqual(["project-map"]);
+    expect(names("Claude project")).toEqual(["project-map"]);
     expect(names("zzzz")).toEqual([]);
     expect(names("  CLEAR ")).toEqual(["clear", "compact"]);
   });
@@ -48,7 +48,7 @@ describe("قائمة الأوامر", () => {
     expect(list.filter((c) => c.name.toLowerCase() === "compact")).toEqual([expect.objectContaining({ name: "compact", group: "engine" })]);
     expect(list.filter((c) => c.group === "skill")).toHaveLength(1);
     expect(list.find((c) => c.name === "next")?.aliases).toEqual(["later"]);
-    expect(routeSlash("/new", [skills, ...engine])).toMatchObject({ kind: "kecode", name: "clear" });
+    expect(routeSlash("/new", [skills, ...engine])).toMatchObject({ kind: "seework", name: "clear" });
   });
 });
 
@@ -69,26 +69,26 @@ describe("كتابة / في بداية المربع", () => {
 
   it("parseSlash: الاسم والمعطيات", () => {
     expect(parseSlash("/compact")).toEqual({ name: "compact", args: "" });
-    expect(parseSlash("  /oluza-remap  اشرح الهيكل ")).toEqual({ name: "oluza-remap", args: "اشرح الهيكل" });
+    expect(parseSlash("  /project-map  اشرح الهيكل ")).toEqual({ name: "project-map", args: "اشرح الهيكل" });
     expect(parseSlash("/plugin:skill a\nb")).toEqual({ name: "plugin:skill", args: "a\nb" });
     expect(parseSlash("مرحبا /compact")).toBeNull();
   });
 });
 
 describe("وين يروح النص", () => {
-  it("أمر Kecode (ومرادفاته) ينفّذه Kecode مهما كانت قائمة المحرّك", () => {
+  it("أمر SeeWork (ومرادفاته) ينفّذه SeeWork مهما كانت قائمة المحرّك", () => {
     for (const [text, name] of [["/clear", "clear"], ["/new", "clear"], ["/reset", "clear"], ["/usage", "usage"], ["/cost", "usage"], ["/settings", "settings"], ["/help", "help"], ["/model opus", "model"]] as const) {
-      expect(routeSlash(text, engine)).toMatchObject({ kind: "kecode", name });
-      expect(routeSlash(text, undefined)).toMatchObject({ kind: "kecode", name });
+      expect(routeSlash(text, engine)).toMatchObject({ kind: "seework", name });
+      expect(routeSlash(text, undefined)).toMatchObject({ kind: "seework", name });
     }
-    expect(routeSlash("/CLEAR", engine)).toMatchObject({ kind: "kecode", name: "clear" });
-    expect(kecodeCommand("stats")).toBe("usage");
-    expect(kecodeCommand("compact")).toBeUndefined();
+    expect(routeSlash("/CLEAR", engine)).toMatchObject({ kind: "seework", name: "clear" });
+    expect(seeworkCommand("stats")).toBe("usage");
+    expect(seeworkCommand("compact")).toBeUndefined();
   });
 
   it("أمر أو سكل في قائمة المحرّك (بالاسم أو المرادف): يروح للمحرّك كنص", () => {
     expect(routeSlash("/compact", engine)).toEqual({ kind: "engine" });
-    expect(routeSlash("/oluza-remap اشرح", engine)).toEqual({ kind: "engine" });
+    expect(routeSlash("/project-map اشرح", engine)).toEqual({ kind: "engine" });
     expect(routeSlash("/review 12", engine)).toEqual({ kind: "engine" });
   });
 
@@ -110,9 +110,9 @@ describe("وين يروح النص", () => {
   it("الأمر اللي له argument-hint يكتبه الاختيار في المربع، وغيره يُرسل مباشرة", () => {
     const menu = buildMenu(engine);
     expect(takesArgs(menu.find((c) => c.name === "compact")!)).toBe(true);
-    expect(takesArgs(menu.find((c) => c.name === "oluza-remap")!)).toBe(false);
-    // أوامر Kecode تتنفّذ فوراً
-    expect(menu.filter((c) => c.group === "kecode").some(takesArgs)).toBe(false);
+    expect(takesArgs(menu.find((c) => c.name === "project-map")!)).toBe(false);
+    // أوامر SeeWork تتنفّذ فوراً
+    expect(menu.filter((c) => c.group === "seework").some(takesArgs)).toBe(false);
   });
 });
 
@@ -163,7 +163,7 @@ describe("عرض القائمة", () => {
   it("renders three named sections, LTR commands, and the skill provider and source", () => {
     const html = render();
     expect(html).toContain('role="listbox"');
-    expect(html).toContain("أوامر Kecode");
+    expect(html).toContain("أوامر SeeWork");
     expect(html).toContain("أوامر Claude Code");
     expect(html).toContain("المهارات");
     expect(html.match(/role="group"/g)).toHaveLength(3);
@@ -173,7 +173,7 @@ describe("عرض القائمة", () => {
     expect(html).toContain("خريطة وإعدادات المشروع");
     // العنوان مرة وحدة لكل مجموعة
     expect(html.match(/أوامر Claude Code/g)).toHaveLength(1);
-    expect(html.match(/أوامر Kecode/g)).toHaveLength(1);
+    expect(html.match(/أوامر SeeWork/g)).toHaveLength(1);
   });
 
   it("العنصر الحالي aria-selected وله معرّف يشير له المربع", () => {
@@ -215,7 +215,7 @@ describe("زر الأوامر في مربع الكتابة", () => {
         models: [],
         onPickModel: () => {},
         loadCommands: async () => [],
-        onKecodeCommand: () => {},
+        onSeeWorkCommand: () => {},
         ...extra,
       }),
     );
@@ -239,8 +239,8 @@ describe("زر الأوامر في مربع الكتابة", () => {
   });
 
   it("يعرض سياق الجلسة والمسودة الفعلية في أجزاء المربع", () => {
-    const html = composer({ branch: "kecode/actual-branch", commands: engine, draft: { text: "/compact keep this", files: [{ id: "1", file: new File(["x"], "notes.txt") }], sending: false } });
-    expect(html).toMatch(/<header class="composer-context">.*kecode\/actual-branch.*<\/header>/);
+    const html = composer({ branch: "seework/actual-branch", commands: engine, draft: { text: "/compact keep this", files: [{ id: "1", file: new File(["x"], "notes.txt") }], sending: false } });
+    expect(html).toMatch(/<header class="composer-context">.*seework\/actual-branch.*<\/header>/);
     expect(html).toContain("notes.txt");
     expect(html).toMatch(/class="composer-command-badge">.*?\/compact/);
     expect(html).toMatch(/<textarea[^>]*>keep this<\/textarea>/);
@@ -264,7 +264,7 @@ describe("زر الأوامر في مربع الكتابة", () => {
   it("Plan Mode keeps cached external commands out of the menu", () => {
     const html = composer({ planMode: true, commands: engine, draft: { text: "/", files: [], sending: false } });
     expect(html).toContain("/clear");
-    expect(html).not.toContain("/oluza-remap");
+    expect(html).not.toContain("/project-map");
     expect(html).not.toContain("/compact");
   });
 });
@@ -273,7 +273,7 @@ describe("/help", () => {
   it("كل الأوامر مع وصفها ومرادفاتها، مقسومة حسب المصدر", () => {
     const html = renderToStaticMarkup(createElement(HelpDialog, { items: buildMenu(engine), engineLabel: "Claude Code", loading: false, onClose: () => {} }));
     for (const c of buildMenu(engine)) expect(html).toContain(`/${c.name}`);
-    expect(html).toContain("أوامر Kecode");
+    expect(html).toContain("أوامر SeeWork");
     expect(html).toContain("أوامر Claude Code");
     expect(html).toContain("المهارات");
     expect(html).toContain("/review");

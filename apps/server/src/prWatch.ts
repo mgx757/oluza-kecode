@@ -1,4 +1,4 @@
-import { prOutcome, type PrCheck, type PrStatus, type SessionInfo } from "@kecode/shared";
+import { prOutcome, type PrCheck, type PrStatus, type SessionInfo } from "@seework/shared";
 import { prAutoStep } from "./prAutoFix.js";
 import { errorLines, type GhRunner } from "./pr.js";
 import { scope } from "./log.js";

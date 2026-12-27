@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ClientCommand } from "@kecode/shared";
+import type { ClientCommand } from "@seework/shared";
 import { VoiceButton, VoiceStatus } from "../src/VoiceButton";
 import { micProblem, peak, SILENCE, voiceRecorder, wavOf } from "../src/voiceRecorder";
 

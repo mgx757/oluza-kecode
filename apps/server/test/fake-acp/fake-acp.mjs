@@ -15,7 +15,7 @@ import * as acp from "@agentclientprotocol/sdk";
 const [logFile, ...flags] = process.argv.slice(2);
 const has = (f) => flags.includes(f);
 const log = (o) => appendFileSync(logFile, JSON.stringify(o) + "\n");
-log({ pid: process.pid, argv: process.argv.slice(2), env: { kecodeVars: Object.keys(process.env).filter((k) => /^KECODE_/i.test(k)), anthropicKey: "ANTHROPIC_API_KEY" in process.env, openaiKey: "OPENAI_API_KEY" in process.env, extraVar: process.env.FAKE_ACP_VAR ?? null } });
+log({ pid: process.pid, argv: process.argv.slice(2), env: { seeworkVars: Object.keys(process.env).filter((k) => /^SEEWORK_/i.test(k)), anthropicKey: "ANTHROPIC_API_KEY" in process.env, openaiKey: "OPENAI_API_KEY" in process.env, extraVar: process.env.FAKE_ACP_VAR ?? null } });
 
 const sessions = new Map();
 let nextSession = 1;
@@ -156,10 +156,10 @@ const app = acp
     }
     if (cmd === "edit" || cmd === "edit-fragment") {
       const path = `${s.cwd}/a.txt`;
-      const diff = cmd === "edit" ? { type: "diff", path, oldText: "hello\nworld\n", newText: "hello\nkecode\n" } : { type: "diff", path, oldText: "world", newText: "kecode" };
+      const diff = cmd === "edit" ? { type: "diff", path, oldText: "hello\nworld\n", newText: "hello\nseework\n" } : { type: "diff", path, oldText: "world", newText: "seework" };
       await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "t1", title: "Edit a.txt", kind: "edit", status: "pending", content: [diff], locations: [{ path }] });
       if (await ask(client, sid, { toolCallId: "t1" })) {
-        const w = await tryClient(() => client.request(acp.methods.client.fs.writeTextFile, { sessionId: sid, path, content: "hello\nkecode\n" }));
+        const w = await tryClient(() => client.request(acp.methods.client.fs.writeTextFile, { sessionId: sid, path, content: "hello\nseework\n" }));
         log({ write: { path, ok: w.ok, message: w.message } });
         await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
         await say(client, sid, "edited");
@@ -195,7 +195,7 @@ const app = acp
     if (cmd === "mcp-late-name") {
       // مثل Cursor: أداة MCP تبدأ بـ «MCP: tool» ومدخلات فاضية، واسمها يجي في التحديث اللي بعده
       await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "ml1", title: "MCP: tool", kind: "other", status: "pending", rawInput: {} });
-      await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "ml1", title: "kecode: update_plan", rawInput: { providerIdentifier: "kecode", toolName: "update_plan", args: { steps: [] } } });
+      await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "ml1", title: "seework: update_plan", rawInput: { providerIdentifier: "seework", toolName: "update_plan", args: { steps: [] } } });
       await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "ml1", status: "completed" });
       // وحدة ما يجي اسمها أبداً: تنعرض لما تخلص بالعنوان العام
       await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "ml2", title: "MCP: tool", kind: "other", status: "pending", rawInput: {} });
@@ -221,7 +221,7 @@ const app = acp
       return { stopReason: "end_turn" };
     }
     if (cmd === "plan-edit") {
-      // وكيل يحاول يعدّل ويكتب وهو في التخطيط: Kecode لازم يرفض الاثنين بدون بطاقة
+      // وكيل يحاول يعدّل ويكتب وهو في التخطيط: SeeWork لازم يرفض الاثنين بدون بطاقة
       const path = `${s.cwd}/a.txt`;
       await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "pe1", title: "Edit a.txt", kind: "edit", status: "pending", content: [{ type: "diff", path, oldText: "hello\nworld\n", newText: "x\n" }] });
       await ask(client, sid, { toolCallId: "pe1" });
@@ -264,7 +264,7 @@ const app = acp
       return { stopReason: cancelled.has(sid) ? "cancelled" : "end_turn" };
     }
     if (cmd === "unknown-method") {
-      // طرق خاصة (مثل Grok وCursor): طلب وإشعار ما يعرفهم Kecode
+      // طرق خاصة (مثل Grok وCursor): طلب وإشعار ما يعرفهم SeeWork
       const r = await tryClient(() => client.request("x.ai/ask_user", { secret: "do-not-log-this" }));
       log({ unknown: { ok: r.ok, code: r.code } });
       await client.notify("cursor/update_todos", { secret: "do-not-log-this" });
@@ -273,7 +273,7 @@ const app = acp
     }
     if (cmd === "delegate" || cmd === "delegate-foreign") {
       // مثل Antigravity: طلب إذن بصيغة rawInput { ServerName, ToolName, Arguments }، ثم يشغّل خادم MCP من session/new ويستدعي الأداة
-      const server = cmd === "delegate" ? "kecode" : "other";
+      const server = cmd === "delegate" ? "seework" : "other";
       const args = { engine: "codex", task: "write the tests" };
       const toolCall = { toolCallId: "mcp1", title: "MCP Tool delegate", kind: "execute", rawInput: { Arguments: args, ServerName: server, ToolName: "delegate" } };
       await update(client, sid, { sessionUpdate: "tool_call", ...toolCall, status: "pending" });

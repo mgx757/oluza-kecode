@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStatus, type HistoryEvent, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStatus, type HistoryEvent, type ServerEvent } from "@seework/shared";
 import type { EngineHost, EngineStartOptions, SavedAttachment } from "../src/engines/types.js";
 import { Logger, scope, setLogger } from "../src/log.js";
 import { buildDiff, changesFromHistory, readInside, reviewPrompt } from "../src/review.js";
@@ -17,10 +17,10 @@ let projectDir: string;
 let logDir: string;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-review-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-review-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-review-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-review-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-review-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-review-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(() => {

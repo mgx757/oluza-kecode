@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { INITIAL_ENV, PICK_SCRIPT, checkPickFolder, createNativePicker, type PickChild, type PickSpawn } from "../src/nativeFolder.js";
 import { startServer, type ServerHandle } from "../src/server.js";
@@ -38,7 +38,7 @@ function fakeSpawn() {
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-native-"));
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-native-"));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -134,9 +134,9 @@ describe("pick-folder-native عبر الخادم", () => {
   let dataDir: string;
   let logDir: string;
   beforeEach(() => {
-    dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-nat-data-"));
-    logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-nat-log-"));
-    process.env.KECODE_DATA_DIR = dataDir;
+    dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-nat-data-"));
+    logDir = mkdtempSync(path.join(os.tmpdir(), "seework-nat-log-"));
+    process.env.SEEWORK_DATA_DIR = dataDir;
     setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   });
   afterEach(async () => {

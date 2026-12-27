@@ -1,4 +1,4 @@
-import type { ScheduleRun } from "@kecode/shared";
+import type { ScheduleRun } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import { allSchedules, lastSlot, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
 import type { ServerCtx } from "./serverContext.js";
@@ -9,7 +9,7 @@ import { unmergedCount } from "./workspace.js";
 
 /**
  * يشغّل المهام المجدولة: كل موعد يضيف مهمة في لوحة المشروع ويبدأ جلستها من نفس طريق «ابدأ جلستها»،
- * فكل فحوصها (المحرّك، والثقة، والنسخة المستقلة، وسقف التكلفة) تنطبق. Kecode لازم يكون شغّال.
+ * فكل فحوصها (المحرّك، والثقة، والنسخة المستقلة، وسقف التكلفة) تنطبق. SeeWork لازم يكون شغّال.
  */
 const log = logScope("server");
 
@@ -48,7 +48,7 @@ export class TaskScheduler {
           const now = this.now();
           const slot = s.paused ? null : lastSlot(s, now);
           if (slot === null || slot <= s.handled) continue;
-          // قبل البدء: لو وقف Kecode في النص، ما يعيد نفس الموعد
+          // قبل البدء: لو وقف SeeWork في النص، ما يعيد نفس الموعد
           recordRun(scope, dir, s.id, { handled: slot });
           if (now - slot > GRACE_MS && !s.catchUp) {
             this.finish(scope, dir, s, { at: slot, result: "missed" });

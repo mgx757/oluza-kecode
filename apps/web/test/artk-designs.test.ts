@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { emptyUsage, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, type SessionInfo } from "@seework/shared";
 import { groupProjects, type Project } from "../src/sidebarModel";
 import { applyPalette, ARTK2_PALETTES, ARTK2_PALETTE_KEY, DEFAULT_ARTK2_PALETTE, setPalette, storedPalette } from "../src/seework/artk2Palettes";
 import { closeTab, firstTabs, MAX_TABS, openTab, readTabs, saveTabs, startTabs, TABS_KEY } from "../src/seework/artk2Tabs";
@@ -109,7 +109,7 @@ it("التصاميم ما تتشابه: اللون والخلفية والزوا
 
 it("قائمة التبديل فيها تصاميم ARTK بالترتيب، وSeeWork من الإعدادات بس", () => {
   expect(ARTK_DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4"]);
-  expect(DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4", "SeeWork"]);
+  expect(DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK3", "ARTK4"]);
   // اللي له ملف ألوان ما فيه نقطة «متصل» خضراء، وملفه مستورد
   expect(DESIGNS.filter(hidesConnDot)).toEqual(THEMED);
   for (const d of THEMED) expect(read("src/App.tsx")).toContain(`import "./seework/${d}.css";`);
@@ -328,7 +328,7 @@ describe("شريط مشاريع ARTK4", () => {
   });
 
   it("حروف المشروع: عربي وإنجليزي ورموز", () => {
-    expect(["store-app", "kecode", "متجر العطور", "المتجر", "x", "2024_report", "--", "👍"].map(initials)).toEqual(["SA", "KE", "مع", "مت", "X", "2R", "?", "?"]);
+    expect(["store-app", "seework", "متجر العطور", "المتجر", "x", "2024_report", "--", "👍"].map(initials)).toEqual(["SA", "SE", "مع", "مت", "X", "2R", "?", "?"]);
   });
 
   it("لون كل مشروع ثابت مهما تغيّر الترتيب، وما يتكرر وفيه لون فاضي", () => {

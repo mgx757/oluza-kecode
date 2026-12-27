@@ -1,4 +1,4 @@
-import { ASK_TOOL } from "@kecode/shared";
+import { ASK_TOOL } from "@seework/shared";
 
 // An allowlist is intentional. Unknown tools, MCP, shells and delegated agents
 // must never inherit a session's normal automatic approvals while planning.

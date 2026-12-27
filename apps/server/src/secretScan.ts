@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import type { SecretFinding } from "@kecode/shared";
+import { LEGACY_NAME, type SecretFinding } from "@seework/shared";
 import { assertSha, git } from "./git.js";
 import { scope } from "./log.js";
 import { pendingEntries } from "./mergeGuard.js";
@@ -143,7 +143,7 @@ export async function scanSecrets(worktree: string, baseCommit: string, excludes
   // ننتظر الكل حتى لو فشل واحد: git شغّال يقفل مجلد النسخة على ويندوز، واللي نجح تنعرض نتيجته
   const done = await Promise.allSettled([
     // اللي جاء من الـ remote (مثل دمج main في الفرع) مو من شغل الجلسة؛ فرع الجلسة المرفوع ينفحص
-    (async () => patch(["log", "--no-merges", "--format=", ...PATCH, "HEAD", "--not", assertSha(baseCommit), "--exclude=*/kecode/*", "--remotes"]))(),
+    (async () => patch(["log", "--no-merges", "--format=", ...PATCH, "HEAD", "--not", assertSha(baseCommit), "--exclude=*/seework/*", `--exclude=*/${LEGACY_NAME}/*`, "--remotes"]))(),
     // دمج معلّق (تحديث من الفرع الأصلي): المقارنة بالفرع الأصلي، فما ينفحص شغله كأنه شغل الجلسة
     (async () => patch(["diff", ...PATCH, (await git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], { ...opts, allowFail: true })).code === 0 ? assertSha(baseCommit) : "HEAD"]))(),
     newFiles(),

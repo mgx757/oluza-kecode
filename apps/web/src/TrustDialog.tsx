@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { engineCaps, type McpServerState, type ProjectHook, type ProjectMcpServer, type ProjectTrustInfo, type TrustDecision } from "@kecode/shared";
+import { engineCaps, type McpServerState, type ProjectHook, type ProjectMcpServer, type ProjectTrustInfo, type TrustDecision } from "@seework/shared";
 import { IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { composerText as tx, pick } from "./composerLocale";
@@ -88,7 +88,7 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
               <>Allow OpenCode to send the <bdi dir="ltr">AGENTS.md</bdi> instructions from the session folder to the model? The decision applies to the project <bdi dir="ltr" className="mono">{info.root}</bdi>.</>,
             )}
           </p>
-          <p>{tx("إضافات OpenCode وخوادم MCP وإعدادات المشروع معطّلة في Kecode. تقدر تغيّر القرار من إعدادات المجلدات الموثوقة.", "OpenCode plugins, MCP servers and project settings are disabled in Kecode. You can change the decision in the trusted folders settings.")}</p>
+          <p>{tx("إضافات OpenCode وخوادم MCP وإعدادات المشروع معطّلة في SeeWork. تقدر تغيّر القرار من إعدادات المجلدات الموثوقة.", "OpenCode plugins, MCP servers and project settings are disabled in SeeWork. You can change the decision in the trusted folders settings.")}</p>
         </div>
         <footer className="modal-foot">
           <button type="button" className="btn" onClick={() => props.onDecide("untrusted", {})}>{tx("افتح بدون تعليمات المشروع", "Open without project instructions")}</button>
@@ -176,7 +176,7 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
                 `${info.strippedKeys === 1 ? "مفتاح واحد بينحذف" : `${info.strippedKeys} مفاتيح بتنحذف`} من frontmatter السكلز والوكلاء والأوامر (مثل allowed-tools وhooks)، لأنها تعطي صلاحيات أو تشغّل أوامر.`,
                 `${info.strippedKeys === 1 ? "One key" : `${info.strippedKeys} keys`} will be removed from skill, agent and command frontmatter (such as allowed-tools and hooks), because they grant permissions or run commands.`,
               )}</li>}
-          {!!info.unsupportedHooks && <li>{tx(`${info.unsupportedHooks} من الـ hooks نوعها ما يشغّله Kecode.`, `${info.unsupportedHooks} of the hooks are a kind Kecode doesn't run.`)}</li>}
+          {!!info.unsupportedHooks && <li>{tx(`${info.unsupportedHooks} من الـ hooks نوعها ما يشغّله SeeWork.`, `${info.unsupportedHooks} of the hooks are a kind SeeWork doesn't run.`)}</li>}
           {info.oversize.length > 0 && <li>{tx(`ما بينحمّل لأنه أكبر من الحد: ${info.oversize.join("، ")}.`, `Not loaded because it's over the size limit: ${info.oversize.join(", ")}.`)}</li>}
           <li>{tx("تقدر تغيّر القرار أو تلغيه بعدين من الإعدادات (المجلدات الموثوقة).", "You can change or undo the decision later in Settings (Trusted folders).")}</li>
         </ul>

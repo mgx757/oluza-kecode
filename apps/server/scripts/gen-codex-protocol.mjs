@@ -1,6 +1,6 @@
 // يولّد أنواع بروتوكول codex app-server من الأداة الرسمية نفسها (codex app-server generate-ts)
 // ويثبّت الإصدار اللي ولّدها. البروتوكول تجريبي ويتغير بين الإصدارات، فلا تعدّل الملفات المولّدة يدوياً:
-// حدّث codex ثم شغّل `pnpm --filter @kecode/server gen:codex-protocol` وراجع الفروق وحدّث MIN_CODEX_VERSION في codex.ts.
+// حدّث codex ثم شغّل `pnpm --filter @seework/server gen:codex-protocol` وراجع الفروق وحدّث MIN_CODEX_VERSION في codex.ts.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";

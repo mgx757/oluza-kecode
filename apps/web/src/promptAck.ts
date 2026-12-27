@@ -1,4 +1,4 @@
-import type { ClientCommand, ServerEvent } from "@kecode/shared";
+import type { ClientCommand, ServerEvent } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { newMsgId } from "./outbox";
 

@@ -1,4 +1,4 @@
-import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 
 /**

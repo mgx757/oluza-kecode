@@ -6,7 +6,7 @@ import { lsGet, lsSet } from "../sessionUi";
  * ألوان Mocha في artk2.css، والباقي في artk2-palettes.css.
  */
 export type Artk2Palette = "mocha" | "ocean" | "amber" | "indigo";
-export const ARTK2_PALETTE_KEY = "kecode.artk2.palette";
+export const ARTK2_PALETTE_KEY = "seework.artk2.palette";
 export const DEFAULT_ARTK2_PALETTE: Artk2Palette = "mocha";
 /** swatch = تدرّج النمط الداكن (--a2-grad)، للدائرة في قوائم الاختيار */
 export const ARTK2_PALETTES: readonly { id: Artk2Palette; name: string; swatch: readonly [string, string, string] }[] = [

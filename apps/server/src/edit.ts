@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { applyPatch, parsePatch } from "diff";
-import type { EDIT_TOOLS, EditFile, PendingEdit } from "@kecode/shared";
+import type { EDIT_TOOLS, EditFile, PendingEdit } from "@seework/shared";
 import type { EditProposal } from "./engines/types.js";
 
 /**

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ArmDelay } from "../src/armDelay";
 import { Feed } from "../src/Chat";
-import { kecodeCommand } from "../src/commands";
+import { seeworkCommand } from "../src/commands";
 import { reportPage } from "../src/ExportDialog";
 import type { FeedItem } from "../src/useServer";
 
@@ -11,7 +11,7 @@ const feed = (item: FeedItem) =>
   renderToStaticMarkup(createElement(ArmDelay.Provider, { value: 0 }, createElement(Feed, { feed: [item], sessionId: "s", cwd: "D:\\a", engine: "claude-code", worktree: false, running: false, send() {} })));
 
 describe("تصدير المحادثة ورسائل الوكلاء", () => {
-  it("/export أمر من أوامر Kecode", () => expect(kecodeCommand("export")).toBe("export"));
+  it("/export أمر من أوامر SeeWork", () => expect(seeworkCommand("export")).toBe("export"));
 
   it("صفحة HTML: عنوان آمن، واتجاه حسب اللغة، وبدون سكربتات", () => {
     const page = reportPage({ title: `</title><script>x</script>`, lang: "ar" }, "<h1>a</h1>");

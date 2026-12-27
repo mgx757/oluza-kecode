@@ -1,5 +1,5 @@
 /** خطوات تسليم شغل الجلسة بعد كل دور: راجع ← افحص ← ادمج أو افتح طلب دمج */
-import type { LastChecks } from "@kecode/shared";
+import type { LastChecks } from "@seework/shared";
 import type { FeedItem } from "./useServer";
 
 export type CheckState = "none" | "passed" | "failed" | "stale";

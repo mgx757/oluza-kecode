@@ -1,5 +1,5 @@
 import { Fragment, memo, useContext, useMemo } from "react";
-import { mediaType } from "@kecode/shared";
+import { mediaType } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { blockText, leadParts, parseInline, parseMarkdown, replyDir, textDir, type Dir, type Inline, type MdBlock } from "./markdownModel";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";

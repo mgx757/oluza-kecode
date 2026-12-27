@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { DEV_TOKEN_PATH } from "@kecode/shared";
+import { DEV_TOKEN_PATH } from "@seework/shared";
 import { tokenHandler } from "../dev-token";
 
 let dir: string;
@@ -13,7 +13,7 @@ let http: Server;
 let port: number;
 
 beforeAll(async () => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-web-test-"));
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-web-test-"));
   file = path.join(dir, "dev-token");
   const handler = tokenHandler(file);
   http = createServer((req, res) =>

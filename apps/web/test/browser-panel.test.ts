@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { BrowserState } from "@kecode/shared";
+import type { BrowserState } from "@seework/shared";
 import { diffPixels } from "../src/BrowserCompare";
 import { problemReport } from "../src/BrowserLog";
 import { typedText } from "../src/BrowserPanel";

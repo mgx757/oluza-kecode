@@ -1,4 +1,4 @@
-import type { WorkLimits } from "@kecode/shared";
+import type { WorkLimits } from "@seework/shared";
 import type { EngineUsage } from "./engines/types.js";
 import type { Session } from "./session.js";
 import { endFix } from "./sessionFix.js";
@@ -102,8 +102,8 @@ function stopAtLimit(s: Session, kind: "cost" | "time", spent = 0) {
   s.log.warn("وصل الشغل الحد؛ نوقفه", { data: { kind, spent, maxUsd: w.limits.costUsd, maxMinutes: w.limits.minutes } });
   const text =
     kind === "time"
-      ? `وقف Kecode الشغل: وصل حد الوقت (${w.limits.minutes} دقيقة). أرسل رسالة لو تبي تكمّل.`
-      : `وقف Kecode الشغل: وصلت التكلفة ${money(spent)} والحد ${money(w.limits.costUsd ?? 0)}. أرسل رسالة لو تبي تكمّل.`;
+      ? `وقف SeeWork الشغل: وصل حد الوقت (${w.limits.minutes} دقيقة). أرسل رسالة لو تبي تكمّل.`
+      : `وقف SeeWork الشغل: وصلت التكلفة ${money(spent)} والحد ${money(w.limits.costUsd ?? 0)}. أرسل رسالة لو تبي تكمّل.`;
   s.publish({ type: "notice", sessionId: s.id, text });
   s.interrupt().catch((err) => {
     s.log.error("تعذّر إيقاف الدور عند الحد", { err });

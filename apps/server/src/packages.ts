@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, opendirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { mkdir, readdir, realpath, symlink } from "node:fs/promises";
 import path from "node:path";
-import { PACKAGES_CHOICES, PLAN_READ_ONLY, type InstallInfo, type PackageManager, type PackagesChoice, type WorkspaceInfo } from "@kecode/shared";
+import { PACKAGES_CHOICES, PLAN_READ_ONLY, type InstallInfo, type PackageManager, type PackagesChoice, type WorkspaceInfo } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { git } from "./git.js";
 import { detectInstall, LOCKS, type InstallPlan } from "./install.js";
@@ -430,14 +430,14 @@ export function packagesPrompt(s: Session): string {
   if (info?.missing)
     return (
       "# Packages in this session copy\n" +
-      `You are working in a separate git copy of the project, and its packages are not installed (no node_modules). Kecode shows the user a card to link or install them (\`${info.command}\`). ` +
+      `You are working in a separate git copy of the project, and its packages are not installed (no node_modules). SeeWork shows the user a card to link or install them (\`${info.command}\`). ` +
       "If a command fails because packages are missing, do not install them yourself: tell the user to use the install button on that card, and continue with what does not need them."
     );
   if (hasLinkedPackages(s.workspace))
     return (
       "# Packages in this session copy\n" +
       "The packages in node_modules here are links to the user's original project. Read and run from it normally, but never edit files inside it. " +
-      "If you need to add, remove or reinstall packages, use the package manager as usual: Kecode removes the links first, so the full install happens only in this copy."
+      "If you need to add, remove or reinstall packages, use the package manager as usual: SeeWork removes the links first, so the full install happens only in this copy."
     );
   return "";
 }

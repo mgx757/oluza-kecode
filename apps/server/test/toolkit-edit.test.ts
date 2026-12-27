@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { toEnglish, type ToolkitDraft } from "@kecode/shared";
+import { toEnglish, type ToolkitDraft } from "@seework/shared";
 import { listToolkit } from "../src/toolkit.js";
 import { readToolkitFile, saveToolkitFile, setHead } from "../src/toolkitEdit.js";
 
@@ -18,7 +18,7 @@ vi.mock("../src/claudeConfig.js", async (original) => ({ ...(await original<obje
 const draft = (o: Partial<ToolkitDraft> = {}): ToolkitDraft => ({ kind: "agent", engine: "claude-code", scope: "user", name: "code-reviewer", description: 'يراجع: "الكود"', body: "راجع التغييرات.", ...o });
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-toolkit-edit-"));
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-toolkit-edit-"));
   mkdirSync(at("proj"));
   vi.stubEnv("CODEX_HOME", at("codex"));
 });

@@ -10,12 +10,12 @@ import { pushStore, type PushSupport } from "../src/pushClient";
 import { pushNotification, routeRequest, sessionUrl } from "../src/sw";
 
 describe("إشعار الجوال في الـ service worker", () => {
-  const base = { title: "Codex · shop", body: "Needs your approval\nRun: ls", tag: "kecode-s1", sessionId: "s1" };
+  const base = { title: "Codex · shop", body: "Needs your approval\nRun: ls", tag: "seework-s1", sessionId: "s1" };
 
   it("بدون رمز: إشعار بدون أزرار", () => {
     const n = pushNotification(base)!;
     expect(n.title).toBe("Codex · shop");
-    expect(n.options).toMatchObject({ body: base.body, tag: "kecode-s1", data: { sessionId: "s1" } });
+    expect(n.options).toMatchObject({ body: base.body, tag: "seework-s1", data: { sessionId: "s1" } });
     expect(n.options.actions).toBeUndefined();
   });
   it("زر الموافقة يطلع لو الخادم أرسله بس", () => {
@@ -67,7 +67,7 @@ describe("معالجات الـ service worker", () => {
     const w = await runWorker();
     await w.fire("push", { data: { json: () => ({ title: "Codex", body: "x", tag: "k" }) } });
     await w.fire("push", { data: { json: () => { throw new Error("bad"); } } });
-    expect(w.shown.map((s) => s.title)).toEqual(["Codex", "Kecode"]);
+    expect(w.shown.map((s) => s.title)).toEqual(["Codex", "SeeWork"]);
   });
   it("الزر يرسل القرار بدون فتح التطبيق، وفشله يبيّن للمستخدم", async () => {
     const ok = await runWorker();

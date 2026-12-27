@@ -10,15 +10,15 @@ let dir: string;
 let oldDataDir: string | undefined;
 
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-ocver-"));
-  oldDataDir = process.env.KECODE_DATA_DIR;
-  process.env.KECODE_DATA_DIR = path.join(dir, "data");
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-ocver-"));
+  oldDataDir = process.env.SEEWORK_DATA_DIR;
+  process.env.SEEWORK_DATA_DIR = path.join(dir, "data");
   setLogger(new Logger({ dir: path.join(dir, "logs"), level: "debug", console: false }));
 });
 afterEach(async () => {
   setLogger(null);
-  if (oldDataDir === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = oldDataDir;
+  if (oldDataDir === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = oldDataDir;
   for (let i = 0; i < 30; i++) {
     try {
       rmSync(dir, { recursive: true, force: true });

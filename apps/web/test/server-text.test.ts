@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { checkCloneBranch, checkCloneFolderName, commandRisks, parseCloneProgress, toEnglish, validateRepoUrl } from "@kecode/shared";
+import { checkCloneBranch, checkCloneFolderName, commandRisks, parseCloneProgress, toEnglish, validateRepoUrl } from "@seework/shared";
 import { serverText } from "../src/composerLocale";
 import { TasksPanel } from "../src/Tasks";
 
@@ -25,14 +25,14 @@ describe("رسائل الخادم بلغة الواجهة", () => {
   });
 
   it("رسائل الدمج متعددة الأسطر: التعارض، والملفات المتتبَّعة، والكتابة فوق ملفات غير متتبَّعة", () => {
-    const conflict = "فيه تعارض في 2 ملفات: a.ts، b.ts. ألغيت الدمج والمجلد الأصلي رجع زي ما كان. تغييراتك محفوظة في الفرع kecode/x (والنسخة باقية)؛ حلّ التعارض بنفسك أو كمّل الجلسة.";
-    expect(toEnglish(conflict)).toBe("There are conflicts in 2 files: a.ts, b.ts. I aborted the merge and the original folder is back to how it was. Your changes are saved on branch kecode/x (and the copy is kept); resolve the conflict yourself or continue the session.");
+    const conflict = "فيه تعارض في 2 ملفات: a.ts، b.ts. ألغيت الدمج والمجلد الأصلي رجع زي ما كان. تغييراتك محفوظة في الفرع seework/x (والنسخة باقية)؛ حلّ التعارض بنفسك أو كمّل الجلسة.";
+    expect(toEnglish(conflict)).toBe("There are conflicts in 2 files: a.ts, b.ts. I aborted the merge and the original folder is back to how it was. Your changes are saved on branch seework/x (and the copy is kept); resolve the conflict yourself or continue the session.");
     const tracked = "المجلد الأصلي فيه 3 ملفات متتبَّعة معدّلة أو staged. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).\n• a.ts\n• b.ts";
     const en = toEnglish(tracked);
     expect(en).toContain("The original folder has 3 modified or staged tracked files.");
     expect(en).toContain("\n• a.ts\n• b.ts");
-    const clobber = "ما تم الدمج: الدمج بيكتب فوق ملف غير متتبَّع عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذا الملف أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع kecode/y والنسخة باقية).\n• notes.txt";
-    expect(toEnglish(clobber)).toMatch(/^Not merged: .*branch kecode\/y .*\n• notes\.txt$/s);
+    const clobber = "ما تم الدمج: الدمج بيكتب فوق ملف غير متتبَّع عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذا الملف أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع seework/y والنسخة باقية).\n• notes.txt";
+    expect(toEnglish(clobber)).toMatch(/^Not merged: .*branch seework\/y .*\n• notes\.txt$/s);
     expect(toEnglish("حُفظت التغييرات ودُمجت في الفرع main (2 commit). انحذفت نسخة الجلسة وفرعها.")).toBe("Changes were committed and merged into main (2 commit(s)). The session copy and its branch were deleted.");
     expect(toEnglish("المجلد الأصلي الحين على الفرع dev، والجلسة بدأت من main. ارجع للفرع main بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.")).toContain("is now on branch dev, but the session started from main");
     expect(toEnglish("حُفظت التغييرات ودُمجت في الفرع main (2 commit). تقدر تكمّل في نفس المحادثة.")).toBe("Changes were committed and merged into main (2 commit(s)). You can continue in the same chat.");

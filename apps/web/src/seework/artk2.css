@@ -82,8 +82,8 @@
   --control-line: #827260;
   --ink: #eae1d5;
   --muted: #b0a08e;
-  --oluza: #b49a80;
-  --on-oluza: #1c1712;
+  --seework: #b49a80;
+  --on-seework: #1c1712;
   --mark-arrow: #b49a80;
   --soft: #383027;
   --signal: #d2b17d;
@@ -169,8 +169,8 @@
   --control-line: #93816d;
   --ink: #352b22;
   --muted: #706152;
-  --oluza: #80634c;
-  --on-oluza: #ffffff;
+  --seework: #80634c;
+  --on-seework: #ffffff;
   --mark-arrow: #80634c;
   --soft: #e8dfd2;
   --signal: #805c2b;
@@ -204,11 +204,11 @@
 /* الإنجليزي: نفس الخط للغتين */
 :root[data-design="artk2"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "SeeWork Text", sans-serif; }
 
-/* ===== تدرّج Mocha: الشعار والصفحة المفتوحة وزر الإرسال، والكتابة فوقه بلون --on-oluza ===== */
+/* ===== تدرّج Mocha: الشعار والصفحة المفتوحة وزر الإرسال، والكتابة فوقه بلون --on-seework ===== */
 :root[data-design="artk2"][data-skin="seework"] { --a2-grad: linear-gradient(135deg, #91745f 0%, #b49a80 50%, #d8c6ae 100%); }
 :root[data-design="artk2"][data-skin="seework"][data-theme="light"] { --a2-grad: linear-gradient(135deg, #70543f 0%, #80634c 50%, #967759 100%); }
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-logo],
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-dock] [aria-current="page"] { background: var(--a2-grad); color: var(--on-oluza); }
+:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-dock] [aria-current="page"] { background: var(--a2-grad); color: var(--on-seework); }
 
 /* ===== الهيكل ===== */
 :root[data-design="artk2"][data-skin="seework"] [data-artk2-tabs] { scrollbar-width: none; }
@@ -221,8 +221,8 @@
   --chat-bubble: rgb(var(--sw-dark-primary-container));
   --chat-bubble-ink: rgb(var(--sw-dark-on-primary-container));
   --chat-send: var(--a2-grad);
-  --chat-send-ink: var(--on-oluza);
-  --chat-focus: var(--oluza);
+  --chat-send-ink: var(--on-seework);
+  --chat-focus: var(--seework);
 }
 :root[data-design="artk2"][data-skin="seework"][data-theme="light"] {
   --chat-bubble: rgb(var(--sw-light-primary-container));
@@ -240,8 +240,8 @@
 }
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] [role="tablist"] > [role="tab"] { border-radius: 999px; padding-inline: 14px; }
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] [role="tablist"] > [role="tab"][aria-selected="true"] {
-  background: var(--oluza);
-  color: var(--on-oluza);
+  background: var(--seework);
+  color: var(--on-seework);
 }
 
 /* ===== اللون الرئيسي بنّي، فاللي معناه «تمام» ياخذ الأخضر عشان يتميّز ===== */

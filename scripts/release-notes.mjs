@@ -38,5 +38,5 @@ if (end < 0) end = lines.length;
 const body = lines.slice(start + 1, end).join("\n").trim();
 if (!body) fail(`قسم ${version} في CHANGELOG.md فاضي`);
 
-writeFileSync(out, `${body}\n\nSHA256 (Kecode-Setup.exe): ${sha256}\n`, "utf8");
+writeFileSync(out, `${body}\n\nSHA256 (SeeWork-Setup.exe): ${sha256}\n`, "utf8");
 console.log(`prerelease=${version.includes("-")}`);

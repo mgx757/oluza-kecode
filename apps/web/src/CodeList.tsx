@@ -1,4 +1,4 @@
-import type { CodeFinding } from "@kecode/shared";
+import type { CodeFinding } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 
 const KIND: Record<CodeFinding["kind"], [string, string]> = {

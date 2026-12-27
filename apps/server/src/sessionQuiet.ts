@@ -1,4 +1,4 @@
-import type { HistoryEvent } from "@kecode/shared";
+import type { HistoryEvent } from "@seework/shared";
 import type { Session } from "./session.js";
 
 /**

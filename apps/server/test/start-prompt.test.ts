@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer } from "../src/server.js";
 import { firstPrompt } from "../src/serverSession.js";
@@ -14,10 +14,10 @@ let projectDir: string;
 let logDir: string;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-first-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-first-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-first-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-first-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-first-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-first-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(() => {

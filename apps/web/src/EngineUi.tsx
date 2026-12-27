@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ENGINES, type EngineState, type EngineStatus } from "@kecode/shared";
+import { ENGINES, type EngineState, type EngineStatus } from "@seework/shared";
 import { EngineIcon } from "./icons";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
@@ -22,13 +22,13 @@ const STATE_LABELS: Record<EngineState, [string, string]> = {
 export const stateLabel = (state: EngineState) => tx(...STATE_LABELS[state]);
 
 export { openSettings, onOpenSettingsRequest } from "./settingsNav";
-import { openSettings } from "./settingsNav";
+import { openAgents } from "./settingsNav";
 import { engineTrouble } from "./EngineAlert";
 
 /** زر «فتح الإعدادات» لحالة «يحتاج مفتاح API» */
 export function OpenSettingsButton() {
   return (
-    <button type="button" className="btn small" onClick={() => openSettings()}>
+    <button type="button" className="btn small" onClick={() => openAgents()}>
       {tx("فتح الإعدادات", "Open settings")}
     </button>
   );
@@ -40,8 +40,8 @@ export function hintFor(s: EngineStatus): { title: string; command?: string; set
   if (s.state === "needs-api-key") return { title: tx("أدخل مفتاح API في الإعدادات.", "Add an API key in Settings."), settings: true };
   // وكيل ACP مضاف ما له أمر تثبيت: سبب الفحص نفسه (مثل «ما لقينا الأمر …»)
   if (s.state === "not-installed") return { title: !s.installCommand && s.message ? s.message : engineErrorText("missing_dependency"), command: s.installCommand || undefined };
-  // دخول خاص بـ Kecode: الأمر في طرفية عادية يسجّل في الأداة نفسها مو هنا، فما نعرضه للنسخ
-  if (s.state === "needs-login" && ENGINES.find((e) => e.id === s.engine)?.caps.ownLogin) return { title: tx("سجّل الدخول لتستخدم المحرّك. دخوله في Kecode مستقل عن الطرفية وClaude Desktop.", "Sign in to use this engine. Its sign-in in Kecode is separate from your terminal and Claude Desktop.") };
+  // دخول خاص بـ SeeWork: الأمر في طرفية عادية يسجّل في الأداة نفسها مو هنا، فما نعرضه للنسخ
+  if (s.state === "needs-login" && ENGINES.find((e) => e.id === s.engine)?.caps.ownLogin) return { title: tx("سجّل الدخول لتستخدم المحرّك. دخوله في SeeWork مستقل عن الطرفية وClaude Desktop.", "Sign in to use this engine. Its sign-in in SeeWork is separate from your terminal and Claude Desktop.") };
   // Codex: زر «تسجيل الدخول» يسجّل بدون طرفية (والأمر للي يفضّل الطرفية)
   if (s.state === "needs-login" && canLoginInApp(s.engine)) return { title: tx("سجّل الدخول لتستخدم المحرّك.", "Sign in to use this engine."), command: s.loginCommand };
   if (s.state === "needs-login") return { title: tx("سجّل الدخول من الطرفية ثم أعد الفحص.", "Sign in from the terminal, then recheck."), command: s.loginCommand };

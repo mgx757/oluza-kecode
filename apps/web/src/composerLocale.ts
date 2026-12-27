@@ -1,4 +1,4 @@
-import { toEnglish } from "@kecode/shared";
+import { toEnglish } from "@seework/shared";
 
 /** الواجهة إنجليزية لما lang في <html> يبدأ بـ en (تضبطه initLocale في locale.ts) */
 export function isEnglish(): boolean {

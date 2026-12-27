@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { autoApprove, type ApprovalMode, type ServerEvent } from "@kecode/shared";
+import { autoApprove, type ApprovalMode, type ServerEvent } from "@seework/shared";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -12,7 +12,7 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 const tmp = () => {
-  const d = mkdtempSync(path.join(os.tmpdir(), "kecode-modes-"));
+  const d = mkdtempSync(path.join(os.tmpdir(), "seework-modes-"));
   dirs.push(d);
   return d;
 };

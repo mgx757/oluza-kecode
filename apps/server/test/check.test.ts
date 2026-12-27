@@ -105,7 +105,7 @@ describe("checkEngines", () => {
 
   it("فحص ACP الحقيقي على وكيل وهمي: مسجّل = جاهز، auth_required = يحتاج دخول، والوكيل اللي يطلع فوراً = غير مدعوم", async () => {
     const fakeAgent = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-acp", "fake-acp.mjs");
-    const log = path.join(mkdtempSync(path.join(os.tmpdir(), "kecode-probe-test-")), "fake.jsonl");
+    const log = path.join(mkdtempSync(path.join(os.tmpdir(), "seework-probe-test-")), "fake.jsonl");
     const probe = (...flags: string[]) => acpProbe({ launch: () => ({ file: process.execPath, args: [fakeAgent, log, ...flags] }), timeoutMs: 10_000 });
     expect(await probe()("grok")).toEqual({ state: "ready" });
     expect(await probe("auth")("grok")).toEqual({ state: "needs-login" });
@@ -159,7 +159,7 @@ describe("realRunner", () => {
   });
 
   it("أمر غير موجود = not-found", async () => {
-    expect(await realRunner("kecode-no-such-tool-xyz", ["--version"])).toEqual({ kind: "not-found" });
+    expect(await realRunner("seework-no-such-tool-xyz", ["--version"])).toEqual({ kind: "not-found" });
   });
 });
 
@@ -172,12 +172,12 @@ describe("مهلة فحص OpenCode", () => {
   });
 
   it("المشغّل الحقيقي: أمر معلّق ينقتل بشجرته بعد المهلة ويرجع timeout", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-hang-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-hang-"));
     const pidFile = path.join(dir, "pid.txt");
     const js = path.join(dir, "hang.cjs");
     // ابن node يمسك المخرجات ويعلّق: لو قتلنا العملية المباشرة بس، الأمر ما يخلص أبداً
     writeFileSync(js, `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`);
-    const name = "kecode-hang-tool";
+    const name = "seework-hang-tool";
     if (process.platform === "win32") writeFileSync(path.join(dir, name + ".cmd"), `@"${process.execPath}" "${js}" %*
 `);
     else writeFileSync(path.join(dir, name), `#!/bin/sh

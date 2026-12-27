@@ -15,7 +15,7 @@ import { killProcessTree } from "../src/procs.js";
 const spec = codexLaunchSpec();
 it.skipIf(!spec || spec.verbatim).each(["plan", "default"] as const)("installed Codex enforces the native %s tool inventory", async (mode) => {
   const planning = mode === "plan";
-  const root = mkdtempSync(path.join(os.tmpdir(), "kecode-native-plan-"));
+  const root = mkdtempSync(path.join(os.tmpdir(), "seework-native-plan-"));
   const cwd = path.join(root, "project");
   mkdirSync(cwd);
   const marker = path.join(root, "started");
@@ -50,7 +50,7 @@ it.skipIf(!spec || spec.verbatim).each(["plan", "default"] as const)("installed 
   child.stderr.resume();
   const rpc = new RpcConnection(child, { onNotification() {}, onRequest() {} }, scope("engine:codex"));
   try {
-    await rpc.request("initialize", { clientInfo: { name: "kecode_test", version: "1" }, capabilities: { experimentalApi: planning } });
+    await rpc.request("initialize", { clientInfo: { name: "seework_test", version: "1" }, capabilities: { experimentalApi: planning } });
     rpc.notify("initialized", {});
     await verifyCodexSubagentsDisabled(rpc, cwd);
     const config = planning ? await codexPlanConfig(rpc, cwd) : undefined;

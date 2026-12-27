@@ -12,7 +12,7 @@ export const DESIGN_PREVIEW_MARKER = "seework-design-preview";
 
 const SURFACES = ["--surface", "--canvas-inset", "--panel", "--raised", "--hover", "--soft"];
 const LINES = ["--line", "--line-strong", "--control-line"];
-const TEXT = ["--ink", "--muted", "--oluza", "--success", "--signal", "--danger"];
+const TEXT = ["--ink", "--muted", "--seework", "--success", "--signal", "--danger"];
 const WASHES: Array<[string, string]> = [
   ["--add-bg", "--success"],
   ["--del-bg", "--danger"],

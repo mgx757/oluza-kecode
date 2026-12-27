@@ -1,4 +1,4 @@
-import { APPROVAL_MODES, ENGINES } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES } from "@seework/shared";
 import { modeText } from "./ApprovalModeUi";
 import { plural } from "./chatModel";
 import { composerText as tx } from "./composerLocale";
@@ -27,7 +27,7 @@ export function TasksAddedCard({ item }: { item: Extract<FeedItem, { kind: "task
           </li>
         )}
       </ul>
-      <p className="muted small-text tasks-added-note">{s ? tx("تشتغل لحالها في وقتها لو Kecode مفتوح. عدّلها أو أوقفها أو احذفها من صفحة المهام.", "Runs by itself at that time if Kecode is open. Edit, pause or delete it on the Tasks page.") : tx("ما تبدأ لحالها. عدّلها أو احذفها أو ابدأها من صفحة المهام.", "Not started. Edit, delete or start it from the Tasks page.")}</p>
+      <p className="muted small-text tasks-added-note">{s ? tx("تشتغل لحالها في وقتها لو SeeWork مفتوح. عدّلها أو أوقفها أو احذفها من صفحة المهام.", "Runs by itself at that time if SeeWork is open. Edit, pause or delete it on the Tasks page.") : tx("ما تبدأ لحالها. عدّلها أو احذفها أو ابدأها من صفحة المهام.", "Not started. Edit, delete or start it from the Tasks page.")}</p>
     </article>
   );
 }

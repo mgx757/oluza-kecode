@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { pendingNotices } from "../src/seework/Shell";
 import { MS_PATHS } from "../src/seework/icons.gen";
 import type { FeedItem } from "../src/useServer";

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type Engine, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type Engine, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { judgePrompt, parseVerdict } from "../src/judge.js";
 import { Logger, setLogger } from "../src/log.js";
 import { PreferencesStore } from "../src/preferences.js";
@@ -29,7 +29,7 @@ describe("الحَكَم: الرسالة والرد", () => {
   });
 
   it("الإعداد: محرّك معروف أو فاضي، ومطفّي من البداية", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-judge-prefs-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-judge-prefs-"));
     try {
       const file = path.join(dir, "preferences.json");
       const store = new PreferencesStore(file);
@@ -64,9 +64,9 @@ describe("سؤال الحَكَم عبر الخادم", () => {
     expect(cond()).toBe(true);
   }
   beforeEach(async () => {
-    dirs = ["data", "proj", "log"].map((n) => mkdtempSync(path.join(os.tmpdir(), `kecode-judge-${n}-`)));
+    dirs = ["data", "proj", "log"].map((n) => mkdtempSync(path.join(os.tmpdir(), `seework-judge-${n}-`)));
     proj = dirs[1]!;
-    process.env.KECODE_DATA_DIR = dirs[0];
+    process.env.SEEWORK_DATA_DIR = dirs[0];
     setLogger(new Logger({ dir: dirs[2]!, level: "debug", console: false }));
     git("init", "-q", "-b", "main");
     for (const [k, v] of [["user.email", "t@example.com"], ["user.name", "t"], ["core.autocrlf", "false"]] as const) git("config", k, v);
@@ -157,7 +157,7 @@ describe("سؤال الحَكَم عبر الخادم", () => {
     expect(task().verdict).toBeUndefined();
 
     // فشل حفظ الرأي يوصل سببه، وما يبقى الحَكَم «يقارن»
-    const tasksDir = path.join(process.env.KECODE_DATA_DIR!, "tasks");
+    const tasksDir = path.join(process.env.SEEWORK_DATA_DIR!, "tasks");
     const blocker = path.join(tasksDir, `${readdirSync(tasksDir).find((f) => f.endsWith(".json"))!}.${process.pid}.tmp`);
     mkdirSync(blocker);
     send({ type: "judge-task", sessionId: root, id: task().id });

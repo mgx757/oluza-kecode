@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, type PendingEdit, type PendingTool, type PushCommand, type PushPayload, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type PendingEdit, type PendingTool, type PushCommand, type PushPayload, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { scope } from "../log.js";
 import { remoteDir, writePrivateFile } from "./devices.js";
 import { createVapidKeys, parseSubscription, sendPush, validVapid, type PushSender, type PushSubscriptionData, type VapidKeys } from "./webPush.js";
@@ -75,7 +75,7 @@ export function describeRequest(event: ServerEvent, lang: Lang, cwd: string): { 
 }
 
 const engineName = (s: SessionInfo) => ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
-const projectName = (s: SessionInfo) => (s.workspace.originalDir ?? s.cwd).split(/[\\/]/).filter(Boolean).at(-1) ?? "Kecode";
+const projectName = (s: SessionInfo) => (s.workspace.originalDir ?? s.cwd).split(/[\\/]/).filter(Boolean).at(-1) ?? "SeeWork";
 
 /** اشتراكات الجوالات، ومتى نرسل لها، وأزرار الموافقة */
 export class PushNotifier {
@@ -113,7 +113,7 @@ export class PushNotifier {
     } else if (cmd.type === "push-test") {
       const sub = data.devices[deviceId];
       if (!sub) throw new Error("فعّل الإشعارات أول.");
-      const r = await this.deliver(deviceId, sub, { title: "Kecode", body: sub.lang === "en" ? "Notifications work on this phone." : "الإشعارات شغّالة على هذا الجوال.", tag: "kecode-test", test: true }, { ttlSec: 60, urgent: true });
+      const r = await this.deliver(deviceId, sub, { title: "SeeWork", body: sub.lang === "en" ? "Notifications work on this phone." : "الإشعارات شغّالة على هذا الجوال.", tag: "seework-test", test: true }, { ttlSec: 60, urgent: true });
       if (!r) throw new Error("ما انرسل الإشعار. تأكد إن الكمبيوتر متصل بالإنترنت، ثم أطفئ الإشعارات وشغّلها.");
     }
     const mine = data.devices[deviceId];
@@ -201,7 +201,7 @@ export class PushNotifier {
       return {
         ...this.base(info),
         body: `${event.type === "question-request" ? (sub.lang === "en" ? "Needs your answer" : "ينتظر جوابك") : sub.lang === "en" ? "Needs your approval" : "يحتاج موافقتك"}\n${d.text}`,
-        ...(token ? { action: { token, ...(d.complete ? { approve: sub.lang === "en" ? "Approve" : "موافقة" } : {}), reject: sub.lang === "en" ? "Reject" : "رفض", failed: sub.lang === "en" ? "Your decision didn’t go through. Open Kecode to decide." : "ما وصل قرارك. افتح Kecode وقرر منه." } } : {}),
+        ...(token ? { action: { token, ...(d.complete ? { approve: sub.lang === "en" ? "Approve" : "موافقة" } : {}), reject: sub.lang === "en" ? "Reject" : "رفض", failed: sub.lang === "en" ? "Your decision didn’t go through. Open SeeWork to decide." : "ما وصل قرارك. افتح SeeWork وقرر منه." } } : {}),
       };
     });
   }
@@ -235,13 +235,13 @@ export class PushNotifier {
     if (this.stopped) return;
     this.toAll({ ttlSec: 6 * 3600, urgent: outcome === "failed" }, (sub) => ({
       ...this.base(s),
-      tag: `kecode-pr-${s.id}`,
+      tag: `seework-pr-${s.id}`,
       body: outcome === "failed" ? (sub.lang === "en" ? "Pull request checks failed." : "فشلت فحوص طلب الدمج.") : sub.lang === "en" ? "Pull request checks passed." : "نجحت فحوص طلب الدمج.",
     }));
   }
 
   private base(s: SessionInfo) {
-    return { title: `${engineName(s)} · ${projectName(s)}`.slice(0, 100), tag: `kecode-${s.id}`, sessionId: s.id };
+    return { title: `${engineName(s)} · ${projectName(s)}`.slice(0, 100), tag: `seework-${s.id}`, sessionId: s.id };
   }
 
   private toAll(opts: { ttlSec: number; urgent: boolean }, build: (sub: StoredPush, deviceId: string) => PushPayload | null) {

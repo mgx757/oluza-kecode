@@ -1,6 +1,6 @@
 /** نتائج المحرّكات من الشغل الفعلي: النجاح والفحوص والدمج ومتوسط الوقت والتكلفة */
 import { useEffect, useState } from "react";
-import { ENGINES, TASK_KINDS, type EngineStats, type TaskKind } from "@kecode/shared";
+import { ENGINES, TASK_KINDS, type EngineStats, type TaskKind } from "@seework/shared";
 import { kindLabel } from "../AutoEngine";
 import type { EngineStatsData } from "../useServer";
 import { costLabel } from "../cost";

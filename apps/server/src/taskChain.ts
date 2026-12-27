@@ -1,4 +1,4 @@
-import type { ProjectTask } from "@kecode/shared";
+import type { ProjectTask } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleStartSession } from "./serverSession.js";

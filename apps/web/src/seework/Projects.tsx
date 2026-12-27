@@ -1,14 +1,15 @@
 /**
  * المشاريع (docs/seework-design/stitch/seework_3): بطاقات المشاريع الحقيقية من الجلسات.
- * قسم «مستودعات حساب GitHub» ما ينعرض: Kecode ما يعرف حسابك في GitHub (بيانات غير متوفرة).
+ * قسم «مستودعات حساب GitHub» ما ينعرض: SeeWork ما يعرف حسابك في GitHub (بيانات غير متوفرة).
  */
 import { useContext, useMemo, useState } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import type { TasksInfo } from "../useServer";
 import { groupProjects, projectKey, type Project } from "../sidebarModel";
 import { Ms } from "./Ms";
 import { L } from "./strings";
 import { ArtkUi } from "./design";
+import { GithubAdd, type CloneTools } from "./GithubAdd";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -29,6 +30,8 @@ export function SwProjects(props: {
   onPin: (key: string) => void;
   onAddFolder: () => void;
   onClone: () => void;
+  /** التنزيل من خانة الرابط في الصفحة. بدونها (الجوال) زر الربط يفتح النافذة */
+  clone?: CloneTools;
   /** مشروع الجلسة المفتوحة: إطار مميّز على بطاقته (ARTK1) */
   activeDir?: string;
 }) {
@@ -42,7 +45,7 @@ export function SwProjects(props: {
   );
   const isPinned = (p: Project) => !!props.names[p.key]?.pinned;
   const [filter, setFilter] = useState<Filter>("all");
-  // «مستورد»: Kecode ما يحفظ مصدر المشروع (مستنسخ أو لا)، فالعدد صفر لين يتوفر
+  // «مستورد»: SeeWork ما يحفظ مصدر المشروع (مستنسخ أو لا)، فالعدد صفر لين يتوفر
   const count = (f: Filter) => (f === "all" ? projects.length : projects.filter((p) => kindOf(p) === f).length);
   const shown = filter === "all" ? projects : projects.filter((p) => kindOf(p) === filter);
   const tasksFor = (p: Project) => Object.values(props.tasks).find((t) => t && projectKey(t.dir) === p.key)?.tasks.filter((t) => !t.doneAt).length;
@@ -63,9 +66,11 @@ export function SwProjects(props: {
             {tab("imported", L.imported)}
           </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
-            <button type="button" title={L.githubLink} aria-label={L.githubLink} onClick={props.onClone} className={ICON_BTN}>
-              <Ms n="link" className="text-[16px]" />
-            </button>
+            {props.clone ? <GithubAdd {...props.clone} className={ICON_BTN} /> : (
+              <button type="button" title={L.githubLink} aria-label={L.githubLink} onClick={props.onClone} className={ICON_BTN}>
+                <Ms n="link" className="text-[16px]" />
+              </button>
+            )}
             <button type="button" title={L.cloneRepo} aria-label={L.cloneRepo} onClick={props.onClone} className={ICON_BTN}>
               <Ms n="cloud_download" className="text-[16px]" />
             </button>
@@ -146,6 +151,7 @@ function ArtkProjects(props: {
   onPin: (key: string) => void;
   onAddFolder: () => void;
   onClone: () => void;
+  clone?: CloneTools;
 }) {
   const activeKey = props.activeDir ? projectKey(props.activeDir) : null;
   return (
@@ -159,9 +165,11 @@ function ArtkProjects(props: {
             {props.tab("imported", L.imported)}
           </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
-            <button type="button" title={L.connectGithub} aria-label={L.connectGithub} onClick={props.onClone} className={SOFT_BTN}>
-              <Ms n="link" className="text-[15px]" />
-            </button>
+            {props.clone ? <GithubAdd {...props.clone} className={SOFT_BTN} /> : (
+              <button type="button" title={L.connectGithub} aria-label={L.connectGithub} onClick={props.onClone} className={SOFT_BTN}>
+                <Ms n="link" className="text-[15px]" />
+              </button>
+            )}
             <button type="button" title={L.newProject} aria-label={L.newProject} onClick={props.onAddFolder} className={PRIMARY_BTN}>
               <Ms n="create_new_folder" className="text-[15px]" />
             </button>

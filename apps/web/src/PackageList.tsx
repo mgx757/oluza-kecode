@@ -1,5 +1,5 @@
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
-import type { PackageFinding } from "@kecode/shared";
+import type { PackageFinding } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { num } from "./sessionUi";
 

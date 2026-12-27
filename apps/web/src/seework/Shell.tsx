@@ -1,9 +1,9 @@
 /**
  * هيكل واجهة SeeWork (docs/seework-design/stitch/seework_1): الشريط العلوي، وشريط الأقسام، وشجرة المشاريع والمحادثات.
- * markup منقول من التصميم كما هو (نفس كلاسات Tailwind)، مربوط ببيانات Kecode الحقيقية.
+ * markup منقول من التصميم كما هو (نفس كلاسات Tailwind)، مربوط ببيانات SeeWork الحقيقية.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ENGINES, isMerged, type Engine, type EngineStatus, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type Engine, type EngineStatus, type SessionInfo } from "@seework/shared";
 import { engineTrouble, fixEngine } from "../EngineAlert";
 import type { FeedItem, TasksInfo } from "../useServer";
 import type { ListEntryPreference, ListPreferences } from "../titles";
@@ -15,6 +15,7 @@ import { Ms } from "./Ms";
 import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
+import { isSearchKey, shortcutLabel } from "../shortcuts";
 import type { Design } from "./design";
 import { ArtkShell } from "./ArtkShell";
 import { Artk2Shell } from "./Artk2Shell";
@@ -30,7 +31,7 @@ export const shownPage = (page: SwPage) => !HIDDEN_PAGES.includes(page);
 export const HOME_PAGE: SwPage = shownPage("overview") ? "overview" : "projects";
 
 type Bridge = { frameless?: boolean; windowControl?: (action: string) => Promise<boolean>; voiceTyping?: () => Promise<boolean> };
-export const bridge = (): Bridge | undefined => (typeof window === "undefined" ? undefined : (window as { kecode?: Bridge }).kecode);
+export const bridge = (): Bridge | undefined => (typeof window === "undefined" ? undefined : (window as { seework?: Bridge }).seework);
 
 /* ===== كلاسات مكررة في التصميم (نفس النص حرفياً) ===== */
 const TOP_BTN = "inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -78,7 +79,7 @@ export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, Fe
     const pending = (feeds[s.id] ?? []).filter((it) => (it.kind === "edit" || it.kind === "request" || it.kind === "question" || it.kind === "delegation-request") && it.state === "pending").length;
     const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
     const quiet = s.status === "running" ? s.quietSince : undefined;
-    // ملاحظات اقترحها Kecode بعد الدمج: الجلسة انتهت، فما راح تفتحها غالباً إلا بتنبيه
+    // ملاحظات اقترحها SeeWork بعد الدمج: الجلسة انتهت، فما راح تفتحها غالباً إلا بتنبيه
     const notes = isMerged(s.workspace) ? (feeds[s.id] ?? []).filter((it) => it.kind === "memory-proposal" && it.state === "pending").length : 0;
     if (notes) out.push({ id: `${s.id}:notes:${notes}`, sessionId: s.id, tone: "success", title: L.mergeNotesNotice(notes), detail: `${L.isolate(titleOf(s))} · ${relTime(s.lastActivity, now)}` });
     if (!pending && !waiting && quiet === undefined) continue;
@@ -170,7 +171,7 @@ function ClassicShell(props: ShellProps) {
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (isSearchKey(e)) {
         e.preventDefault();
         setSearchOpen(true);
       }
@@ -229,7 +230,7 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
             <Ms n="search" className="text-[14px]" />
             <span className="font-body text-body-sm">{L.quickSearchBar}</span>
           </span>
-          <kbd className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs rounded-sm" dir="ltr">Ctrl+K</kbd>
+          <kbd className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs rounded-sm" dir="ltr">{shortcutLabel("search")}</kbd>
         </button>
       </div>
       {/* يسار: أدوات المحادثة، والتنبيهات، والمظهر، وأزرار النافذة */}
@@ -456,8 +457,8 @@ function Tree(props: ShellProps) {
 export const MENU_ROW = "w-full flex items-center gap-gutter-sm rounded-sm px-gutter-sm py-gutter-xs text-start font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high focus:outline-none";
 
 /** قائمة خيارات صف (مشروع أو محادثة): تنقفل بالنقر برّا أو Esc، والأسهم تتنقل بين عناصرها */
-export function useRowMenu() {
-  const [menu, setMenu] = useState(false);
+export function useRowMenu(opened = false) {
+  const [menu, setMenu] = useState(opened);
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   /** القائمة لو كانت مرسومة برا wrap (نافذة البحث) */

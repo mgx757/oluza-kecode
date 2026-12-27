@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RemoteSection } from "./RemoteAccess";
 import { isRemoteMode } from "./deviceAuth";
 import { PhonePushSection } from "./PhonePush";
-import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type Engine, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
+import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type Engine, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@seework/shared";
 import { HookRow, McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
@@ -19,23 +19,21 @@ import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
 import { UpdatesSection } from "./Updates";
+import { IconListen } from "./icons";
+import { Ms } from "./seework/Ms";
 
 /** إجمالي تكلفة الجلسات؛ كل الجلسات بدون تكلفة ومحرّكاتها تعمل بالاشتراك: «ضمن اشتراكك» بدل «غير متوفر» */
 export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
   if (!sessions.length) return <p className="muted">{tx("لا توجد جلسات بعد.", "No sessions yet.")}</p>;
   const { total, missing } = totalCost(sessions);
+  const note = missing > 0 && total !== undefined ? tx(`، بدون ${num(missing)} ${missing === 1 ? "جلسة" : "جلسات"} ما بلّغت عن تكلفتها`, `, not counting ${missing} ${missing === 1 ? "session" : "sessions"} with no cost reported`) : "";
   const subscription = total === undefined && sessions.every((s) => ENGINES.find((e) => e.id === s.engine)?.reportsCost === false);
   return (
     <div className="total-cost">
       <span>{tx("إجمالي الجلسات", "All sessions")}</span>
-      <strong className="mono" dir="ltr" title={usdFull(total)}>
+      <strong className="mono" dir="ltr" title={`${usdFull(total)}${note}`}>
         {subscription ? tx(COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN) : usd(total)}
       </strong>
-      {missing > 0 && total !== undefined && (
-        <small className="muted total-note">
-          {tx(`لا يشمل ${num(missing)} ${missing === 1 ? "جلسة" : "جلسات"} بدون تكلفة متوفرة`, `Excludes ${missing} ${missing === 1 ? "session" : "sessions"} with no cost reported`)}
-        </small>
-      )}
     </div>
   );
 }
@@ -78,8 +76,8 @@ export function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onA
           onChange={(e) => onAlerts({ ...alerts, volume: Number(e.target.value) / 100 })}
           aria-valuetext={tx(`${Math.round(alerts.volume * 100)}٪`, `${Math.round(alerts.volume * 100)}%`)}
         />
-        <button type="button" className="btn small" disabled={!alerts.sound} onClick={() => playTone(alerts.volume)}>
-          {tx("تجربة", "Test")}
+        <button type="button" className="icon-btn" title={tx("اسمع الصوت", "Play the sound")} aria-label={tx("اسمع الصوت", "Play the sound")} disabled={!alerts.sound} onClick={() => playTone(alerts.volume)}>
+          <IconListen size={18} />
         </button>
       </div>
       <label className="check-row">
@@ -108,7 +106,6 @@ export function ApprovalDefaultSection() {
           {tx(mode.label, modeText(mode.id).label)}
         </label>
       </div>
-      <p className="muted small-text">{tx("تبدأ الجلسات الجديدة بوضع «يسأل دائماً». اختر وضعًا آخر من قائمة الموافقات في المحادثة.", "New sessions start in “Always ask”. Pick another mode from the approvals menu in the chat.")}</p>
     </section>
   );
 }
@@ -145,7 +142,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   const apiKey = info.mode === "apiKey";
   return (
     <section aria-labelledby="set-claude" className="field">
-      <h3 id="set-claude">Claude</h3>
+      <h3 id="set-claude">{tx("الحساب", "Account")}</h3>
       <div className="seg" role="radiogroup" aria-label={tx("طريقة الاتصال بـ Claude", "How to connect to Claude")}>
         {(["claudeLogin", "apiKey"] as const).map((m) => (
           <label key={m} className={info.mode === m ? "on" : ""}>
@@ -224,13 +221,12 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
           {info.storeError}
         </p>
       )}
-      <p className="muted small-text">{tx("المفتاح يُحفظ في مخزن كلمات المرور في نظامك، ولا يغادر جهازك إلا إلى Anthropic.", "The key is stored in your system's password store and only leaves your device to reach Anthropic.")}</p>
     </section>
   );
 }
 
 const logoutConfirm = () =>
-  tx("تسجيل الخروج من Claude في Kecode؟ جلسات Claude هنا تتوقف لين تسجّل الدخول من جديد. الطرفية وClaude Desktop ما يتأثرون.", "Sign out of Claude in Kecode? Claude sessions here stop working until you sign in again. Your terminal and Claude Desktop aren't affected.");
+  tx("تسجيل الخروج من Claude في SeeWork؟ جلسات Claude هنا تتوقف لين تسجّل الدخول من جديد. الطرفية وClaude Desktop ما يتأثرون.", "Sign out of Claude in SeeWork? Claude sessions here stop working until you sign in again. Your terminal and Claude Desktop aren't affected.");
 
 /**
  * حساب Claude المسجّل، وتسجيل الدخول (أو بحساب آخر) وتسجيل الخروج.
@@ -247,11 +243,8 @@ function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offlin
             ? <>{tx("مسجّل في Claude باسم:", "Signed in to Claude as:")} <bdi dir="ltr" className="mono">{who}</bdi></>
             : tx("مسجّل في Claude.", "Signed in to Claude.")
           : account
-            ? tx("Claude غير مسجّل في Kecode. سجّل الدخول من هنا.", "Claude isn't signed in to Kecode. Sign in here.")
-            : tx("حساب Claude في Kecode ما انعرف بعد.", "The Claude account signed in to Kecode isn't known yet.")}
-      </p>
-      <p className="muted small-text">
-        {tx("هذا الدخول خاص بـ Kecode: تغييره هنا ما يأثر على Claude في الطرفية أو Claude Desktop.", "This sign-in belongs to Kecode: changing it here doesn't affect Claude in your terminal or Claude Desktop.")}
+            ? tx("Claude غير مسجّل في SeeWork. سجّل الدخول من هنا.", "Claude isn't signed in to SeeWork. Sign in here.")
+            : tx("حساب Claude في SeeWork ما انعرف بعد.", "The Claude account signed in to SeeWork isn't known yet.")}
       </p>
       <div className="row">
         <button type="button" className={`btn small ${account?.loggedIn ? "" : "primary"}`} disabled={offline} onClick={() => askInAppLogin("claude-code")}>
@@ -280,22 +273,23 @@ export function TrustSection(props: { list: { entries: TrustEntry[]; error?: str
   return (
     <section aria-labelledby="set-trust" className="field">
       <h3 id="set-trust">{tx("المجلدات الموثوقة", "Trusted folders")}</h3>
-      <p className="muted small-text">{tx("مجلد موثوق تنحمّل منه سكلز Claude ووكلاؤه وأوامره، وخوادم MCP والـ hooks اللي وافقت عليها. قواعد السماح حقت المشروع ما تنحمّل أبداً.", "A trusted folder loads Claude's skills, agents and commands, plus the MCP servers and hooks you approved. The project's own allow rules are never loaded.")}</p>
       {props.list?.error && <p className="form-error">{props.list.error}</p>}
       {!props.list ? (
         <p className="muted small-text">{tx("جاري التحميل…", "Loading…")}</p>
       ) : !entries.length ? (
-        <p className="muted small-text">{tx("ما فيه قرارات محفوظة بعد. نافذة الثقة تطلع أول مرة تفتح جلسة على مجلد فيه إعدادات لـ Claude.", "No saved decisions yet. The trust dialog appears the first time you open a session on a folder with Claude settings.")}</p>
+        <p className="muted small-text">{tx("ما فيه مجلدات بعد", "No folders yet")}</p>
       ) : (
         <ul className="trust-entries">
           {entries.map((e) => (
-            <li key={`${e.engine ?? "claude-code"}:${e.root}`} className="box">
-              <div className="row">
+            <li key={`${e.engine ?? "claude-code"}:${e.root}`}>
+             <details className="trust-entry">
+              <summary>
+                <Ms n="chevron_right" className="trust-arrow" />
                 <bdi dir="ltr" className="mono grow trust-root" title={e.root}>
                   {e.root}
                 </bdi>
                 <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{ENGINES.find((x) => x.id === (e.engine ?? "claude-code"))?.label ?? e.engine} · {e.missing ? tx("المجلد ما عاد موجوداً", "Folder no longer exists") : e.decision === "trusted" ? tx("موثوق", "Trusted") : tx("بدون إعدادات المشروع", "Without project settings")}</span>
-              </div>
+              </summary>
               {e.decision === "trusted" && e.mcp.length > 0 && (
                 <ul className="mcp-list">
                   {e.mcp.map((m) => (
@@ -320,6 +314,7 @@ export function TrustSection(props: { list: { entries: TrustEntry[]; error?: str
                   {tx("انسَ القرار", "Forget decision")}
                 </button>
               </div>
+             </details>
             </li>
           ))}
         </ul>
@@ -432,7 +427,7 @@ export function SettingsDialog(props: {
   );
 }
 
-/** نسخ سكلز المستخدم ووكلائه وأوامره وCLAUDE.md من Claude Code لمجلد Claude الخاص بـ Kecode (باتجاه واحد) */
+/** نسخ سكلز المستخدم ووكلائه وأوامره وCLAUDE.md من Claude Code لمجلد Claude الخاص بـ SeeWork (باتجاه واحد) */
 export function ClaudeExtrasSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
   const p = props.preferences;
   return (
@@ -442,7 +437,7 @@ export function ClaudeExtrasSection(props: { preferences?: Preferences | null; c
         <input type="checkbox" checked={p?.shareClaudeExtras ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "shareClaudeExtras", value: e.target.checked })} />
         {tx("استخدم سكلزي ووكلائي وأوامري وCLAUDE.md من مجلد ~/.claude", "Use my skills, agents, commands and CLAUDE.md from ~/.claude")}
       </label>
-      <p className="muted small-text">{tx("Kecode ينسخها عند كل تشغيل لـ Claude وما يعدّل الأصل، واللي تحذفه من الأصل ينحذف من النسخة. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات ما تنتقل.", "Kecode copies them each time Claude starts and never changes the originals. What you delete there is removed from the copy. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
+      <p className="muted small-text">{tx("SeeWork ينسخها عند كل تشغيل لـ Claude وما يعدّل الأصل، واللي تحذفه من الأصل ينحذف من النسخة. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات ما تنتقل.", "SeeWork copies them each time Claude starts and never changes the originals. What you delete there is removed from the copy. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
     </section>
   );
 }
@@ -472,15 +467,25 @@ export function AgentProjectsSection(props: { preferences?: Preferences | null; 
   );
 }
 
-/** الضغط التلقائي لسياق المحادثة */
+const COMPACT_CHOICES = [70, 75, 80, 85, 90, 95];
+
+/** الضغط التلقائي لسياق المحادثة، والنسبة اللي ينضغط عندها */
 export function AutoCompactSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
   const p = props.preferences;
+  const at = p?.autoCompactAt ?? DEFAULT_PREFERENCES.autoCompactAt;
+  const choices = COMPACT_CHOICES.includes(at) ? COMPACT_CHOICES : [...COMPACT_CHOICES, at].sort((a, b) => a - b);
   return (
     <section aria-labelledby="set-auto-compact" className="field">
       <h3 id="set-auto-compact">{tx("سياق المحادثة", "Chat context")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={p?.autoCompact ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "autoCompact", value: e.target.checked })} />
         {tx("اضغط السياق تلقائياً لما يقرب من حد النموذج", "Compact the context automatically when it gets close to the model's limit")}
+      </label>
+      <label className="compact-at">
+        {tx("ينضغط لما يمتلي", "Compact when it reaches")}
+        <select className="input" value={at} disabled={!props.connected || !p || !p.autoCompact} onChange={(e) => props.send({ type: "set-preference", key: "autoCompactAt", value: Number(e.target.value) })}>
+          {choices.map((n) => <option key={n} value={n}>{n}%</option>)}
+        </select>
       </label>
       <p className="muted small-text">{tx("الوكيل يلخّص المحادثة ويكمل من الملخّص، ويطلع لك سطر في المحادثة. رسائلك تبقى مكانها، بس الوكيل ممكن ينسى تفاصيل قديمة. لو طفّيته، المحرّك نفسه ممكن يضغط لما يمتلي السياق.", "The agent summarizes the chat and continues from the summary, and a line appears in the chat. Your messages stay, but the agent may forget older details. If you turn this off, the engine itself may still compact when the context is full.")}</p>
     </section>
@@ -502,7 +507,7 @@ export function LargeReadsSection(props: { preferences?: Preferences | null; con
   );
 }
 
-/** التفويض بين المحرّكات: هل وكيل الجلسة يقدر يطلب تفويض (أداة kecode_delegate)، ومهلة الوكيل الفرعي */
+/** التفويض بين المحرّكات: هل وكيل الجلسة يقدر يطلب تفويض (أداة seework_delegate)، ومهلة الوكيل الفرعي */
 export function DelegationSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
   const p = props.preferences;
   const [draft, setDraft] = useState<string | null>(null);

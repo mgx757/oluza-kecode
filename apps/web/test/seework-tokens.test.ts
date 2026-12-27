@@ -32,13 +32,13 @@ function contrast(a: string, b: string): number {
 
 /** نص عادي: 4.5 (WCAG AA). حدود عناصر التحكم: 3 (WCAG 1.4.11) */
 const TEXT_PAIRS: Array<[string, string]> = [
-  ...["--ink", "--muted", "--oluza", "--success", "--signal", "--danger"].flatMap((fg) =>
+  ...["--ink", "--muted", "--seework", "--success", "--signal", "--danger"].flatMap((fg) =>
     ["--surface", "--canvas-inset", "--panel", "--raised"].map((bg) => [fg, bg] as [string, string]),
   ),
   ["--ink", "--hover"],
   ["--muted", "--hover"],
   ["--ink", "--soft"],
-  ["--on-oluza", "--oluza"],
+  ["--on-seework", "--seework"],
   ["--on-danger", "--danger"],
   ["--ink", "--add-bg"],
   ["--ink", "--del-bg"],

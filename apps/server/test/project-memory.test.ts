@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type MemoryEntry, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type MemoryEntry, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import {
   MAX_SUMMARIES,
@@ -30,10 +30,10 @@ let projectDir: string;
 let logDir: string;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-memory-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-memory-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-memory-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-memory-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-memory-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-memory-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(() => {
@@ -130,8 +130,8 @@ describe("ذاكرة المشروع: الملخص والتعليمات", () => {
       ev({ type: "assistant-text", text: "خلصت، كل الاختبارات تمر." }),
       ev({ type: "turn-done", usage: {} }),
     ];
-    const s = summarizeHistory(events, { engine: "claude-code", branch: "kecode/abc" })!;
-    expect(s).toContain("claude-code · branch kecode/abc · 2 turns");
+    const s = summarizeHistory(events, { engine: "claude-code", branch: "seework/abc" })!;
+    expect(s).toContain("claude-code · branch seework/abc · 2 turns");
     expect(s).toContain("Goal: أضف زر تسجيل الخروج");
     expect(s).toContain("Last request: وأضف اختبار");
     expect(s).toContain("Files changed (3): src/a.ts, src/b.ts, src/c.ts");
@@ -151,7 +151,7 @@ describe("ذاكرة المشروع: الملخص والتعليمات", () => {
       { id: "5", kind: "decision", text: "SQLite بدل Postgres", at: at - 9000 },
     ];
     const p = memoryPrompt(entries, { exclude: "me" });
-    expect(p.startsWith("# Kecode project memory")).toBe(true);
+    expect(p.startsWith("# SeeWork project memory")).toBe(true);
     expect(p).not.toContain("ملخصي");
     const order = ["## Decisions", "SQLite", "## Conventions", "الواجهة بالعربي", "## Earlier sessions", "ملخص جديد", "ملخص قديم"].map((t) => p.indexOf(t));
     expect(order.every((i) => i >= 0)).toBe(true);

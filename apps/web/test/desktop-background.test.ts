@@ -24,7 +24,7 @@ const bg = require("../../desktop/background.cjs") as {
 let dir: string;
 let file: string;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-desktop-bg-"));
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-desktop-bg-"));
   file = path.join(dir, "desktop-settings.json");
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -48,14 +48,14 @@ function fake(opts: { packaged?: boolean; platform?: string; locale?: string } =
   };
   const ctl = bg.createBackground({
     app, Tray, Menu: { buildFromTemplate: (t: Item[]) => t }, settingsFile: file, iconPath: "icon.ico",
-    showWindow: () => calls.shown++, platform: opts.platform ?? "win32", execPath: "C:\\Kecode\\Kecode.exe",
+    showWindow: () => calls.shown++, platform: opts.platform ?? "win32", execPath: "C:\\SeeWork\\SeeWork.exe",
   });
   const item = (id: string) => calls.menus.at(-1)!.find((i) => i.id === id)!;
   return { ctl, calls, item, clickTray: () => clickHandler?.() };
 }
 const closeEvent = () => { const e = { prevented: false, preventDefault() { e.prevented = true; } }; return e; };
 
-describe("Kecode بالخلفية (سطح المكتب)", () => {
+describe("SeeWork بالخلفية (سطح المكتب)", () => {
   it("الافتراضي: إقفال النافذة يخفيها والخادم يكمل، وتنبيه أول مرة بس", () => {
     const { ctl, calls } = fake();
     ctl.start();
@@ -94,9 +94,9 @@ describe("Kecode بالخلفية (سطح المكتب)", () => {
     const { ctl, calls, item } = fake();
     ctl.start();
     // عند البدء: يطابق التسجيل مع الإعداد (مطفّي افتراضياً)
-    expect(calls.login.at(-1)).toEqual({ openAtLogin: false, path: "C:\\Kecode\\Kecode.exe", args: ["--hidden"] });
+    expect(calls.login.at(-1)).toEqual({ openAtLogin: false, path: "C:\\SeeWork\\SeeWork.exe", args: ["--hidden"] });
     item("start-at-login").click!({ checked: true });
-    expect(calls.login.at(-1)).toEqual({ openAtLogin: true, path: "C:\\Kecode\\Kecode.exe", args: ["--hidden"] });
+    expect(calls.login.at(-1)).toEqual({ openAtLogin: true, path: "C:\\SeeWork\\SeeWork.exe", args: ["--hidden"] });
     expect(item("start-at-login").checked).toBe(true);
     expect(bg.readSettings(file).openAtLogin).toBe(true);
     item("start-at-login").click!({ checked: false });
@@ -118,10 +118,10 @@ describe("Kecode بالخلفية (سطح المكتب)", () => {
     ar.clickTray();
     ar.item("open").click!({});
     expect(ar.calls.shown).toBe(2);
-    expect(ar.item("quit").label).toBe("خروج من Kecode");
+    expect(ar.item("quit").label).toBe("خروج من SeeWork");
     const en = fake({ locale: "en-US" });
     en.ctl.start();
-    expect(en.item("quit").label).toBe("Quit Kecode");
+    expect(en.item("quit").label).toBe("Quit SeeWork");
   });
 
   it("ملف الإعدادات تالف أو قيمه غلط: الافتراضي، و--hidden ينقرا من سطر الأوامر", () => {
@@ -129,8 +129,8 @@ describe("Kecode بالخلفية (سطح المكتب)", () => {
     expect(bg.readSettings(file)).toEqual({ keepRunning: true, openAtLogin: false, trayHintShown: false });
     writeFileSync(file, JSON.stringify({ keepRunning: "yes", openAtLogin: 1 }));
     expect(bg.readSettings(file)).toEqual({ keepRunning: true, openAtLogin: false, trayHintShown: false });
-    expect(bg.startedHidden(["Kecode.exe", bg.HIDDEN_ARG])).toBe(true);
-    expect(bg.startedHidden(["Kecode.exe"])).toBe(false);
+    expect(bg.startedHidden(["SeeWork.exe", bg.HIDDEN_ARG])).toBe(true);
+    expect(bg.startedHidden(["SeeWork.exe"])).toBe(false);
     expect(JSON.parse(readFileSync(file, "utf8")).keepRunning).toBe("yes");
   });
 });

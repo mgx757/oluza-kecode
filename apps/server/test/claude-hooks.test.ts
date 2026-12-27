@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realp
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { needsTrustPrompt, toEnglish, type ServerEvent } from "@kecode/shared";
+import { needsTrustPrompt, toEnglish, type ServerEvent } from "@seework/shared";
 import { ClaudeAdapter } from "../src/engines/claude.js";
 import { hookOutput, readProjectHooks } from "../src/projectHooks.js";
 import { inspectProject, listTrust, prepareProjectLaunch, trustRoot, writeTrust } from "../src/projectTrust.js";
@@ -11,7 +11,7 @@ import { startFakeAnthropic, type ScriptedCall } from "./fake-anthropic.js";
 
 /** hooks المشروع: القراءة والموافقة، ثم Claude Code الحقيقي على خادم Anthropic وهمي */
 
-const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode hooks-")));
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seework hooks-")));
 const mk = (p: string, s: string) => {
   mkdirSync(path.dirname(p), { recursive: true });
   writeFileSync(p, s);

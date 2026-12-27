@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { SessionInfo } from "@kecode/shared";
-import { EngineIcon, IconChat, IconChevron, IconChevronStart, IconClose, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMore, IconPin, IconPlus, IconRename, IconSearch, IconSettings, IconTrash, IconUnpin, KecodeIcon, KecodeMark } from "./icons";
+import type { SessionInfo } from "@seework/shared";
+import { EngineIcon, IconChat, IconChevron, IconChevronStart, IconClose, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMore, IconPin, IconPlus, IconRename, IconSearch, IconSettings, IconTrash, IconUnpin, SeeWorkIcon, SeeWorkMark } from "./icons";
 import { inTerminal } from "./keys";
+import { isSearchKey } from "./shortcuts";
 import { engineName, isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { hasUnmerged, unmergedHint, UnmergedMark } from "./UnmergedBar";
 import { useNow } from "./ticker";
@@ -13,8 +14,8 @@ import { Modal } from "./Modal";
 import { composerText as tx, pick } from "./composerLocale";
 import type { ListEntryPreference, ListPreferences } from "./titles";
 
-const OPEN_KEY = "kecode.sidebar.open";
-const SECTIONS_KEY = "kecode.sidebar.sections";
+const OPEN_KEY = "seework.sidebar.open";
+const SECTIONS_KEY = "seework.sidebar.sections";
 /** جلسات المشروع اللي تظهر قبل «عرض الكل» */
 const PROJECT_PREVIEW = 5;
 
@@ -261,7 +262,7 @@ export function Sidebar(props: {
   onSessionPreference: (id: string, change: ListEntryPreference) => void;
   onProjectPreference: (key: string, change: ListEntryPreference) => void;
   onOpenSettings: () => void;
-  /** رقم إصدار Kecode الجديد لو فيه (نقطة على الإعدادات وسطر في أسفل القائمة)؛ null = ما فيه */
+  /** رقم إصدار SeeWork الجديد لو فيه (نقطة على الإعدادات وسطر في أسفل القائمة)؛ null = ما فيه */
   updateVersion?: string | null;
   /** يفتح لوحة الإصدار الجديد */
   onOpenUpdate?: () => void;
@@ -306,7 +307,7 @@ export function Sidebar(props: {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // داخل الطرفية Ctrl+K للصدفة (مسح السطر)، مو للبحث
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !inTerminal(e.target)) {
+      if (isSearchKey(e) && !inTerminal(e.target)) {
         e.preventDefault();
         searchRef.current?.focus();
       }
@@ -320,7 +321,7 @@ export function Sidebar(props: {
 
   const [hiddenProjects, setHiddenProjects] = useState<Record<string, string[]>>(() => {
     try {
-      const value: unknown = JSON.parse(lsGet("kecode.hiddenProjects") ?? "{}");
+      const value: unknown = JSON.parse(lsGet("seework.hiddenProjects") ?? "{}");
       return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, string[]> : {};
     } catch {
       return {};
@@ -338,7 +339,7 @@ export function Sidebar(props: {
     if (!window.confirm(tx(`إزالة «${project.name}» من القائمة؟ تبقى ملفات المشروع وجلساته محفوظة.`, `Remove “${project.name}” from the list? The project's files and sessions are kept.`))) return;
     const next = { ...hiddenProjects, [project.key]: project.sessions.map((session) => session.id) };
     setHiddenProjects(next);
-    lsSet("kecode.hiddenProjects", JSON.stringify(next));
+    lsSet("seework.hiddenProjects", JSON.stringify(next));
   };
   const shown = useMemo(() => filterProjects(projects, query, props.titleOf), [projects, query, props.titleOf]);
   const chats = useMemo(() => quickChats(props.sessions, query, props.titleOf), [props.sessions, query, props.titleOf]);
@@ -381,11 +382,11 @@ export function Sidebar(props: {
   const settingsLabel = props.updateVersion ? tx(`الإعدادات (إصدار جديد ${props.updateVersion})`, `Settings (new version ${props.updateVersion})`) : tx("الإعدادات", "Settings");
 
   const about = aboutOpen && (
-    <div ref={aboutRef} role="dialog" aria-label={tx("حول Kecode", "About Kecode")} className="about-card">
+    <div ref={aboutRef} role="dialog" aria-label={tx("حول SeeWork", "About SeeWork")} className="about-card">
       <div className="row">
-        <KecodeIcon size={56} />
+        <SeeWorkIcon size={56} />
         <div className="about-title">
-          <strong className="brand-name">Kecode</strong>
+          <strong className="brand-name">SeeWork</strong>
           <span className="mono muted" dir="ltr">
             {APP_VERSION ? `v${APP_VERSION}` : ""}
           </span>
@@ -393,7 +394,7 @@ export function Sidebar(props: {
       </div>
       <dl className="about-list">
         <dt>{tx("المطوّر", "Developer")}</dt>
-        <dd>{tx("Oluza · أولوزا", "Oluza")}</dd>
+        <dd>SeeWork</dd>
         <dt>{tx("التخصص", "Focus")}</dt>
         <dd>{tx("برمجيات، ذكاء اصطناعي، أمن سيبراني", "Software, AI, cybersecurity")}</dd>
         <dt>{tx("الموقع", "Website")}</dt>
@@ -416,10 +417,10 @@ export function Sidebar(props: {
       {...{ role: "dialog", "aria-modal": drawer.open, inert: drawer.open ? undefined : ("" as unknown as boolean) }}>
       {/* 1 · الهوية */}
       <div className="sb-identity">
-        <KecodeMark size={28} />
+        <SeeWorkMark size={28} />
         <div className="brand" dir="ltr">
-          <span className="brand-name">Kecode</span>
-          <span className="brand-by">by Oluza</span>
+          <span className="brand-name">SeeWork</span>
+          <span className="brand-by">by SeeWork</span>
         </div>
         <button ref={closeRef} type="button" className="icon-btn" aria-label={tx("إغلاق القائمة", "Close menu")} onClick={drawer.onClose}>
           <IconClose size={20} />
@@ -602,7 +603,7 @@ export function Sidebar(props: {
             <IconGauge size={20} />
           </button>
         )}
-        <button type="button" className="icon-btn" aria-label={tx("حول Kecode", "About Kecode")} title={tx("حول Kecode", "About Kecode")} aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
+        <button type="button" className="icon-btn" aria-label={tx("حول SeeWork", "About SeeWork")} title={tx("حول SeeWork", "About SeeWork")} aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
           <IconInfo size={20} />
         </button>
         <button type="button" className={`icon-btn${props.updateVersion ? " has-dot" : ""}`} aria-label={settingsLabel} title={settingsLabel} onClick={props.onOpenSettings}>

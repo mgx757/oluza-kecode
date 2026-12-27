@@ -1,7 +1,7 @@
-import { isApprovalMode, isReasoningEffort, MODEL_ID, type ApprovalMode, type Engine, type ReasoningEffort } from "@kecode/shared";
+import { isApprovalMode, isReasoningEffort, MODEL_ID, type ApprovalMode, type Engine, type ReasoningEffort } from "@seework/shared";
 import { lsGet, lsSet } from "./sessionUi";
 
-const KEY = "kecode.agentDefaults";
+const KEY = "seework.agentDefaults";
 
 /** اللي حدده المستخدم للوكيل من بطاقته: كل محادثة جديدة به تبدأ بهذي. الناقص = آخر نموذج استخدمه، وافتراضي النموذج، وسؤال قبل التنفيذ */
 export interface AgentDefaults {

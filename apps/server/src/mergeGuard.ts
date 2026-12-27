@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync, type Stats } from "node:fs";
+import { existsSync, lstatSync, readFileSync, renameSync, rmSync, writeFileSync, type Stats } from "node:fs";
 import path from "node:path";
-import type { MergeGuardSettings, MergeReview, MergeReviewReason } from "@kecode/shared";
+import { LEGACY_NAME, type MergeGuardSettings, type MergeReview, type MergeReviewReason } from "@seework/shared";
 import { git, splitZ } from "./git.js";
 import type { CodeScan } from "./codeScan.js";
 import type { SecretScan } from "./secretScan.js";
@@ -15,7 +15,7 @@ import type { PackageScan } from "./vulnScan.js";
  *
  * الاستبعاد: info/exclude ما يصلح لنسخة worktree (git يقرأ info/exclude المشترك في .git المستودع الأصلي فقط،
  * فالكتابة فيه تخفي الملفات في المجلد الأصلي كمان وتبقى بعد حذف النسخة). بدلها نحفظ القائمة في ملف داخل
- * مجلد git الخاص بالنسخة (.git/worktrees/<اسم>/kecode-exclude) وننفّذها كـ pathspec استبعاد على status وadd.
+ * مجلد git الخاص بالنسخة (.git/worktrees/<اسم>/seework-exclude) وننفّذها كـ pathspec استبعاد على status وadd.
  * الملف ينحذف مع النسخة، و.gitignore المشروع وinfo/exclude الأصلي ما يتلمسون.
  */
 
@@ -225,13 +225,15 @@ async function excludeFile(worktreePath: string): Promise<string> {
   const r = await git(["rev-parse", "--absolute-git-dir"], { cwd: worktreePath, timeoutMs: 10_000 });
   const gitDir = path.resolve(r.stdout.toString("utf8").trim());
   if (path.basename(path.dirname(gitDir)) !== "worktrees") throw new Error("مجلد git للنسخة غير متوقع.");
-  return path.join(gitDir, "kecode-exclude");
+  return path.join(gitDir, "seework-exclude");
 }
 
 /** المسارات المستبعدة المحفوظة للنسخة ([] لو ما فيه) */
 export async function readExcludes(worktreePath: string): Promise<string[]> {
   try {
-    const raw = JSON.parse(readFileSync(await excludeFile(worktreePath), "utf8")) as unknown;
+    const file = await excludeFile(worktreePath);
+    // نسخة أقدم من تغيير الاسم: استبعاداتها في الملف القديم، وأول إضافة تنقلها للجديد
+    const raw = JSON.parse(readFileSync(existsSync(file) ? file : path.join(path.dirname(file), `${LEGACY_NAME}-exclude`), "utf8")) as unknown;
     return Array.isArray(raw) ? raw.filter((p): p is string => typeof p === "string" && validExclude(p)) : [];
   } catch {
     return [];

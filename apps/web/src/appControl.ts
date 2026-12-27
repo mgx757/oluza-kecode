@@ -1,6 +1,6 @@
-import type { AppControlAction } from "@kecode/shared";
+import type { AppControlAction } from "@seework/shared";
 
-/** أوامر الوكيل على أشياء محفوظة في الواجهة (أداة kecode_app). تجي من الخادم، وتطبّقها App.tsx */
+/** أوامر الوكيل على أشياء محفوظة في الواجهة (أداة seework_app). تجي من الخادم، وتطبّقها App.tsx */
 const listeners = new Set<(action: AppControlAction) => void>();
 
 export function onAppControl(fn: (action: AppControlAction) => void): () => void {
@@ -11,7 +11,7 @@ export function onAppControl(fn: (action: AppControlAction) => void): () => void
 export const emitAppControl = (action: AppControlAction): void => listeners.forEach((fn) => fn(action));
 
 /** المشاريع المزالة من القائمة: مفتاح المشروع → محادثاته وقت الإزالة. يرجع لو صارت له محادثة جديدة */
-const HIDDEN_KEY = "kecode.hiddenProjects";
+const HIDDEN_KEY = "seework.hiddenProjects";
 const hiddenListeners = new Set<(hidden: Record<string, string[]>) => void>();
 
 export function readHidden(): Record<string, string[]> {

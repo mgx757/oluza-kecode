@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { ANTHROPIC_KEY_PATTERN, type ClaudeAuthInfo, type ClaudeAuthMode, type ClaudeKeyTest } from "@kecode/shared";
+import { ANTHROPIC_KEY_PATTERN, LEGACY_LABEL, type ClaudeAuthInfo, type ClaudeAuthMode, type ClaudeKeyTest } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { ownClaudeEnv, ownRemoteSettings } from "./claudeConfig.js";
 import { userDataDir } from "./datadir.js";
 import { getLogger, scope } from "./log.js";
 
 /**
- * طريقة اتصال Kecode بـ Claude. القواعد:
- * - الافتراضي تسجيل دخول Claude الخاص بـ Kecode (claudeLogin، في مجلده المستقل: claudeConfig.ts)، و«مفتاح API» خيار في الإعدادات.
+ * طريقة اتصال SeeWork بـ Claude. القواعد:
+ * - الافتراضي تسجيل دخول Claude الخاص بـ SeeWork (claudeLogin، في مجلده المستقل: claudeConfig.ts)، و«مفتاح API» خيار في الإعدادات.
  * - المفتاح ينحفظ في مخزن كلمات المرور حق النظام فقط (Windows Credential Manager، Keychain في ماك، Secret Service في لينكس).
  *   ما يُكتب في ملف ولا سجل، وما يرجع للواجهة (آخر 4 أحرف بس)، وما يدخل process.env: ينمرّر لعملية Claude وحدها عبر env حق SDK.
  */
@@ -17,7 +17,9 @@ import { getLogger, scope } from "./log.js";
 const log = scope("server");
 
 /** مكان المفتاح في مخزن كلمات المرور */
-export const KEYRING_SERVICE = "Kecode";
+export const KEYRING_SERVICE = "SeeWork";
+/** المفاتيح المحفوظة قبل تغيير الاسم: تنقرا وتنتقل للاسم الجديد أول ما نحتاجها */
+export const LEGACY_KEYRING_SERVICE = LEGACY_LABEL;
 export const KEYRING_ACCOUNT = "anthropic-api-key";
 
 /** مخزن سر واحد (يُستبدل في الاختبارات بمخزن في الذاكرة) */
@@ -42,23 +44,55 @@ const loadKeyring: KeyringLoader = () => createRequire(import.meta.url)("@napi-r
  * load يُستبدل في الاختبارات بمكتبة وهمية
  */
 export function systemKeyStore(load: KeyringLoader = loadKeyring, account = KEYRING_ACCOUNT): SecretStore {
-  let entry: KeyringEntry | null = null;
+  let entries: { now: KeyringEntry; old: KeyringEntry } | null = null;
   const open = () => {
-    if (entry) return entry;
+    if (entries) return entries;
     const { Entry } = load();
-    entry = new Entry(KEYRING_SERVICE, account);
-    return entry;
+    entries = { now: new Entry(KEYRING_SERVICE, account), old: new Entry(LEGACY_KEYRING_SERVICE, account) };
+    return entries;
+  };
+  const missing = (err: unknown) => /no (matching )?entry|not found/i.test((err as Error).message);
+  const read = (e: KeyringEntry) => {
+    try {
+      return e.getPassword() ?? null;
+    } catch (err) {
+      if (missing(err)) return null;
+      throw err;
+    }
+  };
+  const remove = (e: KeyringEntry) => {
+    try {
+      e.deletePassword();
+    } catch (err) {
+      // ما فيه مفتاح أصلاً: الحذف نجح فعلياً
+      if (!missing(err)) throw err;
+    }
   };
   return {
-    get: () => open().getPassword() ?? null,
-    set: (v) => open().setPassword(v),
-    delete: () => {
+    get: () => {
+      const { now, old } = open();
+      const value = read(now);
+      if (value !== null) return value;
+      const saved = read(old);
+      if (saved === null) return null;
       try {
-        open().deletePassword();
+        now.setPassword(saved);
+        // ما نحذف القديم إلا بعد ما نتأكد إن الجديد انحفظ
+        if (read(now) === saved) remove(old);
       } catch (err) {
-        // ما فيه مفتاح أصلاً: الحذف نجح فعلياً
-        if (!/no (matching )?entry|not found/i.test((err as Error).message)) throw err;
+        log.warn("تعذّر نقل المفتاح المحفوظ للاسم الجديد؛ نكمل بالمحفوظ", { err });
       }
+      return saved;
+    },
+    set: (v) => {
+      const { now, old } = open();
+      now.setPassword(v);
+      remove(old);
+    },
+    delete: () => {
+      const { now, old } = open();
+      remove(now);
+      remove(old);
     },
   };
 }
@@ -275,7 +309,7 @@ export function setDefaultSettingsResolver(r: SettingsResolver) {
 }
 
 export const ENDPOINT_MANAGED_MESSAGE = (host: string) =>
-  `ما بدأنا Claude: إعدادات Claude المُدارة على هذا الجهاز (من جهة عملك) توجّه الطلبات لعنوان غير Anthropic (${host})، وKecode ما يرسل مفتاح API إلا لـ api.anthropic.com. استخدم «تسجيل دخول Claude Code»، أو اطلب من مسؤول الأجهزة تعديل الإعدادات.`;
+  `ما بدأنا Claude: إعدادات Claude المُدارة على هذا الجهاز (من جهة عملك) توجّه الطلبات لعنوان غير Anthropic (${host})، وSeeWork ما يرسل مفتاح API إلا لـ api.anthropic.com. استخدم «تسجيل دخول Claude Code»، أو اطلب من مسؤول الأجهزة تعديل الإعدادات.`;
 export const ENDPOINT_UNVERIFIED_MESSAGE =
   "ما بدأنا Claude: تعذّرت قراءة إعدادات Claude، فما قدرنا نتأكد إن مفتاح API بيروح لـ api.anthropic.com بس. جرّب مرة ثانية، أو استخدم «تسجيل دخول Claude Code».";
 

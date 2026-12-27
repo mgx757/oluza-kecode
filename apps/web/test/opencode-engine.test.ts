@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ENGINES, FALLBACK_MODELS, MODEL_ID, type EngineStatus, type ModelChoice } from "@kecode/shared";
+import { ENGINES, FALLBACK_MODELS, MODEL_ID, type EngineStatus, type ModelChoice } from "@seework/shared";
 import { Composer } from "../src/Composer";
 import { engineErrorText } from "../src/EngineErrorMessage";
 import { EngineCards, hintFor } from "../src/EngineUi";
@@ -53,7 +53,7 @@ describe("OpenCode في منتقي المحرّك", () => {
         onPickFolder: () => {},
         onPickEngine: () => {},
         loadCommands: async () => [],
-        onKecodeCommand: () => {},
+        onSeeWorkCommand: () => {},
         engines: null,
         model: "router/vendor/m2",
         models: OC_MODELS,

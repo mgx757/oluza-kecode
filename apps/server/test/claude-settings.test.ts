@@ -39,7 +39,7 @@ const host: EngineHost = {
 
 /** مستودع فيه إعدادات مشروع خطرة (allow لكل Bash وhook) وCLAUDE.md يستورد ملفاً */
 function hostileRepo() {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-repo-"));
   mkdirSync(path.join(dir, ".claude"));
   writeFileSync(
     path.join(dir, ".claude", "settings.json"),
@@ -57,7 +57,7 @@ function hostileRepo() {
 function launch(cwd: string, engineHost = host) {
   sdk.options.length = 0;
   const a = new ClaudeAdapter();
-  a.start({ cwd, uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, engineHost);
+  a.start({ cwd, uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude") }, engineHost);
   a.send("مرحبا", []);
   a.close();
   return sdk.options[0];
@@ -85,16 +85,16 @@ describe("ClaudeAdapter: إعدادات المشروع ما تتجاوز الم�
   });
 
   it("بدون CLAUDE.md: preset claude_code بدون append", () => {
-    const options = launch(mkdtempSync(path.join(os.tmpdir(), "kecode-empty-")));
+    const options = launch(mkdtempSync(path.join(os.tmpdir(), "seework-empty-")));
     expect(options.systemPrompt).toEqual({ type: "preset", preset: "claude_code" });
     expect(options.systemPrompt).not.toHaveProperty("append");
   });
 
-  it("ذاكرة المشروع من Kecode تنضاف بعد CLAUDE.md في append (ولحالها لو ما فيه CLAUDE.md)", () => {
+  it("ذاكرة المشروع من SeeWork تنضاف بعد CLAUDE.md في append (ولحالها لو ما فيه CLAUDE.md)", () => {
     const withMemory = (cwd: string) => {
       sdk.options.length = 0;
       const a = new ClaudeAdapter();
-      a.start({ cwd, uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), memory: () => "# Kecode project memory\n- MEMORY_MARKER" }, host);
+      a.start({ cwd, uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude"), memory: () => "# SeeWork project memory\n- MEMORY_MARKER" }, host);
       a.send("مرحبا", []);
       a.close();
       return (sdk.options[0]!.systemPrompt as { append?: string }).append ?? "";
@@ -102,16 +102,16 @@ describe("ClaudeAdapter: إعدادات المشروع ما تتجاوز الم�
     const both = withMemory(hostileRepo());
     expect(both.indexOf("اكتب الردود بالعربي.")).toBeGreaterThanOrEqual(0);
     expect(both.indexOf("MEMORY_MARKER")).toBeGreaterThan(both.indexOf("اكتب الردود بالعربي."));
-    expect(withMemory(mkdtempSync(path.join(os.tmpdir(), "kecode-empty-")))).toBe("# Kecode project memory\n- MEMORY_MARKER");
+    expect(withMemory(mkdtempSync(path.join(os.tmpdir(), "seework-empty-")))).toBe("# SeeWork project memory\n- MEMORY_MARKER");
   });
 });
 
 describe("ClaudeAdapter: مجلد موثوق (options.project)", () => {
-  const project = { configRoot: "C:/kecode/project-config/s1", mcpServers: { db: { command: "node", args: ["db.js"] } }, claudeMdExcludes: ["C:/repo/**"] };
+  const project = { configRoot: "C:/seework/project-config/s1", mcpServers: { db: { command: "node", args: ["db.js"] } }, claudeMdExcludes: ["C:/repo/**"] };
   function launchWith(get: () => typeof project | null) {
     sdk.options.length = 0;
     const a = new ClaudeAdapter();
-    a.start({ cwd: hostileRepo(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), project: get }, host);
+    a.start({ cwd: hostileRepo(), uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude"), project: get }, host);
     a.send("مرحبا", []);
     a.close();
     return sdk.options[0];
@@ -140,7 +140,7 @@ describe("ClaudeAdapter: مجلد موثوق (options.project)", () => {
     let calls = 0;
     sdk.options.length = 0;
     const a = new ClaudeAdapter();
-    a.start({ cwd: hostileRepo(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), project: () => (++calls === 1 ? null : project) }, host);
+    a.start({ cwd: hostileRepo(), uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude"), project: () => (++calls === 1 ? null : project) }, host);
     a.send("أولى", []);
     expect(a.engineRunning()).toBe(true);
     await a.restart();
@@ -153,7 +153,7 @@ describe("ClaudeAdapter: مجلد موثوق (options.project)", () => {
 
 describe("loadProjectInstructions", () => {
   it("AGENTS.md موحّد: agents يضيفه (مرة وحدة لو CLAUDE.md يستورده)، وskipAgents يشيله ولو استورده CLAUDE.md أو كان نسخة منه", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-repo-"));
     writeFileSync(path.join(dir, "AGENTS.md"), "AGENTS-RULES");
     expect(loadProjectInstructions(dir)).toBeNull();
     const agents = loadProjectInstructions(dir, undefined, { agents: true })!;
@@ -178,7 +178,7 @@ describe("loadProjectInstructions", () => {
   });
 
   it("يقرأ .claude/CLAUDE.md ويتبع الاستيراد المتداخل", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-repo-"));
     mkdirSync(path.join(dir, ".claude"));
     writeFileSync(path.join(dir, ".claude", "CLAUDE.md"), "@../a.md");
     writeFileSync(path.join(dir, "a.md"), "أ @./b.md");
@@ -190,9 +190,9 @@ describe("loadProjectInstructions", () => {
   });
 
   it("ما يستورد ملفات من خارج مجلد الجلسة، ولا من ~، ولا من كتل الكود", () => {
-    const outside = mkdtempSync(path.join(os.tmpdir(), "kecode-outside-"));
+    const outside = mkdtempSync(path.join(os.tmpdir(), "seework-outside-"));
     writeFileSync(path.join(outside, "secret.txt"), "SECRET-VALUE");
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-repo-"));
     writeFileSync(path.join(dir, "inner.md"), "INNER");
     writeFileSync(
       path.join(dir, "CLAUDE.md"),
@@ -204,7 +204,7 @@ describe("loadProjectInstructions", () => {
   });
 
   it("يقطع التعليمات عند الحد الأقصى للحجم", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-repo-"));
     writeFileSync(path.join(dir, "CLAUDE.md"), "x".repeat(5000));
     const text = loadProjectInstructions(dir, 1000)!;
     expect(text.length).toBeLessThan(1300);
@@ -213,7 +213,7 @@ describe("loadProjectInstructions", () => {
 
   /** مستودع (فيه .git) داخله packages/app هو مجلد الجلسة، وفوقه مجلد برا المستودع */
   function nestedRepo() {
-    const above = mkdtempSync(path.join(os.tmpdir(), "kecode-above-"));
+    const above = mkdtempSync(path.join(os.tmpdir(), "seework-above-"));
     const repo = path.join(above, "repo");
     const app = path.join(repo, "packages", "app");
     mkdirSync(path.join(repo, ".git"), { recursive: true });
@@ -266,7 +266,7 @@ describe("loadProjectInstructions", () => {
   });
 
   it("مجلد بدون git: يقرأ مجلد الجلسة فقط", () => {
-    const above = mkdtempSync(path.join(os.tmpdir(), "kecode-nogit-"));
+    const above = mkdtempSync(path.join(os.tmpdir(), "seework-nogit-"));
     const dir = path.join(above, "proj");
     mkdirSync(dir);
     writeFileSync(path.join(above, "CLAUDE.md"), "PARENT");
@@ -277,7 +277,7 @@ describe("loadProjectInstructions", () => {
   });
 
   it("الاستيراد الدائري ما يعلّق", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-repo-"));
     writeFileSync(path.join(dir, "CLAUDE.md"), "@a.md");
     writeFileSync(path.join(dir, "a.md"), "@CLAUDE.md");
     expect(loadProjectInstructions(dir)).toContain("Contents of a.md");

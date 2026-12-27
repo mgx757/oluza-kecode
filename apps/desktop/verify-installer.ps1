@@ -1,5 +1,5 @@
 param(
-    [string]$Installer = (Join-Path $PSScriptRoot '../../.desktop-release/signed/Kecode-Setup.exe')
+    [string]$Installer = (Join-Path $PSScriptRoot '../../.desktop-release/signed/SeeWork-Setup.exe')
 )
 
 $ErrorActionPreference = 'Stop'

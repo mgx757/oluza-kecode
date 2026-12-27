@@ -5,7 +5,7 @@ import type {
   PlanLimit,
   SessionInfo,
   WorkspaceInfo,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { detectInstall } from "./install.js";
 import { packagesState } from "./packages.js";
 import type { SessionMeta, SessionWriter } from "./store.js";

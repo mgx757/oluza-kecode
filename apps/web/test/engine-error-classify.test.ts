@@ -1,4 +1,4 @@
-import { classifyEngineError } from "@kecode/shared";
+import { classifyEngineError } from "@seework/shared";
 import { describe, expect, it } from "vitest";
 import { engineErrorText } from "../src/EngineErrorMessage";
 

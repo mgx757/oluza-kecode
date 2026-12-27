@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { EMPTY_POLICY, toEnglish, type ProjectPolicy, type ServerEvent } from "@kecode/shared";
+import { EMPTY_POLICY, toEnglish, type ProjectPolicy, type ServerEvent } from "@seework/shared";
 import { auditLog } from "../src/auditLog.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
@@ -81,10 +81,10 @@ let projectDir: string;
 let logDir: string;
 const sessions: Session[] = [];
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-policy-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-policy-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-policy-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-policy-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-policy-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-policy-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -98,7 +98,7 @@ describe("الحفظ والقراءة", () => {
     expect(readPolicy(memoryScope(projectDir))).toEqual(EMPTY_POLICY);
     writePolicy(projectDir, { allow: [" npm   test ", "npm test", ""], protect: ["db/"] });
     expect(readPolicy(memoryScope(projectDir))).toEqual(P({ allow: ["npm test"], protect: ["db/"] }));
-    expect(existsSync(path.join(projectDir, ".kecode"))).toBe(false);
+    expect(existsSync(path.join(projectDir, ".seework"))).toBe(false);
     for (const bad of [{ allow: ["*"] }, { allow: ["npm test && ls"] }, { deny: ["git * push"] }, { allow: ["node -e 'x'"] }, { protect: ["../x"] }, { protect: ["C:\\x"] }, { protect: ["**"] }, { ask: Array.from({ length: 101 }, (_, i) => `x${i}`) }]) {
       let message = "";
       try { writePolicy(projectDir, bad); } catch (e) { message = (e as Error).message; }

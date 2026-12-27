@@ -3,10 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type AuditEntry, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type AuditEntry, type ServerEvent } from "@seework/shared";
 import { auditLog, describeUse, pruneAudit } from "../src/auditLog.js";
 import { writeChecks } from "../src/checks.js";
-import { callKecodeTool } from "../src/kecodeTools.js";
+import { callSeeWorkTool } from "../src/seeworkTools.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { startServer } from "../src/server.js";
@@ -23,10 +23,10 @@ const file = () => path.join(dataDir, "audit.jsonl");
 const DAY = 86_400_000;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-audit-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-audit-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-audit-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-audit-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-audit-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-audit-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -91,7 +91,7 @@ describe("وش ينكتب في سجل السماح التلقائي", () => {
   it("فحوص المشروع المضبوطة تنكتب، والمقترحة اللي طلعت لها بطاقة لا", async () => {
     const { s, requests } = await setup("ask");
     writeFileSync(path.join(projectDir, "package.json"), JSON.stringify({ scripts: { test: "node -e 0" } }));
-    const run = () => callKecodeTool(s, "run_checks", {}, new AbortController().signal);
+    const run = () => callSeeWorkTool(s, "run_checks", {}, new AbortController().signal);
     const pending = run();
     await waitFor(() => requests().length === 1);
     s.reject(requests()[0]!);

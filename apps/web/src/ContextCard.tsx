@@ -1,4 +1,4 @@
-import { AUTO_COMPACT_RANGE, DEFAULT_PREFERENCES, type ClientCommand, type Preferences, type SessionInfo } from "@kecode/shared";
+import { DEFAULT_PREFERENCES, type Preferences, type SessionInfo } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { IconCompress } from "./icons";
 import { fmtTokens } from "./seework/artkShared";
@@ -9,24 +9,14 @@ export const contextPercent = (c: SessionInfo["context"]): number | null => (c?.
 /** القسم يطلع لما يكبر السياق عن 1%، أو وقت الضغط. محرّك ما يعطي الحد: يطلع مع أول رقم */
 export const showContext = (s: SessionInfo): boolean => !!s.compacting || (!!s.context && (s.context.window ? s.context.used / s.context.window > 0.01 : s.context.used > 0));
 
-const CHOICES = [70, 75, 80, 85, 90, 95];
-
-/** قسم «السياق» في لوحة «البيئة»: كم امتلى، وزر يضغطه الحين، والنسبة اللي ينضغط عندها لحاله */
-export function ContextCard(props: { session: SessionInfo; preferences?: Preferences | null | undefined; connected: boolean; send: (cmd: ClientCommand) => unknown; onCompact?: (() => unknown) | undefined; disabled: boolean }) {
-  const { session: s, send } = props;
+/** قسم «السياق» في لوحة «البيئة»: كم امتلى، وزر يضغطه الحين. نسبة الضغط التلقائي في الإعدادات، والخط على الشريط يبيّنها */
+export function ContextCard(props: { session: SessionInfo; preferences?: Preferences | null | undefined; onCompact?: (() => unknown) | undefined; disabled: boolean }) {
+  const { session: s } = props;
   if (!showContext(s)) return null;
   const c = s.context;
   const pct = contextPercent(c);
   const { autoCompact, autoCompactAt: at } = props.preferences ?? DEFAULT_PREFERENCES;
   const auto = autoCompact && !!props.onCompact && pct !== null;
-  const choices = CHOICES.includes(at) ? CHOICES : [...CHOICES, at].sort((a, b) => a - b);
-  const pick = (value: string) => {
-    if (value === "off") return void send({ type: "set-preference", key: "autoCompact", value: false });
-    const n = Number(value);
-    if (n < AUTO_COMPACT_RANGE.min || n > AUTO_COMPACT_RANGE.max) return;
-    if (n !== at) send({ type: "set-preference", key: "autoCompactAt", value: n });
-    if (!autoCompact) send({ type: "set-preference", key: "autoCompact", value: true });
-  };
   return (
     <section className="env-context" aria-label={tx("السياق", "Context")}>
       <header>
@@ -47,17 +37,7 @@ export function ContextCard(props: { session: SessionInfo; preferences?: Prefere
           {auto && <i style={{ insetInlineStart: `${at}%` }} />}
         </div>
       )}
-      {s.compacting ? (
-        <span role="status">{tx("جاري ضغط السياق…", "Compacting the context…")}</span>
-      ) : props.onCompact && pct !== null && (
-        <label className="env-context-auto">
-          <span>{tx("الضغط التلقائي", "Auto-compact")}</span>
-          <select value={autoCompact ? String(at) : "off"} disabled={!props.connected || !props.preferences} title={tx("النسبة اللي ينضغط عندها السياق لحاله، في كل المحادثات", "The level where the context compacts on its own, in all chats")} onChange={(e) => pick(e.target.value)}>
-            {choices.map((n) => <option key={n} value={n}>{n}%</option>)}
-            <option value="off">{tx("مطفّي", "Off")}</option>
-          </select>
-        </label>
-      )}
+      {s.compacting && <span role="status">{tx("جاري ضغط السياق…", "Compacting the context…")}</span>}
     </section>
   );
 }

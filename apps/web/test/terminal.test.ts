@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@kecode/shared";
-import { TERMINAL_ATTR, inTerminal, isTerminalToggle } from "../src/keys";
+import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@seework/shared";
+import { TERMINAL_ATTR, inTerminal } from "../src/keys";
+import { isShortcut } from "../src/shortcuts";
 import { cardKeyAction } from "../src/risk";
 import { CLIENT_BUFFER_CHARS, TERMINAL_MIN_HEIGHT, TerminalStore, clampTerminalHeight, exitLabel, inputCommands } from "../src/terminals";
 import { emptyState, reducer, type FeedItem, type State } from "../src/useServer";
@@ -54,9 +55,9 @@ describe("الاختصارات والتركيز داخل الطرفية", () => 
     expect(inTerminal(target({ terminal: true }) as unknown as EventTarget)).toBe(true);
     expect(inTerminal(target({}) as unknown as EventTarget)).toBe(false);
     expect(inTerminal(null)).toBe(false);
-    expect(isTerminalToggle({ ctrlKey: true, code: "Backquote" })).toBe(true);
-    expect(isTerminalToggle({ ctrlKey: true, shiftKey: true, code: "Backquote" })).toBe(false);
-    expect(isTerminalToggle({ ctrlKey: false, code: "Backquote" })).toBe(false);
+    expect(isShortcut({ ctrlKey: true, code: "Backquote" }, "terminal")).toBe(true);
+    expect(isShortcut({ ctrlKey: true, shiftKey: true, code: "Backquote" }, "terminal")).toBe(false);
+    expect(isShortcut({ ctrlKey: false, code: "Backquote" }, "terminal")).toBe(false);
   });
 });
 

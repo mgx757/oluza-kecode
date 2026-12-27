@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk";
-import type { Engine, EngineStatus } from "@kecode/shared";
+import type { Engine, EngineStatus } from "@seework/shared";
 import { clip, scope } from "../log.js";
 import { trackProcess } from "../procs.js";
 import { acpAgent, acpEnvironment, acpLaunchSpec } from "./acp-agents.js";
@@ -33,7 +33,7 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
     const launch = opts.launch ? opts.launch(engine) : acpLaunchSpec(spec);
     if (!launch) return { state: "error", message: `تعذّر تحديد أمر تشغيل ${spec.label}.` };
 
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-probe-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-probe-"));
     const child = spawn(launch.file, launch.args, {
       cwd: dir,
       env: acpEnvironment(spec),
@@ -51,7 +51,7 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
       child.once("error", (error) => resolve({ code: null, error }));
     });
     const conn = acp
-      .client({ name: "kecode" })
+      .client({ name: "seework" })
       .connect(acp.ndJsonStream(Writable.toWeb(child.stdin!) as WritableStream<Uint8Array>, Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>));
 
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -60,10 +60,10 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
         const init = await conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.16" },
+          clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.17" },
         });
         if (init.protocolVersion !== acp.PROTOCOL_VERSION) {
-          return { state: "unsupported", message: `${spec.label} يتكلم إصدار ACP ${String(init.protocolVersion)} وKecode يدعم ${acp.PROTOCOL_VERSION}. حدّثه لآخر إصدار.` };
+          return { state: "unsupported", message: `${spec.label} يتكلم إصدار ACP ${String(init.protocolVersion)} وSeeWork يدعم ${acp.PROTOCOL_VERSION}. حدّثه لآخر إصدار.` };
         }
         await conn.agent.request(acp.methods.agent.session.new, { cwd: dir, mcpServers: [] });
         return { state: "ready" };

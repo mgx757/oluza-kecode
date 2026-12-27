@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { cleanConfigDir } from "../src/projectTrust.js";
 import { ENGINE_RESTARTED_NOTICE, Session, TRUST_CHANGED_IDLE_NOTICE, TRUST_CHANGED_RUNNING_NOTICE, type ProjectLaunchFn } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -10,7 +10,7 @@ import { FakeAdapter } from "./fake-adapter.js";
 function setup(fn?: ProjectLaunchFn) {
   const events: ServerEvent[] = [];
   const adapter = new FakeAdapter();
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-st-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-st-"));
   const s = new Session(dir, (e) => events.push(e), "claude-code", adapter, { workspace: { mode: "direct", originalDir: dir, git: false }, ...(fn ? { projectLaunch: fn } : {}) });
   const notices = () => events.filter((e): e is Extract<ServerEvent, { type: "notice" }> => e.type === "notice");
   return { s, adapter, dir, notices };

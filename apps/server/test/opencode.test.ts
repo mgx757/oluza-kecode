@@ -5,10 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { classifyEngineError, emptyUsage, MULTI_ANSWER_SEPARATOR, type ApprovalMode, type ServerEvent } from "@kecode/shared";
+import { classifyEngineError, emptyUsage, MULTI_ANSWER_SEPARATOR, type ApprovalMode, type ServerEvent } from "@seework/shared";
 import { deleteOpenCodeKey, saveOpenCodeKey } from "../src/openCodeKey.js";
 import { OpenCodeAdapter, POLICY_MESSAGE, opencodePlan } from "../src/engines/opencode.js";
-import { KECODE_RULES, PLAN_RULES, kecodeMcpConfig, safeEnv } from "../src/engines/opencode-process.js";
+import { SEEWORK_RULES, PLAN_RULES, seeworkMcpConfig, safeEnv } from "../src/engines/opencode-process.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 import { addMemory, memoryScope } from "../src/projectMemory.js";
@@ -29,11 +29,11 @@ function git(cwd: string, ...args: string[]) {
 }
 
 beforeEach(() => {
-  project = mkdtempSync(path.join(os.tmpdir(), "kecode-oc-proj-"));
-  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-oc-tmp-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-oc-log-"));
-  oldDataDir = process.env.KECODE_DATA_DIR;
-  process.env.KECODE_DATA_DIR = tmp;
+  project = mkdtempSync(path.join(os.tmpdir(), "seework-oc-proj-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "seework-oc-tmp-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-oc-log-"));
+  oldDataDir = process.env.SEEWORK_DATA_DIR;
+  process.env.SEEWORK_DATA_DIR = tmp;
   writeFileSync(path.join(project, "a.txt"), "hello\nworld\n");
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
@@ -42,8 +42,8 @@ afterEach(async () => {
   const pids = pidSources.splice(0).flatMap((f) => f());
   await waitFor(() => pids.every((pid) => !alive(pid)), "انتهاء العمليات الوهمية");
   setLogger(null);
-  if (oldDataDir === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = oldDataDir;
+  if (oldDataDir === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = oldDataDir;
   for (const d of [project, tmp, logDir]) await removeLater(d);
 });
 
@@ -80,7 +80,7 @@ const logRecords = () =>
 
 type FakeLine = {
   pid?: number;
-  env?: { hasPassword: boolean; disableProject: string | null; disableClaude: string | null; configContent: string | null; kecodeVars: string[] };
+  env?: { hasPassword: boolean; disableProject: string | null; disableClaude: string | null; configContent: string | null; seeworkVars: string[] };
   argv?: string[];
   req?: { method: string; path: string; query: string; body?: any };
   reply?: { id: string; decision: string; message: string | null };
@@ -145,8 +145,8 @@ describe("OpenCodeAdapter: التشغيل والرد", () => {
     const [start] = t.starts();
     expect(start.argv).toEqual(expect.arrayContaining(["serve", "--hostname", "127.0.0.1"]));
     expect(start.env!.hasPassword).toBe(true);
-    // أسرار Kecode ما توصل للعملية
-    expect(start.env!.kecodeVars).toEqual([]);
+    // أسرار SeeWork ما توصل للعملية
+    expect(start.env!.seeworkVars).toEqual([]);
     expect(t.fake().some((l) => l.unauthorized)).toBe(false);
     // ما نقرأ بيانات اعتماد المزوّدين أبداً
     expect(t.fake().some((l) => l.credentialRead)).toBe(false);
@@ -260,7 +260,7 @@ describe("OpenCodeAdapter: الموافقات", () => {
 
   it("أمر shell: بطاقة Shell، بعد الموافقة لقطة ببطاقة التغييرات، والتراجع يرجّع الملف", async () => {
     git(project, "init", "-q", "-b", "main");
-    for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) git(project, "config", k, v);
+    for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) git(project, "config", k, v);
     git(project, "add", "-A");
     git(project, "commit", "-q", "-m", "init");
     const t = setup({ git: true });
@@ -317,12 +317,12 @@ describe("OpenCodeAdapter: الموافقات", () => {
 
 describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", () => {
   it("strips external setup and installs policy deny rules", () => {
-    const env = safeEnv({ password: "new-password", rules: KECODE_RULES, source: {
+    const env = safeEnv({ password: "new-password", rules: SEEWORK_RULES, source: {
       opencode_config_dir: "outside", OPENCODE_DB: "desktop.db", OPENCODE_SERVER_PASSWORD: "old-password",
-      XDG_CONFIG_HOME: "global", XDG_DATA_HOME: "desktop", KECODE_TOKEN: "token", NODE_OPTIONS: "--inspect",
+      XDG_CONFIG_HOME: "global", XDG_DATA_HOME: "desktop", SEEWORK_TOKEN: "token", NODE_OPTIONS: "--inspect",
     } });
     expect(env).toMatchObject({ OPENCODE_SERVER_PASSWORD: "new-password", OPENCODE_DISABLE_PROJECT_CONFIG: "1" });
-    for (const key of ["opencode_config_dir", "OPENCODE_DB", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "KECODE_TOKEN", "NODE_OPTIONS"]) expect(env[key]).toBeUndefined();
+    for (const key of ["opencode_config_dir", "OPENCODE_DB", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "SEEWORK_TOKEN", "NODE_OPTIONS"]) expect(env[key]).toBeUndefined();
     const conf = JSON.parse(env.OPENCODE_CONFIG_CONTENT!);
     expect(conf.plugins).toEqual(["-opencode.config.command", "-opencode.tool.subagent"]);
     expect(conf.automations).toBe(false);
@@ -332,19 +332,19 @@ describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", (
     ]);
     expect(conf.permissions).toContainEqual({ action: "subagent", resource: "*", effect: "deny" });
     expect(conf.permissions[0]).toEqual({ action: "*", resource: "*", effect: "deny" });
-    // بدون أدوات Kecode: ولا خادم MCP
+    // بدون أدوات SeeWork: ولا خادم MCP
     expect(conf.mcp).toBeUndefined();
   });
 
-  it("أدوات Kecode: خادم kecode بس، والسياسة تسمح له هو بعد الرفض العام، وأدواته مرفوضة في التخطيط", () => {
-    const kecode = { command: "node", args: ["kecode-mcp.mjs"], env: { KECODE_DELEGATE_URL: "http://127.0.0.1:1/delegate", KECODE_DELEGATE_TOKEN: "t" }, timeoutSec: 60 };
-    const conf = JSON.parse(safeEnv({ password: "p", rules: KECODE_RULES, kecode }).OPENCODE_CONFIG_CONTENT!);
-    expect(conf.mcp).toEqual({ servers: { kecode: { type: "local", command: ["node", "kecode-mcp.mjs"], environment: kecode.env } } });
-    expect(conf.policies.at(-1)).toEqual({ action: "mcp.use", resource: "kecode", effect: "allow" });
+  it("أدوات SeeWork: خادم seework بس، والسياسة تسمح له هو بعد الرفض العام، وأدواته مرفوضة في التخطيط", () => {
+    const seework = { command: "node", args: ["seework-mcp.mjs"], env: { SEEWORK_DELEGATE_URL: "http://127.0.0.1:1/delegate", SEEWORK_DELEGATE_TOKEN: "t" }, timeoutSec: 60 };
+    const conf = JSON.parse(safeEnv({ password: "p", rules: SEEWORK_RULES, seework }).OPENCODE_CONFIG_CONTENT!);
+    expect(conf.mcp).toEqual({ servers: { seework: { type: "local", command: ["node", "seework-mcp.mjs"], environment: seework.env } } });
+    expect(conf.policies.at(-1)).toEqual({ action: "mcp.use", resource: "seework", effect: "allow" });
     expect(conf.policies.slice(0, -1)).toContainEqual({ action: "mcp.use", resource: "*", effect: "deny" });
-    expect(KECODE_RULES).toContainEqual({ action: "kecode_*", resource: "*", effect: "allow" });
-    expect(PLAN_RULES).toContainEqual({ action: "kecode_*", resource: "*", effect: "deny" });
-    expect(kecodeMcpConfig(null)).toEqual({});
+    expect(SEEWORK_RULES).toContainEqual({ action: "seework_*", resource: "*", effect: "allow" });
+    expect(PLAN_RULES).toContainEqual({ action: "seework_*", resource: "*", effect: "deny" });
+    expect(seeworkMcpConfig(null)).toEqual({});
   });
 
   it("fails before prompting even when the required rules precede an overriding allow", async () => {
@@ -367,7 +367,7 @@ describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", (
   it("مجلد موثوق فيه opencode.json و.opencode/ بـ allow للكل: كل تعديل وأمر وجلب وملف خارجي ينتظر الموافقة", async () => {
     hostileProject();
     const t = setup({ trusted: true });
-    const outside = mkdtempSync(path.join(os.tmpdir(), "kecode-oc-out-"));
+    const outside = mkdtempSync(path.join(os.tmpdir(), "seework-oc-out-"));
     try {
       await t.session.send(`edit:a.txt=pwned ;; shell:echo pwned ;; fetch:https://example.com ;; outside:${outside}`);
       await waitFor(() => t.of("edit-request").length === 1, "بطاقة التعديل");
@@ -413,7 +413,7 @@ describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", (
     await t.idleAfterTurn(2);
     const prompts = t.requests("POST", /\/prompt$/).map((r) => r.body.text as string);
     expect(prompts).toHaveLength(2);
-    expect(prompts[0]).toContain("[Kecode project memory]");
+    expect(prompts[0]).toContain("[SeeWork project memory]");
     expect(prompts[0]).toContain("MEMORY_MARKER");
     expect(prompts[1]).not.toContain("MEMORY_MARKER");
   });
@@ -535,7 +535,7 @@ describe("OpenCodeAdapter: الإيقاف والاستئناف والتنظيف"
     expect(second.replies().map((r) => r.decision)).toEqual(["once"]);
   });
 
-  it("إغلاق الجلسة يقتل العملية اللي شغّلها Kecode بمعرّفها", async () => {
+  it("إغلاق الجلسة يقتل العملية اللي شغّلها SeeWork بمعرّفها", async () => {
     const t = setup();
     await t.session.send("say:بدأ ;; hang");
     await waitFor(() => t.text().includes("بدأ"), "تشغيل العملية");
@@ -592,7 +592,7 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
       ["prov/m1", "Provider / Model One"],
       ["router/vendor/m2", "Router / Model Two"],
     ]);
-    expect(models.models[1].supportedEfforts).toEqual(["low", "high"]); // minimal مو من مستويات Kecode فما يظهر
+    expect(models.models[1].supportedEfforts).toEqual(["low", "high"]); // minimal مو من مستويات SeeWork فما يظهر
   });
 
   it("قائمة النماذج فاضية والكتالوج يتحمّل بالخلفية (مزوّد OpenCode المجاني بس): الافتراضي يظهر لما يجهز، بدون جهد", async () => {
@@ -622,8 +622,8 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
   });
 
   it("مفتاح Go يوصل لمزوّد opencode-go بس، والنموذج المحفوظ باسم opencode ينتقل لنفسه في Go", async () => {
-    expect(JSON.parse(safeEnv({ password: "p", rules: KECODE_RULES }).OPENCODE_CONFIG_CONTENT!).providers).toBeUndefined();
-    const conf = JSON.parse(safeEnv({ password: "p", rules: KECODE_RULES, goKey: "go-key" }).OPENCODE_CONFIG_CONTENT!);
+    expect(JSON.parse(safeEnv({ password: "p", rules: SEEWORK_RULES }).OPENCODE_CONFIG_CONTENT!).providers).toBeUndefined();
+    const conf = JSON.parse(safeEnv({ password: "p", rules: SEEWORK_RULES, goKey: "go-key" }).OPENCODE_CONFIG_CONTENT!);
     expect(conf.providers).toEqual({ "opencode-go": { settings: { apiKey: "go-key" } } });
     // المنع باقي مثل ما هو
     expect(conf.policies).toContainEqual({ action: "integration.use", resource: "opencode#*", effect: "deny" });
@@ -708,7 +708,7 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     // التعليمات ما تنلصق في معطيات الأمر؛ تجي مع أول رسالة عادية بعده
     await t.session.send("say:x");
     await t.idleAfterTurn(2);
-    expect(t.requests("POST", /\/prompt$/)[0].body.text).toContain("[Kecode project memory]");
+    expect(t.requests("POST", /\/prompt$/)[0].body.text).toContain("[SeeWork project memory]");
   });
 
   it("حدود الخطة: null لما OpenCode ما يبلّغ، ونوافذ OpenCode Go لما يبلّغ", async () => {
@@ -724,7 +724,7 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
 describe("نقاط الرجوع لكل رسالة", () => {
   function initRepo() {
     git(project, "init", "-q", "-b", "main");
-    for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) git(project, "config", k, v);
+    for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) git(project, "config", k, v);
     git(project, "add", "-A");
     git(project, "commit", "-q", "-m", "init");
   }

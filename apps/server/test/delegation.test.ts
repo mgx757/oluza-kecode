@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ApprovalMode, Engine, HistoryEvent, ServerEvent } from "@kecode/shared";
+import type { ApprovalMode, Engine, HistoryEvent, ServerEvent } from "@seework/shared";
 import type { EngineHost, EngineStartOptions, SavedAttachment } from "../src/engines/types.js";
 import type { DelegationDeps } from "../src/delegation.js";
 import { DelegationLock, folderKey } from "../src/delegationLock.js";
@@ -17,10 +17,10 @@ let projectDir: string;
 let logDir: string;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-dlg-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-dlg-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-dlg-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-dlg-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-dlg-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-dlg-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(() => {
@@ -115,7 +115,7 @@ describe("التفويض: خطة بمحرّك، تنفيذ بثاني، مراج
     expect(grok.options.planMode).toBe(false);
     expect(grok.sent[0]).toContain("## Approved plan (carry it out)");
     expect(grok.sent[0]).toContain("أنشئ logger.json");
-    expect(grok.sent[0]).toContain("<kecode_handoff");
+    expect(grok.sent[0]).toContain("<seework_handoff");
     // الفرعي ما ياخذ أداة التفويض (عمق واحد)
     expect((grok.options as { delegate?: unknown }).delegate).toBeUndefined();
     expect(grok.closed).toBe(true);
@@ -145,8 +145,8 @@ describe("التفويض: خطة بمحرّك، تنفيذ بثاني، مراج
     // الرسالة الجاية للمحرّك الأصلي تاخذ النتيجتين مرة وحدة
     await s.send("كمّل");
     const prompt = adapter.prompts.at(-1)!;
-    expect(prompt).toContain('<kecode_delegation engine="grok" mode="execute" status="completed">');
-    expect(prompt).toContain('<kecode_delegation engine="codex" mode="review" status="completed">');
+    expect(prompt).toContain('<seework_delegation engine="grok" mode="execute" status="completed">');
+    expect(prompt).toContain('<seework_delegation engine="codex" mode="review" status="completed">');
     expect(prompt.endsWith("كمّل")).toBe(true);
     adapter.host.onTurnDone({ isError: false });
     await s.send("ثاني");
@@ -279,7 +279,7 @@ describe("التفويض: الموافقات", () => {
   });
 });
 
-describe("التفويض: الأداة kecode_delegate", () => {
+describe("التفويض: الأداة seework_delegate", () => {
   it("كل استدعاء ببطاقة delegation-request ما تنقبل تلقائياً حتى في full؛ الرفض والقبول يرجعون نصاً للوكيل", async () => {
     const subs: SubAdapter[] = [];
     const { s, adapter, of } = setup({
@@ -307,7 +307,7 @@ describe("التفويض: الأداة kecode_delegate", () => {
     await s.approve(of("delegation-request")[1]!.id);
     const r = await second;
     expect(r.isError).toBe(false);
-    expect(r.text).toContain('<kecode_delegation engine="grok" mode="execute" status="completed">');
+    expect(r.text).toContain('<seework_delegation engine="grok" mode="execute" status="completed">');
     expect(r.text).toContain("خلصت");
     expect(of("delegation-start")[0]).toMatchObject({ source: "tool" });
     // النتيجة رجعت كنتيجة الأداة، فما تنضاف للرسالة الجاية

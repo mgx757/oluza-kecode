@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SESSION_BRANCH } from "@kecode/shared";
+import { SESSION_BRANCH } from "@seework/shared";
 import { killTree } from "./engines/check.js";
 
 /**
@@ -11,7 +11,7 @@ import { killTree } from "./engines/check.js";
  *  - معرّفات الفروع والـ commits والمسارات تتحقق قبل الاستخدام (assert*).
  *  - بيئة نظيفة: نشيل متغيرات GIT_* الموروثة (مثل GIT_DIR وGIT_INDEX_FILE) حتى ما توجّه الأمر لمستودع أو index ثاني،
  *    وما نسمح بأي سؤال تفاعلي، وما نأخذ قفل الـ index الاختياري (git status ما يكتب في index المستخدم).
- *  - المجلد ممكن يوصل من أحد ومعه .git جاهز، وإعداده يقدر يشغّل برامج. ما يشتغل منه شي بمجرد إن Kecode فتح المجلد:
+ *  - المجلد ممكن يوصل من أحد ومعه .git جاهز، وإعداده يقدر يشغّل برامج. ما يشتغل منه شي بمجرد إن SeeWork فتح المجلد:
  *    git نفسه بمساره الكامل، وcore.fsmonitor معطّل دايماً، والأوامر اللي قبل قرار المستخدم offline.
  *    hooks المستودع تبقى مع commit وmerge مثل git العادي.
  */
@@ -50,7 +50,7 @@ export interface GitOptions {
   timeoutMs?: number;
   /** كود غير صفر ما يرمي (للأوامر اللي كودها جواب، مثل diff --quiet) */
   allowFail?: boolean;
-  /** false = بدون hooks المستودع (أوامر Kecode الداخلية، مثل اللقطات) */
+  /** false = بدون hooks المستودع (أوامر SeeWork الداخلية، مثل اللقطات) */
   hooks?: false;
   /** بدون أي اتصال: كائن ناقص في نسخة جزئية (partial clone) يفشّل الأمر بدل ما يشغّل ssh أو أداة يحددها إعداد المستودع */
   offline?: boolean;
@@ -196,7 +196,7 @@ export function assertSha(s: string): string {
   return s;
 }
 
-/** فرع جلسة: kecode/ ثم 8 حروف hex فقط؛ أي شي ثاني (مسافات، ..، ~، ^، :) يُرفض */
+/** فرع جلسة: seework/ ثم 8 حروف hex فقط؛ أي شي ثاني (مسافات، ..، ~، ^، :) يُرفض */
 export function assertSessionBranch(b: string): string {
   if (!SESSION_BRANCH.test(b)) throw new Error("اسم فرع غير صالح");
   return b;

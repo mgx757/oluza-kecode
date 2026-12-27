@@ -1,4 +1,4 @@
-import { allowedParentOrigins, type AttentionMessage } from "@kecode/shared";
+import { allowedParentOrigins, type AttentionMessage } from "@seework/shared";
 
 // الأصل الإضافي للتطوير يحقنه Vite وقت التشغيل؛ في الاختبارات (بدون define) يكون غير معرّف
 const extraParent = typeof __EXTRA_PARENT_ORIGIN__ === "string" ? __EXTRA_PARENT_ORIGIN__ : null;
@@ -29,7 +29,7 @@ export function allowedParentOrigin(win: Pick<Window, "parent" | "location" | "d
   return isAllowedParent(origin, extra) ? origin : null;
 }
 
-export const attentionMessage = (pending: number, working: boolean): AttentionMessage => ({ type: "kecode:attention", pending, working });
+export const attentionMessage = (pending: number, working: boolean): AttentionMessage => ({ type: "seework:attention", pending, working });
 
 /** يرسل للأب بالأصل المحدد بالضبط (ليس *)؛ يرجع false لو ما فيه أب مسموح */
 export function postAttention(pending: number, working: boolean, win: Window = window, extra: string | null = extraParent): boolean {

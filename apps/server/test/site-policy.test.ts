@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_POLICY, type ProjectPolicy } from "@kecode/shared";
+import { EMPTY_POLICY, type ProjectPolicy } from "@seework/shared";
 import { policyVerdict } from "../src/projectPolicy.js";
 import { hostOf, siteRule } from "../src/sitePolicy.js";
 

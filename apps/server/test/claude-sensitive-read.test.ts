@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { ApprovalMode, ServerEvent } from "@kecode/shared";
+import type { ApprovalMode, ServerEvent } from "@seework/shared";
 import { ClaudeAdapter } from "../src/engines/claude.js";
 import { Session } from "../src/session.js";
 import { startFakeAnthropic, type ScriptedCall } from "./fake-anthropic.js";
@@ -12,7 +12,7 @@ import { startFakeAnthropic, type ScriptedCall } from "./fake-anthropic.js";
  * فنتأكد إن الملف الحساس يطلع له طلب (PreToolUse → ask) والعادي يبقى بدون طلب.
  */
 let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
-const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-claude-sensitive-")));
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seework-claude-sensitive-")));
 const saved: Record<string, string | undefined> = {};
 
 beforeAll(async () => {
@@ -39,8 +39,8 @@ afterAll(async () => {
 async function run(approvalMode: ApprovalMode, calls: (dir: string) => ScriptedCall[]) {
   const dir = path.join(root, `p-${Math.random().toString(36).slice(2)}`);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, ".env"), "FAKE_VALUE=kecode-probe\n");
-  writeFileSync(path.join(dir, "server.pem"), "FAKE-KEY-kecode-probe\n");
+  writeFileSync(path.join(dir, ".env"), "FAKE_VALUE=seework-probe\n");
+  writeFileSync(path.join(dir, "server.pem"), "FAKE-KEY-seework-probe\n");
   writeFileSync(path.join(dir, "notes.txt"), "hello\n");
   writeFileSync(path.join(dir, "big.txt"), "line of text\n".repeat(5000));
   fake.reset(calls(dir), "انتهى");
@@ -68,8 +68,8 @@ describe("Claude الحقيقي: قراءة الملفات الحساسة", () =
   it.each(["ask", "partial"] as const)("وضع %s: Read وcat لملف حساس يطلع لهم طلب، والمحتوى ما يوصل للنموذج بعد الرفض", async (mode) => {
     const r = await run(mode, (dir) => [read(dir, "server.pem"), bash("cat .env"), read(dir, "notes.txt")]);
     expect(r.asked).toEqual(["Read server.pem", "Bash cat .env"]);
-    expect(r.bodies).not.toContain("FAKE-KEY-kecode-probe");
-    expect(r.bodies).not.toContain("FAKE_VALUE=kecode-probe");
+    expect(r.bodies).not.toContain("FAKE-KEY-seework-probe");
+    expect(r.bodies).not.toContain("FAKE_VALUE=seework-probe");
   }, 90_000);
 
   it("ملف كبير: القراءة الكاملة تنبه، وقراءة جزء منه ما تنبه", async () => {
@@ -82,6 +82,6 @@ describe("Claude الحقيقي: قراءة الملفات الحساسة", () =
   it("الوصول الكامل ما تغيّر: بدون أي طلب", async () => {
     const r = await run("full", (dir) => [read(dir, "server.pem"), bash("cat .env")]);
     expect(r.asked).toEqual([]);
-    expect(r.bodies).toContain("FAKE-KEY-kecode-probe");
+    expect(r.bodies).toContain("FAKE-KEY-seework-probe");
   }, 90_000);
 });

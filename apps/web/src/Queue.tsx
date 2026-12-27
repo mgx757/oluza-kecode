@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MAX_QUEUED_CHARS, modelLabel, type ClientCommand, type ModelChoice, type QueuedPrompt } from "@kecode/shared";
+import { MAX_QUEUED_CHARS, modelLabel, type ClientCommand, type ModelChoice, type QueuedPrompt } from "@seework/shared";
 import { useContext } from "react";
 import { userBubble } from "./Chat";
 import { IconClose, IconRename, IconTrash } from "./icons";

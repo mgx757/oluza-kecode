@@ -12,7 +12,7 @@ import {
   setCustomEngines,
   type CustomAcpAgentInfo,
   type CustomAcpEngine,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { atomicWriteFileSync } from "../atomic.js";
 import { userDataDir } from "../datadir.js";
 import { getLogger, scope } from "../log.js";
@@ -22,16 +22,16 @@ import { FOREIGN_KEYS, scriptProblem, setCustomAcpSpecs, type AcpAgentSpec } fro
 const log = scope("check");
 
 /**
- * وكلاء ACP يضيفهم المستخدم من الإعدادات بدون تعديل الكود. ينحفظون في acp-agents.json داخل مجلد بيانات Kecode
+ * وكلاء ACP يضيفهم المستخدم من الإعدادات بدون تعديل الكود. ينحفظون في acp-agents.json داخل مجلد بيانات SeeWork
  * (مو في المستودع ولا في مجلد المشروع)، ويشتغلون بنفس المحوّل (acp.ts) ونفس الفحص (acp-probe.ts).
  *
  * الأمان:
  * - الأمر والوسائط يحتاجون تأكيداً صريحاً من المستخدم عند الإضافة وعند أي تغيير فيهم أو في متغيرات البيئة
  *   (confirm = acpConfirmText للقيم المرسلة نفسها). الملف يحفظ بصمة آخر تشغيل انوافق عليه، ولو تغيّر الملف من برا
- *   Kecode ما يشتغل الوكيل لين يتأكد من جديد (حماية من التعديل اليدوي الغلط، مو من برنامج خبيث يقدر يكتب في مجلد البيانات).
+ *   SeeWork ما يشتغل الوكيل لين يتأكد من جديد (حماية من التعديل اليدوي الغلط، مو من برنامج خبيث يقدر يكتب في مجلد البيانات).
  * - الملفات التنفيذية: spawn مباشر بالوسائط كما هي. .cmd/.bat (ويندوز): عن طريق cmd.exe بوسائط حرفية وبشرط أن كل وسيط
  *   يطابق ^[\w.:-]+$ وإلا يرفض الحفظ؛ .ps1 ترفض (acp-agents.ts → customLaunch وscriptProblem).
- * - متغيرات البيئة: ما تقبل مفاتيح المزوّدين الثانيين ولا KECODE_، وacpEnvironment يشيلها كمان من بيئة Kecode.
+ * - متغيرات البيئة: ما تقبل مفاتيح المزوّدين الثانيين ولا SEEWORK_، وacpEnvironment يشيلها كمان من بيئة SeeWork.
  *   قيمها ما ترجع للواجهة ولا تنكتب في السجل.
  */
 
@@ -98,7 +98,7 @@ function checkArgs(v: unknown): string[] {
 
 function checkEnvName(k: string): void {
   if (!ENV_NAME.test(k)) throw new Error(`اسم المتغير ${k.slice(0, 60)} غير صالح (حروف إنجليزية وأرقام و_ بس، وما يبدأ برقم).`);
-  if (ACP_FOREIGN_ENV.test(k) || FOREIGN_KEYS.test(k)) throw new Error(`المتغير ${k} ما يوصل لوكلاء ACP (مفتاح مزوّد ثاني أو متغير داخلي في Kecode).`);
+  if (ACP_FOREIGN_ENV.test(k) || FOREIGN_KEYS.test(k)) throw new Error(`المتغير ${k} ما يوصل لوكلاء ACP (مفتاح مزوّد ثاني أو متغير داخلي في SeeWork).`);
 }
 
 /** env من الواجهة: null = يبقى القديم (لازم يكون موجوداً) */

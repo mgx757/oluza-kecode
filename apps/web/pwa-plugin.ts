@@ -17,7 +17,7 @@ export function shellList(bundleFiles: readonly string[], publicFiles: readonly 
 export function pwaPlugin(version: string): Plugin {
   const root = fileURLToPath(new URL(".", import.meta.url));
   return {
-    name: "kecode-pwa",
+    name: "seework-pwa",
     apply: "build",
     async generateBundle(_options, bundle) {
       const publicDir = path.join(root, "public");

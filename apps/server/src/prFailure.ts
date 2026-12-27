@@ -1,4 +1,4 @@
-import { PLAN_READ_ONLY, type PrCheck, type PrFailure } from "@kecode/shared";
+import { PLAN_READ_ONLY, type PrCheck, type PrFailure } from "@seework/shared";
 import { redactSecrets } from "./log.js";
 import { errorLines, type GhRunner } from "./pr.js";
 import type { Session } from "./session.js";

@@ -1,4 +1,4 @@
-import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MULTI_ANSWER_SEPARATOR, type AskQuestion, type Attachment } from "@kecode/shared";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MULTI_ANSWER_SEPARATOR, type AskQuestion, type Attachment } from "@seework/shared";
 import { readBase64 } from "./attachments";
 
 /** اختيار المستخدم لسؤال واحد: الخيارات المختارة (labels) و«إجابة أخرى» */

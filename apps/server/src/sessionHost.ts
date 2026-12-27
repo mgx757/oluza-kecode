@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { MAX_PLAN_CHARS } from "@kecode/shared";
+import { MAX_PLAN_CHARS } from "@seework/shared";
 import { noteOutput } from "./problems.js";
 import { clip } from "./log.js";
 import type { EngineAdapter, EngineHost } from "./engines/types.js";
 import { askApproval } from "./sessionAsk.js";
 import { delegationIdle } from "./delegation.js";
 import { RESUME_FAILED_NOTICE, addUsage, definedOnly, normalizeModel } from "./sessionSupport.js";
-import { classifyEngineError } from "@kecode/shared";
+import { classifyEngineError } from "@seework/shared";
 import { clearNetworkWait, engineNetwork, networkAlive, resumeAfterNetwork } from "./sessionNetwork.js";
 import { endFix } from "./sessionFix.js";
 import { costAfterTurn, costDuringTurn } from "./sessionLimit.js";
@@ -89,7 +89,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       planning: () => s.planning,
       active,
       engineSessionId: () => s.engineSessionId,
-      // الوكيل الأصلي يطلب تعديلاً أو أمراً والفرعي شغّال (مثلاً Edit مع kecode_delegate في نفس الرسالة): البطاقة تنتظر لين يخلص.
+      // الوكيل الأصلي يطلب تعديلاً أو أمراً والفرعي شغّال (مثلاً Edit مع seework_delegate في نفس الرسالة): البطاقة تنتظر لين يخلص.
       // بدون تفويض ما فيه انتظار (البطاقة تطلع في نفس اللحظة)
       ...(s.delegationRun ? { hold: (signal: AbortSignal) => delegationIdle(s, signal) } : {}),
     }),

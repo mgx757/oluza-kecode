@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { CodeFinding } from "@kecode/shared";
+import type { CodeFinding } from "@seework/shared";
 import { git } from "./git.js";
 import { redactSecrets } from "./log.js";
 import { excludeSpec, pendingEntries } from "./mergeGuard.js";

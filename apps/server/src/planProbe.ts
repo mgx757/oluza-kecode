@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Engine, PlanLimit } from "@kecode/shared";
+import type { Engine, PlanLimit } from "@seework/shared";
 import { runWithTimeout, type RunResult } from "./engines/check.js";
 import type { EngineAdapter, EngineHost } from "./engines/types.js";
 import { scope } from "./log.js";
@@ -92,7 +92,7 @@ export async function probePlan(engine: Engine, deps: ProbeDeps): Promise<PlanUs
   // المحرّك يبلّغ سبب فشل تشغيله هنا؛ بدونه ما نعرف إن الدخول انلغى
   let failure = "";
   const host: EngineHost = { ...silentHost, onError: (message) => void (failure ||= message) };
-  const cwd = await mkdtemp(path.join(tmpdir(), "kecode-plan-"));
+  const cwd = await mkdtemp(path.join(tmpdir(), "seework-plan-"));
   let timer: NodeJS.Timeout | undefined;
   try {
     adapter.start({ cwd, uploadsDir: cwd, log, askSensitiveReads: () => true }, host);

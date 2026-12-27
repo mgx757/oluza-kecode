@@ -1,4 +1,4 @@
-import type { BrowserAct, BrowserShot, BrowserState, ServerEvent } from "@kecode/shared";
+import type { BrowserAct, BrowserShot, BrowserState, ServerEvent } from "@seework/shared";
 import { findBrowser, previewUrlProblem, startBrowser, type RunningBrowser } from "./agentPreview.js";
 import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 import { PageLog } from "./browserLog.js";
@@ -6,7 +6,7 @@ import { redactSecrets, scope } from "./log.js";
 
 /**
  * المتصفح المدمج: Chrome أو Edge المثبّت يشتغل في الخلفية بملف تعريف مؤقت، ونبث صورة الصفحة للواجهة
- * ونمرر لها الضغط والكتابة (بروتوكول DevTools). الصفحة ما تدخل نافذة Kecode أبداً، فما توصل لرمز الاتصال.
+ * ونمرر لها الضغط والكتابة (بروتوكول DevTools). الصفحة ما تدخل نافذة SeeWork أبداً، فما توصل لرمز الاتصال.
  *
  * متصفح واحد لكل محادثة. الصفحة الرئيسية عناوين محلية بس (خادم التطوير)؛ أي انتقال لموقع خارجي يوقف
  * وينعرض رابطه، ويقدر المستخدم يفتحه في متصفحه. الصورة تنبث والواجهة تعرضها بس (view).
@@ -22,8 +22,8 @@ const FRAME_GAP_MS = 50;
 const QUALITY = 75;
 
 /** عنوان الصفحة لما تغيّره بنفسها (ما فيه حدث له)؛ يشتغل في عالم معزول، فكود الصفحة ما يشوفه */
-const WORLD = "kecode";
-const TITLE_BINDING = "kecodeTitle";
+const WORLD = "seework";
+const TITLE_BINDING = "seeworkTitle";
 const WATCH_TITLE = `if (window === top) { let last; setInterval(() => { if (document.title !== last) ${TITLE_BINDING}((last = document.title).slice(0, 200)); }, 300); }`;
 
 const SIZE = { min: 200, max: 3000 };

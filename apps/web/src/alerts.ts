@@ -1,4 +1,4 @@
-import { createRateLimiter } from "@kecode/shared";
+import { createRateLimiter } from "@seework/shared";
 import { lsGet, lsSet } from "./sessionUi";
 
 export interface AlertSettings {
@@ -10,7 +10,7 @@ export interface AlertSettings {
 }
 
 export const DEFAULT_ALERTS: AlertSettings = { sound: true, volume: 0.5, notify: false };
-const KEY = "kecode.alerts";
+const KEY = "seework.alerts";
 
 export function loadAlertSettings(): AlertSettings {
   try {

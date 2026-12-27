@@ -1,10 +1,11 @@
 import { Ms } from "./seework/Ms";
 import { useSeework } from "./seework/ui";
 import { useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@seework/shared";
 import { engineAction, pickerEntries, stepIndex } from "./enginePicker";
 import { ComposerPopover } from "./ComposerPopover";
-import { openSettings, stateLabel } from "./EngineUi";
+import { stateLabel } from "./EngineUi";
+import { openAgents } from "./settingsNav";
 import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip, IconWarn } from "./icons";
 import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
@@ -97,7 +98,7 @@ export function EngineModelPicker(props: {
             <small className="muted engine-count" title={tx("المحرّكات الجاهزة", "Engines ready")}>{tx(`${readyCount} من ${list.length}`, `${readyCount} of ${list.length}`)}</small></span>
             <button type="button" className="engine-settings" data-nav tabIndex={-1} title={tx("إعدادات المحرّكات", "Engine settings")} aria-label={tx("إعدادات المحرّكات", "Engine settings")} onClick={() => {
               setAgentOpen(false);
-              openSettings("set-eng");
+              openAgents();
             }}><Ms n="settings" className="text-[16px]" /></button>
           </div>
           <div className="composer-menu-list engine-menu-list">
@@ -117,7 +118,7 @@ export function EngineModelPicker(props: {
                       {status ? (
                         <button type="button" className="engine-fix" data-nav tabIndex={-1} title={`${stateText} · ${tx("إعداد", "Set up")}`} aria-label={`${stateText} · ${tx(`إعداد ${name}`, `Set up ${name}`)}`} onClick={() => {
                           setAgentOpen(false);
-                          openSettings("set-eng");
+                          openAgents();
                         }}>
                           <IconWarn size={16} />
                         </button>
@@ -169,7 +170,7 @@ export function EngineModelPicker(props: {
           {props.needsKey && (
             <button type="button" className="composer-key-row" onClick={() => {
               onOpenChange(false);
-              openSettings("set-opencode");
+              openAgents("opencode");
             }}>
               <strong>{tx(`عندك اشتراك ${label}؟`, `Have an ${label} subscription?`)}</strong>
               <span>{tx("أضف مفتاحه مرة وحدة وتطلع نماذجه هنا", "Add its key once and its models appear here")}</span>

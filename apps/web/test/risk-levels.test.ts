@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { commandRisks, isReadRequest, riskLevel, type PendingTool } from "@kecode/shared";
+import { commandRisks, isReadRequest, riskLevel, type PendingTool } from "@seework/shared";
 import { buildBlocks, readGroups } from "../src/chatModel";
 import { Feed, pendingNav } from "../src/Chat";
 import { cardShortcut, requestRisks, splitBulk } from "../src/risk";

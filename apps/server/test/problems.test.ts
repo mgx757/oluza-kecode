@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, toEnglish, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, toEnglish, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { outputText } from "../src/engines/outputText.js";
 import { detectInstall, detectRebuild } from "../src/install.js";
 import { nodeFiles, requiredNode, satisfiesNode } from "../src/nodeInfo.js";
@@ -16,18 +16,18 @@ let dataDir: string;
 let dir: string;
 const servers: ServerHandle[] = [];
 const children: ChildProcess[] = [];
-const savedData = process.env.KECODE_DATA_DIR;
+const savedData = process.env.SEEWORK_DATA_DIR;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-dir-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-pr-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-pr-dir-"));
 });
 afterEach(async () => {
   for (const c of children.splice(0)) c.kill();
   for (const s of servers.splice(0)) await s.stop();
-  if (savedData === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = savedData;
+  if (savedData === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = savedData;
   for (const d of [dataDir, dir]) rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
@@ -140,7 +140,7 @@ describe.runIf(process.platform === "win32")("ملف مقفول على ويند�
     return child;
   }
 
-  it("يعرف البرنامج اللي ماسكه، ويوقفه بضغطة لأن Kecode شغّله، وبعدها ينحذف الملف", async () => {
+  it("يعرف البرنامج اللي ماسكه، ويوقفه بضغطة لأن SeeWork شغّله، وبعدها ينحذف الملف", async () => {
     const file = path.join(dir, "held.txt");
     const child = await hold(file);
     let message = "";

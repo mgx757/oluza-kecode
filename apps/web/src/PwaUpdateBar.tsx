@@ -55,7 +55,7 @@ export function PwaUpdateBar(props: { outbox: number; running: number; waiting?:
         </>
       ) : (
         <>
-          <span className="pwa-update-text">{tx("تحديث متوفر لواجهة Kecode.", "A Kecode update is available.")}</span>
+          <span className="pwa-update-text">{tx("تحديث متوفر لواجهة SeeWork.", "A SeeWork update is available.")}</span>
           <div className="pwa-update-actions">
             <button type="button" className="btn small primary" onClick={() => act("update")}>{tx("تحديث", "Update")}</button>
             <button type="button" className="icon-btn small" aria-label={tx("لاحقاً", "Later")} title={tx("لاحقاً", "Later")} onClick={() => act("dismiss")}>

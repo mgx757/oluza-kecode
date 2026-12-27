@@ -1,5 +1,5 @@
 /** شريط المشاريع في ARTK4 (Artk4Shell.tsx): كل مشروع بمحادثاته وحالته، وحروف ولون لصورته */
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { groupProjects, isScratch, projectDir, projectKey, type Project } from "../sidebarModel";
 import { chatState, type ChatState } from "./chatState";
 

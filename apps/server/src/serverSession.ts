@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
+import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@seework/shared";
 import { chatReport } from "./chatReport.js";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -13,7 +13,7 @@ import { reopenMerged } from "./sessionWorkspace.js";
 import { describeCopy, ProjectConfigError, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
-import { resolveMemoryProposal } from "./kecodeTools.js";
+import { resolveMemoryProposal } from "./seeworkTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrNeedsReview } from "./pr.js";

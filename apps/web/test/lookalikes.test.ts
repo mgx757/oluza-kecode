@@ -24,7 +24,7 @@ describe("حروف متشابهة داخل كلمة لاتينية", () => {
   });
 
   it.each([
-    "cat ملاحظات.md", 'echo "مرحبا world"', "cd المشاريع/kecode", "ملفapi.ts", "type тест.txt", "echo Привет мир", "grep αβγ file.txt", "file-тест.txt", "npm test", '{\n  "a": "line\\nПривет"\n}',
+    "cat ملاحظات.md", 'echo "مرحبا world"', "cd المشاريع/seework", "ملفapi.ts", "type тест.txt", "echo Привет мир", "grep αβγ file.txt", "file-тест.txt", "npm test", '{\n  "a": "line\\nПривет"\n}',
   ])("بدون تنبيه: %s", (text) => expect(chars(text)).toEqual([]));
 
   it("Reveal يحط علامة بنفس شكل الحروف المخفية", () => {

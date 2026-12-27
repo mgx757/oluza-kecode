@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, toEnglish, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, toEnglish, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -22,9 +22,9 @@ function sh(cwd: string, ...args: string[]): string {
 }
 
 function makeRepo(name: string): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), `kecode-move-${name}-`));
+  const dir = mkdtempSync(path.join(os.tmpdir(), `seework-move-${name}-`));
   sh(dir, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k!, v!);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k!, v!);
   writeFileSync(path.join(dir, `${name}.txt`), `${name}\n`);
   sh(dir, "add", "-A");
   sh(dir, "commit", "-q", "-m", "init");
@@ -32,9 +32,9 @@ function makeRepo(name: string): string {
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-move-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-move-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-move-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-move-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   store = makeRepo("store");
   docs = makeRepo("docs");

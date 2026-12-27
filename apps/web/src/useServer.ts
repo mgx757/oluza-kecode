@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { voiceRecorder } from "./voiceRecorder";
-import { type AppConnectorState, ASK_TOOL, GENERAL_BOARD, type PrFailure, type ReportKind, type ReportLang, type ToolkitFile, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { type AppConnectorState, ASK_TOOL, GENERAL_BOARD, type PrFailure, type ReportKind, type ReportLang, type ToolkitFile, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@seework/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { browserStore } from "./browserStore";
 import { terminalStore } from "./terminals";
@@ -74,6 +74,9 @@ export type UsagePageData = Extract<ServerEvent, { type: "usage-page" }>;
 /** حالة استنساخ واحد (بمعرّف النافذة) */
 export type CloneState =
   | { state: "running"; percent: number | null; phase: string; line: string }
+  /** نزل وينتظر المستخدم يختار مكانه؛ error = ما انتقل للمكان المختار */
+  | { state: "staged"; error?: string }
+  | { state: "placing" }
   | { state: "done"; path: string }
   | { state: "failed"; error: string; cancelled?: boolean };
 
@@ -81,15 +84,15 @@ export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
 /** الواجهة من المستمع البعيد (الجوال): الاتصال بتوقيع مفتاح الجهاز بدل الرمز */
 const REMOTE_MODE = typeof window !== "undefined" && isRemoteMode();
-const WS_URL = REMOTE_MODE ? remoteWsUrl() : ((typeof window !== "undefined" ? (window as { kecode?: { wsUrl?: string } }).kecode?.wsUrl : undefined) ?? import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317");
+const WS_URL = REMOTE_MODE ? remoteWsUrl() : ((typeof window !== "undefined" ? (window as { seework?: { wsUrl?: string } }).seework?.wsUrl : undefined) ?? import.meta.env.VITE_SEEWORK_WS ?? "ws://127.0.0.1:4317");
 
 /**
- * رمز الاتصال: في Electron تمرره العملية الرئيسية عبر preload (window.kecode.token)،
+ * رمز الاتصال: في Electron تمرره العملية الرئيسية عبر preload (window.seework.token)،
  * وفي وضع التطوير نجيبه من middleware حق Vite. نجيبه من جديد مع كل محاولة اتصال
  * لأن إعادة تشغيل الخادم تغيّر الرمز.
  */
 async function fetchToken(): Promise<string> {
-  const injected = (window as { kecode?: { token?: string } }).kecode?.token;
+  const injected = (window as { seework?: { token?: string } }).seework?.token;
   if (injected) return injected;
   const res = await fetch(DEV_TOKEN_PATH, { cache: "no-store" });
   if (!res.ok) throw new Error(tx(`تعذّر جلب رمز الاتصال (${res.status})`, `Couldn't fetch the connection token (${res.status})`));
@@ -125,7 +128,7 @@ type FeedItemBase =
   | { kind: "review"; key: string; engine: Engine; scope: ReviewScope; ok: boolean; text: string; files: number; error?: string; cancelled?: true; durationMs: number }
   /** تفويض مهمة لمحرّك ثاني (وكيل فرعي): result = النتيجة لما يخلص */
   | { kind: "delegation"; key: string; id: string; engine: Engine; mode: DelegationMode; source: DelegationSource; task: string; by: Engine; pr?: string; result?: DelegationOutcome }
-  /** وكيل الجلسة يطلب يفوّض مهمة (أداة kecode_delegate): بطاقة موافقة */
+  /** وكيل الجلسة يطلب يفوّض مهمة (أداة seework_delegate): بطاقة موافقة */
   | { kind: "delegation-request"; key: string; from: Engine; engine: Engine; mode: DelegationMode; task: string; state: Decision; submitted?: true }
   /** نتيجة «شغّل الفحوص»؛ agent = طلبها الوكيل بنفسه (أداة run_checks) */
   | { kind: "checks"; key: string; ok: boolean; results: CheckRun[]; auto?: true; agent?: true; durationMs: number }
@@ -406,6 +409,7 @@ export function reducer(state: State, action: Action): State {
     case "engine-stats":
     case "audit-log":
     case "clone-progress":
+    case "clone-staged":
     case "clone-done":
     case "clone-failed":
     case "claude-auth":
@@ -805,6 +809,7 @@ export function useServer() {
             const keep = prev?.state === "running" ? prev : { percent: null, phase: "" };
             return { ...c, [event.cloneId]: { state: "running", percent: event.percent ?? keep.percent, phase: event.phase || keep.phase, line: event.line } };
           });
+        if (event.type === "clone-staged") return setClones((c) => ({ ...c, [event.cloneId]: { state: "staged", ...(event.error ? { error: event.error } : {}) } }));
         if (event.type === "clone-done") return setClones((c) => ({ ...c, [event.cloneId]: { state: "done", path: event.path } }));
         if (event.type === "clone-failed") return setClones((c) => ({ ...c, [event.cloneId]: { state: "failed", error: event.error, ...(event.cancelled ? { cancelled: true } : {}) } }));
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
@@ -899,6 +904,7 @@ export function useServer() {
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
+    if (cmd.type === "place-clone") setClones((c) => ({ ...c, [cmd.cloneId]: { state: "placing" } }));
     if (cmd.type === "clone-repo") setClones((c) => ({ ...c, [cmd.cloneId]: { state: "running", percent: null, phase: tx("يبدأ الاستنساخ", "Starting clone"), line: "" } }));
     if (cmd.type === "get-usage-page") setUsagePage((p) => (p ? { ...p, pending: true } : p));
     return true;

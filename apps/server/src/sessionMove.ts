@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import type { WorkspaceInfo } from "@kecode/shared";
+import type { WorkspaceInfo } from "@seework/shared";
 import { isScratchPath } from "./datadir.js";
 import { folderKey } from "./delegationLock.js";
 import { scope } from "./log.js";

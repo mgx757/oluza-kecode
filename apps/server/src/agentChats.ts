@@ -1,8 +1,8 @@
-import { type AgentSender, ENGINES, type HistoryEvent } from "@kecode/shared";
+import { type AgentSender, ENGINES, type HistoryEvent } from "@seework/shared";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { KecodeToolResult, KecodeToolSpec } from "./engines/types.js";
+import type { SeeWorkToolResult, SeeWorkToolSpec } from "./engines/types.js";
 import { changedFiles } from "./chatReport.js";
-import { projectDir } from "./kecodeProjectTools.js";
+import { projectDir } from "./seeworkProjectTools.js";
 import { clip, redactSecrets } from "./log.js";
 import { memoryScope } from "./projectMemory.js";
 import { askApproval } from "./sessionAsk.js";
@@ -30,10 +30,10 @@ export const MAX_HOPS = 3;
 const WAIT_MIN = { default: 10, max: 30 };
 const POLL_MS = 400;
 
-const ok = (text: string): KecodeToolResult => ({ text, isError: false });
-const fail = (text: string): KecodeToolResult => ({ text, isError: true });
+const ok = (text: string): SeeWorkToolResult => ({ text, isError: false });
+const fail = (text: string): SeeWorkToolResult => ({ text, isError: true });
 
-export const chatToolSpecs = (): KecodeToolSpec[] => [
+export const chatToolSpecs = (): SeeWorkToolSpec[] => [
   {
     name: PROJECT_CHATS,
     description: [
@@ -109,7 +109,7 @@ function describe(s: Session, o: Session, title: string): string {
   return `${shortId(o)} "${title}": ${engineName(o)}, ${stateOf(o)}, ${place}`;
 }
 
-export function projectChats(s: Session, args: Record<string, unknown>): KecodeToolResult {
+export function projectChats(s: Session, args: Record<string, unknown>): SeeWorkToolResult {
   if (args.chat !== undefined && args.chat !== "") return readChat(s, args.chat);
   const all = others(s);
   if (!all.length) return ok("There are no other chats in this project.");
@@ -131,7 +131,7 @@ function recent(events: readonly HistoryEvent[]): string[] {
 /** نص من محادثة ثانية: ما يقدر يقفل وسمه بنفسه */
 const asData = (tag: string, text: string) => `<${tag}>\n${redactSecrets(text).replace(new RegExp(`</?${tag}`, "gi"), `<_${tag}`)}\n</${tag}>`;
 
-function readChat(s: Session, id: unknown): KecodeToolResult {
+function readChat(s: Session, id: unknown): SeeWorkToolResult {
   const o = find(s, id);
   if (typeof o === "string") return fail(o);
   const events = eventsOf(o);
@@ -172,7 +172,7 @@ function blocked(o: Session): string | null {
   return null;
 }
 
-export async function messageChat(s: Session, args: Record<string, unknown>, signal: AbortSignal): Promise<KecodeToolResult> {
+export async function messageChat(s: Session, args: Record<string, unknown>, signal: AbortSignal): Promise<SeeWorkToolResult> {
   const o = find(s, args.chat);
   if (typeof o === "string") return fail(o);
   const text = redactSecrets(typeof args.message === "string" ? args.message.trim() : "");

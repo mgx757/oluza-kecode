@@ -1,11 +1,11 @@
 {
-  "name": "@kecode/server",
-  "version": "0.4.0-beta.16",
+  "name": "@seework/server",
+  "version": "0.4.0-beta.17",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --external:@anthropic-ai/claude-agent-sdk --external:ws --external:node-pty --external:@napi-rs/keyring && node -e \"require('node:fs').copyFileSync('src/kecode-mcp.mjs','dist/kecode-mcp.mjs')\"",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --external:@anthropic-ai/claude-agent-sdk --external:ws --external:node-pty --external:@napi-rs/keyring && node -e \"require('node:fs').copyFileSync('src/seework-mcp.mjs','dist/seework-mcp.mjs')\"",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -14,7 +14,7 @@
   "dependencies": {
     "@agentclientprotocol/sdk": "2.15.0",
     "@anthropic-ai/claude-agent-sdk": "^0.3.358",
-    "@kecode/shared": "workspace:*",
+    "@seework/shared": "workspace:*",
     "@napi-rs/keyring": "2.1.2",
     "diff": "8.0.4",
     "node-pty": "1.1.0",

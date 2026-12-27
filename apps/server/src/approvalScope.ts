@@ -1,6 +1,6 @@
 import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { autoApprove, EDIT_TOOLS, requestPath, SHELL_TOOLS, type ApprovalMode, type AutoApprovalRequest } from "@kecode/shared";
+import { autoApprove, EDIT_TOOLS, requestPath, SHELL_TOOLS, type ApprovalMode, type AutoApprovalRequest } from "@seework/shared";
 import { isGuardedFile } from "./guardedFiles.js";
 
 function localPath(root: string, relative: string): boolean {

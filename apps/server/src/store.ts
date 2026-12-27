@@ -1,7 +1,7 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import path from "node:path";
-import { HISTORY_EVENT_TYPES, isKnownEngine, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type LastChecks, type PendingPlan, type QueuedPrompt, type ReasoningEffort, type SessionStatus, type TaskKind, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
+import { HISTORY_EVENT_TYPES, isKnownEngine, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type LastChecks, type PendingPlan, type QueuedPrompt, type ReasoningEffort, type SessionStatus, type TaskKind, type UsageTotals, type WorkspaceInfo } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -318,7 +318,7 @@ export class SessionStore {
       if (!raw.trim()) return;
       try {
         const { ts, ...rest } = JSON.parse(raw) as StoredLine;
-        // أنواع أحداث كتبتها نسخ أقدم من Kecode وانشالت: سطر سليم، بس ما له عرض الحين
+        // أنواع أحداث كتبتها نسخ أقدم من SeeWork وانشالت: سطر سليم، بس ما له عرض الحين
         if (RETIRED_EVENT_TYPES.has(rest.type)) {
           retired++;
           return;

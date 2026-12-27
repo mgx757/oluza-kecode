@@ -1,4 +1,4 @@
-import type { Attachment, ClientCommand, ServerEvent } from "@kecode/shared";
+import type { Attachment, ClientCommand, ServerEvent } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 
 /** WebSocket.OPEN؛ ثابت هنا حتى يشتغل في الاختبارات بدون WebSocket المتصفح */

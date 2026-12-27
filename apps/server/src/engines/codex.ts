@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, type EngineCommand, type PlanLimit, type ReasoningEffort, type SkillSource } from "@kecode/shared";
+import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, type EngineCommand, type PlanLimit, type ReasoningEffort, type SkillSource } from "@seework/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { imagesIn, outputText } from "./outputText.js";
 import { killTree } from "./check.js";
@@ -120,7 +120,7 @@ const WARNINGS = new Set(["warning", "configWarning", "deprecationNotice", "guar
 export const NOT_INSTALLED_MESSAGE = "Codex غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @openai/codex ثم أرسل رسالتك من جديد.";
 export const NEEDS_LOGIN_MESSAGE = "Codex يحتاج تسجيل دخول بحساب ChatGPT. شغّل في الطرفية: codex login ثم أرسل رسالتك من جديد.";
 export const API_KEY_MESSAGE =
-  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وKecode يشغّل Codex باشتراك ChatGPT فقط ولا يستخدم مفاتيح API. شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
+  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وSeeWork يشغّل Codex باشتراك ChatGPT فقط ولا يستخدم مفاتيح API. شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
 export const POLICY_MESSAGE =
   "Codex ما طبّق وضع الأمان المطلوب (صندوق workspace-write وموافقة على كل أمر وتعديل)، فأوقفته احتياطاً. ممكن إعدادات requirements في Codex تفرض وضعاً ثانياً.";
 export const crashMessage = (detail: string) =>
@@ -447,7 +447,7 @@ export class CodexAdapter implements EngineAdapter {
   async interrupt() {
     this.stopping = true;
     const { rpc, threadId, turnId } = this;
-    // Resolve Kecode's requests first, in RPC write order.
+    // Resolve SeeWork's requests first, in RPC write order.
     for (const [id, approval] of this.approvals) {
       if (!approval.cancel) continue;
       this.approvals.delete(id);
@@ -529,7 +529,7 @@ export class CodexAdapter implements EngineAdapter {
 
     try {
       const init = await rpc.request<InitializeResponse>("initialize", {
-        clientInfo: { name: "kecode", title: "Kecode", version: this.clientVersion },
+        clientInfo: { name: "seework", title: "SeeWork", version: this.clientVersion },
         capabilities: { experimentalApi: planning || !!this.threadId, requestAttestation: false },
       } satisfies InitializeParams);
       const version = init.userAgent.match(/\/(\d+\.\d+\.\d+)/)?.[1];
@@ -556,11 +556,11 @@ export class CodexAdapter implements EngineAdapter {
       } catch (err) {
         this.log.warn("تعذّر تحميل قائمة نماذج Codex", { err });
       }
-      // تعليمات مطوّر إضافية: CLAUDE.md (AGENTS.md يقرأه Codex بنفسه، فما يتكرر) ثم ذاكرة المشروع من Kecode
+      // تعليمات مطوّر إضافية: CLAUDE.md (AGENTS.md يقرأه Codex بنفسه، فما يتكرر) ثم ذاكرة المشروع من SeeWork
       const memory = [loadProjectInstructions(this.options.cwd, undefined, { skipAgents: true }), this.options.memory?.() ?? ""].filter(Boolean).join("\n\n");
-      // أدوات Kecode (مو في التخطيط): خادم MCP المحلي برمز جديد لهذا التشغيل
+      // أدوات SeeWork (مو في التخطيط): خادم MCP المحلي برمز جديد لهذا التشغيل
       const delegateOk = !!version && compareVersions(version, MIN_CODEX_DELEGATE_VERSION) >= 0;
-      const delegate = planning || !delegateOk ? null : this.options.kecodeTools?.()?.stdio?.() ?? null;
+      const delegate = planning || !delegateOk ? null : this.options.seeworkTools?.()?.stdio?.() ?? null;
       const servers = planning ? {} : { ...codexUserMcp(this.options.mcpServers?.() ?? []), ...(delegate ? codexDelegateConfig(delegate).mcp_servers : {}) };
       const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: planning ? "read-only" : "workspace-write", ...(model ? { model } : {}),
         ...(memory ? { developerInstructions: memory } : {}),
@@ -879,8 +879,8 @@ export class CodexAdapter implements EngineAdapter {
       if (item.result) this.host.onMedia?.({ data: item.result });
       else if (item.savedPath) this.host.onMedia?.({ path: item.savedPath });
     }
-    // صور أدوات Kecode (لقطة المعاينة) للوكيل، مو رد
-    else if (item.type === "mcpToolCall" && item.server !== "kecode") for (const m of imagesIn(item.result?.content)) this.host.onMedia?.(m);
+    // صور أدوات SeeWork (لقطة المعاينة) للوكيل، مو رد
+    else if (item.type === "mcpToolCall" && item.server !== "seework") for (const m of imagesIn(item.result?.content)) this.host.onMedia?.(m);
     else if (item.type === "fileChange") this.fileChanges.delete(item.id);
     // نهاية تنفيذ الأمر (أو رفضه): نفس itemId اللي في طلب الموافقة
     if (item.type === "commandExecution") this.host.onToolDone(item.id, { ...(typeof item.exitCode === "number" ? { exitCode: item.exitCode } : {}), ...(item.status === "failed" ? { failed: true } : {}), ...((item.exitCode || item.status === "failed") && item.aggregatedOutput ? { output: outputText(item.aggregatedOutput) } : {}) });
@@ -932,7 +932,7 @@ export class CodexAdapter implements EngineAdapter {
     }
     // أي طلب ثاني (أسئلة للمستخدم، صلاحيات إضافية، MCP…) ما ندعمه: نرد بخطأ حتى ما يعلق codex بانتظارنا
     this.log.debug("طلب غير مدعوم من Codex؛ رددت بخطأ", { data: { method } });
-    this.rpc?.respondError(id, -32601, `Kecode does not support ${method}`);
+    this.rpc?.respondError(id, -32601, `SeeWork does not support ${method}`);
   }
 
   private async planQuestion(id: RequestId, p: ToolRequestUserInputParams) {

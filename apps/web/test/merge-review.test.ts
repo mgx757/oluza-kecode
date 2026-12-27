@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_MERGE_GUARD, toEnglish, type FolderInfo, type MergeReview } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD, toEnglish, type FolderInfo, type MergeReview } from "@seework/shared";
 import { formatBytes, MergeReviewCard, parseGuardDraft, parseLimitsDraft, parsePolicyDraft, ProjectSettingsDialog } from "../src/MergeReview";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });

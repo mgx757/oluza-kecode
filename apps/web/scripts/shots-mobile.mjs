@@ -2,7 +2,7 @@
 /**
  * لقطات واجهة SeeWork للجوال (390×844) بخادم وهمي: النظرة العامة، والمحادثة (فيها موافقات معلّقة)، وكل نوع بطاقة، والدرج.
  * عربي داكن، وعربي فاتح، وإنجليزي داكن → screenshots/mobile-after/
- *   pnpm --filter @kecode/web exec node scripts/shots-mobile.mjs
+ *   pnpm --filter @seework/web exec node scripts/shots-mobile.mjs
  * يستخدم Chrome أو Edge المثبّت (playwright-core). منفصل عن pnpm test.
  */
 import { mkdirSync, rmSync } from "node:fs";
@@ -29,32 +29,32 @@ if (!browser) {
   console.log("shots-mobile: ما لقيت Chrome ولا Edge.");
   process.exit(0);
 }
-process.env.KECODE_WEB_PORT ??= "5399";
+process.env.SEEWORK_WEB_PORT ??= "5399";
 const { createServer } = await import("vite");
 const server = await createServer({ root: webDir, configFile: path.join(webDir, "vite.config.ts"), logLevel: "error" });
 await server.listen();
-const base = `http://127.0.0.1:${process.env.KECODE_WEB_PORT}`;
+const base = `http://127.0.0.1:${process.env.SEEWORK_WEB_PORT}`;
 const shots = [];
 const READS_ID = "s-reads";
 const readsSession = { ...sessions[0], id: READS_ID, status: "awaiting-approval", lastActivity: sessions[0].lastActivity + 1000 };
 const readsEvents = [
   { type: "user-text", text: "اقرأ ملفات الإعدادات", sessionId: READS_ID, seq: 1 },
-  ...["config.ts", "paths.ts", "env.ts"].map((f, i) => ({ type: "tool-request", request: { id: `rd${i}`, tool: "Read", input: { file_path: `C:\\projects\\kecode-demo\\src\\${f}` } }, sessionId: READS_ID, seq: 2 + i })),
+  ...["config.ts", "paths.ts", "env.ts"].map((f, i) => ({ type: "tool-request", request: { id: `rd${i}`, tool: "Read", input: { file_path: `C:\\projects\\seework-demo\\src\\${f}` } }, sessionId: READS_ID, seq: 2 + i })),
 ];
 
 async function open(theme, lang, sid) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, locale: lang, serviceWorkers: "block", reducedMotion: "reduce" });
   await ctx.addInitScript(([t, l, s]) => {
-    localStorage.setItem("kecode.theme", t);
-    localStorage.setItem("kecode.lang", l);
-    localStorage.setItem("kecode.activeSession", s);
+    localStorage.setItem("seework.theme", t);
+    localStorage.setItem("seework.lang", l);
+    localStorage.setItem("seework.activeSession", s);
   }, [theme, lang, sid]);
   const page = await ctx.newPage();
-  await page.route("**/__kecode/token", (r) => r.fulfill({ json: { token: "shots" } }));
+  await page.route("**/__seework/token", (r) => r.fulfill({ json: { token: "shots" } }));
   await page.routeWebSocket(/:4317\b/, (ws) => {
     const all = [...sessions, ...seeworkSessions, ...cardSessions, readsSession];
     for (const session of all) ws.send(JSON.stringify({ type: "session", session }));
-    ws.send(JSON.stringify({ type: "sync", sessionIds: all.map((x) => x.id), epoch: "shots", username: "kecode" }));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: all.map((x) => x.id), epoch: "shots", username: "seework" }));
     ws.send(JSON.stringify(seeworkEngines));
     ws.onMessage((raw) => {
       const m = JSON.parse(String(raw));

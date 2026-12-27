@@ -13,8 +13,8 @@ afterEach(() => {
 
 describe("سجل الجلسة: أحداث من نسخ أقدم", () => {
   it("نوع حدث انشال (command-result) يتجاهل بدون تحذير «سطر تالف»، والسطر التالف فعلاً يبقى تحذير", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-store-"));
-    const logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-store-log-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-store-"));
+    const logDir = mkdtempSync(path.join(os.tmpdir(), "seework-store-log-"));
     dirs.push(dir, logDir);
     setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
     const id = "61d49ad5-70b7-4670-9530-9002e89073bf";

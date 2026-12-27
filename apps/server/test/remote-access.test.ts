@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { COMMAND_ACCESS, LOCAL_ONLY_ERROR, REMOTE_CLOSE, REMOTE_LIMITS, WS_DEVICE_PREFIX, WS_PROTOCOL, WS_TOKEN_PREFIX, authMessage, toBase64Url, type PairingInfo, type RemoteLimits, type RemoteStatus, type PushPayload, type ServerEvent } from "@kecode/shared";
+import { COMMAND_ACCESS, LOCAL_ONLY_ERROR, REMOTE_CLOSE, REMOTE_LIMITS, WS_DEVICE_PREFIX, WS_PROTOCOL, WS_TOKEN_PREFIX, authMessage, toBase64Url, type PairingInfo, type RemoteLimits, type RemoteStatus, type PushPayload, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { certExpiry, type TailnetProvider } from "../src/remote/tailnet.js";
 import { startServer, type ServerHandle } from "../src/server.js";
@@ -14,7 +14,7 @@ import type { SpawnCli } from "../src/engineLogin.js";
 
 // ── البيئة: Tailscale وهمي بشهادة اختبار على 127.0.0.1 ──
 
-const DNS = "kecode-test.example.ts.net";
+const DNS = "seework-test.example.ts.net";
 const FIXTURES = path.join(import.meta.dirname, "fixtures", "remote-tls");
 const CERT = readFileSync(path.join(FIXTURES, "test.crt"), "utf8");
 const KEY = readFileSync(path.join(FIXTURES, "test.key"), "utf8");
@@ -45,12 +45,12 @@ const canListen = (port: number) =>
 
 /** واجهة مبنية وهمية، مع ملفات ما لازم تطلع أبداً */
 function makeWebRoot() {
-  const base = mkdtempSync(path.join(os.tmpdir(), "kecode-remote-web-"));
+  const base = mkdtempSync(path.join(os.tmpdir(), "seework-remote-web-"));
   const root = path.join(base, "dist");
   mkdirSync(path.join(root, "assets"), { recursive: true });
   mkdirSync(path.join(root, "sub"), { recursive: true });
   mkdirSync(path.join(root, ".git"), { recursive: true });
-  writeFileSync(path.join(root, "index.html"), "<!doctype html><title>Kecode</title>");
+  writeFileSync(path.join(root, "index.html"), "<!doctype html><title>SeeWork</title>");
   writeFileSync(path.join(root, "assets", "app.js"), "console.log(1)");
   writeFileSync(path.join(root, "assets", "app.js.map"), "{}");
   writeFileSync(path.join(root, ".env"), "SECRET=leak");
@@ -117,7 +117,7 @@ let localEvents: ServerEvent[];
 const sockets: WebSocket[] = [];
 
 beforeEach(() => {
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-remote-log-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-remote-log-"));
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   web = makeWebRoot();
 });
@@ -153,7 +153,7 @@ async function boot(limits: Partial<RemoteLimits> = {}, enable = true) {
   rport = await freePort();
   handled = [];
   cliCalls = [];
-  server = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], engineCli: fakeCli, handlerSpy: (handler, cmd, origin) => handled.push({ handler, type: String(cmd.type), origin: origin.kind }), remote: { provider, webRoot: web.root, port: rport, bindHost: "127.0.0.1", limits, pushSend: async (_sub, payload) => (pushed.push(payload as PushPayload), { ok: true }), dir: mkdtempSync(path.join(os.tmpdir(), "kecode-remote-data-")) } });
+  server = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], engineCli: fakeCli, handlerSpy: (handler, cmd, origin) => handled.push({ handler, type: String(cmd.type), origin: origin.kind }), remote: { provider, webRoot: web.root, port: rport, bindHost: "127.0.0.1", limits, pushSend: async (_sub, payload) => (pushed.push(payload as PushPayload), { ok: true }), dir: mkdtempSync(path.join(os.tmpdir(), "seework-remote-data-")) } });
   localEvents = [];
   local = new WebSocket(`ws://127.0.0.1:${server.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + server.token]);
   sockets.push(local);
@@ -569,10 +569,10 @@ describe("الملفات الثابتة", () => {
     await boot();
     const index = await request(rport, "GET", "/");
     expect(index.status).toBe(200);
-    expect(index.body).toContain("Kecode");
+    expect(index.body).toContain("SeeWork");
     expect(String(index.headers["content-security-policy"])).toContain("frame-ancestors 'none'");
     expect(index.headers["x-content-type-options"]).toBe("nosniff");
-    expect((await request(rport, "GET", "/pair")).body).toContain("Kecode");
+    expect((await request(rport, "GET", "/pair")).body).toContain("SeeWork");
     expect((await request(rport, "GET", "/assets/app.js")).status).toBe(200);
     const bad = [
       "/../secret.txt",
@@ -671,7 +671,7 @@ describe("إشعارات الجوال", () => {
     expect(pushInfo(localEvents)).toBeUndefined();
     send(phone.ws, { type: "push-test" });
     await waitFor(() => pushed.length === 1);
-    expect(pushed[0]).toMatchObject({ test: true, title: "Kecode" });
+    expect(pushed[0]).toMatchObject({ test: true, title: "SeeWork" });
     expect(logText()).not.toContain("fcm/send/x");
 
     send(local, { type: "push-get", clientMsgId: "pg-1" });

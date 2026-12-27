@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fileType, type ModelChoice } from "@kecode/shared";
+import { fileType, type ModelChoice } from "@seework/shared";
 import { agentDefaults, saveAgentDefaults, startEffort } from "../src/agentDefaults";
 import { defaultApprovalMode } from "../src/approvalMode";
 import { editedBlock, saveBlockEdit } from "../src/blockEdits";
@@ -67,9 +67,9 @@ describe("إعدادات الوكيل", () => {
   });
 
   it("قيمة خربانة في التخزين ما تنطبق", () => {
-    store.set("kecode.agentDefaults", JSON.stringify({ codex: { model: "a b", effort: "huge", mode: "root" } }));
+    store.set("seework.agentDefaults", JSON.stringify({ codex: { model: "a b", effort: "huge", mode: "root" } }));
     expect(agentDefaults("codex")).toEqual({});
-    store.set("kecode.agentDefaults", "[1");
+    store.set("seework.agentDefaults", "[1");
     expect(agentDefaults("codex")).toEqual({});
   });
 });

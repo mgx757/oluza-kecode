@@ -3,7 +3,7 @@ import { X509Certificate } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { clip, scope } from "../log.js";
-import type { RemoteProblem } from "@kecode/shared";
+import type { RemoteProblem } from "@seework/shared";
 import { ensurePrivateDir, remoteDir } from "./devices.js";
 import { chmodSync } from "node:fs";
 
@@ -42,7 +42,7 @@ const CLI_TIMEOUT_MS = 60_000;
 
 /** مكان أداة tailscale: المسار المعتاد في ويندوز وmacOS، وإلا من PATH */
 export function tailscaleBinary(): string {
-  if (process.env.KECODE_TAILSCALE) return process.env.KECODE_TAILSCALE;
+  if (process.env.SEEWORK_TAILSCALE) return process.env.SEEWORK_TAILSCALE;
   if (process.platform === "win32") {
     const file = path.join(process.env.ProgramFiles ?? "C:\\Program Files", "Tailscale", "tailscale.exe");
     if (existsSync(file)) return file;

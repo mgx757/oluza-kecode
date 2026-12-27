@@ -1,4 +1,4 @@
-import { type Engine, type EnginePlan, type PlanLimit, type SessionInfo } from "@kecode/shared";
+import { type Engine, type EnginePlan, type PlanLimit, type SessionInfo } from "@seework/shared";
 import { costLabel, totalCost, usd, usdFull } from "./cost";
 import { EngineIcon, IconRetry } from "./icons";
 import { useNow } from "./ticker";
@@ -195,12 +195,13 @@ export function UsagePage(props: {
           </span>
           <button
             type="button"
-            className="btn push usage-refresh"
+            className="icon-btn push usage-refresh"
+            title={props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
+            aria-label={props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
             disabled={props.loading}
             onClick={props.onRefresh}
           >
-            <IconRetry size={18} />
-            {props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
+            <IconRetry size={20} />
           </button>
         </div>
 

@@ -3,6 +3,9 @@ import claudeLogo from "./assets/engines/claude-spark-clay.svg";
 import openaiBlack from "./assets/engines/openai-blossom-black.svg";
 import openaiWhite from "./assets/engines/openai-blossom-white.svg";
 import cursorLogo from "./assets/engines/cursor.svg";
+import geminiLogo from "./assets/engines/gemini-color.svg";
+import antigravityLogo from "./assets/engines/antigravity-color.svg";
+import grokLogo from "./assets/engines/grok.svg";
 import opencodeDark from "./assets/engines/opencode-logo-dark-square.svg";
 import opencodeLight from "./assets/engines/opencode-logo-light-square.svg";
 import "./icons.css";
@@ -15,6 +18,7 @@ const paths = {
   agent: "M5 8h14v11H5zM8 8V5h8v3M9 12h.01M15 12h.01M9 16h6M3 12H1m22 0h-2",
   chip: "M5 5h14v14H5zM8 8h8v8H8zM9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4",
   mic: "M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zM5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8",
+  listen: "M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11",
   sun: "M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z",
   moon: "M19 15.5A8 8 0 0 1 8.5 5 8 8 0 1 0 19 15.5z",
   chevron: "m6 9 6 6 6-6", chevronStart: "m15 5-7 7 7 7", check: "m4 12 5 5L20 6",
@@ -45,7 +49,7 @@ const paths = {
 type IconName = keyof typeof paths;
 function icon(name: IconName, flip?: "rtl" | "ltr") {
   return function Icon({ size = 20, label, className }: IconProps) {
-    const classes = ["kecode-icon", flip && `kecode-icon-flip-${flip}`, className].filter(Boolean).join(" ");
+    const classes = ["seework-icon", flip && `seework-icon-flip-${flip}`, className].filter(Boolean).join(" ");
     const props: SVGProps<SVGSVGElement> = { className: classes, viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.25, strokeLinecap: "square", strokeLinejoin: "miter", focusable: false, "aria-hidden": label ? undefined : true };
     return <svg {...props} {...(label ? { role: "img", "aria-label": label } : {})}><path d={paths[name]} /></svg>;
   };
@@ -59,6 +63,7 @@ export const IconFolderOpen = icon("folderOpen");
 export const IconAgent = icon("agent");
 export const IconChip = icon("chip");
 export const IconMic = icon("mic");
+export const IconListen = icon("listen", "ltr");
 export const IconSun = icon("sun");
 export const IconMoon = icon("moon");
 export const IconChevron = icon("chevron");
@@ -110,7 +115,9 @@ export type EngineDot = "run" | "wait" | "err" | null;
 export function EngineIcon({ engine, size = 16, dot = null }: { engine: string; size?: number; dot?: EngineDot }) {
   const dim = { width: size, height: size };
   let logo: React.ReactNode;
-  if (engine === "claude-code") logo = <img src={claudeLogo} alt="" aria-hidden="true" draggable={false} {...dim} />;
+  const color = { "claude-code": claudeLogo, gemini: geminiLogo, antigravity: antigravityLogo }[engine];
+  const mono = { cursor: cursorLogo, grok: grokLogo }[engine];
+  if (color) logo = <img src={color} alt="" aria-hidden="true" draggable={false} {...dim} />;
   else if (engine === "codex")
     logo = (
       <>
@@ -126,7 +133,7 @@ export function EngineIcon({ engine, size = 16, dot = null }: { engine: string; 
         <img className="eng-on-light" src={opencodeLight} alt="" aria-hidden="true" draggable={false} {...dim} />
       </>
     );
-  else if (engine === "cursor") logo = <span style={{ ...dim, display: "block", backgroundColor: "currentColor", mask: `url("${cursorLogo}") center / contain no-repeat` }} />;
+  else if (mono) logo = <MaskIcon src={mono} size={size} />;
   else logo = <IconTerminal size={size} />;
   return (
     <span className="eng-ico" data-engine={engine} style={dim} aria-hidden="true">
@@ -136,27 +143,33 @@ export function EngineIcon({ engine, size = 16, dot = null }: { engine: string; 
   );
 }
 
-const ARROW_POINTS = "46,60 80,20 104,20 70,60 104,100 80,100";
+/** شعار بلون واحد: ياخذ لون النص، أو اللون المعطى */
+export const MaskIcon = ({ src, size, color = "currentColor" }: { src: string; size: number; color?: string }) => (
+  <span aria-hidden="true" style={{ display: "block", width: size, height: size, backgroundColor: color, mask: `url("${src}") center / contain no-repeat` }} />
+);
 
-/** شعار Kecode (هندسة brand/kecode-mark.svg): السهم من --mark-arrow والنقطة من --oluza، فيتبدّلان مع الوضع تلقائيًا.
- *  بدون label يكون الرمز زخرفيًا (aria-hidden) لأن اسم Kecode ظاهر جنبه. */
-export function KecodeMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
+/** حرف S: خط واحد، والنقطة تكمّل طرفه العلوي */
+const S_PATH = "M68 26H47a17 17 0 0 0 0 34H73a17 17 0 0 1 0 34H28";
+
+/** شعار SeeWork (هندسة brand/seework-mark.svg): الحرف من --mark-arrow والنقطة من --seework، فيتبدّلان مع الوضع تلقائيًا.
+ *  بدون label يكون الرمز زخرفيًا (aria-hidden) لأن اسم SeeWork ظاهر جنبه. */
+export function SeeWorkMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
   return (
     <svg viewBox="0 0 120 120" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
-      <polygon points={ARROW_POINTS} style={{ fill: "var(--mark-arrow)" }} />
-      <circle className="kecode-dot" cx="24" cy="60" r="12" style={{ fill: "var(--oluza)" }} />
+      <path d={S_PATH} strokeWidth={20} style={{ fill: "none", stroke: "var(--mark-arrow)" }} />
+      <circle className="seework-dot" cx="92" cy="26" r="11" style={{ fill: "var(--seework)" }} />
     </svg>
   );
 }
 
-/** أيقونة التطبيق (هندسة brand/kecode-icon.svg): مربع داكن وألوان ثابتة في الوضعين، فلا تعتمد على متغيّرات الوضع */
-export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: number; label?: string; className?: string }) {
+/** أيقونة التطبيق (هندسة brand/seework-icon.svg): مربع داكن وألوان ثابتة في الوضعين، فلا تعتمد على متغيّرات الوضع */
+export function SeeWorkIcon({ size = 56, label = "SeeWork", className }: { size?: number; label?: string; className?: string }) {
   return (
     <svg viewBox="0 0 120 120" width={size} height={size} className={className} role="img" aria-label={label}>
       <rect width="120" height="120" rx="26" fill="#0B0B0F" />
-      <g transform="translate(60 60) scale(0.7) translate(-58 -60)">
-        <polygon points={ARROW_POINTS} fill="#FFFFFF" />
-        <circle cx="24" cy="60" r="12" fill="#2EE6C8" />
+      <g transform="translate(60 60) scale(0.74) translate(-61.5 -60)">
+        <path d={S_PATH} strokeWidth={20} fill="none" stroke="#FFFFFF" />
+        <circle cx="92" cy="26" r="11" fill="#2EE6C8" />
       </g>
     </svg>
   );

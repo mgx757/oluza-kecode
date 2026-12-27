@@ -10,7 +10,7 @@ const iconsCss = readFileSync(new URL("../src/icons.css", import.meta.url), "utf
 describe("UI line icons", () => {
   it("renders decorative outline icons at the requested size with inherited color", () => {
     const html = renderToStaticMarkup(createElement(IconSearch, { size: 24 }));
-    expect(html).toContain('class="kecode-icon"');
+    expect(html).toContain('class="seework-icon"');
     expect(html).toContain('width="24"');
     expect(html).toContain('height="24"');
     expect(html).toContain('fill="none"');
@@ -27,10 +27,10 @@ describe("UI line icons", () => {
   });
 
   it("mirrors the start-disclosure chevron by direction, and the send icon stays unmirrored", () => {
-    expect(renderToStaticMarkup(createElement(IconChevronStart, {}))).toContain("kecode-icon-flip-ltr");
-    expect(renderToStaticMarkup(createElement(IconSend, {}))).not.toContain("kecode-icon-flip");
-    expect(iconsCss).toContain('[dir="rtl"] .kecode-icon-flip-rtl');
-    expect(iconsCss).toContain('[dir="ltr"] .kecode-icon-flip-ltr');
+    expect(renderToStaticMarkup(createElement(IconChevronStart, {}))).toContain("seework-icon-flip-ltr");
+    expect(renderToStaticMarkup(createElement(IconSend, {}))).not.toContain("seework-icon-flip");
+    expect(iconsCss).toContain('[dir="rtl"] .seework-icon-flip-rtl');
+    expect(iconsCss).toContain('[dir="ltr"] .seework-icon-flip-ltr');
   });
 
   it("draws every icon in-house without an icon-font dependency", () => {

@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { KECODE_RULES, hasRules, opencodeLaunchSpec, startServer } from "../src/engines/opencode-process.js";
+import { SEEWORK_RULES, hasRules, opencodeLaunchSpec, startServer } from "../src/engines/opencode-process.js";
 import { OpenCodeClient } from "../src/engines/opencode-client.js";
 import { OpenCodeAdapter } from "../src/engines/opencode.js";
 import type { OpenCodeEvent, SessionInfo } from "../src/engines/opencode-protocol.js";
 import { SUBAGENT_POLICY_DENIED } from "../src/engines/subagent-policy.js";
 import { scope } from "../src/log.js";
 
-const root = mkdtempSync(path.join(os.tmpdir(), "kecode-opencode-real-"));
+const root = mkdtempSync(path.join(os.tmpdir(), "seework-opencode-real-"));
 const cwd = path.join(root, "workspace");
 const global = path.join(root, "outside-profile", "opencode");
 mkdirSync(cwd);
 mkdirSync(global, { recursive: true });
-process.env.KECODE_DATA_DIR = path.join(root, "kecode");
+process.env.SEEWORK_DATA_DIR = path.join(root, "seework");
 process.env.XDG_CONFIG_HOME = path.dirname(global);
 process.env.XDG_DATA_HOME = path.join(root, "outside-data");
 const writeConfig = (dir: string) => {
@@ -40,9 +40,9 @@ const owned = [];
 const events = new AbortController();
 let resumeProbe: OpenCodeAdapter | undefined;
 try {
-  const first = await startServer({ spec, cwd, rules: KECODE_RULES, signal: AbortSignal.timeout(25_000), log });
+  const first = await startServer({ spec, cwd, rules: SEEWORK_RULES, signal: AbortSignal.timeout(25_000), log });
   owned.push(first);
-  const second = await startServer({ spec, cwd, rules: KECODE_RULES, signal: AbortSignal.timeout(25_000), log });
+  const second = await startServer({ spec, cwd, rules: SEEWORK_RULES, signal: AbortSignal.timeout(25_000), log });
   owned.push(second);
   assert.notEqual(first.child.pid, second.child.pid);
   assert.notEqual(first.client.baseUrl, second.client.baseUrl);
@@ -67,8 +67,8 @@ try {
   const commands = await first.client.request<{ data: { name: string }[] }>("GET", "/api/command", { query: OpenCodeClient.location(cwd) });
   assert.ok(commands.data.some((command) => command.name === "init"), "built-in commands remain available");
   assert.ok(!commands.data.some((command) => command.name === "sentinel-child"), "configured child command absent");
-  const session = await first.client.request<{ data: SessionInfo }>("POST", "/api/session", { body: { location: { directory: cwd }, permissions: KECODE_RULES } });
-  assert.ok(hasRules(session.data.permissions, KECODE_RULES), "effective session rules round-trip in order");
+  const session = await first.client.request<{ data: SessionInfo }>("POST", "/api/session", { body: { location: { directory: cwd }, permissions: SEEWORK_RULES } });
+  assert.ok(hasRules(session.data.permissions, SEEWORK_RULES), "effective session rules round-trip in order");
   assert.ok(session.data.location?.directory);
   assert.equal(path.relative(session.data.location.directory, cwd), "");
   // Only create metadata. The worker is never prompted or given an executable task.
@@ -76,7 +76,7 @@ try {
     body: { parentID: session.data.id, title: "No-execution child fixture" },
   })).data;
   assert.equal(child.parentID, session.data.id);
-  assert.ok(hasRules(child.permissions, KECODE_RULES), "2.4.4 inherits the parent's stored session rules on API child create");
+  assert.ok(hasRules(child.permissions, SEEWORK_RULES), "2.4.4 inherits the parent's stored session rules on API child create");
   assert.equal(child.location?.directory, session.data.location.directory);
   for (let attempt = 0; attempt < 40 && !created.some((event) => event.data?.sessionID === child.id); attempt++)
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -94,7 +94,7 @@ try {
     onTurnDone: () => {},
     onError: (message) => errors.push(message),
     onEnded: () => {},
-    onEngineSessionId: () => assert.fail("child must not be registered as the Kecode root"),
+    onEngineSessionId: () => assert.fail("child must not be registered as the SeeWork root"),
     onResumeFailed: () => assert.fail("a child must not silently fall back to a fresh root"),
   });
   assert.deepEqual(await resumeProbe.commands(), []);
@@ -107,7 +107,7 @@ try {
   console.log(JSON.stringify({ version: first.version, authenticatedReadiness: true, anonymousDenied: true,
     projectAndGlobalConfigExcluded: true, markersAbsent: true, eventStreamReady: true, orderedSessionRules: true, concurrentPids: true,
     linkedChildInheritsStoredRules: true, childEventIdentified: true, childResumeRefused: true,
-    recoveredFromKecodeProfile: true, survivingServerAfterOwnedStop: true }));
+    recoveredFromSeeWorkProfile: true, survivingServerAfterOwnedStop: true }));
 } finally {
   events.abort();
   await resumeProbe?.close();

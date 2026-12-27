@@ -1,5 +1,5 @@
 /**
- * انهيار تطبيق سطح المكتب: ينكتب في سجل Kecode نفسه، والنافذة ترجع لحالها لو طاحت عملية الواجهة.
+ * انهيار تطبيق سطح المكتب: ينكتب في سجل SeeWork نفسه، والنافذة ترجع لحالها لو طاحت عملية الواجهة.
  * الخادم والوكلاء في العملية الرئيسية، فطيحة الواجهة ما توقفهم.
  *
  * ما نشغّل crashReporter: ملفاته نسخة من ذاكرة العملية، وفيها رمز الاتصال ومحادثات المستخدم.
@@ -19,16 +19,16 @@ const GONE_WAIT_MS = 1000;
 
 const STRINGS = {
   ar: {
-    title: "واجهة Kecode توقفت",
-    message: "واجهة Kecode توقفت مرتين ورا بعض.",
-    detail: "الوكلاء ما زالوا يشتغلون. التفاصيل في سجل Kecode.",
+    title: "واجهة SeeWork توقفت",
+    message: "واجهة SeeWork توقفت مرتين ورا بعض.",
+    detail: "الوكلاء ما زالوا يشتغلون. التفاصيل في سجل SeeWork.",
     retry: "حمّل الواجهة من جديد",
     close: "أقفل النافذة",
   },
   en: {
-    title: "The Kecode window stopped",
-    message: "The Kecode window stopped twice in a row.",
-    detail: "Your agents are still working. Details are in the Kecode log.",
+    title: "The SeeWork window stopped",
+    message: "The SeeWork window stopped twice in a row.",
+    detail: "Your agents are still working. Details are in the SeeWork log.",
     retry: "Reload the window",
     close: "Close the window",
   },

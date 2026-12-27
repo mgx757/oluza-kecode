@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { classifyEngineError, type EngineErrorKind } from "@kecode/shared";
+import { classifyEngineError, type EngineErrorKind } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";

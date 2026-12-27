@@ -1,39 +1,39 @@
 /* Directional outline icons mirror without changing the surrounding layout. */
-[dir="rtl"] .kecode-icon-flip-rtl,
-[dir="ltr"] .kecode-icon-flip-ltr {
+[dir="rtl"] .seework-icon-flip-rtl,
+[dir="ltr"] .seework-icon-flip-ltr {
   transform: scaleX(-1);
 }
 
 /* Primary sidebar controls: 20px. Compact tree rows and provider logos stay unchanged. */
-.sb-identity .icon-btn .kecode-icon,
-.sb-top-btns .icon-btn .kecode-icon,
-.sb-foot .icon-btn .kecode-icon {
+.sb-identity .icon-btn .seework-icon,
+.sb-top-btns .icon-btn .seework-icon,
+.sb-foot .icon-btn .seework-icon {
   width: 20px;
   height: 20px;
 }
 
 /* Secondary toolbars: 16px. */
-.chat-tools .icon-btn .kecode-icon,
-.modal-head .icon-btn .kecode-icon,
-.panel-head .icon-btn .kecode-icon,
-.term-tabs > .icon-btn .kecode-icon,
-.path-row > .icon-btn .kecode-icon {
+.chat-tools .icon-btn .seework-icon,
+.modal-head .icon-btn .seework-icon,
+.panel-head .icon-btn .seework-icon,
+.term-tabs > .icon-btn .seework-icon,
+.path-row > .icon-btn .seework-icon {
   width: 16px;
   height: 16px;
 }
 
 /* Composer controls: 18px. */
-.command-composer .kecode-icon {
+.command-composer .seework-icon {
   width: 18px;
   height: 18px;
 }
 
 /* Menus and sidebar disclosures: 16px. Keep this after the composer rule. */
-[role="menu"] .kecode-icon,
-.menu-row .kecode-icon,
-.menu-check .kecode-icon,
-.sb-sec-toggle .kecode-icon,
-.sb-chev .kecode-icon {
+[role="menu"] .seework-icon,
+.menu-row .seework-icon,
+.menu-check .seework-icon,
+.sb-sec-toggle .seework-icon,
+.sb-chev .seework-icon {
   width: 16px;
   height: 16px;
 }

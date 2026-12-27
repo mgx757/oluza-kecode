@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ProjectTrustInfo, ServerEvent } from "@kecode/shared";
+import type { ProjectTrustInfo, ServerEvent } from "@seework/shared";
 import { FeedEntry } from "../src/Chat";
 import { TrustDialog } from "../src/TrustDialog";
 import { emptyState, reducer } from "../src/useServer";
@@ -42,7 +42,7 @@ describe("نافذة الثقة بالمجلد", () => {
       { key: "1", event: "PostToolUse", matcher: "Write|Edit", command: "node .claude/hooks/f.cjs --all", files: [".claude/hooks/f.cjs"], state: "changed" },
       { key: "2", event: "Stop", command: "npm test", files: ["package.json"], state: "approved" },
     ], unsupportedHooks: 2 }));
-    for (const t of ["بعد كل أداة", "Write|Edit", "node .claude/hooks/f.cjs --all", "تغيّر بعد موافقتك", "لما يخلص الوكيل دوره", "2 من الـ hooks نوعها ما يشغّله Kecode.", "الـ hooks اللي توافق عليها تحت"]) expect(html).toContain(t);
+    for (const t of ["بعد كل أداة", "Write|Edit", "node .claude/hooks/f.cjs --all", "تغيّر بعد موافقتك", "لما يخلص الوكيل دوره", "2 من الـ hooks نوعها ما يشغّله SeeWork.", "الـ hooks اللي توافق عليها تحت"]) expect(html).toContain(t);
     const boxes = html.match(/<input type="checkbox"[^>]*>/g)!;
     expect(boxes.map((b) => b.includes("checked"))).toEqual([false, true]);
   });

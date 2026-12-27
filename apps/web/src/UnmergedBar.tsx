@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ClientCommand, LineEndingsOnly, PrFailure, SessionInfo } from "@kecode/shared";
+import type { ClientCommand, LineEndingsOnly, PrFailure, SessionInfo } from "@seework/shared";
 import { plural } from "./chatModel";
 import { composerText as tx, isEnglish } from "./composerLocale";
 import { nextStep, type CheckState, type DeliveryStep } from "./delivery";

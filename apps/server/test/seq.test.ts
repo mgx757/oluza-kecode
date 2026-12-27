@@ -2,7 +2,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { HistoryEvent, ServerEvent } from "@kecode/shared";
+import type { HistoryEvent, ServerEvent } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { ReplayPool } from "../src/replay.js";
 import { Session } from "../src/session.js";
@@ -14,9 +14,9 @@ let projectDir: string;
 const open: Session[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-seq-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-seq-proj-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-seq-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-seq-proj-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: path.join(dataDir, "logs"), level: "debug", console: false }));
 });
 afterEach(async () => {

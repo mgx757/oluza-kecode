@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { callKecodeTool, kecodeToolList } from "./kecodeTools.js";
+import { callSeeWorkTool, seeworkToolList } from "./seeworkTools.js";
 import type { DelegateStdio, EngineAdapter } from "./engines/types.js";
 import { getLogger, scope } from "./log.js";
 import type { Session } from "./session.js";
@@ -14,10 +14,10 @@ export const DELEGATE_PATH = "/delegate";
 /** أقصى حجم لطلب التفويض */
 export const MAX_DELEGATE_BODY = 64 * 1024;
 
-/** مكان kecode-mcp.mjs: جنب الكود اللي يشتغل (src في التطوير، وdist أو runtime بعد البناء)؛ null = ما انبنى معه */
+/** مكان seework-mcp.mjs: جنب الكود اللي يشتغل (src في التطوير، وdist أو runtime بعد البناء)؛ null = ما انبنى معه */
 export function shimPath(): string | null {
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const file = path.join(here, "kecode-mcp.mjs");
+  const file = path.join(here, "seework-mcp.mjs");
   return existsSync(file) ? file : null;
 }
 
@@ -57,8 +57,8 @@ export class DelegateEndpoint {
       command: process.execPath,
       args: [file],
       env: {
-        KECODE_DELEGATE_URL: `http://127.0.0.1:${port}${DELEGATE_PATH}`,
-        KECODE_DELEGATE_TOKEN: token,
+        SEEWORK_DELEGATE_URL: `http://127.0.0.1:${port}${DELEGATE_PATH}`,
+        SEEWORK_DELEGATE_TOKEN: token,
         // الخادم داخل Electron في نسخة سطح المكتب: نفس الملف التنفيذي يشتغل كـ node
         ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
       },
@@ -134,7 +134,7 @@ export class DelegateEndpoint {
       }
       const s = grant.session;
       // describe: أدوات الجلسة الحين (تتغيّر مع الإعدادات ووضع التخطيط)
-      if (body?.op === "describe") return send(200, { tools: kecodeToolList(s) });
+      if (body?.op === "describe") return send(200, { tools: seeworkToolList(s) });
       if (body?.op !== "call") return refuse(400, "op", "Unknown operation.");
       // بدون اسم = delegate (الاستدعاء القديم)
       const tool = (body as { tool?: unknown }).tool ?? "delegate";
@@ -144,9 +144,9 @@ export class DelegateEndpoint {
       res.on("close", () => {
         if (!res.writableFinished) ac.abort();
       });
-      void callKecodeTool(s, tool, body.args, ac.signal).then(
+      void callSeeWorkTool(s, tool, body.args, ac.signal).then(
         (r) => send(200, { text: r.text, isError: r.isError, ...(r.images?.length ? { images: r.images } : {}) }),
-        (err: unknown) => send(200, { text: `Kecode tool failed: ${(err as Error).message}`, isError: true }),
+        (err: unknown) => send(200, { text: `SeeWork tool failed: ${(err as Error).message}`, isError: true }),
       );
     });
     return true;

@@ -1,4 +1,4 @@
-import { DEFAULT_MODEL, ENGINES, MODEL_ID, type ClientCommand, type Engine, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, MODEL_ID, type ClientCommand, type Engine, type ModelChoice } from "@seework/shared";
 import { lsGet, lsSet } from "./sessionUi";
 import { serverText } from "./composerLocale";
 
@@ -10,7 +10,7 @@ export interface PlanRunner {
 
 const engineInfo = (id: Engine) => ENGINES.find((e) => e.id === id);
 /** الاختيار ينحفظ لكل محرّك تخطيط لحاله: اللي يخطط بـ Claude ممكن ينفّذ بغير اللي يخطط بـ Codex */
-const keyFor = (planner: Engine) => `kecode.plan-runner.${planner}`;
+const keyFor = (planner: Engine) => `seework.plan-runner.${planner}`;
 
 /** المحرّكات اللي تقدر تنفّذ: محرّك الجلسة لو فيه أكثر من نموذج، ثم الباقي الجاهزة */
 export function planRunners(planner: Engine | undefined, others: readonly Engine[], modelsOf: (e: Engine) => ModelChoice[]): Engine[] {

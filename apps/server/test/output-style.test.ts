@@ -2,11 +2,11 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, toEnglish } from "@kecode/shared";
+import { MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, toEnglish } from "@seework/shared";
 import { outputStylePrompt } from "../src/outputStyle.js";
 import { PreferencesStore } from "../src/preferences.js";
 
-const file = () => path.join(mkdtempSync(path.join(os.tmpdir(), "kecode-style-")), "p.json");
+const file = () => path.join(mkdtempSync(path.join(os.tmpdir(), "seework-style-")), "p.json");
 
 describe("أسلوب الردود", () => {
   it("العادي والمخصّص الفاضي ما يضيفون شي", () => {

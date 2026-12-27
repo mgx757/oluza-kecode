@@ -1,22 +1,20 @@
 /**
  * الإعدادات (docs/seework-design/stitch/seework_7): أقسام على اليمين وبطاقات الإعدادات على اليسار.
- * - «عام والمظهر» صفوف التصميم نفسها (اللغة، المظهر، شكل الواجهة) ببيانات Kecode.
- * - باقي إعدادات Kecode (المحرّكات، الوكلاء المضافة، الموافقات، المجلدات الموثوقة، الوصول عن بعد، التحديثات، التكلفة)
+ * - «عام والمظهر» صفوف التصميم نفسها (اللغة، المظهر، شكل الواجهة) ببيانات SeeWork.
+ * - باقي إعدادات SeeWork (المحرّكات، الوكلاء المضافة، الموافقات، المجلدات الموثوقة، الوصول عن بعد، التحديثات، التكلفة)
  *   ما لها شاشة في التصميم: تنعرض داخل بطاقات التصميم بنفس مكوّناتها عشان ما تضيع أي ميزة.
- * - «حساب GitHub» في التصميم: Kecode ما يسجّل دخول GitHub، فالبطاقة تعرض حالة git الحقيقية.
- * - الاختصارات: اختصارات Kecode الفعلية.
- * - أوامر فتح قسم (openSettings("set-eng")…) تلقى نفس المعرّفات هنا.
+ * - «حساب GitHub» في التصميم: SeeWork ما يسجّل دخول GitHub، فالبطاقة تعرض حالة git الحقيقية.
+ * - حالة المحرّكات وحساب Claude ومفتاح OpenCode في صفحة الوكلاء (AgentSettings).
+ * - أوامر فتح قسم (openSettings("set-remote")…) تلقى نفس المعرّفات هنا.
  */
 import { useState, type ReactNode } from "react";
-import type { ClientCommand, Engine, SessionInfo, TrustEntry, UpdateInfo, Preferences } from "@kecode/shared";
+import type { ClientCommand, Engine, SessionInfo, TrustEntry, UpdateInfo, Preferences } from "@seework/shared";
 import { isRemoteMode } from "../deviceAuth";
 import { PhonePushSection } from "../PhonePush";
 import { EngineChoiceSection } from "../AutoEngine";
-import { OpenCodeSection } from "../OpenCodeKey";
-import { AutoCompactSection, AgentProjectsSection, LargeReadsSection, AlertsSection, ApprovalDefaultSection, ClaudeExtrasSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
+import { AutoCompactSection, AgentProjectsSection, LargeReadsSection, AlertsSection, ClaudeExtrasSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
 import { OutputStyleSection } from "../OutputStyle";
 import { RemoteSection } from "../RemoteAccess";
-import { EngineCards } from "../EngineUi";
 import { AcpAgentsSection, type AcpAgentsState } from "../AcpAgents";
 import { UpdatesSection } from "../Updates";
 import { activeLang, selectLang } from "../locale";
@@ -29,7 +27,8 @@ import { AuditLog } from "./AuditLog";
 import type { AuditLogData } from "../useServer";
 import { L } from "./strings";
 import { useGlass } from "./glass";
-import { DEFAULT_DESIGN, type Design, DESIGNS } from "./design";
+import { DEFAULT_DESIGN, DESIGN_NAMES, type Design, DESIGNS } from "./design";
+import { ShortcutsPanel } from "./ShortcutsPanel";
 import { PaletteSwatches } from "./PaletteRow";
 import { DefaultPolicy } from "./DefaultPolicy";
 import { defaultApprovalMode } from "../approvalMode";
@@ -41,30 +40,15 @@ const CARD = `rounded-md border ${BOV} bg-light-surface-container-low dark:bg-da
 const DIVIDE = "divide-y divide-light-outline-variant dark:divide-dark-outline-variant";
 const SELECT = `h-8 rounded-sm border ${BOV} bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm font-label text-label-sm ${TS} focus:outline-none`;
 
-type OpenCodeKeyState = Parameters<typeof OpenCodeSection>[0]["state"];
-type ClaudeAuthState = Parameters<typeof ClaudeSection>[0]["auth"];
-type KeyTestState = Parameters<typeof ClaudeSection>[0]["keyTest"];
-
 const CATEGORIES = [
   { id: "sw-set-general", get label() { return L.generalAndTheme; } },
   { id: "sw-set-agents", get label() { return L.agentsAndModels; } },
   { id: "sw-set-security", get label() { return L.securityAndPermissions; } },
+  { id: "sw-set-remote", get label() { return L.remoteAccess; } },
   { id: "sw-set-git", get label() { return L.githubAccount; } },
   { id: "sw-set-shortcuts", get label() { return L.shortcuts; } },
   { id: "sw-set-updates", get label() { return L.updatesAndCost; } },
 ] as const;
-
-const SHORTCUTS: Array<[string, () => string]> = [
-  ["Ctrl+K", () => L.keySearch],
-  ["Y", () => L.keyApprove],
-  ["N", () => L.keyReject],
-  ["Enter", () => L.keySend],
-  ["Shift+Enter", () => L.keyNewLine],
-  ["Ctrl+`", () => L.keyTerminal],
-  ["Ctrl+Shift+C", () => L.keyCopy],
-  ["Ctrl+Shift+V", () => L.keyPaste],
-  ["Esc", () => L.keyEscape],
-];
 
 export function SwSettings(props: {
   sessions: SessionInfo[];
@@ -77,10 +61,6 @@ export function SwSettings(props: {
   alerts: AlertSettings;
   onAlerts: (a: AlertSettings) => void;
   onRecheck: () => void;
-  claudeAuth: ClaudeAuthState;
-  openCodeKey?: OpenCodeKeyState;
-  keyTest: KeyTestState;
-  onClearKeyTest: () => void;
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
   trustList: { entries: TrustEntry[]; error?: string } | null;
@@ -101,10 +81,10 @@ export function SwSettings(props: {
   };
 
   return (
-    <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
+    <main data-sw-settings="" className="relative flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
         <aside aria-label={L.settingsSections} className="lg:col-span-3 space-y-gutter-xs lg:sticky lg:top-0 self-start">
-          {CATEGORIES.map((c) => (
+          {CATEGORIES.filter((c) => c.id !== "sw-set-remote" || !isRemoteMode()).map((c) => (
             <button key={c.id} type="button" aria-current={current === c.id || undefined} onClick={() => go(c.id)} className={current === c.id ? `w-full px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border ${BOV} text-start font-label text-label-lg ${TS}` : `w-full px-gutter-md py-gutter-sm rounded-sm border border-transparent text-start font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>{c.label}</button>
           ))}
         </aside>
@@ -112,31 +92,31 @@ export function SwSettings(props: {
         <div className="lg:col-span-9 space-y-gutter-md">
           <Panel id="sw-set-general" title={L.generalAndTheme}>
             <div className={DIVIDE}>
-              <Row title={L.interfaceLanguage} sub={L.interfaceLanguageSub}>
+              <Row title={L.interfaceLanguage}>
                 <select aria-label={L.interfaceLanguage} value={lang} onChange={(e) => selectLang(e.target.value as "ar" | "en")} className={SELECT}>
                   <option value="ar">{L.arabicOption}</option>
-                  <option value="en">English (LTR)</option>
+                  <option value="en">English</option>
                 </select>
               </Row>
-              <Row title={L.defaultTheme} sub={L.defaultThemeSub}>
+              <Row title={L.defaultTheme}>
                 <select aria-label={L.defaultTheme} value={props.theme} onChange={(e) => props.onTheme(e.target.value as Theme)} className={SELECT}>
                   <option value="dark">{L.dark}</option>
                   <option value="light">{L.light}</option>
                 </select>
               </Row>
               {props.onDesign && (
-                <Row title={L.design} sub={L.designSub} setting="design">
+                <Row title={L.design} setting="design">
                   <select aria-label={L.design} value={props.design ?? DEFAULT_DESIGN} onChange={(e) => props.onDesign!(e.target.value as Design)} className={SELECT}>
-                    {DESIGNS.map((d) => <option key={d} value={d}>{L.designName(d)}</option>)}
+                    {DESIGNS.map((d) => <option key={d} value={d}>{DESIGN_NAMES[d]}</option>)}
                   </select>
                 </Row>
               )}
               {props.design === "artk2" && (
-                <Row title={L.artk2Palette} sub={L.artk2PaletteSub} setting="palette">
+                <Row title={L.artk2Palette} setting="palette">
                   <PaletteSwatches />
                 </Row>
               )}
-              <Row title={L.glassEffect} sub={L.glassEffectSub} setting="glass">
+              <Row title={L.glassEffect} setting="glass">
                 <select aria-label={L.glassEffect} value={glass ? "on" : "off"} onChange={(e) => setGlass(e.target.value === "on")} className={SELECT}>
                   <option value="off">{L.glassOff}</option>
                   <option value="on">{L.glassOn}</option>
@@ -153,17 +133,6 @@ export function SwSettings(props: {
 
           <Panel id="sw-set-agents" title={L.agentsAndModels}>
             <Legacy>
-              <section aria-labelledby="set-eng" className="field">
-                <div className="row">
-                  <h3 id="set-eng">{L.engines}</h3>
-                  <button type="button" className="btn small push" disabled={props.checking} onClick={props.onRecheck}>
-                    {props.checking ? L.rechecking : L.recheck}
-                  </button>
-                </div>
-                <EngineCards engines={props.engines} inSettings />
-              </section>
-              <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
-              <OpenCodeSection state={props.openCodeKey ?? null} connected={props.connected} send={props.send} />
               <ClaudeExtrasSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <AcpAgentsSection state={props.acpAgents ?? null} connected={props.connected} send={props.send} />
               <section aria-labelledby="set-handoff" className="field">
@@ -184,13 +153,19 @@ export function SwSettings(props: {
 
           <Panel id="sw-set-security" title={L.securityAndPermissions}>
             <Legacy>
-              <ApprovalDefaultSection />
               <DefaultPolicy mode={defaultApprovalMode()} />
-              <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
-              <RemoteSection connected={props.connected} send={props.send} />
+              <div className={`border-t ${BOV} pt-gutter-md`}>
+                <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
+              </div>
             </Legacy>
             <AuditLog log={props.auditLog ?? null} connected={props.connected} onLoad={(query, limit) => props.send({ type: "get-audit-log", query, limit })} />
           </Panel>
+
+          {!isRemoteMode() && (
+            <Panel id="sw-set-remote" title={L.remoteAccess}>
+              <Legacy><RemoteSection connected={props.connected} send={props.send} titled /></Legacy>
+            </Panel>
+          )}
 
           <section id="sw-set-git" aria-label={L.githubAccount} data-sw-glass="panel" className={`${CARD} p-gutter-md flex items-center justify-between gap-gutter-md scroll-mt-gutter-md`}>
             <div className="flex items-center gap-gutter-sm">
@@ -210,14 +185,7 @@ export function SwSettings(props: {
           </section>
 
           <Panel id="sw-set-shortcuts" title={L.shortcuts}>
-            <div className={DIVIDE}>
-              {SHORTCUTS.map(([keys, label]) => (
-                <div key={keys} className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
-                  <span className={`font-body text-body-sm ${TS}`}>{label()}</span>
-                  <kbd dir="ltr" className={`rounded-sm border ${BOV} bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs font-mono text-mono-sm ${TV}`}>{keys}</kbd>
-                </div>
-              ))}
-            </div>
+            <ShortcutsPanel />
           </Panel>
 
           <Panel id="sw-set-updates" title={L.updatesAndCost}>
@@ -246,19 +214,16 @@ function Panel(props: { id: string; title: string; children: ReactNode }) {
   );
 }
 
-function Row(props: { title: string; sub: string; setting?: string; children: ReactNode }) {
+function Row(props: { title: string; setting?: string; children: ReactNode }) {
   return (
     <div data-setting={props.setting} className="p-gutter-md flex items-center justify-between gap-gutter-md">
-      <div>
-        <p className={`font-label text-label-lg ${TS}`}>{props.title}</p>
-        <p className={`font-body text-body-sm ${TV}`}>{props.sub}</p>
-      </div>
+      <p className={`font-label text-label-lg ${TS}`}>{props.title}</p>
       {props.children}
     </div>
   );
 }
 
-/** مكوّنات إعدادات Kecode نفسها داخل بطاقة التصميم (تنسيقها في seework.css تحت .sw-legacy) */
+/** مكوّنات إعدادات SeeWork نفسها داخل بطاقة التصميم (تنسيقها في seework.css تحت .sw-legacy) */
 function Legacy(props: { children: ReactNode }) {
   return <div className="sw-legacy p-gutter-md space-y-gutter-md">{props.children}</div>;
 }

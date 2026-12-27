@@ -3,7 +3,7 @@
  * الملاحظات على الأسطر تنجمع وتروح للوكيل رسالة وحدة، وتبقى محفوظة لو انقفلت النافذة قبل الإرسال.
  */
 import { useMemo, useState } from "react";
-import type { ChangedFile, SessionInfo } from "@kecode/shared";
+import type { ChangedFile, SessionInfo } from "@seework/shared";
 import { DiffStats, DiffView, NoteCard } from "./DiffView";
 import { Modal } from "./Modal";
 import { plural } from "./chatModel";
@@ -14,7 +14,7 @@ import { lsGet, lsSet } from "./sessionUi";
 import type { ChangesInfo } from "./useServer";
 import { statusLetter, statusName } from "./Workspace";
 
-const SPLIT_KEY = "kecode.diffSplit";
+const SPLIT_KEY = "seework.diffSplit";
 
 export const fileCount = (n: number) => tx(plural(n, "ملف واحد", "ملفين", "ملفات", "ملف"), n === 1 ? "1 file" : `${n} files`);
 const noteCount = (n: number) => tx(plural(n, "ملاحظة واحدة", "ملاحظتين", "ملاحظات", "ملاحظة"), n === 1 ? "1 comment" : `${n} comments`);

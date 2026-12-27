@@ -3,7 +3,7 @@
  * عشان ملفات src/seework تنقل markup التصميم كما هو.
  * - important: ".sw-root": كل الأدوات محصورة داخل جذر SeeWork، فالثيمات القديمة ما تتأثر.
  * - بدون preflight (base): بدله إعادة ضبط محصورة في src/seework/seework.css.
- * - dark: = الوضع الداكن في Kecode (الجذر بدون data-theme="light").
+ * - dark: = الوضع الداكن في SeeWork (الجذر بدون data-theme="light").
  */
 /**
  * كل لون متغيّر بقيمة احتياطية هي لون SeeWork نفسه: ARTK1 وSeeWork ما يعرّفون المتغيّر فيبقون مثل ما هم،

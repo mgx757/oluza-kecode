@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
 export type Theme = "dark" | "light";
-const KEY = "kecode.theme";
+const KEY = "seework.theme";
 
 function stored(): Theme {
   try {

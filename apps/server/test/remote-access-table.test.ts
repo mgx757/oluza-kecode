@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMAND_ACCESS, authMessage, fromBase64Url, pairingCode, remoteAllowed, toBase64Url, type CommandAccess } from "@kecode/shared";
+import { COMMAND_ACCESS, authMessage, fromBase64Url, pairingCode, remoteAllowed, toBase64Url, type CommandAccess } from "@seework/shared";
 
 // جدول نوعي: أي محاولة لجدول ناقص تكسر الـ typecheck (الاختبار نفسه ينفحص بـ tsc ضمن pnpm typecheck)
 // @ts-expect-error جدول ناقص (بدون كل الأوامر) ما يقبله النوع
@@ -86,6 +86,6 @@ describe("pairingCode وbase64url", () => {
   });
 
   it("نص التوقيع يربط الـ challenge والـ Host والجهاز", () => {
-    expect(authMessage("c", "h:1", "d")).toBe("kecode-auth-v1\nc\nh:1\nd");
+    expect(authMessage("c", "h:1", "d")).toBe("seework-auth-v1\nc\nh:1\nd");
   });
 });

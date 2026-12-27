@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DEFAULT_MERGE_GUARD } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD } from "@seework/shared";
 import { evaluate } from "../src/mergeGuard.js";
 import { setAdvisoryFetch, type AdvisoryFetch } from "../src/npmAdvisories.js";
 import { privateScopes, readLock, scanPackages } from "../src/vulnScan.js";
@@ -21,9 +21,9 @@ const npmLock = (pkgs: Record<string, [version: string, host?: string]>) =>
 const HIGH = { title: "Bad thing", severity: "high", url: "https://github.com/advisories/GHSA-aaaa-bbbb-cccc" };
 
 beforeEach(() => {
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-vuln-"));
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-vuln-"));
   sh("init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh("config", k!, v!);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh("config", k!, v!);
   put("package-lock.json", npmLock({ old: ["1.0.0"] }));
   sh("add", "-A");
   sh("commit", "-q", "-m", "init");

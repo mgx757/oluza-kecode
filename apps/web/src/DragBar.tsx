@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef } from "react";
 export function DragBar(props: { name: string; axis: "x" | "y"; label: string; /** القسم اللي يتغيّر مقاسه: قبل الفاصل أو بعده */ of: "previous" | "next"; min: number; /** أقل مساحة تبقى لباقي الأب */ rest: number }) {
   const { name, axis } = props;
   const ref = useRef<HTMLDivElement>(null);
-  const key = `kecode.size.${name}`;
+  const key = `seework.size.${name}`;
   const target = () => (props.of === "previous" ? ref.current?.previousElementSibling : ref.current?.nextElementSibling) ?? null;
   const apply = (px: number | null) => ref.current?.parentElement?.style[px === null ? "removeProperty" : "setProperty"](`--${name}`, px === null ? "" : `0 1 ${px}px`);
   const measure = () => {

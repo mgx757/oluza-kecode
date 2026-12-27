@@ -19,7 +19,7 @@ setReapOnExit(false);
 setAdvisoryFetch(async () => ({}));
 
 // كل ملف اختبار له مجلد بيانات مستقل: الجلسات المحفوظة في ملف ما تظهر في خادم ملف ثاني يشتغل بالتوازي
-process.env.KECODE_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "kecode-test-"));
+process.env.SEEWORK_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "seework-test-"));
 
 // الاختبارات ما تلمس مخزن كلمات المرور الحقيقي أبداً: مخزن في الذاكرة فيه مفتاح وهمي بصيغة صحيحة،
 // فلو اختبار حوّل لطريقة المفتاح تبقى الجلسة جاهزة (اختبارات المفتاح نفسها تمرّر مخزنها)
@@ -37,7 +37,7 @@ setDefaultKeyStore(() => {
 });
 
 // ولا تنسخ سكلز المستخدم وجلساته من ~/.claude الحقيقي: مجلد فاضي
-setDefaultSharedClaudeDir(mkdtempSync(path.join(os.tmpdir(), "kecode-shared-claude-")));
+setDefaultSharedClaudeDir(mkdtempSync(path.join(os.tmpdir(), "seework-shared-claude-")));
 
 // ولا تقرأ إعدادات Claude الحقيقية على الجهاز (فحص عنوان API): بدون أي طبقة إعدادات
 setDefaultSettingsResolver(async () => []);

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import { LEGACY_NAME, type SessionInfo } from "@seework/shared";
 import { PendingDecision } from "../src/seework/Overview";
 import { MobileDrawer, SeeworkMobileShell } from "../src/seework/MobileShell";
 import { SwProjectPage } from "../src/seework/ProjectPage";
@@ -22,11 +22,11 @@ const shellProps = (over: Partial<ShellProps> = {}): ShellProps => ({
 const shell = (over?: Partial<ShellProps>) => renderToStaticMarkup(createElement(SeeworkMobileShell, shellProps(over)));
 
 describe("SeeWork للجوال: الهيكل", () => {
-  it.each(["ar", "en"] as const)("%s: هوية SeeWork وتبويبات الرئيسية والمحادثات والطرفية، بدون Kecode", (lang) => {
+  it.each(["ar", "en"] as const)("%s: هوية SeeWork وتبويبات الرئيسية والمحادثات والطرفية، بدون الاسم السابق", (lang) => {
     stubLang(lang);
     const html = shell();
     expect(html).toContain("SeeWork");
-    expect(html).not.toMatch(/Kecode|Oluza|OLUZA/i);
+    expect(html).not.toMatch(new RegExp(LEGACY_NAME, "i"));
     // تبويب البداية: «الرئيسية»، أو «المشاريع» لما «نظرة عامة» مخفية مؤقتاً (HIDDEN_PAGES)
     const homeTab = HOME_PAGE === "overview" ? L.home : L.projects;
     for (const label of [homeTab, L.chats, L.terminal, L.menu]) expect(html).toContain(label);
@@ -123,9 +123,9 @@ describe("صفوف القراءة: رفض في البداية، المسار ب�
 
 describe("المسارات الطويلة: تنكسر عند حدود المجلدات", () => {
   it("<wbr> بعد كل \\ و/ والنص نفسه ما يتغيّر", () => {
-    const html = renderToStaticMarkup(createElement(Reveal, { text: "C:\\projects\\kecode-demo\\src/styles\\mobile.css" }));
-    expect(html).toBe("C:\\<wbr/>projects\\<wbr/>kecode-demo\\<wbr/>src/<wbr/>styles\\<wbr/>mobile.css");
-    expect(html.replaceAll("<wbr/>", "")).toBe("C:\\projects\\kecode-demo\\src/styles\\mobile.css");
+    const html = renderToStaticMarkup(createElement(Reveal, { text: "C:\\projects\\seework-demo\\src/styles\\mobile.css" }));
+    expect(html).toBe("C:\\<wbr/>projects\\<wbr/>seework-demo\\<wbr/>src/<wbr/>styles\\<wbr/>mobile.css");
+    expect(html.replaceAll("<wbr/>", "")).toBe("C:\\projects\\seework-demo\\src/styles\\mobile.css");
   });
 
   it("نص بلا فواصل يبقى كما هو", () => {
@@ -134,11 +134,11 @@ describe("المسارات الطويلة: تنكسر عند حدود المجل
 });
 
 describe("هوية SeeWork وحالة الاتصال", () => {
-  it.each(["ar", "en"] as const)("%s: شاشة الترحيب تقول SeeWork مو Kecode", (lang) => {
+  it.each(["ar", "en"] as const)("%s: شاشة الترحيب تقول SeeWork مو الاسم السابق", (lang) => {
     stubLang(lang);
     const html = renderToStaticMarkup(createElement(Welcome, { sessions: [], engines: null, checking: false, connected: true, onPickFolder: noop, onQuickChat: noop, onRecheck: noop, onOpenProject: noop }));
     expect(html).toContain("SeeWork");
-    expect(html).not.toMatch(/<bdi[^>]*>Kecode<\/bdi>/);
+    expect(html).not.toMatch(new RegExp(LEGACY_NAME, "i"));
   });
 
   it("على الجوال نقطة الاتصال ما تنرسم لين يجهز مكانها في الشريط العلوي، وما هي ثابتة بالزاوية", () => {

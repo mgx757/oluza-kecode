@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AgentPlanStep, CheckRun, ServerEvent } from "@kecode/shared";
+import type { AgentPlanStep, CheckRun, ServerEvent } from "@seework/shared";
 import { AgentPlanCard, CheckpointLine } from "../src/AgentPlan";
 import { ChecksCard } from "../src/Checks";
 import { MemoryProposalCard } from "../src/MemoryProposal";

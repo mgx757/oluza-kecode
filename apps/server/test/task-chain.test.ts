@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ProjectTask, type ServerEvent, type SessionInfo, type TaskAfter } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ProjectTask, type ServerEvent, type SessionInfo, type TaskAfter } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { addTasks, deleteTask, dropFailureLinks, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
@@ -15,10 +15,10 @@ let projectDir: string;
 let logDir: string;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-chain-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-chain-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-chain-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-chain-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-chain-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-chain-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { buildBlocks, summarizeTools } from "../src/chatModel";
 import { bucketByDay, filterProjects, groupProjects, isProjectOpen, projectPulse, quickChats, relTime } from "../src/sidebarModel";
 import { deriveTitle } from "../src/titles";

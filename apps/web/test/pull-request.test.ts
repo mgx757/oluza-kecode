@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { PrDialog } from "../src/PullRequest";
 import { workspaceOpLabel } from "../src/sessionUi";
 import { reducer, type PrDraft } from "../src/useServer";
@@ -9,7 +9,7 @@ import { reducer, type PrDraft } from "../src/useServer";
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
 afterEach(() => vi.unstubAllGlobals());
 
-const draft: PrDraft = { sessionId: "s", draftId: "d1", repo: "acme/app", head: "kecode/abcd1234", base: "main", branch: "kecode/abcd1234", title: "Fix login", body: "## Changes\n\n- `a.ts` (modified)", files: 1, at: 10 };
+const draft: PrDraft = { sessionId: "s", draftId: "d1", repo: "acme/app", head: "seework/abcd1234", base: "main", branch: "seework/abcd1234", title: "Fix login", body: "## Changes\n\n- `a.ts` (modified)", files: 1, at: 10 };
 const base = { sessionId: "s", openedAt: 5, blocked: null, send: () => true, onClose: () => {} };
 
 describe("نافذة طلب الدمج", () => {
@@ -27,7 +27,7 @@ describe("نافذة طلب الدمج", () => {
   it("التأكيد يعرض المستودع والفرعين والملفات، والعنوان والوصف قابلين للتعديل، وشرح اللي بيصير", () => {
     stubLang("en");
     const html = renderToStaticMarkup(createElement(PrDialog, { ...base, draft }));
-    for (const t of ["acme/app", "kecode/abcd1234", "main", "Repository", "From branch", "Into", 'value="Fix login"', "## Changes", "pushed to origin", "your own gh", "Open pull request"]) expect(html).toContain(t);
+    for (const t of ["acme/app", "seework/abcd1234", "main", "Repository", "From branch", "Into", 'value="Fix login"', "## Changes", "pushed to origin", "your own gh", "Open pull request"]) expect(html).toContain(t);
     expect(html).toMatch(/<textarea[^>]*>[\s\S]*a\.ts/);
     const blocked = renderToStaticMarkup(createElement(PrDialog, { ...base, draft, blocked: "Stop the session first" }));
     expect(blocked).toContain("Stop the session first");

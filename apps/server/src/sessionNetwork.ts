@@ -1,4 +1,4 @@
-import { classifyEngineError } from "@kecode/shared";
+import { classifyEngineError } from "@seework/shared";
 import type { TurnResult } from "./engines/types.js";
 import type { Session } from "./session.js";
 
@@ -21,7 +21,7 @@ export const networkRetry = {
 export const RESUME_PROMPT =
   "انقطع الاتصال بالشبكة وسط دورك السابق. كمّل آخر طلب من حيث وقفت. تأكد أول من حالة الملفات والأوامر اللي بدأتها قبل الانقطاع، ولا تعيد اللي خلص.";
 
-export const NETWORK_LOST_NOTICE = "انقطع الاتصال بالشبكة وسط الدور. Kecode بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.";
+export const NETWORK_LOST_NOTICE = "انقطع الاتصال بالشبكة وسط الدور. SeeWork بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.";
 export const NETWORK_GAVE_UP_NOTICE = "حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».";
 
 /** خطأ اتصال (مو رفض من المزوّد): المحوّل يحدده لو بروتوكوله يوضّحه، وإلا من نص الخطأ */

@@ -13,7 +13,7 @@ export interface PermissionRule {
   effect: PermissionEffect;
 }
 
-/** رد طلب الإذن. Kecode يرسل once أو reject فقط، أبداً always (موافقة دائمة داخل OpenCode) */
+/** رد طلب الإذن. SeeWork يرسل once أو reject فقط، أبداً always (موافقة دائمة داخل OpenCode) */
 export type PermissionDecision = "once" | "reject";
 
 export interface ModelRef {

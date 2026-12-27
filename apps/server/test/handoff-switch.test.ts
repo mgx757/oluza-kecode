@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { emptyUsage, type ServerEvent } from "@kecode/shared";
+import { emptyUsage, type ServerEvent } from "@seework/shared";
 import { AcpAdapter } from "../src/engines/acp.js";
 import { acpAgent } from "../src/engines/acp-agents.js";
 import { CodexAdapter } from "../src/engines/codex.js";
@@ -25,9 +25,9 @@ const sessions: Session[] = [];
 const pidFiles: string[] = [];
 
 beforeEach(() => {
-  project = mkdtempSync(path.join(os.tmpdir(), "kecode-handoff-proj-"));
-  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-handoff-tmp-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-handoff-log-"));
+  project = mkdtempSync(path.join(os.tmpdir(), "seework-handoff-proj-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "seework-handoff-tmp-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-handoff-log-"));
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -99,12 +99,12 @@ describe("نقل السياق عند تبديل المحرّك", () => {
 
     const [first, second] = codex.turnStarts();
     const handoff = first.input[0].text as string;
-    expect(handoff.startsWith('<kecode_handoff from="claude-code" to="codex">')).toBe(true);
+    expect(handoff.startsWith('<seework_handoff from="claude-code" to="codex">')).toBe(true);
     expect(handoff).toContain("ابنِ صفحة الدخول");
     expect(handoff).toContain("بنيت الصفحة في login.ts");
     expect(handoff).toContain("Do not re-run the commands");
     expect(first.input[1].text).toBe("كمّل وأضف الاختبارات");
-    expect(JSON.stringify(second.input)).not.toContain("kecode_handoff");
+    expect(JSON.stringify(second.input)).not.toContain("seework_handoff");
     const lines = t.of("handoff");
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ from: "claude-code", to: "codex", text: handoff, messages: 2, chars: Array.from(handoff).length });
@@ -125,7 +125,7 @@ describe("نقل السياق عند تبديل المحرّك", () => {
     expect(back.options.resumeId).toBe("claude-sess-1");
     await t.session.send("رجعنا لك");
     const prompt = back.prompts[0]!;
-    expect(prompt).toContain('<kecode_handoff from="codex" to="claude-code">');
+    expect(prompt).toContain('<seework_handoff from="codex" to="claude-code">');
     expect(prompt).toContain("since you last worked on it");
     expect(prompt).toContain("رسالة لـ Codex");
     expect(prompt).not.toContain("المهمة الأصلية");
@@ -191,7 +191,7 @@ describe("نقل السياق عند تبديل المحرّك", () => {
     await t.session.send("hello");
     await t.idleAfter(2);
     const text = JSON.stringify(acp.prompts()[0].prompt);
-    expect(text).toContain("kecode_handoff from=\\\"claude-code\\\" to=\\\"cursor\\\"");
+    expect(text).toContain("seework_handoff from=\\\"claude-code\\\" to=\\\"cursor\\\"");
     expect(text).toContain("رتّب ملف الإعدادات");
     expect(t.of("handoff")).toHaveLength(1);
   });
@@ -229,7 +229,7 @@ describe("نقل السياق عند تبديل المحرّك", () => {
     const restored = new Session(project, () => {}, "opencode", again, { store: t.store, restore: meta });
     sessions.push(restored);
     await restored.send("كمّل");
-    expect(again.prompts[0]).toContain('<kecode_handoff from="claude-code" to="opencode">');
+    expect(again.prompts[0]).toContain('<seework_handoff from="claude-code" to="opencode">');
     const history = new Session(project, () => {}, "opencode", new FakeAdapter(), { store: t.store, restore: t.store.listMeta().find((m) => m.id === t.session.id)! });
     sessions.push(history);
     const saved = history.history().filter((e) => e.type === "handoff");

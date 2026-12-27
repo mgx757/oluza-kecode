@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EngineStats, TaskKind } from "@kecode/shared";
+import type { EngineStats, TaskKind } from "@seework/shared";
 import { EngineResults, rateText } from "../src/seework/EngineResults";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });

@@ -23,7 +23,7 @@ export function DesignRow(props: { design: Design; onDesign: (d: Design) => void
             {ARTK_DESIGNS.map((d) => {
               const on = d === props.design;
               return (
-                <button key={d} type="button" role="menuitemradio" aria-checked={on} aria-label={DESIGN_NAMES[d]} title={L.designName(d)} onClick={() => props.onDesign(d)} className={`h-7 rounded-sm border font-label text-label-lg ${on ? "border-transparent bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" : `${LINE} ${INK} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}`}>{DESIGN_NAMES[d].replace("ARTK", "")}</button>
+                <button key={d} type="button" role="menuitemradio" aria-checked={on} aria-label={DESIGN_NAMES[d]} title={DESIGN_NAMES[d]} onClick={() => props.onDesign(d)} className={`h-7 rounded-sm border font-label text-label-lg ${on ? "border-transparent bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" : `${LINE} ${INK} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}`}>{DESIGN_NAMES[d].replace("ARTK", "")}</button>
               );
             })}
           </span>

@@ -188,7 +188,7 @@
 .sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover > :not(.composer-menu-list) { flex: none; }
 .sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover :is(.composer-menu-item, .menu-row) { align-items: center; border-radius: min(calc(var(--composer-r, 8px) - 6px), 10px); font-size: 13px; }
 
-/* إعدادات Kecode داخل بطاقات صفحة الإعدادات (SettingsPage.tsx): عناوينها بخط التصميم */
+/* إعدادات SeeWork داخل بطاقات صفحة الإعدادات (SettingsPage.tsx): عناوينها بخط التصميم */
 .sw-root .sw-legacy .field { margin: 0; }
 .sw-root .sw-legacy h3,
 .sw-root .sw-legacy legend {
@@ -196,6 +196,15 @@
   font: 500 13px/18px "SeeWork Text", sans-serif;
   color: var(--text);
 }
+
+/* قوائم الاختيار في الإعدادات: اسم الاختيار بس، بدون سهم ولا إطار زر */
+.sw-root [data-sw-settings] select {
+  /* !important: أصناف الحقول والأزرار (الداكن خصوصاً) ترجّع الخلفية */
+  appearance: none; block-size: auto; inline-size: auto; border: 0 !important; box-shadow: none !important; background: none !important;
+  padding: 4px 8px; border-radius: var(--radius-sm, 4px); text-align: end; cursor: pointer;
+}
+.sw-root [data-sw-settings] select:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+.sw-root [data-sw-settings] select:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 
 /* درج الطرفية (TerminalPanel بخاصية seework) */
 .sw-root .sw-term .term-xterm { inset: 8px 0 0 16px; }

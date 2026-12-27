@@ -3,14 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { CLIENT_LOG_LIMIT_PER_MIN, WS_PROTOCOL, WS_TOKEN_PREFIX, createRateLimiter, type ServerEvent } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, WS_PROTOCOL, WS_TOKEN_PREFIX, createRateLimiter, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 
 let dir: string;
 let server: ServerHandle | null = null;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-srvlog-"));
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-srvlog-"));
   setLogger(new Logger({ dir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -66,7 +66,7 @@ describe("سجل الاتصالات", () => {
     expect(rejects.every((r) => r.source === "ws" && r.level === "warn")).toBe(true);
     expect(text).not.toContain(h.token);
     expect(text).not.toContain(wrong);
-    expect(text).not.toMatch(/kecode\.token/i);
+    expect(text).not.toMatch(/seework\.token/i);
   });
 
   it("اتصال مقبول يُسجَّل، والرسالة الكبيرة تُسجَّل كسبب قطع", async () => {

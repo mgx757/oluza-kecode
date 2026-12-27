@@ -1,28 +1,28 @@
-# Repo map: oluza-kecode
+# Repo map: seework
 <!-- fingerprint: e1f44702d18d | generated: 2026-12-03T22:36 -->
 
 **Stack:** Electron, TypeScript, Vitest, React, Vite · **PM:** pnpm · **Files:** 1085
 **Git:** feat/opencode-engine · last: 5477396 feat: migrate UI icons to Fluent Regular (75 minutes ago)
 
 ## Packages & commands
-- **(root)** `kecode`
+- **(root)** `seework`
   - dev: `node scripts/dev.mjs`
   - build: `pnpm -r build`
   - typecheck: `pnpm -r typecheck`
   - test: `pnpm -r --if-present test`
-- **apps/server** `@kecode/server`
+- **apps/server** `@seework/server`
   - dev: `tsx watch src/index.ts`
   - build: `esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/`
   - start: `node dist/index.js`
   - typecheck: `tsc --noEmit`
   - test: `vitest run`
 - **apps/server/src/engines/codex-protocol** 
-- **apps/web** `@kecode/web`
+- **apps/web** `@seework/web`
   - dev: `vite`
   - build: `tsc --noEmit && vite build`
   - typecheck: `tsc --noEmit`
   - test: `vitest run`
-- **packages/shared** `@kecode/shared`
+- **packages/shared** `@seework/shared`
   - typecheck: `tsc --noEmit`
 
 ## Config at root
@@ -51,9 +51,9 @@ apps/
     src/
     test/
 brand/
-  favicon.ico, favicon.svg, kecode-icon.svg, kecode-mark-dark.svg, kecode-mark.svg, preview.png
+  favicon.ico, favicon.svg, seework-icon.svg, seework-mark-dark.svg, seework-mark.svg, preview.png
   png/
-    kecode-icon-1024.png, kecode-icon-128.png, kecode-icon-16.png, kecode-icon-180.png, kecode-icon-192.png, kecode-icon-256.png, +6
+    seework-icon-1024.png, seework-icon-128.png, seework-icon-16.png, seework-icon-180.png, seework-icon-192.png, seework-icon-256.png, +6
 design/
   approved/
     Main.dc.html, NewSession.dc.html, Welcome.dc.html

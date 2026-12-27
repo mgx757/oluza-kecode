@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_PREFERENCES, type Preferences } from "@kecode/shared";
+import { DEFAULT_PREFERENCES, type Preferences } from "@seework/shared";
 import { AgentProjectsSection } from "../src/Settings";
 
 const box = (preferences: Preferences | null, connected = true) =>

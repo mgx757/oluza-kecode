@@ -2,12 +2,12 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ApprovalMode, HistoryEvent } from "@kecode/shared";
+import type { ApprovalMode, HistoryEvent } from "@seework/shared";
 import { MAX_HOPS, MAX_SENT_PER_TURN } from "../src/agentChats.js";
 import { changedFiles, chatReport, demoteHeadings } from "../src/chatReport.js";
 import { DelegationLock } from "../src/delegationLock.js";
 import { buildHandoff } from "../src/handoff.js";
-import { callKecodeTool, kecodeToolsFor } from "../src/kecodeTools.js";
+import { callSeeWorkTool, seeworkToolsFor } from "../src/seeworkTools.js";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -18,14 +18,14 @@ const sessions: Session[] = [];
 const adapters = new Map<Session, FakeAdapter>();
 
 beforeEach(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-agent-chats-"));
-  process.env.KECODE_DATA_DIR = path.join(root, "data");
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-agent-chats-"));
+  process.env.SEEWORK_DATA_DIR = path.join(root, "data");
   chats = true;
 });
 afterEach(async () => {
   for (const s of sessions.splice(0)) await s.close();
   adapters.clear();
-  delete process.env.KECODE_DATA_DIR;
+  delete process.env.SEEWORK_DATA_DIR;
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -51,7 +51,7 @@ function open(name: string, o: { mode?: ApprovalMode; scratch?: boolean } = {}) 
   return s;
 }
 const engine = (s: Session) => adapters.get(s)!;
-const call = (s: Session, tool: string, args: unknown = {}, signal = new AbortController().signal) => callKecodeTool(s, tool, args, signal);
+const call = (s: Session, tool: string, args: unknown = {}, signal = new AbortController().signal) => callSeeWorkTool(s, tool, args, signal);
 const events = (s: Session): HistoryEvent[] => s.store!.readEvents(s.id);
 const until = (fn: () => unknown) => vi.waitFor(() => { if (!fn()) throw new Error("not yet"); }, { timeout: 5000, interval: 10 });
 async function turn(s: Session, text: string, reply: string) {
@@ -87,7 +87,7 @@ describe("project_chats", () => {
   });
 
   it("الإعداد مطفّي أو محادثة سريعة: ما فيه أدوات", async () => {
-    const has = (s: Session) => kecodeToolsFor(s)!.tools.some((t) => t.name === "message_chat" || t.name === "project_chats");
+    const has = (s: Session) => seeworkToolsFor(s)!.tools.some((t) => t.name === "message_chat" || t.name === "project_chats");
     const a = open("shop");
     expect(has(a)).toBe(true);
     expect(has(open("quick", { scratch: true }))).toBe(false);

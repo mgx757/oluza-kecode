@@ -1,4 +1,4 @@
-import { STORED_MEDIA, fileType, mediaType, type ClientCommand, type FileKind, type ServerEvent } from "@kecode/shared";
+import { STORED_MEDIA, fileType, mediaType, type ClientCommand, type FileKind, type ServerEvent } from "@seework/shared";
 import { interimReplies } from "./chatModel";
 import { parseInline, parseMarkdown, type Inline, type MdBlock } from "./markdownModel";
 import type { FeedItem } from "./useServer";

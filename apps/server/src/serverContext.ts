@@ -1,4 +1,4 @@
-import type { Engine, EnginePlan, ServerEvent } from "@kecode/shared";
+import type { Engine, EnginePlan, ServerEvent } from "@seework/shared";
 import type { ClaudeAuth } from "./claudeAuth.js";
 import type { CustomAcpAgents } from "./engines/acp-custom.js";
 import type { EngineAdapter } from "./engines/index.js";

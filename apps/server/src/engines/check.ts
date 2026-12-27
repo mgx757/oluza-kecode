@@ -1,7 +1,7 @@
 import { spawn, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { MIN_GIT_VERSION, type Engine, type EngineSetupAction, type EngineStatus, type GitStatus } from "@kecode/shared";
+import { MIN_GIT_VERSION, type Engine, type EngineSetupAction, type EngineStatus, type GitStatus } from "@seework/shared";
 import { claudeLoginEnv } from "../claudeAuth.js";
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
@@ -96,7 +96,7 @@ export const runWithTimeout = async (command: string, args: readonly string[], t
   return new Promise((resolve) => {
     // ملفات .cmd/.bat (مثل shims الـ npm) لا تُشغَّل مباشرة في Node الحديث؛ نمرّرها عبر cmd.exe
     // بوسائط ثابتة تحققنا منها أعلاه، ولا يدخل فيها أي نص من المستخدم
-    // حالة دخول Claude = حالة مجلد Kecode المستقل (اللي تشتغل به الجلسات)، مو ~/.claude
+    // حالة دخول Claude = حالة مجلد SeeWork المستقل (اللي تشتغل به الجلسات)، مو ~/.claude
     const claudeEnv = command === "claude" ? { env: claudeLoginEnv(process.env) as NodeJS.ProcessEnv } : {};
     const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(resolved);
     const child = isBatch
@@ -235,7 +235,7 @@ const SPECS: EngineSpec[] = [
     engine: "antigravity",
     commands: ["agy"],
     // يشتغل عبر ACP (agy acp، https://antigravity.google/docs/cli/acp). مثبّت ويندوز يحطه في %LOCALAPPDATA%\agy\bin
-    // وما يضيفه للـ PATH دايماً: لازم يكون في PATH حق Kecode. الدخول يتأكد بجلسة ACP
+    // وما يضيفه للـ PATH دايماً: لازم يكون في PATH حق SeeWork. الدخول يتأكد بجلسة ACP
     acp: true,
     installCommand: (p) => (WIN_INSTALL(p) ? "irm https://antigravity.google/cli/install.ps1 | iex" : "curl -fsSL https://antigravity.google/cli/install.sh | bash"),
     loginCommand: "agy acp --login",
@@ -275,7 +275,7 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
       const version = parseVersion(v.stdout) ?? parseVersion(v.stderr);
       if (spec.engine === "opencode" && version && version !== MIN_OPENCODE_VERSION) {
         return { ...base, version, state: "unsupported", installCommand: `npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`,
-          message: `Kecode يدعم إصدار OpenCode ${MIN_OPENCODE_VERSION} بعد التحقق من سياسة الموافقات.` };
+          message: `SeeWork يدعم إصدار OpenCode ${MIN_OPENCODE_VERSION} بعد التحقق من سياسة الموافقات.` };
       }
       if (spec.minVersion && (!version || compareVersions(version, spec.minVersion) < 0)) {
         return {

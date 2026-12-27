@@ -1,4 +1,4 @@
-// تحقق مباشر: هل الوكيل الحقيقي يشغّل خادم kecode المحلي (kecode-mcp.mjs) ويستدعي أداة delegate؟
+// تحقق مباشر: هل الوكيل الحقيقي يشغّل خادم seework المحلي (seework-mcp.mjs) ويستدعي أداة delegate؟
 // التشغيل: npx tsx scripts/delegate-live-probe.mts [engine...]   (الافتراضي: codex gemini grok antigravity)
 // كل وكيل بمهلة 60 ثانية؛ بعدها تنقتل شجرة عملياته ويتعلّم «غير مؤكد» ونكمل. يستخدم اشتراك المستخدم في كل وكيل (رسالة قصيرة وحدة).
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Engine } from "@kecode/shared";
+import type { Engine } from "@seework/shared";
 import { AcpAdapter } from "../src/engines/acp.js";
 import { acpAgent } from "../src/engines/acp-agents.js";
 import { CodexAdapter } from "../src/engines/codex.js";
@@ -17,11 +17,11 @@ import { killTrackedProcesses } from "../src/procs.js";
 
 const LIMIT_MS = 60_000;
 const here = path.dirname(fileURLToPath(import.meta.url));
-const shim = path.join(here, "..", "src", "kecode-mcp.mjs");
-const root = mkdtempSync(path.join(os.tmpdir(), "kecode-delegate-probe-"));
+const shim = path.join(here, "..", "src", "seework-mcp.mjs");
+const root = mkdtempSync(path.join(os.tmpdir(), "seework-delegate-probe-"));
 const logDir = path.join(root, "logs");
 mkdirSync(logDir);
-process.env.KECODE_DATA_DIR = path.join(root, "data");
+process.env.SEEWORK_DATA_DIR = path.join(root, "data");
 setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 
 /** نقطة /delegate وهمية: ترد على describe وcall وتسجّل الاستدعاءات */
@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" });
     if (body.op === "describe") return res.end(JSON.stringify({ description: 'Delegate a task to another coding agent. Available engines: "codex" (Codex).' }));
     calls.push({ engine: current, args: body.args });
-    res.end(JSON.stringify({ text: "KECODE_PROBE_RESULT_7731", isError: false }));
+    res.end(JSON.stringify({ text: "SEEWORK_PROBE_RESULT_7731", isError: false }));
   });
 });
 await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
@@ -49,11 +49,11 @@ const port = (server.address() as AddressInfo).port;
 const stdio: DelegateStdio = {
   command: process.execPath,
   args: [shim],
-  env: { KECODE_DELEGATE_URL: `http://127.0.0.1:${port}/delegate`, KECODE_DELEGATE_TOKEN: TOKEN },
+  env: { SEEWORK_DELEGATE_URL: `http://127.0.0.1:${port}/delegate`, SEEWORK_DELEGATE_TOKEN: TOKEN },
   timeoutSec: 300,
 };
 
-const PROMPT = 'Call the tool named "delegate" from the "kecode" MCP server right now, with engine "codex" and task "probe". Do not use any other tool and do not read files. After it returns, reply with the exact text it returned and nothing else.';
+const PROMPT = 'Call the tool named "delegate" from the "seework" MCP server right now, with engine "codex" and task "probe". Do not use any other tool and do not read files. After it returns, reply with the exact text it returned and nothing else.';
 
 type Verdict = { engine: string; verdict: "supported" | "not-supported" | "uncertain"; detail: string; permission?: string };
 
@@ -95,7 +95,7 @@ async function probe(engine: Engine): Promise<Verdict> {
   await Promise.race([Promise.resolve(adapter.close({ deadline: Date.now() + 3_000 })), new Promise((r) => setTimeout(r, 8_000))]).catch(() => {});
   await Promise.race([killTrackedProcesses(), new Promise((r) => setTimeout(r, 10_000))]).catch(() => {});
   const called = calls.length > before;
-  const echoed = text.includes("KECODE_PROBE_RESULT_7731");
+  const echoed = text.includes("SEEWORK_PROBE_RESULT_7731");
   const perm = permissionLines(engine);
   const detail = `outcome=${outcome}; tool-called=${called}; result-in-reply=${echoed}; other-approvals=${approvals.length ? approvals.join(" | ") : "none"}`;
   if (called) return { engine, verdict: "supported", detail, permission: perm };

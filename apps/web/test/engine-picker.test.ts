@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { engineAction, modelAction, pickerEngines, pickerEntries, preferredEngine, stepIndex } from "../src/enginePicker";
-import { ENGINES, engineCaps } from "@kecode/shared";
+import { ENGINES, engineCaps } from "@seework/shared";
 import type { EnginesInfo } from "../src/useServer";
 
 const info = (...states: [string, string][]): EnginesInfo => ({ statuses: states.map(([engine, state]) => ({ engine, state })) as unknown as EnginesInfo["statuses"], checkedAt: 0, git: undefined as never });

@@ -1,16 +1,17 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { ENGINES, localizeServerText, type ApprovalMode, type Engine, type ServerEvent } from "@kecode/shared";
+import { ENGINES, localizeServerText, type ApprovalMode, type Engine, type ServerEvent } from "@seework/shared";
 import { runHeadless, type HeadlessOptions, type HeadlessResult } from "./headless.js";
+import { existingDataDir } from "./datadir.js";
 import { killTrackedProcesses } from "./procs.js";
 import { parseLimits } from "./workLimits.js";
 
-/** `kecode run`: المخرجات إنجليزية لأن أغلب الطرفيات ما ترتّب العربي */
+/** `seework run`: المخرجات إنجليزية لأن أغلب الطرفيات ما ترتّب العربي */
 
-const HELP = `Run one Kecode task from the command line, without opening the app.
+const HELP = `Run one SeeWork task from the command line, without opening the app.
 
-Usage: kecode run "<task>" [options]
+Usage: seework run "<task>" [options]
 
   --engine <id>         ${ENGINES.map((e) => e.id).join(", ")} (default: claude-code)
   --model <name>        Model to use (default: the engine's default)
@@ -95,7 +96,7 @@ export async function main(argv: string[]): Promise<number> {
   try {
     args = parseCli(argv);
   } catch (err) {
-    process.stderr.write(`${en((err as Error).message)}\nRun "kecode --help" for the options.\n`);
+    process.stderr.write(`${en((err as Error).message)}\nRun "seework --help" for the options.\n`);
     return 2;
   }
   if ("help" in args) {
@@ -103,7 +104,9 @@ export async function main(argv: string[]): Promise<number> {
     return 0;
   }
   // السجل في ملفه بس
-  process.env.KECODE_LOG_CONSOLE = "0";
+  process.env.SEEWORK_LOG_CONSOLE = "0";
+  // نفس مجلد التطبيق، ولو بياناته من قبل تغيير الاسم
+  if (process.env.SEEWORK_DATA_DIR) process.env.SEEWORK_DATA_DIR = existingDataDir(process.env.SEEWORK_DATA_DIR);
   const { json, ...options } = args;
   const cancel = new AbortController();
   let asked = 0;

@@ -15,7 +15,7 @@ import {
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
-import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, isSensitiveRead, modelLabel, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
+import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, isSensitiveRead, modelLabel, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@seework/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { importTranscript, ownRemoteSettings, syncClaudeConfig } from "../claudeConfig.js";
 import { stderrLevel } from "../log.js";
@@ -27,7 +27,7 @@ import { PLAN_TOOLS } from "./planning.js";
 import { CLAUDE_DELEGATION_TOOLS, isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import { z } from "zod";
 import { partialRead } from "../fileReads.js";
-import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, KecodeToolProp, KecodeTools, McpLaunch, SavedAttachment } from "./types.js";
+import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SeeWorkToolProp, SeeWorkTools, McpLaunch, SavedAttachment } from "./types.js";
 import { hookMatchers } from "../projectHooks.js";
 import { toSdkServer } from "../projectTrust.js";
 
@@ -40,10 +40,10 @@ const userMcpServers = (list: McpLaunch[], cwd: string) => Object.fromEntries(li
   "url" in s ? { type: "http", url: s.url, headers: s.headers } : { ...toSdkServer({ command: s.command, args: s.args }, cwd), env: s.env },
 ])) as Record<string, McpServerConfig>;
 
-const KECODE_PREFIX = "mcp__kecode__";
+const SEEWORK_PREFIX = "mcp__seework__";
 
 /** خاصية من مخطط الأداة (JSON Schema بسيط) كـ zod، لأن خادم SDK ياخذ zod */
-function zodProp(p: KecodeToolProp): z.ZodTypeAny {
+function zodProp(p: SeeWorkToolProp): z.ZodTypeAny {
   const base =
     p.type === "string" ? (p.enum?.length ? z.enum(p.enum as [string, ...string[]]) : z.string())
     : p.type === "integer" ? z.number().int()
@@ -54,10 +54,10 @@ function zodProp(p: KecodeToolProp): z.ZodTypeAny {
   return base.describe(p.description);
 }
 
-/** خادم MCP داخل نفس العملية فيه أدوات Kecode (ما يحتاج عملية ولا شبكة) */
-function kecodeServer(t: KecodeTools) {
+/** خادم MCP داخل نفس العملية فيه أدوات SeeWork (ما يحتاج عملية ولا شبكة) */
+function seeworkServer(t: SeeWorkTools) {
   return createSdkMcpServer({
-    name: "kecode",
+    name: "seework",
     version: "1.0.0",
     tools: t.tools.map((spec) => {
       const required = new Set(spec.inputSchema.required ?? []);
@@ -158,9 +158,9 @@ const API_KEY_SOURCE = "ANTHROPIC_API_KEY";
 /** المصدر اللي يبلّغ عنه init لما الاتصال بتسجيل دخول claude.ai (بدون أي مفتاح) */
 const LOGIN_SOURCE = "none";
 
-export const AUTH_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.";
+export const AUTH_MISMATCH_MESSAGE = "أوقفنا الجلسة: SeeWork مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.";
 
-export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «تسجيل دخول Claude» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في إعدادات Claude). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
+export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: SeeWork مضبوط على «تسجيل دخول Claude» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في إعدادات Claude). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
 
 /** محوّل Claude عبر Claude Agent SDK */
 export class ClaudeAdapter implements EngineAdapter {
@@ -183,7 +183,7 @@ export class ClaudeAdapter implements EngineAdapter {
   private unanswered: string[] = [];
   /** بدأت كتلة نص جديدة، والجزء الجاي أولها */
   private textStarts = false;
-  /** استدعاءات أدوات MCP (غير أدوات Kecode) اللي ممكن ترجّع صوراً */
+  /** استدعاءات أدوات MCP (غير أدوات SeeWork) اللي ممكن ترجّع صوراً */
   private mcpCalls = new Set<string>();
   /** الاستخدام في SDK تراكمي لكل عملية؛ نجمع العمليات السابقة حتى يبقى تراكمياً منذ start() */
   private carried = zeroUsage();
@@ -224,9 +224,9 @@ export class ClaudeAdapter implements EngineAdapter {
   private consuming: Promise<void> | undefined;
   /** طريقة الاتصال اللي انطلقت بها العملية الحالية (undefined = بدون إعداد) */
   private authMode: ClaudeLaunch["mode"] | undefined;
-  /** العملية الشغّالة فيها أداة التفويض (خادم kecode داخل العملية) */
-  /** أدوات خادم kecode في التشغيل الحالي لعملية Claude */
-  private kecodeToolNames = new Set<string>();
+  /** العملية الشغّالة فيها أداة التفويض (خادم seework داخل العملية) */
+  /** أدوات خادم seework في التشغيل الحالي لعملية Claude */
+  private seeworkToolNames = new Set<string>();
   private get log() {
     return this.options.log;
   }
@@ -239,7 +239,7 @@ export class ClaudeAdapter implements EngineAdapter {
     private readonly auth?: () => ClaudeLaunch,
     /** طريقة المفتاح: يتأكد إن المفتاح ما يروح إلا لـ api.anthropic.com (الإعدادات المُدارة تغلب --settings) */
     private readonly endpoint?: (cwd: string) => Promise<string | null>,
-    /** ينسخ سكلز المستخدم ووكلاءه وCLAUDE.md من ~/.claude لمجلد Kecode؛ يُقرأ عند كل تشغيل للعملية */
+    /** ينسخ سكلز المستخدم ووكلاءه وCLAUDE.md من ~/.claude لمجلد SeeWork؛ يُقرأ عند كل تشغيل للعملية */
     private readonly shareExtras: () => boolean = () => true,
   ) {}
 
@@ -501,9 +501,9 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** Session owns interactive approval decisions. */
   private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID, agentID, mcpServer }) => {
-    // أدوات خادمنا داخل العملية بالضبط (المصدر sdk ما يقدر يسجّله إلا Kecode): اللي يحتاج موافقة يطلع بطاقته من الجلسة نفسها
-    if (toolName.startsWith(KECODE_PREFIX) && this.kecodeToolNames.has(toolName.slice(KECODE_PREFIX.length)) && agentID === undefined && mcpServer?.name === "kecode" && mcpServer.source === "sdk") {
-      this.log.info("سماح تلقائي لأداة Kecode (البطاقة، لو تحتاج، من Kecode)", { data: { tool: toolName } });
+    // أدوات خادمنا داخل العملية بالضبط (المصدر sdk ما يقدر يسجّله إلا SeeWork): اللي يحتاج موافقة يطلع بطاقته من الجلسة نفسها
+    if (toolName.startsWith(SEEWORK_PREFIX) && this.seeworkToolNames.has(toolName.slice(SEEWORK_PREFIX.length)) && agentID === undefined && mcpServer?.name === "seework" && mcpServer.source === "sdk") {
+      this.log.info("سماح تلقائي لأداة SeeWork (البطاقة، لو تحتاج، من SeeWork)", { data: { tool: toolName } });
       return { behavior: "allow", updatedInput: input };
     }
     const decision = await this.host.requestApproval({
@@ -547,20 +547,20 @@ export class ClaudeAdapter implements EngineAdapter {
     this.appliedModel = this.model;
     this.effortPending = this.options.effort !== undefined;
     this.lastModelUsage = {};
-    // تعليمات المشروع (CLAUDE.md، وAGENTS.md الموحّد لكل الوكلاء) ثم ذاكرة المشروع من Kecode
+    // تعليمات المشروع (CLAUDE.md، وAGENTS.md الموحّد لكل الوكلاء) ثم ذاكرة المشروع من SeeWork
     const instructions = [loadProjectInstructions(this.options.cwd, undefined, { agents: true }), this.options.memory?.()].filter(Boolean).join("\n\n");
     // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
     const planning = this.options.planMode;
     const project = planning ? null : this.options.project?.() ?? null;
     const projectHooks = hookMatchers(project?.hooks ?? [], this.options.cwd, (t) => this.host.onNotice?.(t));
-    // أدوات Kecode: مو في التخطيط، والإعداد العام وقت تشغيل العملية
-    const kecode = planning ? null : this.options.kecodeTools?.() ?? null;
-    this.kecodeToolNames = new Set(kecode?.tools.map((t) => t.name) ?? []);
+    // أدوات SeeWork: مو في التخطيط، والإعداد العام وقت تشغيل العملية
+    const seework = planning ? null : this.options.seeworkTools?.() ?? null;
+    this.seeworkToolNames = new Set(seework?.tools.map((t) => t.name) ?? []);
     const mcpServers: Record<string, McpServerConfig> = {
       ...(project ? project.mcpServers as Record<string, McpServerConfig> : {}),
       ...(planning ? {} : userMcpServers(this.options.mcpServers?.() ?? [], this.options.cwd)),
       // خادمنا آخر شي: لو المشروع فيه خادم بنفس الاسم ما يحل محله
-      ...(kecode?.tools.length ? { kecode: kecodeServer(kecode) } : {}),
+      ...(seework?.tools.length ? { seework: seeworkServer(seework) } : {}),
     };
     const keyMode = auth?.mode === "apiKey" && !!auth.key;
     const settings: Settings = {
@@ -592,7 +592,7 @@ export class ClaudeAdapter implements EngineAdapter {
           mcpServers: {},
           plugins: [],
           extraArgs: { "safe-mode": null, "disable-slash-commands": null },
-          planModeInstructions: "Use read-only tools to investigate. Ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block in your final message. Kecode stores the plan and handles approval. Do not write a plan file or call ExitPlanMode.",
+          planModeInstructions: "Use read-only tools to investigate. Ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block in your final message. SeeWork stores the plan and handles approval. Do not write a plan file or call ExitPlanMode.",
         } : {}),
         canUseTool: this.canUseTool,
         hooks: { ...projectHooks, PreToolUse: [{ hooks: [this.gateSensitiveReads] }, ...(projectHooks.PreToolUse ?? [])] },
@@ -773,7 +773,7 @@ export class ClaudeAdapter implements EngineAdapter {
         } else if (block.type === "tool_use") {
           const input = block.input as Record<string, unknown>;
           this.host.onToolUse(block.name, summarizeTool(block.name, input));
-          if (block.name.startsWith("mcp__") && !block.name.startsWith(KECODE_PREFIX)) this.mcpCalls.add(block.id);
+          if (block.name.startsWith("mcp__") && !block.name.startsWith(SEEWORK_PREFIX)) this.mcpCalls.add(block.id);
           if (block.name === "Read" && typeof input.file_path === "string" && !partialRead(input)) this.host.onFileRead?.(block.id, input.file_path);
         }
       }

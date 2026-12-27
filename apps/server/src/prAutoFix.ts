@@ -1,4 +1,4 @@
-import { MAX_PR_FIX_ROUNDS, type PrFailure } from "@kecode/shared";
+import { MAX_PR_FIX_ROUNDS, type PrFailure } from "@seework/shared";
 import { gitText } from "./git.js";
 import { errorLines, type GhRunner } from "./pr.js";
 import { fixPrBlock, fixPrPrompt, prFailures } from "./prFailure.js";
@@ -108,7 +108,7 @@ async function begin(s: Session, gh: GhRunner) {
   const prompt = fixPrPrompt(failures, auto.lang === "en");
   s.prFix = { prompt, at: Date.now(), done: false };
   save(s);
-  notice(s, `إصلاح طلب الدمج: المحاولة ${round} من ${MAX_PR_FIX_ROUNDS}. لما يخلص الوكيل يرفع Kecode الإصلاح على الطلب.`);
+  notice(s, `إصلاح طلب الدمج: المحاولة ${round} من ${MAX_PR_FIX_ROUNDS}. لما يخلص الوكيل يرفع SeeWork الإصلاح على الطلب.`);
   s.log.info("بدأت محاولة إصلاح لطلب الدمج", { data: { round } });
   await s.send(prompt);
 }
@@ -133,5 +133,5 @@ async function finish(s: Session, gh: GhRunner, changed: typeof changedSince) {
   if (s.prFix !== run || !idle(s)) return;
   s.prFix = null;
   await s.createPr(draft.draftId, "Fix failing checks", draft.body, gh);
-  notice(s, `رفع Kecode إصلاح المحاولة ${auto.round} على طلب الدمج، والفحوص تنعاد على GitHub.`);
+  notice(s, `رفع SeeWork إصلاح المحاولة ${auto.round} على طلب الدمج، والفحوص تنعاد على GitHub.`);
 }

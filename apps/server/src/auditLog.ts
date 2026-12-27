@@ -1,15 +1,15 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { AUDIT_WHY, type AuditEntry, type AuditWhy, type Engine } from "@kecode/shared";
+import { AUDIT_WHY, type AuditEntry, type AuditWhy, type Engine } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { clip, redactSecrets } from "./log.js";
 import type { Session } from "./session.js";
 import { sessionsDir } from "./store.js";
 
 /**
- * سجل السماح التلقائي: سطر لكل أداة سمح لها Kecode بدون ما يسأل المستخدم
+ * سجل السماح التلقائي: سطر لكل أداة سمح لها SeeWork بدون ما يسأل المستخدم
  * (<مجلد البيانات>/audit.jsonl). مستقل عن سجلات الجلسات، فحذف المحادثة ما يشيل أثرها.
- * ما يشمل اللي المحرّك يسويه بدون ما يطلب من Kecode (مثل قراءة الملفات).
+ * ما يشمل اللي المحرّك يسويه بدون ما يطلب من SeeWork (مثل قراءة الملفات).
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;

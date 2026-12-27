@@ -1,4 +1,4 @@
-import { PLAN_READ_ONLY, isReadOnlyCommand } from "@kecode/shared";
+import { PLAN_READ_ONLY, isReadOnlyCommand } from "@seework/shared";
 import { canAutoApprove } from "./approvalScope.js";
 import { describeUse, recordAudit } from "./auditLog.js";
 import { PLAN_TOOLS } from "./engines/planning.js";

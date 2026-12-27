@@ -3,14 +3,15 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { Ms } from "./seework/Ms";
-import { MAX_TERMINALS_PER_SESSION, TERMINAL_COLS, TERMINAL_ROWS, type ClientCommand } from "@kecode/shared";
+import { MAX_TERMINALS_PER_SESSION, TERMINAL_COLS, TERMINAL_ROWS, type ClientCommand } from "@seework/shared";
 import { IconClose, IconPlus } from "./icons";
-import { TERMINAL_ATTR, isTerminalToggle } from "./keys";
+import { TERMINAL_ATTR } from "./keys";
+import { isShortcut } from "./shortcuts";
 import { lsGet, lsSet } from "./sessionUi";
 import { composerText as tx, isEnglish } from "./composerLocale";
 import { TERMINAL_MIN_HEIGHT, clampTerminalHeight, exitLabel, inputCommands, terminalStore, type TerminalEntry } from "./terminals";
 
-const HEIGHT_KEY = "kecode.terminal.height";
+const HEIGHT_KEY = "seework.terminal.height";
 const DEFAULT_HEIGHT = 260;
 /** ارتفاع درج الطرفية في تصميم SeeWork (h-44) */
 const SW_DEFAULT_HEIGHT = 176;
@@ -28,15 +29,15 @@ function cssTheme(): ITheme {
   return {
     background: v("--term-bg") || v("--raised"),
     foreground: v("--ink"),
-    cursor: v("--oluza"),
+    cursor: v("--seework"),
     cursorAccent: v("--term-bg") || v("--raised"),
     selectionBackground: v("--soft"),
     selectionForeground: v("--ink"),
     red: v("--danger"),
     brightRed: v("--danger"),
     // اللون الرئيسي برتقالي أو بنفسجي في بعض التصاميم، والأخضر في الطرفية معناه «نجح»
-    green: v("--success") || v("--oluza"),
-    brightGreen: v("--success") || v("--oluza"),
+    green: v("--success") || v("--seework"),
+    brightGreen: v("--success") || v("--seework"),
     yellow: v("--signal"),
     brightYellow: v("--signal"),
     black: light ? v("--ink") : v("--line"),
@@ -112,14 +113,14 @@ export function TerminalView(props: { entry: TerminalEntry; visible: boolean; se
     // النسخ واللصق بـ Ctrl+Shift+C/V؛ Ctrl+C يروح للصدفة كإشارة إيقاف (سلوك xterm الافتراضي)
     term.attachCustomKeyEventHandler((e) => {
       if (e.type !== "keydown") return true;
-      if (isTerminalToggle(e)) return false;
-      if (e.ctrlKey && e.shiftKey && e.code === "KeyC") {
+      if (isShortcut(e, "terminal")) return false;
+      if (isShortcut(e, "copy")) {
         const sel = term.getSelection();
         if (sel) void navigator.clipboard?.writeText(sel).catch(() => {});
         e.preventDefault();
         return false;
       }
-      if (e.ctrlKey && e.shiftKey && e.code === "KeyV") {
+      if (isShortcut(e, "paste")) {
         void navigator.clipboard
           ?.readText()
           .then((text) => text && term.paste(text))
@@ -132,7 +133,7 @@ export function TerminalView(props: { entry: TerminalEntry; visible: boolean; se
 
     // أي ضغطة داخل الطرفية ما توصل لاختصارات الواجهة (Y/N، Ctrl+K…)؛ Ctrl+` يلتقطه مستمع اللوحة قبلها
     const stop = (e: KeyboardEvent) => {
-      if (!isTerminalToggle(e)) e.stopPropagation();
+      if (!isShortcut(e, "terminal")) e.stopPropagation();
     };
     el.addEventListener("keydown", stop);
     el.addEventListener("keypress", stop);

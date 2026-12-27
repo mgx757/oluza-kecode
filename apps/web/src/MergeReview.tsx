@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type PackagesChoice, type ProjectPolicy, type WorkLimits } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type PackagesChoice, type ProjectPolicy, type WorkLimits } from "@seework/shared";
 import { IconClose, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { CodeList } from "./CodeList";
@@ -249,8 +249,8 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
           <strong id="set-limits">{tx("سقف التكلفة والوقت", "Cost and time limits")}</strong>
           <small className="muted">
             {tx(
-              "يوقف Kecode الوكيل لو وصل الحد. العدّ من آخر رسالة لك ويشمل الإصلاح التلقائي والرسائل المنتظرة. الخانة الفاضية بدون حد.",
-              "Kecode stops the agent when it reaches a limit. Counting starts at your last message and includes automatic fixes and queued messages. Leave a field empty for no limit.",
+              "يوقف SeeWork الوكيل لو وصل الحد. العدّ من آخر رسالة لك ويشمل الإصلاح التلقائي والرسائل المنتظرة. الخانة الفاضية بدون حد.",
+              "SeeWork stops the agent when it reaches a limit. Counting starts at your last message and includes automatic fixes and queued messages. Leave a field empty for no limit.",
             )}
           </small>
           <div className="guard-nums">
@@ -316,7 +316,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             <small id="packages-note" className="muted">
               {tx(
                 "ينطبق على الجلسات الجديدة اللي في نسخة مستقلة. الربط ينفع لما تكون الحزم المطلوبة نفسها ومثبّتة في مشروعك، وما يتوفر مع pnpm. لو ما نفع نسألك.",
-                "Applies to new sessions that work in a separate copy. Linking works when the required packages are the same and installed in your project. It isn't available with pnpm. When it can't link, Kecode asks you.",
+                "Applies to new sessions that work in a separate copy. Linking works when the required packages are the same and installed in your project. It isn't available with pnpm. When it can't link, SeeWork asks you.",
               )}
             </small>
           </section>
@@ -339,7 +339,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
           <small className="muted">
             {tx(
               "قبل «حفظ ودمج» نفحص اللي بيدخل الـ commit، ونوقف للمراجعة لو تعدّى حداً أو فيه مجلدات مولّدة جديدة أو ملفات حساسة.",
-              "Before “Save and merge”, Kecode checks what would go into the commit and stops for review if it exceeds a limit or includes new generated folders or sensitive files.",
+              "Before “Save and merge”, SeeWork checks what would go into the commit and stops for review if it exceeds a limit or includes new generated folders or sensitive files.",
             )}
           </small>
           {!guard ? (

@@ -95,7 +95,7 @@ async function running(script: string, cwd = process.cwd()) {
   sdk.script = script;
   const before = sdk.children.length;
   const a = new ClaudeAdapter();
-  a.start({ cwd, uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
+  a.start({ cwd, uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
   a.send("مرحبا", []);
   await waitFor(() => sdk.children.length === before + 1, "تشغيل العملية");
   return { a, ...sdk.children[before] };
@@ -156,8 +156,8 @@ describe("ClaudeAdapter: الإغلاق الهادئ ثم القتل", () => {
     await waitFor(() => [one, two].every((s) => !alive(s.child.pid!) && !alive(s.grandchild!)), "موت العمليتين");
   }, 60_000);
 
-  it("عملية Claude تنشغّل في مجلد الجلسة، مو مجلد خادم Kecode (منه يحسب Claude Code معلومات البيئة وحالة git)", async () => {
-    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-cwd-")));
+  it("عملية Claude تنشغّل في مجلد الجلسة، مو مجلد خادم SeeWork (منه يحسب Claude Code معلومات البيئة وحالة git)", async () => {
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seework-cwd-")));
     expect(dir).not.toBe(process.cwd());
     const { a, child, firstLine } = await running(`console.log(process.cwd()); ${QUIET}`, dir);
     expect(sdk.spawnCwds.at(-1)).toBe(dir);
@@ -168,7 +168,7 @@ describe("ClaudeAdapter: الإغلاق الهادئ ثم القتل", () => {
 
   it("بدون عملية شغّالة: close() ينتهي فوراً", async () => {
     const a = new ClaudeAdapter();
-    a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
+    a.start({ cwd: process.cwd(), uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
     const kills = killStarts.length;
     const t0 = Date.now();
     await a.close();
