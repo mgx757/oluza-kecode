@@ -16,7 +16,6 @@ import { AutoCompactSection, AgentProjectsSection, LargeReadsSection, AlertsSect
 import { OutputStyleSection } from "../OutputStyle";
 import { RemoteSection } from "../RemoteAccess";
 import { AcpAgentsSection, type AcpAgentsState } from "../AcpAgents";
-import { UpdatesSection } from "../Updates";
 import { activeLang, selectLang } from "../locale";
 import type { AlertSettings } from "../alerts";
 import type { Theme } from "../theme";
@@ -48,7 +47,7 @@ const CATEGORIES = [
   { id: "sw-set-remote", get label() { return L.remoteAccess; } },
   { id: "sw-set-git", get label() { return L.githubAccount; } },
   { id: "sw-set-shortcuts", get label() { return L.shortcuts; } },
-  { id: "sw-set-updates", get label() { return L.updatesAndCost; } },
+  { id: "sw-set-cost", get label() { return L.cost; } },
 ] as const;
 
 export function SwSettings(props: {
@@ -69,7 +68,6 @@ export function SwSettings(props: {
   updates?: UpdateInfo | null;
   preferences?: Preferences | null;
   readyEngines?: Engine[];
-  onOpenUpdate: () => void;
   auditLog?: AuditLogData | null;
 }) {
   const [current, setCurrent] = useState<string>(CATEGORIES[0].id);
@@ -189,11 +187,10 @@ export function SwSettings(props: {
             <ShortcutsPanel />
           </Panel>
 
-          <Panel id="sw-set-updates" title={L.updatesAndCost}>
+          <Panel id="sw-set-cost" title={L.cost}>
             <Legacy>
-              <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate} />
               <section aria-labelledby="set-cost" className="field">
-                <h3 id="set-cost">{L.cost}</h3>
+                <h3 id="set-cost" className="sr-only">{L.cost}</h3>
                 <TotalCost sessions={props.sessions} />
               </section>
             </Legacy>

@@ -15,7 +15,7 @@ import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, useTreeModel, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, ThemeButton, useChatMenu, useSearchKey } from "./artkShared";
+import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, ThemeButton, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { chatState, type ChatState } from "./chatState";
 import { ScrollStrip, tabWidth } from "./ScrollStrip";
@@ -96,6 +96,8 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
           const on = navOn(props.page, n.page);
           return <button key={n.page} type="button" title={n.label} aria-label={n.label} aria-current={on ? "page" : undefined} className={on ? FRAME_BTN_ON : FRAME_BTN} onClick={() => props.onPage(n.page)}><Ms n={n.icon} className="text-[18px]" /></button>;
         })}
+        <UpdateButton update={props.update} className={FRAME_BTN} />
+        <MoreMenu {...props} beside className={FRAME_BTN}><Ms n="menu" className="text-[18px]" /></MoreMenu>
       </nav>
     </div>
   );
@@ -128,7 +130,6 @@ function Head(props: ShellProps & { group?: RailGroup; inspector: boolean; onSea
       <button type="button" title={`${L.quickSearch} (${shortcutLabel("search")})`} aria-label={L.quickSearch} className={FRAME_BTN} onClick={props.onSearch}><Ms n="search" className="text-[17px]" /></button>
       <NoticeBell {...props} className={FRAME_BTN} />
       <ThemeButton theme={props.theme} onTheme={props.onTheme} className={FRAME_BTN} />
-      <MoreMenu {...props} className={FRAME_BTN}><Ms n="menu" className="text-[17px]" /></MoreMenu>
       <span data-artk4-window="" className="inline-flex"><WindowControls bare /></span>
     </header>
   );

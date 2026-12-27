@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientCommand, ServerEvent, UpdateInfo } from "@seework/shared";
 import { Sidebar } from "../src/Sidebar";
 import { UpdatePanel, UpdatesSection } from "../src/Updates";
+import { SwAbout } from "../src/seework/AboutPage";
 import { notifyVersion, openReleasePage, outdatedEngines, updateErrorText } from "../src/updateModel";
 import { openNotice, updateNotice } from "../src/seework/Shell";
 import { emptyState, reducer } from "../src/useServer";
@@ -109,16 +110,23 @@ describe("لوحة الإصدار الجديد", () => {
   });
 });
 
-describe("قسم التحديثات في الإعدادات", () => {
+describe("قسم التحديثات في «حول»", () => {
   const render = (i: UpdateInfo | null, connected = true) =>
-    renderToStaticMarkup(createElement(UpdatesSection, { info: i, connected, send: (_c: ClientCommand) => true, onOpenPanel: () => {} }));
+    renderToStaticMarkup(createElement(UpdatesSection, { info: i, connected, send: (_c: ClientCommand) => true }));
 
   it("التحقق التلقائي، و«تحقق الآن»، وآخر وقت تحقق، والإصدار الجديد", () => {
     const html = render(info());
     expect(html).toContain("تحقق الآن");
     expect(html).toMatch(/type="checkbox" checked=""/);
     expect(html).toContain("آخر تحقق");
-    expect(html).toContain("إصدار جديد 0.3.0");
+  });
+
+  it("إصدار جديد: يطلع في «حول» ومعه تنزيله، وبدونه ما يطلع", () => {
+    const page = (i: UpdateInfo) => renderToStaticMarkup(createElement(SwAbout, { info: i, updater: { phase: "idle" }, running: 0, connected: true, send: () => true }));
+    expect(page(info())).toContain("0.3.0");
+    expect(page(info())).toContain("تنزيل");
+    expect(page(info())).toContain("Saleh Almalki");
+    expect(page(info({ available: false }))).not.toContain("about-update");
   });
 
   it("مطفي: المربع غير محدد؛ وأثناء التحقق الزر معطّل؛ والخطأ ينعرض نصاً", () => {

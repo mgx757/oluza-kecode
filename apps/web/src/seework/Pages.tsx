@@ -15,6 +15,7 @@ const TITLES: Record<SwPage, string> = {
   get usage() { return L.usage; },
   get settings() { return L.settings; },
   get activity() { return L.activityLog; },
+  get about() { return L.about; },
 };
 
 /** صفحة ما انبنت بعد (مرحلة لاحقة من تطبيق التصميم) */

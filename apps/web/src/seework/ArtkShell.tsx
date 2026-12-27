@@ -22,7 +22,7 @@ import { DesignRow } from "./DesignRow";
 import { bridge, HIDDEN_PAGES, MENU_ROW, navOn, Notifications, openNotice, ProjectNode, searchPages, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
 import { groupProjects } from "../sidebarModel";
 import { serverText } from "../composerLocale";
-import { ChatMenu, RenameField } from "./artkShared";
+import { ChatMenu, RenameField, UpdateButton } from "./artkShared";
 
 /* ===== كلاسات التصميم (ARTK1) ===== */
 const HDR_BTN = "inline-flex size-8 items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -460,11 +460,14 @@ function UserMenu(props: ShellProps) {
           {item("tune", L.toolkit, () => props.onPage("toolkit"))}
           {item("settings", L.settings, () => props.onPage("settings"))}
           {item("data_usage", L.usage, () => props.onPage("usage"))}
+          {!props.update && item("download", L.updatesRow, () => props.onPage("about"))}
+          {item("info", L.about, () => props.onPage("about"))}
           {item("history", L.activityLog, () => props.onPage("activity"))}
           {props.onDesign && <DesignRow design={props.design ?? DEFAULT_DESIGN} onDesign={(d) => choose(() => props.onDesign!(d))} />}
           {item("forum", L.interfaceLanguage, () => selectLang(lang === "ar" ? "en" : "ar"), sideText(L.langName))}
         </div>
       )}
+      <UpdateButton update={props.update} wide className="mb-1 w-full h-9 px-gutter-sm rounded-lg inline-flex items-center gap-gutter-sm" />
       <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full px-gutter-sm py-1.5 rounded-lg flex items-center justify-between gap-gutter-sm text-start hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container transition-colors duration-state-change">
         <span className="inline-flex items-center gap-gutter-sm min-w-0">
           <span className="shrink-0 inline-flex" aria-hidden="true"><SeeWorkIcon size={28} label="" /></span>

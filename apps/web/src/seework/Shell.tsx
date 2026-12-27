@@ -16,7 +16,7 @@ import { ArtkShell } from "./ArtkShell";
 import { Artk2Shell } from "./Artk2Shell";
 import { Artk4Shell } from "./Artk4Shell";
 
-export type SwPage = "overview" | "chats" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "toolkit" | "usage" | "settings" | "activity";
+export type SwPage = "overview" | "chats" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "toolkit" | "usage" | "settings" | "activity" | "about";
 /** عنصر التنقل مضاء لصفحته، وصفحة المشروع تُحسب من «المشاريع» */
 export const navOn = (page: SwPage, item: SwPage) => page === item || (page === "project" && item === "projects");
 /** صفحات مخفية مؤقتاً من كل القوائم والبحث (الصفحة نفسها باقية): «نظرة عامة». تشيلها من هنا وترجع */
@@ -115,6 +115,8 @@ export interface ShellProps {
   onTheme: (t: Theme) => void;
   notices: SwNotice[];
   onOpenUpdate?: () => void;
+  /** إصدار جديد: زر فوق «المزيد». percent = لسه ينزّل */
+  update?: { version: string; percent: number | null; run: () => void } | null;
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
   chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: boolean; onTerminal: () => void; terminalDisabled?: string | null; browser?: boolean; onBrowser?: () => void };
   /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
@@ -411,6 +413,7 @@ const allSearchPages = (): Array<{ page: SwPage; title: string; sub: string }> =
   { page: "agents", title: L.agents, sub: L.enginesAndPermissions },
   { page: "toolkit", title: L.toolkit, sub: L.toolkitSub },
   { page: "settings", title: L.settings, sub: L.settings },
+  { page: "about", title: L.about, sub: L.aboutSub },
   { page: "activity", title: L.activityLog, sub: L.sessionEvents },
 ];
 export const searchPages = () => allSearchPages().filter((p) => shownPage(p.page));

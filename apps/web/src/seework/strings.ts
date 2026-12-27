@@ -30,6 +30,12 @@ export const L = catalog({
   usage: ["استهلاك خطط الوكلاء", "Agent plan usage"],
   settings: ["الإعدادات", "Settings"],
   activityLog: ["سجل النشاط", "Activity log"],
+  about: ["حول", "About"],
+  aboutSub: ["التحديثات ومعلومات التطبيق", "Updates and app information"],
+  updatesRow: ["التحديثات", "Updates"],
+  updateNow: ["حدّث الحين", "Update now"],
+  updateButton: (version: string, percent: number | null) => (percent === null ? tx(`تحديث إلى \u2066${version}\u2069`, `Update to ${version}`) : tx(`ينزّل التحديث \u2066${version}\u2069: ${percent}%`, `Downloading update ${version}: ${percent}%`)),
+  taskOptions: (title: string) => tx(`خيارات المهمة: ${title}`, `Task options: ${title}`),
 
   /* الجوال */
   menu: ["القائمة الجانبية", "Menu"],
@@ -371,7 +377,6 @@ export const L = catalog({
   securityAndPermissions: ["الأمان والصلاحيات", "Security & permissions"],
   githubAccount: ["حساب GitHub", "GitHub account"],
   shortcuts: ["الاختصارات", "Shortcuts"],
-  updatesAndCost: ["التحديثات والتكلفة", "Updates & cost"],
   keyEscape: ["إغلاق النافذة أو القائمة المفتوحة", "Close the open dialog or menu"],
   settingsSections: ["أقسام الإعدادات", "Settings sections"],
   interfaceLanguage: ["لغة الواجهة", "Interface language"],

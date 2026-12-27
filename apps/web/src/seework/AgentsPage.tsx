@@ -66,12 +66,12 @@ export function SwAgents(props: {
             {tab("on", L.connected)}
             {tab("off", L.disconnected)}
           </div>
-          <div className="flex items-center gap-gutter-xs">
-            <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
-              <Ms n="refresh" className={`text-[16px]${props.checking ? " animate-spin" : ""}`} />
+          <div className="flex items-center gap-gutter-sm">
+            <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-11 items-center justify-center rounded-xl border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low ${TS} ${HV} disabled:opacity-40`}>
+              <Ms n="refresh" className={`text-[22px]${props.checking ? " animate-spin" : ""}`} />
             </button>
-            <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={() => setAdding(true)} className={`inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary ${HV}`}>
-              <Ms n="add" className="text-[16px]" />
+            <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={() => setAdding(true)} className="inline-flex size-11 items-center justify-center rounded-xl bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90">
+              <Ms n="add" className="text-[24px]" />
             </button>
           </div>
         </div>

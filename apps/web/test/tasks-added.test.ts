@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { HISTORY_EVENT_TYPES, type ProjectTask, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { Feed } from "../src/Chat";
-import { SwTasks } from "../src/seework/TasksPage";
+import { SwTasks, taskMenu } from "../src/seework/TasksPage";
 import { emptyState, reducer } from "../src/useServer";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
@@ -42,6 +42,7 @@ it("صفحة المهام: لكل مهمة زر تعديل وزر حذف", () =>
     onStartTask: () => {},
     readyEngines: ["claude-code"],
   }));
-  expect(html).toContain('aria-label="Edit task: Fix login"');
-  expect(html).toContain('aria-label="Delete task: Fix login"');
+  // التعديل والحذف داخل قائمة المهمة
+  expect(html).toContain('aria-label="Task options: Fix login"');
+  expect(taskMenu({ column: "todo", attempts: [], task: {} as ProjectTask }, false)).toEqual(["done", "background", "engines", "link", "limit", "edit", "delete"]);
 });

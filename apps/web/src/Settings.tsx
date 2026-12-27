@@ -18,7 +18,6 @@ import { OutputStyleSection } from "./OutputStyle";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
-import { UpdatesSection } from "./Updates";
 import { IconListen } from "./icons";
 import { Ms } from "./seework/Ms";
 
@@ -416,7 +415,6 @@ export function SettingsDialog(props: {
 
         <EngineChoiceSection preferences={props.preferences} engines={props.readyEngines ?? []} connected={props.connected} send={props.send} />
 
-        <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
 
         <section aria-labelledby="set-cost" className="field">
           <h3 id="set-cost">{tx("التكلفة", "Cost")}</h3>

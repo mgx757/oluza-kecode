@@ -3,7 +3,7 @@ import type { Engine } from "./engines.ts";
 /** مفتاح لوحة المهام اللي ما لها مشروع. مفاتيح المشاريع بصمات، فما تتطابق معه */
 export const GENERAL_BOARD = "general";
 
-export const APP_PAGES = ["chats", "projects", "tasks", "agents", "toolkit", "usage", "settings", "activity"] as const;
+export const APP_PAGES = ["chats", "projects", "tasks", "agents", "toolkit", "usage", "settings", "activity", "about"] as const;
 export type AppPage = (typeof APP_PAGES)[number];
 
 /** أشياء محفوظة في الواجهة (مو الخادم) يقدر الوكيل يغيّرها بأداة seework_app */

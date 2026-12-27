@@ -14,7 +14,7 @@ import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, useChatMenu, useSearchKey } from "./artkShared";
+import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
 import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
 import { ScrollStrip, tabWidth } from "./ScrollStrip";
@@ -194,6 +194,7 @@ function Dock(props: ShellProps & { onSearch: () => void }) {
         {ARTK_NAV.filter((n) => n.page !== "usage").map(page)}
         {sep}
         {ARTK_NAV.filter((n) => n.page === "usage").map(page)}
+        <UpdateButton update={props.update} className={DOCK_BTN} />
         <MoreMenu {...props} beside className={DOCK_BTN}><Ms n="menu" className="text-[18px]" /></MoreMenu>
       </nav>
     </div>
