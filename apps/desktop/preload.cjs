@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld("seework", {
   frameless: argument("--seework-frameless=") === "1",
   /** إملاء ويندوز في الحقل اللي عليه المؤشر */
   ...(process.platform === "win32" ? { voiceTyping: () => ipcRenderer.invoke("seework:voice-typing") } : {}),
+  /** ضغط المستخدم على إشعار تذكير */
+  onOpenTasks: (listener) => {
+    const handler = () => listener();
+    ipcRenderer.on("seework:open-tasks", handler);
+    return () => ipcRenderer.removeListener("seework:open-tasks", handler);
+  },
   windowControl: (action) => ipcRenderer.invoke("seework:window-control", String(action)),
   /** "native" أو "seework": يحفظ الشكل ويعيد فتح النافذة لو تغيّر */
   setWindowStyle: (style) => ipcRenderer.invoke("seework:set-window-style", String(style)),

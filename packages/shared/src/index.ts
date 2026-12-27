@@ -1255,9 +1255,20 @@ export function checksFailurePrompt(results: readonly CheckRun[], english: boole
 export const MAX_TASK_ATTEMPTS = 4;
 
 /** نتيجة آخر موعد لمهمة مجدولة. skipped: شغل المرة السابقة ما انراجع. missed: SeeWork ما كان شغّال وقتها */
+export interface Reminder {
+  id: string;
+  title: string;
+  detail?: string;
+  lang: "ar" | "en";
+  /** موعده الأصلي */
+  at: number;
+  /** فات وقته والتطبيق مقفول، وانعرض أول ما انفتح */
+  late?: true;
+}
+
 export interface ScheduleRun {
   at: number;
-  result: "started" | "failed" | "skipped" | "missed";
+  result: "started" | "failed" | "skipped" | "missed" | "reminded";
   message?: string;
   /** جلسة هذي المرة، أو الجلسة السابقة اللي تنتظر المراجعة (skipped) */
   sessionId?: string;
@@ -1273,6 +1284,8 @@ export interface TaskSchedule {
   id: string;
   title: string;
   detail?: string;
+  /** تذكير: إشعار بالعنوان والتفاصيل في وقته، بدون وكيل ولا محادثة. المحرّك والموافقات ما تُستخدم */
+  remind?: true;
   engine: Engine;
   model?: string;
   /** بدون «الوصول الكامل»: المهمة تبدأ وما فيه أحد يتابعها */
@@ -1280,8 +1293,10 @@ export interface TaskSchedule {
   lang: "ar" | "en";
   /** HH:MM */
   time: string;
-  /** 0 = الأحد … 6 = السبت */
+  /** 0 = الأحد … 6 = السبت؛ فاضية لو date موجود */
   days: number[];
+  /** YYYY-MM-DD: مرة وحدة في هذا اليوم، وبعدها تنحذف الجدولة */
+  date?: string;
   /** لو فات الموعد (الجهاز مقفول)، تشتغل أول ما يفتح SeeWork */
   catchUp?: true;
   /** سقف كل مرة تشتغل فيها؛ الحقل غير الموجود يمشي على سقف المشروع */
@@ -1599,7 +1614,7 @@ export type ServerEvent =
   /** agent = شغّلها الوكيل بأداة run_checks */
   | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; agent?: true; durationMs: number }
   /** أضاف الوكيل مهام (add_tasks) أو مهمة مجدولة (schedule_task) بطلب المستخدم في المحادثة */
-  | { type: "tasks-added"; sessionId: string; id: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "engine" | "approvalMode"> }
+  | { type: "tasks-added"; sessionId: string; id: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "date" | "remind" | "engine" | "approvalMode"> }
   /** الوكيل يقترح ملاحظة لذاكرة المشروع (أداة memory_propose): ما تنحفظ إلا بموافقة المستخدم */
   | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string }
   /** قرار المستخدم على الاقتراح (accepted = انحفظ في الذاكرة) */
@@ -1776,6 +1791,8 @@ export type ServerEvent =
   | { type: "browser-frame"; sessionId: string; data: string }
   /** الوكيل غيّر شي محفوظ في الواجهة نفسها (أسماء، تثبيت، مظهر، صفحة): تطبّقه النوافذ المفتوحة */
   | { type: "app-control"; action: AppControlAction }
+  /** وصل موعد تذكير. native: تطبيق سطح المكتب عرضه إشعار ويندوز، فالواجهة ما تكرّره */
+  | ({ type: "reminder"; native: boolean } & Reminder)
   | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string; setup?: { engine: Engine; action: EngineSetupAction; command: string } }
   /** مخرجات الطرفية مجمّعة (كل ~16ms) */
   | { type: "terminal-output"; terminalId: string; data: string }
@@ -3256,7 +3273,7 @@ export interface PushPayload {
   /** إشعار جديد بنفس الوسم يحل محل القديم */
   tag: string;
   sessionId?: string;
-  /** إشعار التجربة: يظهر حتى والتطبيق مفتوح */
+  /** إشعار التجربة والتذكير: يظهر حتى والتطبيق مفتوح */
   test?: boolean;
   /** نصوص الأزرار بلغة الجهاز؛ بدون approve = الطلب ما انعرض كامل، فالموافقة من التطبيق بس */
   action?: { token: string; approve?: string; reject: string; failed: string };
@@ -3844,6 +3861,25 @@ const CATALOG: readonly Entry[] = [
   ["هذا الأمر يحتاج طرفية {0} نفسها.", "This command needs the {0} terminal itself."],
   ["{0} مو جاهز الحين؛ هذي آخر قيم معروفة.", "{0} isn’t ready right now; these are the last known values."],
   ["{0} مو جاهز. جهّزه من إعدادات المحرّكات عشان تطلع حدوده.", "{0} isn’t ready. Set it up in the engine settings to see its limits."],
+  ["كل {0} دقيقة", "Every {0} minutes"],
+  ["كل 1 ساعة", "Every hour"],
+  ["كل {0} ساعات", "Every {0} hours"],
+  ["كل {0} ساعة", "Every {0} hours"],
+  ["كل 1 يوم", "Every day"],
+  ["كل {0} أيام", "Every {0} days"],
+  ["كل {0} أيام ({1})", "Every {0} days ({1})"],
+  ["نافذة الاستخدام", "Usage window"],
+  ["OpenCode Go ({0})", "OpenCode Go ({0})"],
+  ["تعذّر قراءة حالة Tailscale.", "Couldn’t read the Tailscale status."],
+  ["Tailscale مو متصل. شغّله وسجّل دخولك.", "Tailscale isn’t connected. Start it and sign in."],
+  ["ما لقينا اسم هذا الجهاز أو عنوانه في Tailscale.", "Couldn’t find this computer’s name or address in Tailscale."],
+  ["اسم الجهاز في Tailscale غير متوقع.", "This computer’s name in Tailscale isn’t what we expected."],
+  ["شهادات HTTPS مطفية في Tailscale. فعّل MagicDNS وHTTPS Certificates من لوحة Tailscale (DNS).", "HTTPS certificates are off in Tailscale. Turn on MagicDNS and HTTPS Certificates in the Tailscale admin console (DNS)."],
+  ["Tailscale غير مثبّت على هذا الجهاز.", "Tailscale isn’t installed on this computer."],
+  ["الشهادة اللي رجعت من Tailscale غير صالحة.", "The certificate from Tailscale isn’t valid."],
+  ["ما فيه نسخة مبنية من الواجهة (pnpm build). الوصول البعيد يقدّم الواجهة المبنية بس.", "There is no built interface (pnpm build). Remote access only serves the built interface."],
+  ["اختر يوماً وتاريخاً صالحين.", "Choose a valid date."],
+  ["هذا الوقت فات. اختر وقتاً جاياً.", "That time has passed. Choose a later one."],
   ["{0} ما يعطي SeeWork حدود خطته.", "{0} doesn’t give SeeWork its plan limits."],
   ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
   ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],

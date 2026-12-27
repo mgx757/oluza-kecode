@@ -108,7 +108,7 @@ export function Composer(props: {
   effortOptions?: readonly ReasoningEffort[];
   onLoadEffort?: () => void;
   onPickEffort?: (effort: ReasoningEffort | null) => void;
-  /** أوامر المحرّك وسكلزه لهذي الجلسة؛ undefined = ما انجابت بعد */
+  /** أوامر المحرّك وSkills حقته لهذي الجلسة؛ undefined = ما انجابت بعد */
   commands?: EngineCommand[];
   /** يجيب القائمة من المحرّك (يشغّله لو ما اشتغل)؛ يُرفض لو تعذّر */
   loadCommands: () => Promise<EngineCommand[]>;

@@ -230,7 +230,7 @@ describe("تنظيف المحاولات بعد الدمج", () => {
         readyEngines: ["codex"],
       }));
     const none = html([]);
-    expect(none).toContain('aria-label="New scheduled task"');
+    expect(none).toContain('aria-label="New reminder or scheduled task"');
     expect(none).not.toContain("Scheduled tasks");
     const at = new Date(2026, 11, 23, 2, 0).getTime();
     const page = html([

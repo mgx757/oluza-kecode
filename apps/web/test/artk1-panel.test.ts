@@ -5,7 +5,7 @@ import type { SessionInfo, TaskSchedule } from "@seework/shared";
 import { Artk2Shell } from "../src/seework/Artk2Shell";
 import { ArtkInspector, ArtkPageInspector, ArtkQuickSearch, ArtkSidebar } from "../src/seework/ArtkShell";
 import { SwChangesInspector } from "../src/seework/ChangesInspector";
-import { lastRunText, SchedulesPanel } from "../src/seework/SchedulesPanel";
+import { lastRunText, ScheduleForm, SchedulesPanel } from "../src/seework/SchedulesPanel";
 import type { ShellProps } from "../src/seework/Shell";
 import { usageRows } from "../src/seework/ChatUsage";
 import { L } from "../src/seework/strings";
@@ -90,10 +90,23 @@ describe("تنظيف المهام المجدولة", () => {
 
   it("النموذج فيه خيار الاحتفاظ، ومبدئياً تبقى كلها", () => {
     stubLang("en");
-    const html = renderToStaticMarkup(createElement(SchedulesPanel, { projects: [{ key: "p", name: "p", sessionId: "s" }], engines: ["codex"], creating: true, off: false, send: noop, onOpenSession: noop, onCloseForm: noop }));
+    const html = renderToStaticMarkup(createElement(ScheduleForm, { schedule, projects: [{ key: "p", name: "p", sessionId: "s" }], engines: ["codex"], send: noop, onClose: noop }));
     expect(html).toContain(`<option value="0" selected="">${L.scheduleKeepAll}</option>`);
     expect(html).toContain(L.scheduleKeepLast(10));
     expect(html).toContain(L.scheduleKeepHint);
+  });
+
+  it("الجديد يبدأ تذكير لمرة وحدة: وقت وتاريخ بس، بدون محرّك ولا موافقات", () => {
+    stubLang("en");
+    const p = { key: "p", name: "p", sessionId: "s" };
+    const html = renderToStaticMarkup(createElement(SchedulesPanel, { projects: [p], engines: [], creating: true, off: false, send: noop, onOpenSession: noop, onCloseForm: noop }));
+    for (const t of [L.reminderHint, 'type="time"', 'type="date"', L.scheduleKindAgent, L.scheduleRepeats]) expect(html).toContain(t);
+    for (const t of [L.linkEngine, L.linkApproval, L.scheduleKeepHint, L.scheduleLimitHint, L.scheduleDays]) expect(html).not.toContain(t);
+    const rows = renderToStaticMarkup(createElement(SchedulesPanel, { projects: [{ ...p, info: { dir: "C:/p", schedules: [{ ...schedule, remind: true, days: [], date: "2026-12-27" }] } }], engines: [], creating: false, off: false, send: noop, onOpenSession: noop, onCloseForm: noop }));
+    expect(rows).toContain("Sun, Dec 27");
+    expect(rows).toContain(L.scheduleKindRemind);
+    expect(rows).not.toContain("Codex");
+    expect(lastRunText({ ...schedule, last: { at: 1, result: "reminded" } })!.text).toContain("Last shown");
   });
 
   it("سطر آخر مرة يذكر كم انحذف", () => {

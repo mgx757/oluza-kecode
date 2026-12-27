@@ -616,7 +616,7 @@ describe("CodexAdapter: الأوامر والسكلز", () => {
   it("skills/list غير مدعوم (إصدار أقدم): يرجع /compact بس بدون ما يطيح", async () => {
     const t = setup({ flags: ["--no-skills"] });
     expect((await t.session.loadCommands()).map((c) => c.name)).toEqual(["compact"]);
-    expect(logRecords().some((r) => r.level === "warn" && r.msg === "تعذّر جلب سكلز Codex")).toBe(true);
+    expect(logRecords().some((r) => r.level === "warn" && r.msg === "تعذّر جلب Skills Codex")).toBe(true);
   });
 
   it("/اسم-سكل: تنرسل كعنصر skill مع إشارة $الاسم بدل نص /الاسم", async () => {

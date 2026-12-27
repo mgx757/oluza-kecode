@@ -65,7 +65,7 @@ describe.each([...THEMED, ...PALETTES])("%s: الألوان والأشكال", (
     const own = design.includes(":");
     const all = rules(design).flatMap((r) => r.selectors);
     expect(all.length).toBeGreaterThan(20);
-    // ملف الأنماط فيه الثلاثة: كل قاعدة لازم تكون مشروطة بنمط منها
+    // ملف الأنماط فيه كل الأنماط: كل قاعدة لازم تكون مشروطة بنمط منها
     for (const s of all) expect((own ? PALETTES : [design]).some((d) => s.startsWith(rootOf(d))), s).toBe(true);
   });
 
@@ -136,6 +136,16 @@ const GRADIENTS: Record<string, { dark: string[]; light: string[] }> = {
   "artk2:ocean": { dark: ["#4584c2", "#49bae1", "#70e0d9"], light: ["#10558f", "#006e8c", "#048d87"] },
   "artk2:amber": { dark: ["#d46b21", "#f5a32f", "#fed260"], light: ["#8b3f01", "#915b00", "#9c7b1e"] },
   "artk2:indigo": { dark: ["#5577c4", "#9a9af0", "#e0aef6"], light: ["#2347ae", "#5a4ebf", "#9c5ab7"] },
+  "artk2:emerald": { dark: ["#129175", "#3cc483", "#aade70"], light: ["#035e4b", "#0a7448", "#618a2f"] },
+  "artk2:teal": { dark: ["#108d9f", "#29c1b7", "#76e2b6"], light: ["#005c67", "#07726b", "#318d6b"] },
+  "artk2:sapphire": { dark: ["#6379e1", "#7baffd", "#7bdaff"], light: ["#3c4c9f", "#2f65b2", "#1688ab"] },
+  "artk2:violet": { dark: ["#826fe3", "#c998fe", "#ffb7f7"], light: ["#5544a1", "#7d50ab", "#b260ac"] },
+  "artk2:orchid": { dark: ["#ac61cc", "#f487df", "#febcd4"], light: ["#75388e", "#9b458b", "#c45a88"] },
+  "artk2:rose": { dark: ["#c55c96", "#fd8aa7", "#fec0af"], light: ["#883463", "#a44560", "#c2634b"] },
+  "artk2:coral": { dark: ["#d5565d", "#fd906a", "#fdc474"], light: ["#942f36", "#a84823", "#a97314"] },
+  "artk2:gold": { dark: ["#b17318", "#cdaa2d", "#dad25b"], light: ["#744a08", "#79630e", "#888015"] },
+  "artk2:olive": { dark: ["#4a903a", "#9cb84b", "#e3cf58"], light: ["#255f17", "#586d06", "#8f7e0f"] },
+  "artk2:silver": { dark: ["#808080", "#adadad", "#cecece"], light: ["#535353", "#656565", "#7e7e7e"] },
 };
 describe.each(["artk2", ...PALETTES])("تدرّج %s", (design) => {
   const css = sheetOf(design).replace(/\r\n/g, "\n");

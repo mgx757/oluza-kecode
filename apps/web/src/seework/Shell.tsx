@@ -30,7 +30,7 @@ export const shownPage = (page: SwPage) => !HIDDEN_PAGES.includes(page);
 /** الصفحة اللي تنفتح بعد التهيئة: «نظرة عامة» لو ظاهرة، وإلا «المشاريع» */
 export const HOME_PAGE: SwPage = shownPage("overview") ? "overview" : "projects";
 
-type Bridge = { frameless?: boolean; windowControl?: (action: string) => Promise<boolean>; voiceTyping?: () => Promise<boolean> };
+type Bridge = { frameless?: boolean; windowControl?: (action: string) => Promise<boolean>; voiceTyping?: () => Promise<boolean>; onOpenTasks?: (listener: () => void) => () => void };
 export const bridge = (): Bridge | undefined => (typeof window === "undefined" ? undefined : (window as { seework?: Bridge }).seework);
 
 /* ===== كلاسات مكررة في التصميم (نفس النص حرفياً) ===== */

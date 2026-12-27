@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, type PendingEdit, type PendingTool, type PushCommand, type PushPayload, type ServerEvent, type SessionInfo } from "@seework/shared";
+import { ENGINES, type PendingEdit, type PendingTool, type PushCommand, type PushPayload, type Reminder, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { scope } from "../log.js";
 import { remoteDir, writePrivateFile } from "./devices.js";
 import { createVapidKeys, parseSubscription, sendPush, validVapid, type PushSender, type PushSubscriptionData, type VapidKeys } from "./webPush.js";
@@ -238,6 +238,12 @@ export class PushNotifier {
       tag: `seework-pr-${s.id}`,
       body: outcome === "failed" ? (sub.lang === "en" ? "Pull request checks failed." : "فشلت فحوص طلب الدمج.") : sub.lang === "en" ? "Pull request checks passed." : "نجحت فحوص طلب الدمج.",
     }));
+  }
+
+  /** تذكير طلبه المستخدم. بلغته هو، مو لغة الجوال */
+  reminder(r: Reminder) {
+    if (this.stopped) return;
+    this.toAll({ ttlSec: 24 * 3600, urgent: true }, () => ({ title: r.title.slice(0, 100), tag: `seework-reminder-${r.id}`, test: true, body: (r.detail ?? (r.lang === "en" ? "Reminder" : "تذكير")).slice(0, 200) }));
   }
 
   private base(s: SessionInfo) {

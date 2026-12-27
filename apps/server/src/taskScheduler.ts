@@ -1,19 +1,20 @@
 import type { ScheduleRun } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
-import { allSchedules, lastSlot, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
+import { allSchedules, deleteSchedule, lastSlot, localDate, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleStartSession, removeSession } from "./serverSession.js";
 import { boardAnchor } from "./taskBoards.js";
-import { addTasks, deleteTask, readTasks, setTaskLimits, TasksError, taskSessions } from "./tasks.js";
-import { unmergedCount } from "./workspace.js";
+import { hasUnmerged } from "./sessionOutcome.js";
+import { addTasks, deleteTask, readTasks, setTaskLimits, TasksError, taskSessions, updateTask } from "./tasks.js";
 
 /**
  * يشغّل المهام المجدولة: كل موعد يضيف مهمة في لوحة المشروع ويبدأ جلستها من نفس طريق «ابدأ جلستها»،
  * فكل فحوصها (المحرّك، والثقة، والنسخة المستقلة، وسقف التكلفة) تنطبق. SeeWork لازم يكون شغّال.
+ * التذكير (remind) إشعار بس: ما يبدأ وكيل ولا محادثة.
  */
 const log = logScope("server");
 
-const TICK_MS = 30_000;
+const TICK_MS = 10_000;
 /** تأخير مقبول عن الموعد (الجهاز مشغول أو توّه صحى)؛ بعده الموعد فات، إلا لو الجدولة تعوّض */
 const GRACE_MS = 10 * 60_000;
 
@@ -50,6 +51,10 @@ export class TaskScheduler {
           if (slot === null || slot <= s.handled) continue;
           // قبل البدء: لو وقف SeeWork في النص، ما يعيد نفس الموعد
           recordRun(scope, dir, s.id, { handled: slot });
+          if (s.remind) {
+            this.remind(scope, dir, s, slot);
+            continue;
+          }
           if (now - slot > GRACE_MS && !s.catchUp) {
             this.finish(scope, dir, s, { at: slot, result: "missed" });
             continue;
@@ -68,7 +73,31 @@ export class TaskScheduler {
   async runNow(scope: string, dir: string, id: unknown): Promise<void> {
     const s = readSchedules(scope).find((x) => x.id === id);
     if (!s) throw new TasksError("الجدولة غير موجودة (يمكن انحذفت من نافذة ثانية).");
+    // تجربة: الإشعار يطلع والموعد يبقى
+    if (s.remind) return this.ctx.remind(this.reminder(s, this.now()));
     await this.run(scope, dir, s);
+  }
+
+  private reminder(s: StoredSchedule, at: number) {
+    return { id: s.id, title: s.title, ...(s.detail ? { detail: s.detail } : {}), lang: s.lang, at };
+  }
+
+  /** وصل موعد تذكير. اللي لمرة وحدة ينتقل من الجدولة لـ «مكتملة» */
+  private remind(scope: string, dir: string, s: StoredSchedule, slot: number) {
+    const at = this.now();
+    this.ctx.remind({ ...this.reminder(s, slot), ...(at - slot > GRACE_MS ? { late: true as const } : {}) });
+    log.info("انعرض تذكير", { data: { once: !!s.date } });
+    if (s.date) {
+      try {
+        const id = addTasks(scope, dir, [{ title: s.title, detail: s.detail }]).at(-1)!.id;
+        updateTask(scope, dir, id, { done: true });
+      } catch (err) {
+        // اللوحة ممتلية: التذكير وصل، فما نعيده
+        log.warn("ما انضاف التذكير في المكتملة", { err });
+      }
+      deleteSchedule(scope, dir, s.id);
+    }
+    this.finish(scope, dir, s, { at, result: "reminded" });
   }
 
   private async run(scope: string, dir: string, s: StoredSchedule): Promise<void> {
@@ -83,15 +112,18 @@ export class TaskScheduler {
       if (waiting) return this.finish(scope, dir, s, { at, result: "skipped", sessionId: waiting });
       // مهمة وحدة لكل جدولة في اللوحة: السابقة خلصت أو ما غيّرت شي، ومحادثتها باقية في القائمة
       for (const t of earlier) deleteTask(scope, dir, t.id);
-      const d = new Date(at);
-      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-      added = addTasks(scope, dir, [{ title: `${s.title} · ${date}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
+      added = addTasks(scope, dir, [{ title: s.date ? s.title : `${s.title} · ${localDate(at)}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
       if (s.limits) setTaskLimits(scope, dir, added, s.limits);
       log.info("بدأت مهمة مجدولة", { data: { engine: s.engine } });
       await handleStartSession(this.ctx, { type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } });
       const sessionId = readTasks(scope).find((t) => t.id === added)?.sessionId;
       const last: ScheduleRun = { at, result: "started", ...(sessionId ? { sessionId } : {}) };
       this.finish(scope, dir, s, last);
+      // مرة وحدة وبدأت: مهمتها في اللوحة، والجدولة خلص دورها
+      if (s.date) {
+        deleteSchedule(scope, dir, s.id);
+        return this.finish(scope, dir, s, last);
+      }
       const cleaned = await this.clean(scope, s.id);
       if (cleaned) this.finish(scope, dir, s, { ...last, cleaned });
     } catch (err) {
@@ -136,10 +168,7 @@ export class TaskScheduler {
       if (!s) continue;
       const info = s.info();
       if (info.status !== "idle" && info.status !== "error") return id;
-      if (info.workspace.mode !== "worktree" || info.workspace.state === "merged") continue;
-      // تعذّر الفحص: نعتبره ينتظر، عشان ما نتجاهل شغل موجود
-      const count = await unmergedCount(info.workspace).catch(() => 1);
-      if (count > 0) return id;
+      if (await hasUnmerged(s)) return id;
     }
     return undefined;
   }

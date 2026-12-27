@@ -143,7 +143,7 @@ const FilesFold = ({ fold, children }: { fold: boolean; children: React.ReactNod
   fold ? <details className="turn-summary-list"><summary>{tx("الملفات المتغيّرة", "Changed files")}</summary>{children}</details> : <>{children}</>;
 
 /**
- * بطاقة «ملخص الدور»: ماذا تغيّر فعلاً (من الـ diff) وماذا قال الوكيل في الأخير. مكانها لوحة «البيئة»؛
+ * بطاقة «ملخص الردود»: ماذا تغيّر فعلاً (من الـ diff) وماذا قال الوكيل في الأخير. مكانها لوحة «البيئة»؛
  * والجوال وتصميم SeeWork ما فيهم هذي اللوحة، فتبقى تحت الدور. note = سطر توضيح جنب العنوان
  */
 export function TurnSummaryCard({ summary, cwd, docked, note }: { summary: TurnSummary; cwd: string; /** قسم في لوحة «البيئة» */ docked?: boolean; note?: string }) {
@@ -153,9 +153,9 @@ export function TurnSummaryCard({ summary, cwd, docked, note }: { summary: TurnS
   const line = summaryLine(summary);
   const facts = <span className="muted">{tx(line, line.charAt(0).toUpperCase() + line.slice(1))}</span>;
   return (
-    <section className={docked ? "turn-summary docked" : "turn-summary"} aria-label={tx("ملخص الدور", "Turn summary")}>
+    <section className={docked ? "turn-summary docked" : "turn-summary"} aria-label={tx("ملخص الردود", "Replies summary")}>
       <div className="turn-summary-head">
-        <strong>{tx("ملخص الدور", "Turn summary")}</strong>
+        <strong>{tx("ملخص الردود", "Replies summary")}</strong>
         {note && <span className="turn-summary-note">{note}</span>}
         {!docked && facts}
         {summary.files.length > 0 && <DiffStats {...total} />}
@@ -164,7 +164,7 @@ export function TurnSummaryCard({ summary, cwd, docked, note }: { summary: TurnS
         {docked && facts}
         {summary.headline && (
           <p className="turn-summary-said">
-            <span className="muted">{tx("قال الوكيل: ", "The agent said: ")}</span>
+            <span className="muted">{tx("رد الوكيل: ", "Agent's reply: ")}</span>
             {/* نص الوكيل باتجاهه هو (إنجليزي داخل واجهة عربية أو العكس) */}
             <bdi dir="auto">{summary.headline}</bdi>
           </p>

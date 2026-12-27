@@ -56,7 +56,7 @@ import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { SeeworkMobileShell } from "./seework/MobileShell";
-import { HOME_PAGE, SeeworkBare, SeeworkShell, engineNotices, pendingNotices, updateNotice, type SwPage } from "./seework/Shell";
+import { bridge, HOME_PAGE, SeeworkBare, SeeworkShell, engineNotices, pendingNotices, updateNotice, type SwPage } from "./seework/Shell";
 import { ONBOARDED_KEY, SwOnboarding } from "./seework/Onboarding";
 import { SwActivity } from "./seework/ActivityPage";
 import { SwPagePending } from "./seework/Pages";
@@ -94,7 +94,7 @@ import "./seework/chat.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { preferredEngine } from "./enginePicker";
 import { pickEngine, type AutoPick } from "./pickEngine";
-import { AutoEngineNote } from "./AutoEngine";
+import { AutoEngineReset } from "./AutoEngine";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 
 import { BrowserPanel, useBrowserView } from "./BrowserPanel";
@@ -288,9 +288,6 @@ export function App() {
       startedAt.current = 0;
       const newest = Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id;
       setActiveId(newest);
-      const pick = startingPick.current;
-      startingPick.current = null;
-      if (pick) setAutoPicks((m) => ({ ...m, [newest]: pick }));
       const pending = firstPrompt.current;
       if (pending) {
         // برسالة أولى: ننتقل للمحادثة بعد تأكيد الخادم (dispatchStart). «وصول كامل» يمر بنافذة التأكيد المعتادة على الجلسة الجديدة
@@ -344,9 +341,6 @@ export function App() {
   /** «اختر المحرّك تلقائياً» (مطفّي من البداية): اختيار من نتائج المحرّكات في نوع هذي المهمة؛ null = مطفّي */
   const autoPick = (text: string | null, usual: Engine = quickEngine()): AutoPick | null =>
     server.preferences?.autoEngine ? pickEngine(server.monthStats, text ? taskKind(text) : null, readyEngines, usual) : null;
-  /** سبب الاختيار التلقائي للجلسة اللي تبدأ الحين، وبعدها لكل جلسة بدأت به (ينعرض تحت مربع الكتابة) */
-  const startingPick = useRef<AutoPick | null>(null);
-  const [autoPicks, setAutoPicks] = useState<Record<string, AutoPick>>({});
 
   /** محادثة سريعة: تبدأ فوراً بلا مشروع ولا نافذة بدء (الخادم ينشئ لها مجلداً مؤقتاً) */
   const startQuickChat = (chosen?: Engine) => {
@@ -356,7 +350,6 @@ export function App() {
     const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
     // المحرّك المعتاد هو اللي يختاره المستخدم، مو الاختيار التلقائي
     if (!pick) rememberEngine(engine);
-    startingPick.current = pick;
     startedAt.current = Date.now();
     send({ type: "start-session", cwd: "", scratch: true, engine, approvalMode: defaultApprovalMode(engine), ...startEffort(engine), ...(withModel ? { model: lastModel(engine) } : {}) });
   };
@@ -419,7 +412,6 @@ export function App() {
     }
     setDirectStart(null);
     if (!directStart.pick) rememberEngine(engine);
-    startingPick.current = directStart.pick ?? null;
     if (withModel && directStart.model) rememberModel(directStart.model, engine);
     // نافذة الثقة حسب قدرة المحرّك (محرّك بدون قرار ثقة ما تطلع له)
     const trustKind = engineCaps(engine).trust;
@@ -548,6 +540,7 @@ export function App() {
     return onPushOpen(open);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // في SeeWork الإعدادات صفحة: أي طلب فتحها (زر، أمر /settings، openSettings) يروح لها
+  useEffect(() => bridge()?.onOpenTasks?.(() => goPage("tasks")), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => onOpenTasksRequest(() => goPage("tasks")), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!settingsOpen || !seework) return;
@@ -608,7 +601,6 @@ export function App() {
         const pick = opts?.attempt ? null : autoPick(`${task.title}\n${task.detail ?? ""}`, usual);
         const engine = pick?.engine ?? usual;
         if (!engineReady(engine)) return;
-        if (!opts?.background) startingPick.current = pick;
         const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
         if (!opts?.background) startedAt.current = Date.now();
         send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(engine), ...startEffort(engine), task: taskStart(task, !!opts?.attempt), ...(withModel ? { model: lastModel(engine) } : {}) });
@@ -686,8 +678,8 @@ export function App() {
         {...(plan !== undefined ? { planMode: plan, onTogglePlan: () => setProjPlan((v) => !v) } : {})}
         onPickApprovalMode={setProjMode}
       />
-      {server.preferences?.autoEngine && (
-        <AutoEngineNote pick={auto} onAuto={() => {
+      {server.preferences?.autoEngine && !auto && (
+        <AutoEngineReset onAuto={() => {
           setProjEngine(null);
           setProjModel(null);
         }} />
@@ -764,7 +756,6 @@ export function App() {
           branch={active.workspace?.branch ?? (folderInfo?.git && projectKey(folderInfo.path) === projectKey(projectDir(active)) ? (folderInfo.branch === null ? "HEAD" : folderInfo.branch) : undefined)}
           onSelectSession={setActiveId}
           draft={drafts[active.id]}
-          autoPick={autoPicks[active.id]}
           onDraftChange={(change) => setDrafts((current) => ({
             ...current,
             [active.id]: change(current[active.id] ?? { text: "", files: [], sending: false }),
@@ -793,7 +784,6 @@ export function App() {
             const engine = pick?.engine ?? active.engine;
             if (!engineReady(engine)) return;
             const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
-            startingPick.current = pick;
             startedAt.current = Date.now();
             send({ type: "start-session", cwd: projectDir(active), engine, approvalMode: defaultApprovalMode(engine), ...startEffort(engine), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
           }}
@@ -1052,7 +1042,8 @@ export function App() {
                 connected={connected}
                 modelsOf={(e) => modelsFor(e, modelsByEngine)}
                 onRecheck={() => send({ type: "check-engines" })}
-                onAddAgent={() => openSettings("set-acp")}
+                acpAgents={server.acpAgents ?? null}
+                send={send}
                 openFor={agentOpen}
                 onOpen={setAgentOpen}
                 accountOf={(e) =>
@@ -1504,12 +1495,11 @@ export function SessionView(props: {
   onSelectSession: (id: string) => void;
   draft?: ComposerDraft;
   /** المحرّك اختاره SeeWork لهذي الجلسة: نعرض السبب لين ثاني رسالة أو تغيير المحرّك */
-  autoPick?: AutoPick | undefined;
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
   onPickEngine: (e: Engine) => void;
   /** كل الجلسات (نافذة /usage تجمع منها المشروع) */
   sessions: SessionInfo[];
-  /** أوامر المحرّك وسكلزه لهذي الجلسة (undefined = ما انجابت) */
+  /** أوامر المحرّك وSkills حقته لهذي الجلسة (undefined = ما انجابت) */
   commands?: EngineCommand[];
   fetchCommands: (sessionId: string) => Promise<EngineCommand[]>;
   /** صفحة الاستهلاك (/usage) */
@@ -1932,7 +1922,6 @@ export function SessionView(props: {
               onTogglePlan={session.pendingPlan ? undefined : () => send({ type: "set-plan-mode", sessionId: session.id, enabled: !session.planMode })}
               onPickApprovalMode={props.onSetApprovalMode}
             />
-            {props.autoPick?.engine === session.engine && feed.filter((i) => i.kind === "user").length < 2 && <AutoEngineNote pick={props.autoPick} onAuto={() => {}} />}
           </footer>
           {showTerminal && (
               <TerminalPanel sessionId={session.id} send={send} disabled={terminalBlock} onClose={() => setShowTerminal(false)} {...(props.seework ? { seework: true } : {})} />

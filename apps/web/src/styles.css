@@ -47,6 +47,8 @@
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--surface); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 24px; }
 button, input, textarea { font: inherit; color: inherit; }
+/* قائمة الاختيارات المنسدلة يرسمها النظام: بدون لون صريح تطلع بيضا فوق الوضع الداكن */
+select option, select optgroup { background-color: var(--raised); color: var(--ink); }
 code, pre, .mono { font-family: var(--mono); }
 h1, h2, h3, p { margin: 0; }
 a { color: var(--seework); }
@@ -660,7 +662,7 @@ html:lang(en) .path-end { text-align: left; }
 .modal-head h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin-inline-end: auto; }
 /* النموذج يلف الجسم والأزرار: لازم ينكمش معها عشان الجسم يتمرّر والأزرار تبقى ظاهرة */
 .modal > form { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
-.modal-body { display: flex; flex-direction: column; gap: 20px; padding: 24px; overflow-y: auto; min-height: 0; }
+.modal-body { display: flex; flex-direction: column; gap: 18px; padding: 24px; overflow-y: auto; min-height: 0; }
 .modal-foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 16px 24px; border-top: 1px solid var(--line); background: var(--surface); flex: none; }
 .modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .picked { margin-inline-end: auto; font-family: var(--mono); font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; direction: rtl; text-align: left; }
@@ -795,13 +797,24 @@ html:lang(en) .path-end { text-align: left; }
 .usage-bar .usage-refresh { inline-size: 38px; block-size: 38px; }
 :root[data-skin] .usage-page .modal-head .icon-btn.icon-btn, :root .usage-page .modal-head .icon-btn { border: 0; background: none; }
 .model-paid { display: block; color: var(--amber, #b7791f); font-size: 12px; }
-.agent-settings .modal-body { display: flex; flex-direction: column; gap: 18px; }
-.agent-settings .field { display: flex; flex-direction: column; gap: 6px; margin: 0; }
-:root[data-skin] .agent-settings select { inline-size: 100%; min-block-size: 40px; border: 1px solid var(--line); border-radius: 10px; }
+/* ترتيب كل النوافذ: الاسم فوق حقله، والحقول بعرض النافذة وارتفاع واحد، وكل اختيار سطر بإطار */
+.modal-body .field { gap: 6px; margin: 0; }
+.modal-body :is(.field, .stack, .pr-review-field) > :is(span, legend):first-child, .modal-body .review-choices > legend { padding: 0; font-size: 14px; line-height: 22px; font-weight: 600; color: var(--ink); }
+.modal-body fieldset > legend { margin-block-end: 8px; }
+:root[data-skin] .modal-body :is(select, .input:not(textarea), input:is([type="text"], [type="search"], [type="url"], [type="number"], [type="password"], [type="time"], [type="date"])) { min-block-size: 40px; padding-inline: 12px; border: 1px solid var(--line); border-radius: 10px; }
+:root[data-skin] .modal-body :is(.field, .stack) > :is(select, .input) { inline-size: 100%; }
+:root[data-skin] .modal-body textarea { border: 1px solid var(--line); border-radius: 10px; }
+.modal-body :is(.check-row:not(:has(select)), label:not([class]):has(> :is([type="radio"], [type="checkbox"]))) { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.modal-body :is(.check-row, label:not([class])):has(> :checked) { border-color: var(--seework); }
+.modal-body :is(.check-row, label:not([class])) > :is([type="radio"], [type="checkbox"]) { margin: 0; flex: none; accent-color: var(--seework); }
 .agent-modes { border: 0; padding: 0; }
-.agent-modes legend { padding: 0; margin-block-end: 8px; }
 .agent-mode { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .agent-mode:has(:checked) { border-color: var(--seework); }
+.add-agent .agent-mode { cursor: default; }
+/* النافذة نفسها إطار النموذج */
+.add-agent .acp-agent-form { padding: 0; border: 0; background: none; }
+.add-agent .acp-agent-form .stack { gap: 6px; }
+.agent-mode .grow { flex: 1; }
 .agent-mode input { margin: 0; accent-color: var(--seework); }
 .agent-mode span { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; }
 .agent-mode strong { font-size: 14px; font-weight: 600; }
@@ -846,7 +859,7 @@ html:lang(en) .path-end { text-align: left; }
 /* عمود لكل محاولة؛ على الشاشة الضيقة تنرص تحت بعض */
 .attempt-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 768px) { .attempt-grid { grid-template-columns: repeat(var(--attempts), minmax(220px, 1fr)); } }
-.memory-dialog .modal-body { gap: 14px; }
+.memory-dialog .modal-body { gap: 18px; }
 .memory-dialog p { margin: 0; }
 .memory-dialog textarea, .memory-search { width: 100%; box-sizing: border-box; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }
 .memory-dialog select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; }
@@ -912,9 +925,7 @@ html:lang(en) .path-end { text-align: left; }
 .export-dialog p { margin: 0; }
 .export-preview { max-height: min(48vh, 460px); overflow: auto; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
 .export-preview p { margin: 0 0 8px; }
-.review-choices { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: grid; gap: 8px; margin: 0; }
-.review-choices legend { padding: 0 6px; font-size: 13px; color: var(--muted); }
-.review-choices label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.review-choices { min-inline-size: 0; margin: 0; padding: 0; border: 0; display: grid; gap: 6px; }
 
 /* لوحة مهام المشروع */
 .task-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -1087,7 +1098,6 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 /* النموذج يتقلّص مع النافذة: المحتوى يتمرّر والأزرار تبقى ظاهرة */
 .pr-dialog > form { display: flex; flex-direction: column; min-height: 0; }
 .pr-dialog .modal-body > * { flex: none; }
-.pr-dialog .modal-body { display: flex; flex-direction: column; gap: 12px; }
 .pr-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
 .pr-facts dt { color: var(--muted); }
 .pr-facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -1120,8 +1130,8 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .pr-ok svg { color: var(--success, var(--seework)); }
 .pr-bad svg { color: var(--danger); }
 .pr-failures { flex-basis: 100%; margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
-.pr-review-field { display: grid; gap: 4px; margin-block: 10px; }
-.pr-review-field input, .pr-review-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.pr-review-field { display: grid; gap: 6px; }
+.pr-review-field input, .pr-review-field textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
 .pr-review-field textarea { resize: vertical; }
 .mcp-steps { margin: 0 0 10px; padding-inline-start: 20px; display: grid; gap: 6px; list-style: decimal; }
 .pr-review-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 8px; }

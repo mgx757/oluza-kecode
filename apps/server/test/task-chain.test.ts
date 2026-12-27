@@ -204,6 +204,30 @@ describe("البدء التلقائي عبر الخادم", () => {
     expect(sessions()).toHaveLength(4);
   }, 40_000);
 
+  it("المهمة اللي خلصت وما فيها شي يندمج تنتقل لـ «مكتملة»، واللي تسأل أو فيها تعديلات تبقى", async () => {
+    const { first } = await start();
+    const settle = () => new Promise((r) => setTimeout(r, 2500));
+    adapters[1]!.host.onText("Which one do you want?");
+    adapters[1]!.host.onTurnDone({ isError: false });
+    await settle();
+    expect(tasks()[0]!.doneAt).toBeUndefined();
+
+    writeFileSync(path.join(first.cwd, "a.txt"), "2\n");
+    send({ type: "prompt", sessionId: first.id, text: "the first" });
+    await waitFor(() => adapters[1]!.sent.length === 2);
+    adapters[1]!.host.onText("Done.");
+    adapters[1]!.host.onTurnDone({ isError: false });
+    await settle();
+    expect(tasks()[0]!.doneAt).toBeUndefined();
+
+    writeFileSync(path.join(first.cwd, "a.txt"), "1\n");
+    send({ type: "prompt", sessionId: first.id, text: "undo it" });
+    await waitFor(() => adapters[1]!.sent.length === 3);
+    adapters[1]!.host.onText("Reverted.");
+    adapters[1]!.host.onTurnDone({ isError: false });
+    await waitFor(() => !!tasks()[0]!.doneAt);
+  }, 40_000);
+
   it("إيقاف المستخدم ما يعتبر نجاح ولا فشل، والربط بعد ما خلصت يبدأ على طول", async () => {
     const { anchor, a, b, c, first } = await start();
     send({ type: "link-task", sessionId: anchor, id: c, after: after(a, { when: "failed" }) });

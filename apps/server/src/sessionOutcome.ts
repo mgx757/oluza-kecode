@@ -1,6 +1,14 @@
 import type { HistoryEvent } from "@seework/shared";
 import { clip, redactSecrets } from "./log.js";
 import type { Session } from "./session.js";
+import { unmergedCount } from "./workspace.js";
+
+/** نسخة الجلسة فيها تعديلات ما اندمجت. تعذّر الفحص = فيه، عشان ما نتجاهل شغل موجود */
+export async function hasUnmerged(s: Session): Promise<boolean> {
+  const { workspace } = s.info();
+  if (workspace.mode !== "worktree" || workspace.state === "merged") return false;
+  return (await unmergedCount(workspace).catch(() => 1)) > 0;
+}
 
 /** فيه شغل يمشي أو ينتظر المستخدم: الجلسة ما خلصت بعد */
 export const sessionActive = (s: Session) =>
@@ -37,6 +45,9 @@ export function sessionOutcome(s: Session): "passed" | "failed" | null {
   const checks = checksFailure(events);
   return checks === "unknown" ? null : Array.isArray(checks) ? "failed" : "passed";
 }
+
+/** آخر رد سؤال للمستخدم: الشغل ينتظر جوابه */
+export const endsWithQuestion = (s: Session): boolean => /[?؟][\s*_)"»]*$/.test(last(lastRun(s), "assistant-text", (e) => !e.sub)?.text ?? "");
 
 /** وش طلع من رسالة: آخر رد، وسبب الفشل لو فشلت. بدون أسرار */
 export function runText(s: Session, events: HistoryEvent[]): string {

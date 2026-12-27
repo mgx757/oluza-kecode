@@ -15,6 +15,8 @@ import { remoteStore } from "./remoteStore";
 import { pushStore } from "./pushClient";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
+import { showNotification } from "./alerts";
+import { openTasks } from "./settingsNav";
 import { AuthFailures, Liveness, backoffDelay, isAuthFailure, type ConnectionState } from "./reconnect";
 import { SeqTracker } from "./seq";
 import { installDevConnectionTools } from "./devConnection";
@@ -138,7 +140,7 @@ type FeedItemBase =
   | { kind: "checkpoint"; key: string; id: string; action: "saved" | "restored"; label?: string; files?: number }
   /** الوكيل يقترح ملاحظة للذاكرة (أداة memory_propose): pending لين يقرر المستخدم */
   /** مهام أو مهمة مجدولة أضافها الوكيل بطلبك في المحادثة */
-  | { kind: "tasks-added"; key: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "engine" | "approvalMode"> }
+  | { kind: "tasks-added"; key: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "date" | "remind" | "engine" | "approvalMode"> }
   | { kind: "memory-proposal"; key: string; id: string; memoryKind: MemoryProposalKind; text: string; reason?: string; state: "pending" | "accepted" | "dismissed" }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
@@ -397,6 +399,7 @@ export function reducer(state: State, action: Action): State {
     case "tasks":
     case "schedules":
     case "app-control":
+    case "reminder":
     case "judge":
     case "pr-draft":
     case "pr-result":
@@ -488,7 +491,7 @@ export function useServer() {
   const [prDrafts, setPrDrafts] = useState<Record<string, PrDraft>>({});
   const [prResults, setPrResults] = useState<Record<string, PrResult>>({});
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
-  /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
+  /** أوامر المحرّك وSkills حقته لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
   /** آخر تقرير /usage لكل جلسة */
   const [usage, setUsage] = useState<Record<string, UsageReport>>({});
@@ -839,6 +842,11 @@ export function useServer() {
           return setPrResults((m) => ({ ...m, [event.sessionId]: { ...result, at: Date.now() } }));
         }
         if (event.type === "app-control") return emitAppControl(event.action);
+        if (event.type === "reminder") {
+          // تطبيق سطح المكتب عرضه إشعار ويندوز، والجوال يوصله من الخادم
+          if (!event.native && !isRemoteMode()) showNotification(event.title, event.detail ?? tx("تذكير", "Reminder"), `seework-reminder-${event.id}`, openTasks, false);
+          return;
+        }
         if (event.type === "schedules") {
           return setSchedules((m) => ({ ...m, [event.scope]: { dir: event.dir, schedules: event.schedules, ...(event.error ? { error: event.error } : {}) } }));
         }

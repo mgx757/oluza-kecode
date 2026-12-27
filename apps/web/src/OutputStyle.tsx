@@ -32,7 +32,6 @@ export function OutputStyleSection(props: { preferences?: Preferences | null; co
           <div><button type="button" className="btn" disabled={off || text === saved} onClick={() => props.send({ type: "set-preference", key: "outputStyleText", value: text })}>{tx("احفظ الأسلوب", "Save style")}</button></div>
         </div>
       )}
-      <p className="muted small-text">{tx("ينطبق على كل المحرّكات في المحادثات الجديدة. يغيّر طريقة الكتابة لك بس، مو الكود ولا الفحوص.", "Applies to every engine in new chats. It changes only how it writes to you, not the code or the checks.")}</p>
     </section>
   );
 }

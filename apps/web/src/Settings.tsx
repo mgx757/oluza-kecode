@@ -270,14 +270,14 @@ export function TrustSection(props: { list: { entries: TrustEntry[]; error?: str
     if (connected) send({ type: "list-trust" });
   }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps
   const entries = props.list?.entries ?? [];
+  // بدون مجلدات ما فيه شي ينعرض
+  if (props.list && !entries.length && !props.list.error) return null;
   return (
     <section aria-labelledby="set-trust" className="field">
-      <h3 id="set-trust">{tx("المجلدات الموثوقة", "Trusted folders")}</h3>
+      <h3 id="set-trust" className="sr-only">{tx("المجلدات الموثوقة", "Trusted folders")}</h3>
       {props.list?.error && <p className="form-error">{props.list.error}</p>}
       {!props.list ? (
         <p className="muted small-text">{tx("جاري التحميل…", "Loading…")}</p>
-      ) : !entries.length ? (
-        <p className="muted small-text">{tx("ما فيه مجلدات بعد", "No folders yet")}</p>
       ) : (
         <ul className="trust-entries">
           {entries.map((e) => (
@@ -427,17 +427,17 @@ export function SettingsDialog(props: {
   );
 }
 
-/** نسخ سكلز المستخدم ووكلائه وأوامره وCLAUDE.md من Claude Code لمجلد Claude الخاص بـ SeeWork (باتجاه واحد) */
+/** نسخ Skills المستخدم ووكلائه وأوامره وCLAUDE.md من Claude Code لمجلد Claude الخاص بـ SeeWork (باتجاه واحد) */
 export function ClaudeExtrasSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
   const p = props.preferences;
   return (
     <section aria-labelledby="set-claude-extras" className="field">
-      <h3 id="set-claude-extras">{tx("سكلز Claude ووكلاؤه", "Claude skills and agents")}</h3>
+      <h3 id="set-claude-extras">{tx("Skills Claude ووكلاؤه", "Claude skills and agents")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={p?.shareClaudeExtras ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "shareClaudeExtras", value: e.target.checked })} />
-        {tx("استخدم سكلزي ووكلائي وأوامري وCLAUDE.md من مجلد ~/.claude", "Use my skills, agents, commands and CLAUDE.md from ~/.claude")}
+        {tx("استخدم الـ Skills ووكلائي وأوامري وCLAUDE.md من مجلد \u2066~/.claude\u2069", "Use my skills, agents, commands and CLAUDE.md from ~/.claude")}
       </label>
-      <p className="muted small-text">{tx("SeeWork ينسخها عند كل تشغيل لـ Claude وما يعدّل الأصل، واللي تحذفه من الأصل ينحذف من النسخة. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات ما تنتقل.", "SeeWork copies them each time Claude starts and never changes the originals. What you delete there is removed from the copy. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
+      <p className="muted small-text">{tx("يقوم SeeWork بنسخها عند كل تشغيل لـ Claude ولا يعدّل الأصل. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات لا تنتقل.", "SeeWork copies them each time Claude starts and never changes the originals. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
     </section>
   );
 }
@@ -452,17 +452,14 @@ export function AgentProjectsSection(props: { preferences?: Preferences | null; 
         <input type="checkbox" checked={p?.agentListsProjects ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentListsProjects", value: e.target.checked })} />
         {tx("الوكيل يقدر يشوف قائمة مشاريعك ومهامها (قراءة بس)", "The agent can see the list of your projects and their tasks (read-only)")}
       </label>
-      <p className="muted small-text">{tx("لما يستخدمها، توصل أسماء المشاريع ومساراتها وعناوين مهامها للمحرّك اللي تكلمه. نص محادثاتك ما ينرسل معها.", "When it uses the list, project names, folder paths and task titles go to the engine you are chatting with. What was said in your chats is not included.")}</p>
       <label className="check-row">
         <input type="checkbox" checked={p?.agentApp ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentApp", value: e.target.checked })} />
         {tx("الوكيل يقدر يدير التطبيق لما تطلب منه: المهام والمواعيد والمشاريع والمحادثات", "The agent can manage the app when you ask: tasks, schedules, projects and chats")}
       </label>
-      <p className="muted small-text">{tx("الحذف يطلع لك فيه بطاقة موافقة دايماً، حتى في الوصول الكامل. وما يقدر يغيّر الصلاحيات أو المفاتيح أو تسجيل الدخول. ينطبق من تشغيل المحرّك الجاي.", "Deleting always asks you with a card, even with full access. It can't change permissions, keys or sign-ins. Applies from the next engine start.")}</p>
       <label className="check-row">
         <input type="checkbox" checked={p?.agentChats ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentChats", value: e.target.checked })} />
         {tx("الوكيل يقدر يقرأ محادثات نفس المشروع ويراسل وكلاءها", "The agent can read other chats of the same project and message their agents")}
       </label>
-      <p className="muted small-text">{tx("آخر الرسائل في المحادثة الثانية توصل للمحرّك اللي تكلمه، بدون سؤال. إرسال رسالة لها يحتاج موافقتك، إلا في الوصول الكامل. ينطبق من تشغيل المحرّك الجاي.", "The latest messages of the other chat go to the engine you are chatting with, without asking. Sending a message there needs your approval, except in full access. Applies the next time the engine starts.")}</p>
     </section>
   );
 }
@@ -487,7 +484,6 @@ export function AutoCompactSection(props: { preferences?: Preferences | null; co
           {choices.map((n) => <option key={n} value={n}>{n}%</option>)}
         </select>
       </label>
-      <p className="muted small-text">{tx("الوكيل يلخّص المحادثة ويكمل من الملخّص، ويطلع لك سطر في المحادثة. رسائلك تبقى مكانها، بس الوكيل ممكن ينسى تفاصيل قديمة. لو طفّيته، المحرّك نفسه ممكن يضغط لما يمتلي السياق.", "The agent summarizes the chat and continues from the summary, and a line appears in the chat. Your messages stay, but the agent may forget older details. If you turn this off, the engine itself may still compact when the context is full.")}</p>
     </section>
   );
 }
@@ -502,7 +498,6 @@ export function LargeReadsSection(props: { preferences?: Preferences | null; con
         <input type="checkbox" checked={p?.warnLargeReads ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "warnLargeReads", value: e.target.checked })} />
         {tx("نبّهني لما الوكيل يقرأ ملفاً أكبر من 50KB كامل، واطلب منه يقرأ الجزء اللي يحتاجه", "Tell me when the agent reads a whole file larger than 50 KB, and ask it to read only the part it needs")}
       </label>
-      <p className="muted small-text">{tx("محتوى الملف ينرسل للمحرّك مع كل خطوة بعد قراءته، فالملفات الكبيرة تستهلك من اشتراكك بسرعة. الطلب من الوكيل يطبّق من تشغيل المحرّك الجاي.", "A file's content is sent to the engine with every step after it is read, so large files use up your plan quickly. The request to the agent applies the next time the engine starts.")}</p>
     </section>
   );
 }

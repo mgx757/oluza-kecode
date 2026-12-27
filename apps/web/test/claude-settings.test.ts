@@ -28,7 +28,7 @@ describe("دخول Claude المستقل", () => {
     expect(hintFor({ engine: "codex", state: "needs-login", loginCommand: "codex login" })?.command).toBe("codex login");
   });
 
-  it("خيار نسخ السكلز يتبع الإعداد، ومعطّل بدون اتصال", () => {
+  it("خيار نسخ الـ Skills يتبع الإعداد، ومعطّل بدون اتصال", () => {
     const html = (shareClaudeExtras: boolean, connected = true) =>
       tagWith(renderToStaticMarkup(createElement(ClaudeExtrasSection, { preferences: { ...DEFAULT_PREFERENCES, shareClaudeExtras }, connected, send: () => true })), 'type="checkbox"');
     expect(html(true)).toContain("checked");

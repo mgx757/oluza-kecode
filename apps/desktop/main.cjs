@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell, Tray } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, Notification, protocol, session, shell, Tray } = require("electron");
 const { readFile } = require("node:fs/promises");
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
@@ -8,6 +8,7 @@ const { installPermissionHandlers } = require("./permissions.cjs");
 const { createBackground, startedHidden } = require("./background.cjs");
 const { createUpdater } = require("./updater.cjs");
 const { openVoiceTyping } = require("./voice.cjs");
+const { APP_ID, createReminders } = require("./reminders.cjs");
 const { useExistingData, legacySchemes, moveInterfaceSettings, dropOldLoginItem } = require("./legacy.cjs");
 const { createDesktopLog, createRecovery, trackRun, watchErrors, watchHelpers } = require("./crash.cjs");
 
@@ -19,6 +20,8 @@ let background;
 /** المطلوب للنافذة: مخفية (بدأ مع ويندوز أو انقفلت للخلفية). نتبع النية، مو isVisible: قبل ready-to-show النافذة مو ظاهرة بعد */
 let windowHidden = false;
 const ORIGIN = "seework://app";
+// نفس معرّف اختصار المثبّت: بدونه إشعارات ويندوز تطلع باسم وأيقونة Electron
+if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 useExistingData(app);
 /** سجل الانهيار (crash.cjs)؛ يتصل بسجل SeeWork أول ما تتحمّل حزمة الخادم */
 const log = createDesktopLog();
@@ -153,7 +156,13 @@ async function start() {
     isQuitting: () => stopping,
   });
   // الوصول البعيد (مطفّي افتراضياً) يقدّم نفس الواجهة المغلّفة للجوال عبر HTTPS
-  backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "seework://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
+  const onReminder = createReminders({
+    Notification,
+    iconPath: path.join(__dirname, "icon.ico"),
+    log,
+    onOpen: () => void showWindow().then(() => window.webContents.send("seework:open-tasks")).catch((err) => log.write("error", "تعذّر فتح النافذة من التذكير", { err })),
+  });
+  backend = await startServer({ onReminder, port: 0, host: "127.0.0.1", desktopOrigin: "seework://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
   await moveInterfaceSettings({ app, BrowserWindow, protocol, session, scheme: "seework", log });
   serveFrontend(backend.port);
   installPermissionHandlers(session.defaultSession);

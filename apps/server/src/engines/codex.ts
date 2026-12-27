@@ -200,7 +200,7 @@ export class CodexAdapter implements EngineAdapter {
   private fileChanges = new Map<string, FileUpdateChange[]>();
   /** طلبات موافقة معلّقة عند المستخدم؛ نلغيها لو codex حلّها بنفسه أو ماتت العملية */
   private approvals = new Map<RequestId, { controller: AbortController; cancel?: () => void }>();
-  /** سكلز Codex (الاسم ← مساره) من skills/list؛ يحوّل /الاسم في الرسالة لعنصر skill بدل نص */
+  /** Skills Codex (الاسم ← مساره) من skills/list؛ يحوّل /الاسم في الرسالة لعنصر skill بدل نص */
   private skills = new Map<string, string>();
   /** طلبنا thread/compact/start: الدور اللي يبدأه Codex لحاله (مو من turn/start) نعتبره دورنا */
   private compacting = false;
@@ -361,7 +361,7 @@ export class CodexAdapter implements EngineAdapter {
     return this.ready;
   }
 
-  /** /compact وسكلز Codex (skills/list)؛ فشل الجلب يرجّع الأمر الثابت بس */
+  /** /compact وSkills Codex (skills/list)؛ فشل الجلب يرجّع الأمر الثابت بس */
   async commands(): Promise<EngineCommand[]> {
     const out: EngineCommand[] = [CodexAdapter.COMPACT];
     if (!(await this.awaitReady()) || !this.rpc) return out;
@@ -382,7 +382,7 @@ export class CodexAdapter implements EngineAdapter {
         }
       }
     } catch (err) {
-      this.log.warn("تعذّر جلب سكلز Codex", { err });
+      this.log.warn("تعذّر جلب Skills Codex", { err });
     }
     return out;
   }

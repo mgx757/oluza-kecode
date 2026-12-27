@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Engine, EngineStats } from "@seework/shared";
-import { autoPickText } from "../src/AutoEngine";
 import { pickEngine } from "../src/pickEngine";
 
 const row = (engine: Engine, extra: Partial<EngineStats>): EngineStats => ({ engine, ok: 0, failed: 0, blocked: 0, stopped: 0, checks: 0, checksPassed: 0, merged: 0, ...extra });
@@ -37,14 +36,5 @@ describe("اختيار المحرّك من نتائجه", () => {
 
   it("محرّك مو جاهز ما ينختار", () => {
     expect(pickEngine({ engines }, null, ["claude-code"], "claude-code")).toEqual({ engine: "claude-code", why: "few" });
-  });
-
-  it("السبب بجملة وحدة بلغة الواجهة", () => {
-    const text = (lang: "ar" | "en") => {
-      vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
-      return autoPickText({ engine: "codex", why: "checks", kind: "fix", n: 9, of: 10 });
-    };
-    expect(text("en")).toBe("Auto: Codex. Its checks passed first time in 9 of 10 for fixes.");
-    expect(text("ar")).toContain("9 من 10 في «إصلاح»");
   });
 });

@@ -376,7 +376,7 @@ export class Connectors {
       }
     } catch (err) {
       if (!(err instanceof OAuthError)) throw err;
-      return void res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("The sign-in for this app ended. Ask the user to connect it again from Customize in SeeWork.");
+      return void res.writeHead(403, { "content-type": "text/plain; charset=utf-8" }).end("The sign-in for this app ended. Ask the user to connect it again from Add-ons in SeeWork.");
     }
     const out: Record<string, string> = {};
     for (const h of ["content-type", "mcp-session-id", "mcp-protocol-version", "cache-control", "retry-after"]) {

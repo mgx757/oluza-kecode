@@ -26,6 +26,24 @@ interface SchedulesFile {
 const schedulesDir = () => path.join(userDataDir(), "schedules");
 const fileFor = (scope: string) => path.join(schedulesDir(), `${scope}.json`);
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** YYYY-MM-DD لليوم المحلي */
+export const localDate = (at: number): string => {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+type Slot = Pick<TaskSchedule, "time" | "days" | "date">;
+
+/** موعد الجدولة اللي لمرة وحدة، أو null لو التاريخ مو صحيح (مثل 2026-02-31) */
+function onceAt(s: Slot): number | null {
+  const [, y, mo, d] = DATE.exec(s.date ?? "") ?? [];
+  const [, h, m] = TIME.exec(s.time) ?? [];
+  if (!y || !h) return null;
+  const at = new Date(Number(y), Number(mo) - 1, Number(d), Number(h), Number(m));
+  return localDate(at.getTime()) === s.date ? at.getTime() : null;
+}
 
 const isSchedule = (x: unknown): x is StoredSchedule => {
   const s = x as StoredSchedule;
@@ -66,7 +84,7 @@ function write(scope: string, dir: string, schedules: StoredSchedule[]) {
 }
 
 /** موعد الجدولة في يوم يبعد offset عن اليوم، أو null لو اليوم مو من أيامها */
-function slotOn(s: Pick<TaskSchedule, "time" | "days">, now: number, offset: number): number | null {
+function slotOn(s: Slot, now: number, offset: number): number | null {
   const [, h, m] = TIME.exec(s.time)!;
   const d = new Date(now);
   // بناء التاريخ من أجزائه (مو جمع 24 ساعة) يحترم التوقيت الصيفي
@@ -75,7 +93,11 @@ function slotOn(s: Pick<TaskSchedule, "time" | "days">, now: number, offset: num
 }
 
 /** آخر موعد وصل وقته */
-export function lastSlot(s: Pick<TaskSchedule, "time" | "days">, now: number): number | null {
+export function lastSlot(s: Slot, now: number): number | null {
+  if (s.date) {
+    const at = onceAt(s);
+    return at !== null && at <= now ? at : null;
+  }
   for (let i = 0; i >= -7; i--) {
     const at = slotOn(s, now, i);
     if (at !== null && at <= now) return at;
@@ -84,7 +106,11 @@ export function lastSlot(s: Pick<TaskSchedule, "time" | "days">, now: number): n
 }
 
 /** الموعد الجاي */
-export function nextSlot(s: Pick<TaskSchedule, "time" | "days">, now: number): number | null {
+export function nextSlot(s: Slot, now: number): number | null {
+  if (s.date) {
+    const at = onceAt(s);
+    return at !== null && at > now ? at : null;
+  }
   for (let i = 0; i <= 7; i++) {
     const at = slotOn(s, now, i);
     if (at !== null && at > now) return at;
@@ -112,9 +138,18 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
   const title = text(i.title, MAX_TASK_TITLE).replace(/\s+/g, " ");
   if (!title) throw new TasksError("عنوان المهمة فاضي.");
   if (typeof i.time !== "string" || !TIME.test(i.time)) throw new TasksError("وقت الجدولة غير صالح.");
-  const days = Array.isArray(i.days) ? [...new Set(i.days)].filter((d): d is number => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6).sort() : [];
-  if (!days.length) throw new TasksError("اختر يوم واحد على الأقل.");
-  const engine = ENGINES.find((e) => e.id === i.engine && e.available)?.id;
+  const date = i.date === undefined ? undefined : String(i.date);
+  if (date !== undefined) {
+    const at = onceAt({ time: i.time, days: [], date });
+    if (at === null) throw new TasksError("اختر يوماً وتاريخاً صالحين.");
+    // الإيقاف المؤقت بعد الموعد مسموح؛ ما يشتغل شي
+    if (at <= now && i.paused !== true) throw new TasksError("هذا الوقت فات. اختر وقتاً جاياً.");
+  }
+  const days = date !== undefined ? [] : Array.isArray(i.days) ? [...new Set(i.days)].filter((d): d is number => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6).sort() : [];
+  if (date === undefined && !days.length) throw new TasksError("اختر يوم واحد على الأقل.");
+  // التذكير ما يشغّل محرّك، فما يوقفه محرّك ناقص
+  const remind = i.remind === true;
+  const engine = ENGINES.find((e) => e.id === i.engine && e.available)?.id ?? (remind ? ENGINES[0]!.id : undefined);
   if (!engine) throw new TasksError("المحرّك غير متاح.");
   if (i.approvalMode !== "ask" && i.approvalMode !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
   let model: string | undefined;
@@ -132,12 +167,14 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
     id: old?.id ?? randomUUID(),
     title,
     ...(detail ? { detail } : {}),
+    ...(remind ? { remind: true as const } : {}),
     engine,
     ...(model ? { model } : {}),
     approvalMode: i.approvalMode,
     lang: i.lang === "en" ? "en" : "ar",
     time: i.time,
     days,
+    ...(date !== undefined ? { date } : {}),
     ...(i.catchUp === true ? { catchUp: true as const } : {}),
     ...(i.keep !== undefined ? { keep: i.keep as number } : {}),
     ...(limits && Object.keys(limits).length ? { limits } : {}),

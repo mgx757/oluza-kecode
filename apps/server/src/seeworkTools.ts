@@ -24,7 +24,7 @@ import { callCodeTool, CODE_TOOL_NAMES, codeToolSpecs, hasPackage } from "./seew
 import { listProjects, PROJECT_TOOL_NAME, projectToolSpec } from "./seeworkProjectTools.js";
 import { chatToolSpecs, MESSAGE_CHAT, messageChat, PROJECT_CHATS, projectChats } from "./agentChats.js";
 import { APP_TOOL, appTool, appToolSpec } from "./agentApp.js";
-import { ADD_TASKS, addTasksTool, SCHEDULE_TASK, scheduleTaskTool, taskToolSpecs } from "./seeworkTaskTools.js";
+import { ADD_TASKS, addTasksTool, SCHEDULE_TASK, scheduleTaskTool, SET_REMINDER, setReminderTool, taskToolSpecs } from "./seeworkTaskTools.js";
 import { capturePreview, DEVICES, findBrowser, previewUrlProblem } from "./agentPreview.js";
 import { MAX_STEPS, parseSteps, STEP_ACTIONS, STEP_KEYS, stepText, type PreviewStep } from "./agentPreviewSteps.js";
 import type { Session } from "./session.js";
@@ -39,7 +39,7 @@ import type { Session } from "./session.js";
  * - checkpoint وdiff_since وrestore_checkpoint وrepo_map وfind_symbol (seeworkGitTools.ts): لو مجلد الجلسة مستودع git.
  * - diagnostics وaffected_tests (seeworkCodeTools.ts): أخطاء ملفات محددة واختباراتها بس، لو في المشروع package.json.
  * - memory_read: يقرأ ذاكرة المشروع (قراءة بس). memory_propose: يقترح ملاحظة، تنحفظ بس لو وافق المستخدم من بطاقتها.
- * - add_tasks وschedule_task (seeworkTaskTools.ts): مهام ومواعيد يطلبها المستخدم في المحادثة، وتنضاف في صفحة المهام.
+ * - add_tasks وschedule_task وset_reminder (seeworkTaskTools.ts): مهام ومواعيد يطلبها المستخدم في المحادثة، وتنضاف في صفحة المهام.
  * - list_projects (seeworkProjectTools.ts): مشاريع المستخدم ومهامها المفتوحة (قراءة بس)، لو الإعداد مفعّل.
  * - seework_app (agentApp.ts): إدارة التطبيق نفسه (مهام، مواعيد، مشاريع، محادثات، صفحات)، لو الإعداد مفعّل.
  * - project_chats وmessage_chat (agentChats.ts): محادثات المشروع الثانية ومراسلة وكلائها ببطاقة، لو الإعداد مفعّل.
@@ -303,6 +303,8 @@ export async function callSeeWorkTool(s: Session, name: string, args: unknown, s
         return addTasksTool(s, obj(args));
       case SCHEDULE_TASK:
         return scheduleTaskTool(s, obj(args));
+      case SET_REMINDER:
+        return setReminderTool(s, obj(args));
       case "update_plan":
         return updatePlan(s, obj(args));
       case "proc_start":

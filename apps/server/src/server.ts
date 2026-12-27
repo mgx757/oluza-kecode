@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PushNotifier } from "./remote/push.js";
-import { APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@seework/shared";
+import { type Reminder, APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@seework/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -70,6 +70,8 @@ type ClaudeAuthCommand = Extract<ClientCommand, { type: "set-claude-auth" | "sav
 export interface ServerOptions {
   port: number;
   host: string;
+  /** يعرض التذكير إشعار نظام (تطبيق سطح المكتب)؛ بدونه تعرضه الواجهة */
+  onReminder?: (r: Reminder) => void;
   /** فاحص المحرّكات؛ يُستبدل في الاختبارات حتى لا تشتغل أدوات حقيقية */
   checkEngines?: () => Promise<EngineStatus[]>;
   /** كل كم نمر على المهام المجدولة (للاختبارات) */
@@ -168,6 +170,7 @@ export async function startServer({
   host,
   handlerSpy,
   scheduleTickMs,
+  onReminder,
   checkEngines = realCheckEngines,
   checkCustomEngine = realCheckCustomEngine,
   recheckEngine = checkEngines === realCheckEngines ? realRecheckEngine : undefined,
@@ -444,7 +447,16 @@ export async function startServer({
   log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
 
   const prWatch = new PrWatcher({ sessions, gh, onOutcome: (s, outcome) => push.prChecks(s, outcome) });
-  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id) };
+  const remind = (r: Reminder) => {
+    try {
+      onReminder?.(r);
+    } catch (err) {
+      log.error("تعذّر عرض التذكير", { err });
+    }
+    push.reminder(r);
+    broadcast({ type: "reminder", ...r, native: !!onReminder });
+  };
+  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id) };
   outcomes = new TaskOutcomes(ctx);
   const scheduler = new TaskScheduler(ctx);
 
@@ -1040,7 +1052,7 @@ export async function startServer({
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
       clearInterval(adoptTimer);
-      outcomes.stop();
+      const checked = outcomes.stop();
       engineWatch.stop();
       connectors.stop();
       voice.stop();
@@ -1052,7 +1064,7 @@ export async function startServer({
       offPreferences();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll(), browsers.closeAll(), remote.stop()));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), browsers.closeAll(), remote.stop()));
       sessions.clear();
       clones.cancelAll();
       for (const [ws, c] of clients) {
