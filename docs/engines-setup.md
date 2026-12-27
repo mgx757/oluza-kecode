@@ -23,6 +23,8 @@
 | Gemini | `npm install -g @google/gemini-cli` | شغّل `gemini` مرة وسجّل دخولك | — |
 | Grok Build | `irm https://x.ai/cli/install.ps1 \| iex` | `grok login` | — |
 | Antigravity | `irm https://antigravity.google/cli/install.ps1 \| iex` | `agy acp --login` | — |
+| Copilot | `npm install -g @github/copilot` | `copilot login` | — |
+| Kiro | `irm 'https://cli.kiro.dev/install.ps1' \| iex` | `kiro-cli login` | — |
 
 أوامر `npm` تحتاج Node.js 22 أو أحدث. بعد التثبيت اليدوي اضغط «إعادة الفحص» في SeeWork، ولو ما تعرّف على الأداة أعد تشغيله.
 
@@ -33,6 +35,8 @@
 - **OpenCode:** يشتغل بإعدادات خاصة بـ SeeWork، فإضافاتك وخوادم MCP حقتك في OpenCode ما تشتغل داخله.
 - **Cursor:** الأمر اسمه `cursor-agent`. لو Grok مثبّت، أمر `agent` ممكن يكون حق Grok.
 - **Antigravity:** المثبّت يحطه في `%LOCALAPPDATA%\agy\bin`، وأحياناً ما يضيفه للـ PATH. أضفه وأعد تشغيل SeeWork.
+- **Copilot:** يحتاج اشتراك GitHub Copilot. لو عندك متغير `GH_TOKEN` أو `GITHUB_TOKEN`، يستخدمه قبل حسابك المسجّل. ولو ما سجّلت دخول، ممكن يستخدم حساب GitHub CLI (`gh`).
+- **Kiro:** أداته على ويندوز تحتاج ويندوز 11. ويعتبر مجلد المشروع موثوقاً، فملفات `.kiro` فيه (خوادم MCP وhooks) تشتغل بدون موافقتك، وSeeWork ينبّهك لو لقاها.
 
 ## وكيل ثاني يدعم ACP
 

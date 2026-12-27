@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { ToolkitItem, ToolkitKind, ToolkitScope } from "@seework/shared";
 import { sharedClaudeDir } from "./claudeConfig.js";
+import { codexDir } from "./codexDir.js";
 import { redactSecrets } from "./log.js";
 import { listMcp } from "./mcpServers.js";
 import { readMcpJson } from "./projectTrust.js";
@@ -17,7 +18,7 @@ const MAX_JSON_BYTES = 20 * 1024 * 1024;
 const MAX_DESCRIPTION = 300;
 const MAX_DEPTH = 4;
 
-export const codexDir = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+export { codexDir };
 
 function entries(dir: string) {
   try {

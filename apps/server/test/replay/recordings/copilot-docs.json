@@ -1,0 +1,152 @@
+{
+  "engine": "copilot",
+  "source": "طريقة التشغيل من توثيق Copilot CLI ACP، وأسماء الأوضاع متوقعة لأن التوثيق ما يذكرها. مو تسجيل حقيقي",
+  "prompts": [
+    "hello"
+  ],
+  "approve": false,
+  "expect": [
+    "ask tool: Shell echo hi > b.txt | {{CWD}}",
+    "text: I did not run it.",
+    "turn done"
+  ],
+  "wire": [
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "method": "initialize"
+      }
+    },
+    {
+      "agent": {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": 1,
+          "agentCapabilities": {
+            "loadSession": true
+          },
+          "authMethods": []
+        }
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "session/new"
+      }
+    },
+    {
+      "agent": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "sessionId": "s1",
+          "modes": {
+            "currentModeId": "https://agentclientprotocol.com/protocol/session-modes#autopilot",
+            "availableModes": [
+              {
+                "id": "https://agentclientprotocol.com/protocol/session-modes#plan",
+                "name": "Plan"
+              },
+              {
+                "id": "https://agentclientprotocol.com/protocol/session-modes#agent",
+                "name": "Agent"
+              },
+              {
+                "id": "https://agentclientprotocol.com/protocol/session-modes#autopilot",
+                "name": "Autopilot"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "session/set_mode"
+      }
+    },
+    {
+      "agent": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {}
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "session/prompt"
+      }
+    },
+    {
+      "agent": {
+        "jsonrpc": "2.0",
+        "id": 50,
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "s1",
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "Create file",
+            "kind": "execute",
+            "status": "pending",
+            "rawInput": {
+              "command": "echo hi > b.txt"
+            }
+          },
+          "options": [
+            {
+              "optionId": "allow_once",
+              "name": "Allow once",
+              "kind": "allow_once"
+            },
+            {
+              "optionId": "reject_once",
+              "name": "Deny",
+              "kind": "reject_once"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client": {
+        "jsonrpc": "2.0",
+        "id": 50,
+        "result": {}
+      }
+    },
+    {
+      "agent": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "s1",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {
+              "type": "text",
+              "text": "I did not run it."
+            }
+          }
+        }
+      }
+    },
+    {
+      "agent": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "stopReason": "end_turn"
+        }
+      }
+    }
+  ]
+}

@@ -1,10 +1,7 @@
 import { stat } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
 import { classifyEngineError, type Engine, type EngineErrorKind } from "@seework/shared";
-import { claudeConfigDir } from "./claudeConfig.js";
+import { engineProvider } from "./engines/providers.js";
 import { scope } from "./log.js";
-import { codexDir } from "./toolkit.js";
 
 /**
  * مراقبة المحرّكات: تعرف إن المحرّك تعطّل قبل ما المستخدم يكتشفها من رسالة ما انردّ عليها.
@@ -16,16 +13,9 @@ import { codexDir } from "./toolkit.js";
  */
 const log = scope("check");
 
-const home = (...p: string[]) => path.join(os.homedir(), ...p);
-const SIGN_IN_FILES: Partial<Record<Engine, () => string>> = {
-  "claude-code": () => path.join(claudeConfigDir(), ".credentials.json"),
-  codex: () => path.join(codexDir(), "auth.json"),
-  gemini: () => home(".gemini", "oauth_creds.json"),
-};
-
 /** بصمة ملف الدخول (وقته وحجمه)؛ "none" = ما فيه ملف، وundefined = ما نعرف مكانه لهذا المحرّك */
 export async function signInStamp(engine: Engine): Promise<string | undefined> {
-  const file = SIGN_IN_FILES[engine]?.();
+  const file = engineProvider(engine)?.signInFile?.();
   if (!file) return undefined;
   try {
     const s = await stat(file);

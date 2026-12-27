@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_DIFF_BYTES, blobReader, describeChanges, diffTrees, locateRepo, takeSnapshot } from "../src/snapshot.js";
 import { SessionStore } from "../src/store.js";
 import { aggregateTurns, readTurnLogs } from "../src/usage.js";
+import { removeLater } from "./removeLater.js";
 
 const spawned = vi.hoisted(() => [] as string[][]);
 vi.mock("node:child_process", async (original) => {
@@ -23,10 +24,10 @@ beforeEach(() => {
   prevData = process.env.SEEWORK_DATA_DIR;
   process.env.SEEWORK_DATA_DIR = path.join(root, "data");
 });
-afterEach(() => {
+afterEach(async () => {
   if (prevData === undefined) delete process.env.SEEWORK_DATA_DIR;
   else process.env.SEEWORK_DATA_DIR = prevData;
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await removeLater(root);
 });
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.autocrlf=false", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

@@ -1,5 +1,5 @@
 import type { ClaudeAuthInfo, Engine, EngineErrorKind, EngineStatus, GitStatus, ServerEvent } from "@seework/shared";
-import { ENGINES } from "@seework/shared";
+import { engineCaps, ENGINES } from "@seework/shared";
 import { NO_KEY_MESSAGE, type ClaudeAuth } from "./claudeAuth.js";
 import type { CustomAcpAgents } from "./engines/acp-custom.js";
 import { gitProblem } from "./engines/check.js";
@@ -25,6 +25,13 @@ export function applyClaudeAuth(statuses: EngineStatus[], auth: Pick<ClaudeAuth,
     if (mode === "claudeLogin") return { ...s, auth: mode };
     return keySaved ? { engine: s.engine, state: "ready", auth: mode } : { engine: s.engine, state: "needs-api-key", auth: mode, message: NEEDS_KEY_MESSAGE };
   });
+}
+
+/** Claude بطريقة المفتاح: المفتاح ما يروح إلا لـ api.anthropic.com. إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما يبدأ */
+export async function requireSafeEndpoint(auth: Pick<ClaudeAuth, "endpointProblem">, engine: Engine, dir: string): Promise<void> {
+  if (engine !== "claude-code") return;
+  const problem = await auth.endpointProblem(dir);
+  if (problem) throw markEngineFailure(new Error(problem));
 }
 
 /** يطلع في بطاقة المحرّك والتنبيه لما ينلغى دخوله وهو يقول «متصل» */
@@ -80,7 +87,7 @@ export class EngineChecks {
   readonly noteFailure = (engine: Engine, kind: EngineErrorKind | undefined) => {
     if (!kind) return;
     // OpenCode: الخطأ غالباً عن مفتاح نموذج واحد، والنماذج المجانية تبقى تشتغل. Claude بمفتاح API: المفتاح من الإعدادات
-    if (kind === "invalid_credentials" && engine === "opencode") return;
+    if (kind === "invalid_credentials" && engineCaps(engine).subscriptionKey) return;
     if (isSignInError(kind)) return engine === "claude-code" && this.deps.auth.info().mode !== "claudeLogin" ? undefined : this.markNeedsLogin(engine, SIGNED_OUT_MESSAGE);
     if (kind === "missing_dependency" || kind === "unsupported_version" || kind === "startup_failed" || kind === "engine_stopped") return void this.recheckOne(engine);
     if (kind !== "quota_limit" && kind !== "rate_limit" && kind !== "connection_failed" && kind !== "provider_unavailable") return;

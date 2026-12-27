@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
 import { checkEngines as checkEnginesWith, realRunner, runWithTimeout, type RunResult, type Runner } from "../src/engines/check.js";
 import { acpProbe, type AcpProbe } from "../src/engines/acp-probe.js";
+import { PROVIDERS } from "../src/engines/providers.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "../src/engines/versions.js";
 
 // فحص دخول وكلاء ACP الافتراضي يشغّل الوكيل الحقيقي المثبّت على الجهاز؛ هنا دايماً «مسجّل» إلا لو الاختبار مرّر فحصاً ثانياً.
@@ -25,7 +26,7 @@ const find = (list: Awaited<ReturnType<typeof checkEngines>>, engine: string) =>
 describe("checkEngines", () => {
   it("غير مثبّت: كل المحرّكات not-installed مع أوامر التثبيت", async () => {
     const r = await checkEngines(fake({}), "win32");
-    expect(r.map((s) => s.state)).toEqual(Array(7).fill("not-installed"));
+    expect(r.map((s) => s.state)).toEqual(PROVIDERS.map(() => "not-installed"));
     expect(find(r, "claude-code").installCommand).toContain("install.ps1");
     expect(find(r, "cursor").installCommand).toContain("win32=true");
     expect(find(r, "opencode").installCommand).toBe(`npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`);

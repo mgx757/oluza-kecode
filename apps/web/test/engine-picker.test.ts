@@ -19,7 +19,7 @@ describe("منتقي المحرّك والنموذج", () => {
     expect(entries.slice(0, 2).map((x) => [x.id, x.selectable])).toEqual([["codex", true], ["grok", true]]);
     const claude = entries.find((x) => x.id === "claude-code")!;
     expect(claude).toMatchObject({ ready: false, selectable: false, status: { state: "needs-login" } });
-    expect(entries.map((x) => x.id)).toEqual(expect.arrayContaining(["claude-code", "codex", "opencode", "cursor", "gemini", "grok", "antigravity"]));
+    expect(entries.map((x) => x.id)).toEqual(expect.arrayContaining(["claude-code", "codex", "opencode", "cursor", "gemini", "grok", "antigravity", "copilot", "kiro"]));
     // قبل ما يرجع الفحص: الكل يظهر بدون حالة، والحالي بس ينختار
     expect(pickerEntries(null, "claude-code").filter((x) => x.selectable).map((x) => x.id)).toEqual(["claude-code"]);
   });

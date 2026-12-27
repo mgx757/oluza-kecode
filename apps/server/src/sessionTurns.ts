@@ -13,6 +13,7 @@ import {
 import { agentMessage } from "./agentChats.js";
 import type { SavedAttachment } from "./engines/types.js";
 import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";
+import { engineProvider } from "./engines/providers.js";
 import { noteCheckFiles } from "./checkGuard.js";
 import { cancelDelegation } from "./delegation.js";
 import { trackTaskKind } from "./engineStats.js";
@@ -33,10 +34,13 @@ export async function send(s: Session, text: string, attachments: Attachment[] =
   return s.track(() => s.submit(text, attachments));
 }
 
+/** المحرّك في التخطيط ما يقرأ المرفقات بنفسه، فنحفظ نصها معها */
+const needsPlanText = (s: Session) => s.planning && engineProvider(s.engine)?.planTextFiles === true;
+
 /** أول رسالة في جلسة حزمها تتثبّت الحين: تنتظر في القائمة وتنرسل بعد التثبيت (installPackages) */
 export async function sendAfterPackages(s: Session, text: string, attachments: Attachment[] = []) {
   if (!s.installProc) return s.send(text, attachments);
-  const saved = await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
+  const saved = await saveAttachments(s.uploadsDir, attachments, () => needsPlanText(s));
   s.requeue(text, saved, false);
   // التثبيت ممكن خلص وإحنا نحفظ المرفقات
   s.drainQueue();
@@ -59,7 +63,7 @@ export async function steer(s: Session, text: string, attachments: Attachment[] 
   if (blocked) throw new Error(blocked);
   const revision = s.interruptRevision;
   const result = await s.track(async (): Promise<"steered" | "queued"> => {
-    const saved = await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
+    const saved = await saveAttachments(s.uploadsDir, attachments, () => needsPlanText(s));
     if (s.closed) throw new Error("انتهت الجلسة.");
     const steer = s.adapter.steer;
     let delivered = false;
@@ -90,7 +94,7 @@ export async function queueWithFiles(s: Session, text: string, attachments: Atta
   const blocked = s.unusable ?? s.adapter.rejectInput?.(text, attachments.length) ?? null;
   if (blocked) throw new Error(blocked);
   await s.track(async () => {
-    const saved = await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
+    const saved = await saveAttachments(s.uploadsDir, attachments, () => needsPlanText(s));
     if (s.closed) throw new Error("انتهت الجلسة.");
     s.queueAdd(text.trim() || "شوف الملفات المرفقة.", s.model, undefined, saved);
   });
@@ -128,7 +132,7 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
   s.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: preSaved?.length ?? attachments.length } });
   s.log.content("نص رسالة المستخدم", text);
-  const saved = preSaved ?? await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
+  const saved = preSaved ?? await saveAttachments(s.uploadsDir, attachments, () => needsPlanText(s));
   // نقطة رجوع لملفات المجلد قبل ما يبدأ دور هذي الرسالة (زر «رجّع الملفات» في الواجهة)
   const [checkpoint] = await Promise.all([s.files.takeCheckpoint(), noteCheckFiles(s)]);
   // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات

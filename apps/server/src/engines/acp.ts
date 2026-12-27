@@ -572,12 +572,15 @@ export class AcpAdapter implements EngineAdapter {
         if (this.modes) this.modes = { ...this.modes, currentModeId: mode.modeId };
         this.log.warn("كان الوكيل في وضع يتجاوز الموافقات؛ بدّلته", { data: { modeId: mode.modeId } });
       }
-      const option = safeModeOption(this.config);
-      if (option.needed) {
-        if (!option.configId || !option.value) return this.fail(acpUnsafeMode(this.spec)), false;
-        const res = await agent.request(acp.methods.agent.session.setConfigOption, { sessionId, configId: option.configId, value: option.value });
+      // ممكن أكثر من خيار (الوضع ومفتاح «Allow all»)؛ كل تبديل يرجع الخيارات من جديد، والحد يمنع الدوران
+      for (let i = 0; i < 5; i++) {
+        const option = safeModeOption(this.config);
+        if (!option.needed) break;
+        const { configId, value } = option;
+        if (!configId || value === undefined) return this.fail(acpUnsafeMode(this.spec)), false;
+        const res = await agent.request(acp.methods.agent.session.setConfigOption, typeof value === "boolean" ? { sessionId, configId, type: "boolean", value } : { sessionId, configId, value });
         this.config = res.configOptions ?? this.config;
-        this.log.warn("كان خيار وضع الوكيل يتجاوز الموافقات؛ بدّلته", { data: { value: option.value } });
+        this.log.warn("كان خيار وضع الوكيل يتجاوز الموافقات؛ بدّلته", { data: { configId, value } });
       }
       if (gen !== this.generation) return false;
       // نتأكد إن التبديل تم فعلاً

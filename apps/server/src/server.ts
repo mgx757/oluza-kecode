@@ -18,7 +18,8 @@ import { acpAgent } from "./engines/acp-agents.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { deleteOpenCodeKey, openCodeKey, saveOpenCodeKey } from "./openCodeKey.js";
-import { ClaudeAuth, claudeLoginEnv } from "./claudeAuth.js";
+import { ClaudeAuth } from "./claudeAuth.js";
+import { engineProvider, SIGN_IN_ENGINES } from "./engines/providers.js";
 import { Connectors } from "./connectors.js";
 import { Voice } from "./voice.js";
 import { setConnectedApps } from "./mcpServers.js";
@@ -27,9 +28,9 @@ import { claudeAccount as readClaudeAccount, claudeLogout, EngineLogin, type Spa
 import { createNativePicker, type NativePicker } from "./nativeFolder.js";
 import { CloneManager, GIT_MISSING, type CloneEvent } from "./clone.js";
 import { clip, getLogger, scope } from "./log.js";
-import { prepareProjectLaunch, readTrust, trustRoot } from "./projectTrust.js";
+import { trustOptions } from "./projectTrust.js";
 import { runGh, type GhRunner } from "./pr.js";
-import { isEngineFailure, markEngineFailure, Session, type SessionOptions } from "./session.js";
+import { isEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore, type SessionMeta } from "./store.js";
 import { adoptCliRuns } from "./cliRuns.js";
 import { taskFinished, TaskOutcomes } from "./taskChain.js";
@@ -45,7 +46,7 @@ import { PrWatcher } from "./prWatch.js";
 import { UpdateChecker } from "./updates.js";
 import { PreferencesStore } from "./preferences.js";
 import { outputStylePrompt } from "./outputStyle.js";
-import { EngineChecks } from "./serverEngineChecks.js";
+import { EngineChecks, requireSafeEndpoint } from "./serverEngineChecks.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleProjectCommand, isProjectCommand } from "./serverProject.js";
 import { handleSessionCommand, handleStartSession, removeSession } from "./serverSession.js";
@@ -63,7 +64,6 @@ const remoteLog = scope("remote");
 const UI_MAX_MESSAGE = 500;
 const UI_MAX_STACK = 2000;
 
-const LOGIN_ENGINES: LoginEngine[] = ["claude-code", "codex"];
 const CLAUDE_AUTH_COMMANDS = new Set<string>(["set-claude-auth", "save-claude-key", "delete-claude-key", "test-claude-key", "engine-login-start", "engine-login-code", "engine-login-cancel", "claude-logout"] satisfies ClaudeAuthCommand["type"][]);
 type ClaudeAuthCommand = Extract<ClientCommand, { type: "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "engine-login-start" | "engine-login-code" | "engine-login-cancel" | "claude-logout" }>;
 
@@ -264,7 +264,7 @@ export async function startServer({
     },
     outputStyle: () => outputStylePrompt(preferences.get()),
     delegation,
-    ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
+    ...trustOptions(engine),
   });
   /** نسخة تغيّر عدد اللي يشاركها (جلسة انضافت أو انحذفت): نحدّث معلومات الباقين */
   const refreshSharers = (worktreePath: string | undefined) => {
@@ -341,7 +341,7 @@ export async function startServer({
    * يبدأ من تأكيد «تسجيل الدخول» في إدارة المحرّكات بس؛ حالته (فيها رابط الدخول) للكمبيوتر بس (localOnlyEvent)
    */
   const logins = new Map<LoginEngine, EngineLogin>(
-    LOGIN_ENGINES.map((engine) => [engine, new EngineLogin(engine, (login) => broadcast({ type: "engine-login", engine, login }), ...(engineCli ? [engineCli] : []))]),
+    SIGN_IN_ENGINES.map((engine) => [engine, new EngineLogin(engine, (login) => broadcast({ type: "engine-login", engine, login }), ...(engineCli ? [engineCli] : []))]),
   );
   const loginFor = (engine: unknown) => {
     const l = logins.get(engine as LoginEngine);
@@ -389,10 +389,7 @@ export async function startServer({
     prepare: async (engine, cwd) => {
       const info = await engines.checkEngineReady(engine);
       if (!info?.available) throw new Error("المحرّك غير متاح.");
-      if (engine === "claude-code") {
-        const endpoint = await auth.endpointProblem(cwd);
-        if (endpoint) throw markEngineFailure(new Error(endpoint));
-      }
+      await requireSafeEndpoint(auth, engine, cwd);
       return createAdapter(engine);
     },
     prefs: () => {
@@ -893,11 +890,12 @@ export async function startServer({
     if (terminals.setupRunning(engine)) throw new Error("فيه أمر إعداد شغّال لهذا المحرّك؛ انتظره يخلص.");
     const startedAt = new Date().toISOString();
     let terminalId = "";
+    const cliEnv = engineProvider(engine)?.cliEnv;
     const opened = terminals.open(ENGINE_SETUP_SCOPE, os.homedir(), 100, 30, {
       shell: setupShell(command),
       setup: { engine, action, command },
       // «claude auth login» في الطرفية يسجّل في مجلد SeeWork مثل الدخول بدون طرفية
-      ...(engine === "claude-code" && action === "login" ? { env: claudeLoginEnv(process.env) as NodeJS.ProcessEnv } : {}),
+      ...(action === "login" && cliEnv ? { env: cliEnv() } : {}),
       onExit: (code) => {
         setupLog.info("انتهى أمر إعداد المحرّك", { engine, data: { action, startedAt, code } });
         // إيقاف الخادم يقتل الطرفية: ما نفحص وهو يطفي

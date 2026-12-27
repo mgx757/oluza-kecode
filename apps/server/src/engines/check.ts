@@ -2,9 +2,9 @@ import { spawn, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { MIN_GIT_VERSION, type Engine, type EngineSetupAction, type EngineStatus, type GitStatus } from "@seework/shared";
-import { claudeLoginEnv } from "../claudeAuth.js";
 import { scope } from "../log.js";
-import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
+import { engineProvider, PROVIDERS, type EngineProvider } from "./providers.js";
+import { compareVersions } from "./versions.js";
 import { refreshSearchPath } from "../searchPath.js";
 import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
 import { acpProbe, probeAcpLogin, type AcpProbe } from "./acp-probe.js";
@@ -97,17 +97,18 @@ export const runWithTimeout = async (command: string, args: readonly string[], t
     // ملفات .cmd/.bat (مثل shims الـ npm) لا تُشغَّل مباشرة في Node الحديث؛ نمرّرها عبر cmd.exe
     // بوسائط ثابتة تحققنا منها أعلاه، ولا يدخل فيها أي نص من المستخدم
     // حالة دخول Claude = حالة مجلد SeeWork المستقل (اللي تشتغل به الجلسات)، مو ~/.claude
-    const claudeEnv = command === "claude" ? { env: claudeLoginEnv(process.env) as NodeJS.ProcessEnv } : {};
+    const cliEnv = PROVIDERS.find((p) => p.commands.includes(command))?.cliEnv;
+    const ownEnv = cliEnv ? { env: cliEnv() } : {};
     const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(resolved);
     const child = isBatch
       ? spawn(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${resolved}" ${args.join(" ")}`], {
-          ...claudeEnv,
+          ...ownEnv,
           windowsVerbatimArguments: true,
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         })
       : spawn(resolved, [...args], {
-          ...(profile ? { cwd: profile.cwd, env: { ...openCodeEnvironment(), ...profile.env } } : claudeEnv),
+          ...(profile ? { cwd: profile.cwd, env: { ...openCodeEnvironment(), ...profile.env } } : ownEnv),
           windowsHide: true,
           detached: process.platform !== "win32",
           stdio: ["ignore", "pipe", "pipe"],
@@ -143,112 +144,13 @@ export const runWithTimeout = async (command: string, args: readonly string[], t
   });
 };
 
-interface EngineSpec {
-  engine: Engine;
-  /** أسماء الأمر بالترتيب؛ أول واحد مثبّت هو المعتمد */
-  commands: string[];
-  /** يفحص الدخول بأمر الأداة الرسمي؛ يرجع الحالة فقط */
-  login?(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message" | "slow">>;
-  /** وكيل ACP: الدخول يتأكد بجلسة ACP فاضية في مجلد مؤقت (acp-probe.ts)، لأن ما فيه أمر رسمي يفحصه بدون تفاعل */
-  acp?: true;
-  installCommand(platform: NodeJS.Platform): string;
-  loginCommand: string;
-  /** أقل إصدار مدعوم؛ الأقدم منه حالته unsupported (بروتوكول تجريبي يتغير بين الإصدارات) */
-  minVersion?: string;
-  /** أمر التحديث للإصدار الأحدث (يظهر مع unsupported) */
-  updateCommand?: string;
-}
-
-const WIN_INSTALL = (platform: NodeJS.Platform) => platform === "win32";
-
-const SPECS: EngineSpec[] = [
-  {
-    engine: "claude-code",
-    commands: ["claude"],
-    // المصدر: https://code.claude.com/docs/en/cli-reference (claude auth status: exit 0 مسجّل، 1 غير مسجّل)
-    async login(run) {
-      const r = await run(["auth", "status"]);
-      if (r.kind === "timeout") return { state: "error", slow: true, message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
-      if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
-      if (r.code === 0) return { state: "ready" };
-      if (r.code === 1) return { state: "needs-login" };
-      return { state: "unknown", message: `أمر الحالة رجع كوداً غير متوقع (${r.code}).` };
-    },
-    installCommand: (p) => (WIN_INSTALL(p) ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash"),
-    loginCommand: "claude auth login",
-  },
-  {
-    engine: "codex",
-    commands: ["codex"],
-    // المصدر: توثيق Codex CLI: «codex login status» يخرج بكود 0 عند وجود بيانات دخول.
-    // كود الفشل عند عدم الدخول غير موثّق، فأي كود غير صفر نسمّيه «غير معروف» ولا نخمّن
-    async login(run) {
-      const r = await run(["login", "status"]);
-      if (r.kind === "timeout") return { state: "error", slow: true, message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
-      if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
-      if (r.code === 0) return { state: "ready" };
-      return { state: "unknown", message: `التوثيق الرسمي لا يحدد معنى الكود ${r.code}؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً.` };
-    },
-    installCommand: () => "npm install -g @openai/codex",
-    loginCommand: "codex login",
-    minVersion: MIN_CODEX_VERSION,
-    updateCommand: "npm install -g @openai/codex@latest",
-  },
-  {
-    engine: "opencode",
-    commands: ["opencode"],
-    // The isolated engine can use signed-out models or provider keys from its environment.
-    // An OpenCode Console login can bring higher-precedence configuration and tools.
-    installCommand: () => `npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`,
-    loginCommand: "",
-    minVersion: MIN_OPENCODE_VERSION,
-    updateCommand: `npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`,
-  },
-  {
-    engine: "cursor",
-    // cursor-agent أولاً: أمر agent ممكن يكون Grok CLI على نفس الجهاز (نفس الاسم)
-    commands: ["cursor-agent", "agent"],
-    // يشتغل عبر ACP (agent acp). «agent status» كود خروجه وصيغة مخرجاته غير موثّقين، فالدخول يتأكد بجلسة ACP (acp-probe.ts)
-    acp: true,
-    installCommand: (p) => (WIN_INSTALL(p) ? "irm 'https://cursor.com/install?win32=true' | iex" : "curl https://cursor.com/install -fsS | bash"),
-    loginCommand: "cursor-agent login",
-  },
-  {
-    engine: "gemini",
-    commands: ["gemini"],
-    // يشتغل عبر ACP (gemini --acp، https://geminicli.com/docs/cli/acp-mode/). ما فيه أمر رسمي لفحص الدخول بدون تفاعل،
-    // فيتأكد بجلسة ACP مثل Cursor
-    acp: true,
-    installCommand: () => "npm install -g @google/gemini-cli",
-    loginCommand: "gemini",
-  },
-  {
-    engine: "grok",
-    commands: ["grok"],
-    // يشتغل عبر ACP (grok agent stdio، https://docs.x.ai/build/cli/reference). Cursor صار Grok Build (نوفمبر 2026).
-    // مثبّت Grok يضيف أمر agent كمان، فـ Cursor يفضّل cursor-agent. الدخول يتأكد بجلسة ACP
-    acp: true,
-    installCommand: (p) => (WIN_INSTALL(p) ? "irm https://x.ai/cli/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/install.sh | bash"),
-    loginCommand: "grok login",
-  },
-  {
-    engine: "antigravity",
-    commands: ["agy"],
-    // يشتغل عبر ACP (agy acp، https://antigravity.google/docs/cli/acp). مثبّت ويندوز يحطه في %LOCALAPPDATA%\agy\bin
-    // وما يضيفه للـ PATH دايماً: لازم يكون في PATH حق SeeWork. الدخول يتأكد بجلسة ACP
-    acp: true,
-    installCommand: (p) => (WIN_INSTALL(p) ? "irm https://antigravity.google/cli/install.ps1 | iex" : "curl -fsSL https://antigravity.google/cli/install.sh | bash"),
-    loginCommand: "agy acp --login",
-  },
-];
-
 /**
- * أمر التثبيت أو الدخول أو التحديث لمحرّك معروف، من مواصفاته هنا فقط (نفس الأوامر اللي تطلع في حالة الفحص).
+ * أمر التثبيت أو الدخول أو التحديث لمحرّك معروف، من تعريفه (providers.ts) فقط (نفس الأوامر اللي تطلع في حالة الفحص).
  * null = المحرّك مو من المعروفين (الوكلاء المضافين من الإعدادات ما لهم مواصفات هنا) أو ما له أمر لهذا الإجراء.
  * هذا المصدر الوحيد لأمر «تثبيت/تسجيل الدخول/تحديث» من الواجهة: الواجهة ترسل المحرّك والإجراء بس.
  */
 export function setupCommand(engine: string, action: EngineSetupAction, platform: NodeJS.Platform = process.platform): string | null {
-  const spec = SPECS.find((s) => s.engine === engine);
+  const spec = engineProvider(engine);
   if (!spec) return null;
   const command = action === "install" ? spec.installCommand(platform) : action === "login" ? spec.loginCommand : spec.updateCommand;
   return command?.trim() ? command : null;
@@ -259,7 +161,7 @@ function parseVersion(text: string): string | undefined {
   return text.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0];
 }
 
-async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform, probe: AcpProbe): Promise<EngineStatus> {
+async function checkOne(spec: EngineProvider, run: Runner, platform: NodeJS.Platform, probe: AcpProbe): Promise<EngineStatus> {
   const base = {
     engine: spec.engine,
     installCommand: spec.installCommand(platform),
@@ -273,9 +175,8 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
       if (v.kind === "failed") return { ...base, state: "error", message: `تعذّر تشغيل ${command}: ${v.message}` };
       if (v.code !== 0) return { ...base, state: "error", message: `${command} --version رجع الكود ${v.code}.` };
       const version = parseVersion(v.stdout) ?? parseVersion(v.stderr);
-      if (spec.engine === "opencode" && version && version !== MIN_OPENCODE_VERSION) {
-        return { ...base, version, state: "unsupported", installCommand: `npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`,
-          message: `SeeWork يدعم إصدار OpenCode ${MIN_OPENCODE_VERSION} بعد التحقق من سياسة الموافقات.` };
+      if (spec.exactVersion && version && version !== spec.minVersion) {
+        return { ...base, version, state: "unsupported", installCommand: spec.updateCommand ?? base.installCommand, message: spec.exactVersion };
       }
       if (spec.minVersion && (!version || compareVersions(version, spec.minVersion) < 0)) {
         return {
@@ -323,7 +224,7 @@ export async function checkCustomEngine(engine: Engine, platform: NodeJS.Platfor
 /** يعيد فحص محرّك واحد ما رد في وقته، بمهلة أطول؛ null لو ما عاد موجوداً. لا يرمي أبداً */
 export async function recheckEngine(engine: Engine, run: Runner = patientRunner, platform: NodeJS.Platform = process.platform, probe: AcpProbe = acpProbe({ timeoutMs: PATIENT_PROBE_TIMEOUT_MS })): Promise<EngineStatus | null> {
   if (run === patientRunner) await refreshSearchPath(platform);
-  const spec = SPECS.find((s) => s.engine === engine);
+  const spec = engineProvider(engine);
   if (!spec) return checkCustomEngine(engine, platform, probe);
   let status = await checkOne(spec, run, platform, probe);
   if (status.slow) status = { ...status, message: "المحرّك ما رد على الفحص حتى بعد إعادة المحاولة بمهلة أطول. إذا الجهاز مضغوط انتظر شوي، ثم اضغط «إعادة الفحص»." };
@@ -373,7 +274,7 @@ export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Pl
   log.debug("بدأ فحص المحرّكات");
   if (run === realRunner) await refreshSearchPath(platform);
   const custom = allAcpAgents().filter((a) => a.custom);
-  const statuses = await Promise.all([...SPECS.map((s) => checkOne(s, run, platform, probe)), ...custom.map((a) => checkCustom(a, platform, probe))]);
+  const statuses = await Promise.all([...PROVIDERS.map((s) => checkOne(s, run, platform, probe)), ...custom.map((a) => checkCustom(a, platform, probe))]);
   statuses.forEach(logResult);
   return statuses;
 }

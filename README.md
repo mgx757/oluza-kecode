@@ -127,14 +127,20 @@ packages/
 - طلب تعديل بعدة ملفات يظهر كبطاقة وحدة، والموافقة أو الرفض يشمل كل الملفات (Codex يطلبها كوحدة). سبب الرفض يوصل لـ Codex كرسالة منك داخل نفس الدور.
 - التكلفة «ضمن اشتراكك» (Codex باشتراك ChatGPT ما يعطي دولار)، والتوكنات تظهر.
 
-## وكلاء ACP (Grok Build وAntigravity وGemini CLI وCursor)
+## وكلاء ACP (Grok Build وAntigravity وGemini CLI وCursor وCopilot وKiro)
 
-SeeWork يتكلم [Agent Client Protocol](https://agentclientprotocol.com) (ACP v1) بمحوّل واحد (`apps/server/src/engines/acp.ts`) بالمكتبة الرسمية `@agentclientprotocol/sdk`. أي وكيل يدعم ACP ينضاف بسطر في `acp-agents.ts` ومعرّف في `ENGINES` وفحص في `check.ts`، بدون محوّل جديد، أو من الإعدادات بدون تعديل الكود (تحت).
+SeeWork يتكلم [Agent Client Protocol](https://agentclientprotocol.com) (ACP v1) بمحوّل واحد (`apps/server/src/engines/acp.ts`) بالمكتبة الرسمية `@agentclientprotocol/sdk`. أي وكيل يدعم ACP ينضاف بسطر في `engines/providers.ts` وسطر في `ENGINES`، بدون محوّل جديد، أو من الإعدادات بدون تعديل الكود (تحت).
 
 - **Grok Build:** `grok agent stdio` (ثبّته بـ `irm https://x.ai/cli/install.ps1 | iex` في ويندوز، وسجّل دخول بـ `grok login`). Cursor صار Grok Build (نوفمبر 2026).
 - **Cursor CLI:** `cursor-agent acp` (سجّل دخول بـ `cursor-agent login`). نجرّب `cursor-agent` قبل `agent` لأن مثبّت Grok يضيف أمراً اسمه `agent` كمان.
 - **Antigravity CLI:** `agy acp` (ثبّته بـ `irm https://antigravity.google/cli/install.ps1 | iex` وسجّل دخول بـ `agy acp --login`). مثبّت ويندوز يحطه في `%LOCALAPPDATA%\agy\bin` وأحياناً ما يضيفه للـ PATH: أضفه وأعد تشغيل SeeWork.
 - **Gemini CLI:** `gemini --acp` (ثبّته بـ `npm install -g @google/gemini-cli` وسجّل دخول بتشغيل `gemini` مرة).
+- **GitHub Copilot CLI:** `copilot --acp --stdio` (ثبّته بـ `npm install -g @github/copilot` وسجّل دخول بـ `copilot login`). يحتاج اشتراك Copilot، ودعم ACP عندهم معاينة عامة.
+- **Kiro CLI:** `kiro-cli acp` (ثبّته في ويندوز 11 بـ `irm 'https://cli.kiro.dev/install.ps1' | iex` وسجّل دخول بـ `kiro-cli login`).
+
+Copilot وKiro مبنيين على توثيقهم الرسمي، وما انجربوا بحساب حقيقي بعد.
+
+**لما يتحدّث محرّك:** سجّل محادثة قصيرة معه بـ `npx tsx scripts/record-engine.mts <المحرّك> <الإصدار> "<طلب>"` من `apps/server` (تستهلك من اشتراكك). ينحفظ التسجيل في `test/replay/recordings`، و`provider-replay.test.ts` يعيده بدون المحرّك ويكشف أي تغيّر في بروتوكوله. راجع الملف قبل الـ commit.
 
 الفحص يعتبر الوكيل المثبّت «جاهز»؛ لو ما سجّلت دخول يرد الوكيل بـ `auth_required` وتظهر رسالة فيها أمر الدخول.
 

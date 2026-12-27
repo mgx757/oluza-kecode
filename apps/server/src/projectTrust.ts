@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { engineCaps, type Engine } from "@seework/shared";
 import type { McpServerState, ProjectHook, ProjectMcpServer, ProjectTrustInfo, TrustDecision, TrustEngine, TrustEntry } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { claudeConfigDir } from "./claudeConfig.js";
@@ -560,6 +561,14 @@ export function claudeMdExcludes(cwd: string, userConfigDir = claudeConfigDir())
  * يجهّز تشغيل Claude لجلسة: null = بدون إعدادات المشروع (ما فيه قرار، أو «بدون إعدادات المشروع»).
  * notices = أسطر للمستخدم (خادم MCP تغيّر أمره، سكل أكبر من الحد…). originalDir = المجلد اللي اختاره المستخدم.
  */
+/** ما يحتاجه تشغيل المحرّك من قرار الثقة بالمجلد، حسب نوع الثقة في قدراته (EngineCaps.trust) */
+export function trustOptions(engine: Engine): { projectLaunch?: typeof prepareProjectLaunch; projectTrusted?: (dir: string) => boolean } {
+  const kind = engineCaps(engine).trust;
+  if (kind === "claude") return { projectLaunch: prepareProjectLaunch };
+  if (kind === "project") return { projectTrusted: (dir) => readTrust(trustRoot(dir), engine as TrustEngine)?.decision === "trusted" };
+  return {};
+}
+
 export function prepareProjectLaunch(opts: { sessionId: string; cwd: string; originalDir: string; log?: ScopedLogger }): { launch: ProjectLaunch | null; notices: string[] } {
   const slog = opts.log ?? log;
   const rec = readTrust(trustRoot(opts.originalDir));
