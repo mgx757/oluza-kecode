@@ -9,7 +9,8 @@ import { applyPackagesChoice } from "./packages.js";
 import { memoryScope } from "./projectMemory.js";
 import { describeCopy } from "./projects.js";
 import type { ServerCtx } from "./serverContext.js";
-import { markEngineFailure, Session } from "./session.js";
+import { requireSafeEndpoint } from "./serverEngineChecks.js";
+import { Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { meta as savedMeta } from "./sessionState.js";
 import type { SessionMeta } from "./store.js";
@@ -86,10 +87,7 @@ export async function moveSession(ctx: ServerCtx, s: Session, target: unknown): 
       const files = await unmergedCount(old);
       if (files > 0) throw new Error(`في المحادثة تعديلات ما انضمت لمشروعها (${files}). ادمجها أو تراجع عنها أول، وبعدها انقلها.`);
     }
-    if (s.engine === "claude-code") {
-      const endpoint = await ctx.auth.endpointProblem(dir);
-      if (endpoint) throw markEngineFailure(new Error(endpoint));
-    }
+    await requireSafeEndpoint(ctx.auth, s.engine, dir);
     const adapter = ctx.createAdapter(s.engine);
     place = await openIn(ctx, dir);
     const events = s.allEvents().length;

@@ -27,7 +27,8 @@ import { moveSession } from "./sessionMove.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
 import { suggestMergeNotes } from "./mergeNotes.js";
 import { judgeAttempts } from "./judge.js";
-import { markEngineFailure, normalizeModel, Session } from "./session.js";
+import { requireSafeEndpoint } from "./serverEngineChecks.js";
+import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { aggregateTurns, readTurnLogs } from "./usage.js";
 import { MergeConflict, MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
@@ -76,11 +77,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
     const dir = scratchId ? path.join(scratchDir(), scratchId.slice(0, 8)) : path.resolve(cmd.cwd);
     if (scratchId) mkdirSync(dir, { recursive: true });
     if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
-    // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
-    if (engine === "claude-code") {
-      const endpoint = await auth.endpointProblem(dir);
-      if (endpoint) throw markEngineFailure(new Error(endpoint));
-    }
+    await requireSafeEndpoint(auth, engine, dir);
     if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
     // جلسة لمهمة من لوحة المشروع: المهمة لازم تكون موجودة في لوحة هذا المجلد
     const taskScope = board && (!scratch || isGeneral(board)) ? board.scope : null;
@@ -188,10 +185,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       if (cmd.engine === s.engine) return;
       const info = await engines.checkEngineReady(cmd.engine);
       if (!info?.available) throw new Error("المحرّك غير متاح.");
-      if (cmd.engine === "claude-code") {
-        const endpoint = await auth.endpointProblem(s.cwd);
-        if (endpoint) throw markEngineFailure(new Error(endpoint));
-      }
+      await requireSafeEndpoint(auth, cmd.engine, s.cwd);
       return s.switchEngine(cmd.engine, createAdapter(cmd.engine), cmd.model, projectOpts(cmd.engine), cmd.effort);
     }
     case "prompt": {

@@ -6,6 +6,7 @@ import type { ClaudeAccount, EngineLoginState, LoginEngine } from "@seework/shar
 import { claudeLoginEnv } from "./claudeAuth.js";
 import { killTree, resolveCommand } from "./engines/check.js";
 import { codexCommand } from "./engines/codex-rpc.js";
+import { engineProvider } from "./engines/providers.js";
 import { scope } from "./log.js";
 
 /**
@@ -24,12 +25,11 @@ const log = scope("server");
 export const LOGIN_TIMEOUT_MS = 10 * 60_000;
 const STATUS_TIMEOUT_MS = 15_000;
 
-const LABEL: Record<LoginEngine, string> = { "claude-code": "Claude", codex: "Codex" };
-const LOGIN_ARGS: Record<LoginEngine, string[]> = { "claude-code": ["auth", "login", "--claudeai"], codex: ["login"] };
-/** روابط تسجيل الدخول المقبولة لكل محرّك: ما نعرض أي رابط ثاني يطلع في المخرجات */
-const LOGIN_HOSTS: Record<LoginEngine, RegExp> = {
-  "claude-code": /(^|\.)(claude\.com|claude\.ai|anthropic\.com)$/,
-  codex: /(^|\.)(openai\.com|chatgpt\.com)$/,
+/** الاسم وأمر الدخول والمواقع المقبولة لرابطه (ما نعرض أي رابط ثاني يطلع في المخرجات) من تعريف المحرّك */
+const signIn = (engine: LoginEngine) => {
+  const s = engineProvider(engine)?.signIn;
+  if (!s) throw new Error("ما نقدر نسجّل دخول هذا المحرّك من SeeWork.");
+  return s;
 };
 
 /** ملف Claude Code المرفق مع SDK (نفس اللي تشغّله الجلسات)، وإلا claude من PATH */
@@ -72,7 +72,7 @@ export function findLoginUrl(text: string, engine: LoginEngine = "claude-code"):
   for (const m of text.replace(ANSI, " ").matchAll(/https:\/\/[^\s"'<>]+/g)) {
     try {
       const u = new URL(m[0]);
-      if (LOGIN_HOSTS[engine].test(u.hostname)) return u.toString();
+      if (signIn(engine).hosts.test(u.hostname)) return u.toString();
     } catch {
       // رابط غير صالح: نكمل
     }
@@ -129,10 +129,10 @@ export class EngineLogin {
   /** يبدأ تسجيل الدخول (أو يعيد بث الحالة لو شغّال). onDone ينادى بعد نجاحه */
   start(onDone: () => void) {
     if (this.child) return this.onState(this.state);
-    const label = LABEL[this.engine];
+    const { label, args } = signIn(this.engine);
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = this.spawnCli(this.engine, LOGIN_ARGS[this.engine]);
+      child = this.spawnCli(this.engine, args);
     } catch (err) {
       return this.set({ state: "failed", message: (err as Error).message });
     }

@@ -123,7 +123,7 @@ export function classifyEngineError(message: string, code?: string): EngineError
 }
 
 /** المحرّكات المعروفة في الكود */
-export type BuiltinEngine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini" | "grok" | "antigravity";
+export type BuiltinEngine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini" | "grok" | "antigravity" | "copilot" | "kiro";
 /** وكيل ACP أضافه المستخدم من الإعدادات (محفوظ في مجلد بيانات SeeWork)؛ معرّفه يبدأ بـ acp- */
 export type CustomAcpEngine = `acp-${string}`;
 /** المحرّك اللي يشغّل الجلسة */
@@ -228,6 +228,9 @@ export const ENGINES: EngineInfo[] = [
   { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
   // أداة التفويض لوكلاء ACP بعد تحقق مباشر بس (scripts/delegate-live-probe.mts): Antigravity نجح؛ Gemini وGrok ما انفحصوا (يحتاجون دخول على جهاز التحقق)
   { id: "antigravity", label: "Antigravity", toolLabel: "Antigravity CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
+  // ما انفحصوا بحساب حقيقي بعد، فبدون أداة التفويض
+  { id: "copilot", label: "Copilot", toolLabel: "GitHub Copilot CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
+  { id: "kiro", label: "Kiro", toolLabel: "Kiro CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
 ];
 
 /** وصف وكيل ACP مضاف في قائمة المحرّكات: نفس قدرات وكلاء ACP المعروفين */

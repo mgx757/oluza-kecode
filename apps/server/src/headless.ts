@@ -8,7 +8,7 @@ import { checkCustomEngine, checkGit, recheckEngine } from "./engines/check.js";
 import { createAdapter as realCreateAdapter } from "./engines/index.js";
 import { outputStylePrompt } from "./outputStyle.js";
 import { PreferencesStore } from "./preferences.js";
-import { prepareProjectLaunch, readTrust, trustRoot } from "./projectTrust.js";
+import { trustOptions } from "./projectTrust.js";
 import { EngineChecks } from "./serverEngineChecks.js";
 import type { ServerOptions } from "./server.js";
 import { handleStartSession } from "./serverSession.js";
@@ -100,7 +100,7 @@ export async function runHeadless(o: HeadlessOptions, deps: HeadlessDeps = {}): 
           handoffEnabled: () => preferences.get().handoff,
           warnLargeReads: () => preferences.get().warnLargeReads,
           outputStyle: () => outputStylePrompt(preferences.get()),
-          ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
+          ...trustOptions(engine),
         }),
         addSession: (x) => {
           sessions.set(x.id, x);

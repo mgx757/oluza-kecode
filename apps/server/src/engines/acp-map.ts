@@ -173,7 +173,7 @@ export function permissionOutcome(options: acp.PermissionOption[], approved: boo
 }
 
 /** وسائط وضع الجلسة اللي تتجاوز الموافقات (yolo وأخواتها): ما نشتغل فيها أبداً */
-const UNSAFE_MODE = /yolo|bypass|danger|full[\s_-]?access|auto[\s_-]?(approve|accept|edit|run)|accept[\s_-]?edits|never[\s_-]?ask|don'?t[\s_-]?ask|no[\s_-]?confirm/i;
+const UNSAFE_MODE = /yolo|bypass|danger|full[\s_-]?access|auto[\s_-]?(approve|accept|edit|run)|accept[\s_-]?edits|(auto|allow|approve|trust)[\s_-]?(pilot|all)|approve[\s_-]?for[\s_-]?me|never[\s_-]?ask|don'?t[\s_-]?ask|no[\s_-]?confirm/i;
 const SAFE_MODE = /^(default|ask|manual|normal|agent|code|build|supervised)$/i;
 
 export const unsafeMode = (mode: { id: string; name?: string } | undefined): boolean => !!mode && (UNSAFE_MODE.test(mode.id) || UNSAFE_MODE.test(mode.name ?? ""));
@@ -183,12 +183,22 @@ export function safeModeFor(state: acp.SessionModeState | null | undefined): { n
   if (!state) return { needed: false };
   const current = state.availableModes.find((m) => m.id === state.currentModeId) ?? { id: state.currentModeId };
   if (!unsafeMode(current)) return { needed: false };
-  const safe = state.availableModes.find((m) => SAFE_MODE.test(m.id)) ?? state.availableModes.find((m) => !unsafeMode(m));
+  const safe = state.availableModes.find((m) => SAFE_MODE.test(m.id) || (SAFE_MODE.test(m.name) && !unsafeMode(m))) ?? state.availableModes.find((m) => !unsafeMode(m));
   return { needed: true, modeId: safe?.id };
 }
 
-/** خيار الوضع في إعدادات الجلسة (category "mode") بنفس الفحص */
-export function safeModeOption(options: acp.SessionConfigOption[] | null | undefined): { needed: boolean; configId?: string; value?: string } {
+/** مفتاح تشغيل يتجاوز الموافقات (مثل «Allow all» = on)، مو قائمة أوضاع */
+const SWITCH_ON = /^(on|true|yes|enabled?)$/i;
+const SWITCH_OFF = /^(off|false|no|disabled?)$/i;
+
+/** خيارات الجلسة اللي تتجاوز الموافقات: خيار الوضع (category "mode")، أو مفتاح تشغيل اسمه نفسه يتجاوزها. يرجع أول واحد يحتاج تبديل */
+export function safeModeOption(options: acp.SessionConfigOption[] | null | undefined): { needed: boolean; configId?: string; value?: string | boolean } {
+  for (const o of options ?? []) {
+    if (o.category === "mode" || !unsafeMode(o)) continue;
+    if (o.type === "boolean") {
+      if (o.currentValue) return { needed: true, configId: o.id, value: false };
+    } else if (SWITCH_ON.test(o.currentValue)) return { needed: true, configId: o.id, value: flatOptions(o.options).find((v) => SWITCH_OFF.test(v.value))?.value };
+  }
   const opt = (options ?? []).find((o) => o.category === "mode" && o.type === "select") as (acp.SessionConfigOption & { type: "select" } & acp.SessionConfigSelect) | undefined;
   if (!opt) return { needed: false };
   const values = flatOptions(opt.options);
