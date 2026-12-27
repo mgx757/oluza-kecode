@@ -4,6 +4,7 @@ import { IconClose, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { CodeList } from "./CodeList";
 import { PackageList } from "./PackageList";
+import { ProjectSecrets } from "./ProjectSecrets";
 import { SecretList } from "./SecretList";
 import { num } from "./sessionUi";
 import { composerText as tx, serverText } from "./composerLocale";
@@ -303,6 +304,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
           {info?.policy?.broken && <p className="form-error">{tx("ملف السياسة ما ينقرأ، فكل شي يسألك الحين. اكتب القوائم من جديد واحفظ.", "The policy file can't be read, so everything asks you for now. Write the lists again and save.")}</p>}
           {info?.policy?.error && <p className="form-error">{serverText(info.policy.error)}</p>}
         </section>
+        <ProjectSecrets dir={props.dir} info={info} connected={props.connected} send={props.send} />
         {info?.git && (
           <section aria-labelledby="set-packages" className="field">
             <strong id="set-packages">{tx("حزم نسخة الجلسة", "Packages in the session copy")}</strong>

@@ -75,6 +75,7 @@ import { ChatUsage } from "./seework/ChatUsage";
 import { SwSettings } from "./seework/SettingsPage";
 import { onOpenAgentsRequest, onOpenTasksRequest, openAgents, openSettings } from "./settingsNav";
 import { ClaudeSection } from "./Settings";
+import { CodexSection } from "./CodexAccount";
 import { OpenCodeSection } from "./OpenCodeKey";
 import { ariaShortcut, isShortcut, shortcutLabel, useShortcuts } from "./shortcuts";
 import { SwChangesInspector } from "./seework/ChangesInspector";
@@ -317,7 +318,7 @@ export function App() {
     const info = ENGINES.find((e) => e.id === engine);
     if (st?.state === "needs-api-key") {
       setLocalError({ engine, kind: "authentication_required" });
-      setSettingsOpen(true);
+      openAgents(engine);
       return false;
     }
     if (st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported") {
@@ -1048,6 +1049,7 @@ export function App() {
                 onOpen={setAgentOpen}
                 accountOf={(e) =>
                   e === "claude-code" ? <ClaudeSection auth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} connected={connected} send={send} />
+                  : e === "codex" ? <CodexSection state={server.codexAuth} connected={connected} send={send} />
                   : e === "opencode" ? <OpenCodeSection state={server.openCodeKey ?? null} connected={connected} send={send} />
                   : null}
               />

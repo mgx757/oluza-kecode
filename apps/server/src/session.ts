@@ -73,6 +73,7 @@ import * as update from "./sessionUpdate.js";
 import type { BrowserManager } from "./sessionBrowser.js";
 import * as st from "./sessionState.js";
 import { countSettled } from "./sessionUnmerged.js";
+import { secretEnv } from "./projectSecrets.js";
 import * as dlg from "./delegation.js";
 
 export {
@@ -318,7 +319,7 @@ export class Session {
     this.projectTrustedFn = options.projectTrusted;
     this.delegationDeps = options.delegation;
     this.log = scope("session", { sessionId: this.id, engine });
-    this.agentProcs = new AgentProcs({ cwd: () => this.cwd, closed: () => this.closed, log: this.log });
+    this.agentProcs = new AgentProcs({ cwd: () => this.cwd, vars: () => this.secrets("agent"), closed: () => this.closed, log: this.log });
     this.onRelease(() => this.agentProcs.stopAll());
     this.onRelease(() => this.stopToolProcs());
     this.onRelease(async () => {
@@ -839,6 +840,12 @@ export class Session {
   get memory(): { scope: string; dir: string | null } {
     const dir = this.workspace.scratch ? null : this.workspace.originalDir;
     return { scope: this.workspace.scratch ? chatMemoryScope(this.id) : memoryScope(dir), dir };
+  }
+
+  /** أسرار المشروع كمتغيّرات بيئة؛ المحادثة خارج المشاريع ما لها أسرار */
+  secrets(who: "user" | "agent"): Record<string, string> {
+    const { scope, dir } = this.memory;
+    return dir ? secretEnv(scope, who) : {};
   }
 
   /** نص الذاكرة لتعليمات المحرّك عند تشغيله؛ ملخص الجلسة نفسها ما ينضاف (عندها سياقها) */

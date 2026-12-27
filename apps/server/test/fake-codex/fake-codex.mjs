@@ -16,7 +16,7 @@ const cwd = process.cwd();
 
 const log = (entry) => appendFileSync(logFile, JSON.stringify(entry) + "\n");
 // هل وصلنا أي مفتاح API من البيئة؟ (المحوّل لازم يشيلها)
-log({ pid: process.pid, cwd, apiKeyEnv: Object.keys(process.env).filter((k) => /api_key/i.test(k)) });
+log({ pid: process.pid, cwd, memoryLogin: flags.some((f) => f.includes("cli_auth_credentials_store=\"ephemeral\"")), apiKeyEnv: Object.keys(process.env).filter((k) => /api_key/i.test(k)) });
 
 /** نسخة من القالب مع استبدال {{CWD}} بالمجلد الفعلي */
 const tpl = (name) => JSON.parse(JSON.stringify(templates[name]).split("{{CWD}}").join(cwd.replace(/\\/g, "\\\\")).split("{{CODEX_HOME}}").join("C:\\\\codex-home"));
@@ -240,6 +240,7 @@ function respond(id, result) {
   send({ id, result });
 }
 
+let signedInWithKey = false;
 async function onRequest(msg) {
   const { id, method, params } = msg;
   switch (method) {
@@ -248,9 +249,12 @@ async function onRequest(msg) {
       if (has("--old")) r.userAgent = r.userAgent.replace("0.162.1", "0.130.0");
       return respond(id, r);
     }
+    case "account/login/start":
+      signedInWithKey = params.type === "apiKey";
+      return respond(id, { type: "apiKey" });
     case "account/read": {
       if (has("--no-login")) return respond(id, { account: null, requiresOpenaiAuth: true });
-      if (has("--api-key")) return respond(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
+      if (has("--api-key") || signedInWithKey) return respond(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
       return respond(id, tpl("accountRead"));
     }
     case "model/list": {
@@ -270,6 +274,7 @@ async function onRequest(msg) {
           ...(has("--enabled-subagents") ? { multi_agent_v2: true } : {}),
         },
         mcp_servers: { approved: { enabled: true } },
+        ...(has("--other-provider") ? { model_provider: "elsewhere" } : {}),
       } });
     case "mcpServerStatus/list":
       return respond(id, { data: [{ name: "approved", runtimeStatus: has("--active-mcp") ? "connected" : "disabled" }], nextCursor: null });

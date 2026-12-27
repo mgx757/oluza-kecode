@@ -6,11 +6,14 @@ import { fileURLToPath } from "node:url";
 import { DRAFT_BLOCK_PROMPT } from "../src/draftBlock.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent } from "@seework/shared";
-import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE, SANDBOX_SHELL_NOTICE } from "../src/engines/codex.js";
+import { API_KEY_MESSAGE, CodexAdapter, KEY_REDIRECT_MESSAGE, NEEDS_LOGIN_MESSAGE, NO_KEY_MESSAGE, POLICY_MESSAGE, SANDBOX_SHELL_NOTICE } from "../src/engines/codex.js";
 import { networkRetry, RESUME_PROMPT } from "../src/sessionNetwork.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 import { addMemory, memoryScope } from "../src/projectMemory.js";
+import { saveSecret } from "../src/projectSecrets.js";
+import { codexAuthInfo, deleteCodexKey, saveCodexKey, setCodexAuthMode } from "../src/codexAuth.js";
+import { engineProvider } from "../src/engines/providers.js";
 
 // كل الاختبارات على عملية وهمية (fake-codex.mjs) تحاكي codex app-server برسائل مسجّلة من تشغيل حقيقي؛ ما في Codex حقيقي
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-codex", "fake-codex.mjs");
@@ -554,6 +557,78 @@ describe("CodexAdapter: الدخول والإصدار ووضع الأمان", ()
 
   it("غير مسجّل دخول: خطأ عربي فيه الأمر", () => failsWith(["--no-login"], NEEDS_LOGIN_MESSAGE));
   it("مسجّل بمفتاح API: يرفض", () => failsWith(["--api-key"], API_KEY_MESSAGE));
+
+  it("أسرار المشروع: Codex ياخذ المسموح للوكيل بس", async () => {
+    saveSecret(memoryScope(project), project, { name: "SHOP_API_KEY", value: "shop-value", agent: true });
+    saveSecret(memoryScope(project), project, { name: "PRIVATE_API_KEY", value: "private-value" });
+    const t = setup();
+    await t.session.send("scenario:text");
+    await t.idleAfterTurn();
+    expect(t.fake()[0].apiKeyEnv).toEqual(["SHOP_API_KEY"]);
+    expect(Object.keys(t.session.secrets("user"))).toEqual(["PRIVATE_API_KEY", "SHOP_API_KEY"]);
+  });
+
+  describe("مفتاح API من إعدادات SeeWork", () => {
+    const key = "sk-" + "fake".repeat(8);
+    afterEach(() => {
+      setCodexAuthMode("chatgpt");
+      deleteCodexKey();
+    });
+
+    it("يوصل عبر stdin لذاكرة Codex بس: مو في البيئة ولا الأمر ولا السجل", async () => {
+      saveCodexKey(key);
+      setCodexAuthMode("apiKey");
+      const t = setup();
+      await t.session.send("scenario:text");
+      await t.idleAfterTurn();
+      expect(t.requests("account/login/start").map((r) => r.params)).toEqual([{ type: "apiKey", apiKey: key }]);
+      expect(t.fake()[0]).toMatchObject({ apiKeyEnv: [], memoryLogin: true });
+      expect(JSON.stringify(t.fake()[0])).not.toContain(key);
+      expect(JSON.stringify(logRecords())).not.toContain(key);
+      expect(codexAuthInfo()).toEqual({ mode: "apiKey", keySaved: true, keyHint: "fake" });
+    });
+
+    it("بدون مفتاح محفوظ: يوقف قبل ما يشغّل Codex، وحالة المحرّك «يحتاج مفتاح»", async () => {
+      setCodexAuthMode("apiKey");
+      const t = setup();
+      await t.session.send("scenario:text");
+      await waitFor(() => t.status() === "error", "حالة error");
+      expect(t.of("error")[0].message).toContain(NO_KEY_MESSAGE);
+      expect(t.pids()).toEqual([]);
+      expect(await engineProvider("codex")!.login!(async () => { throw new Error("ما ينسأل"); })).toMatchObject({ state: "needs-api-key" });
+    });
+
+    it("إعدادات توجّه الطلبات لمزوّد ثاني: المفتاح ما ينرسل", async () => {
+      saveCodexKey(key);
+      setCodexAuthMode("apiKey");
+      const t = setup({ flags: ["--other-provider"] });
+      await t.session.send("scenario:text");
+      await waitFor(() => t.status() === "error", "حالة error");
+      expect(t.of("error")[0].message).toContain(KEY_REDIRECT_MESSAGE);
+      expect(t.requests("account/login/start")).toEqual([]);
+    });
+
+    it("تغيير الطريقة: الرسالة الجاية تشغّل Codex من جديد وتكمل نفس المحادثة", async () => {
+      const t = setup();
+      await t.session.send("scenario:text");
+      await t.idleAfterTurn();
+      expect(t.requests("account/login/start")).toEqual([]);
+      saveCodexKey(key);
+      setCodexAuthMode("apiKey");
+      t.session.credentialsChanged();
+      await t.session.send("scenario:text");
+      await waitFor(() => t.requests("turn/start").length === 2, "الدور الثاني");
+      expect(t.requests("account/login/start")).toHaveLength(1);
+      expect(t.requests("thread/resume")).toHaveLength(1);
+    });
+
+    it("مفتاح شكله غلط ينرفض بدون ما ينذكر في الرسالة", () => {
+      const bad = "sk-ant with spaces";
+      expect(() => saveCodexKey(bad)).toThrow(/مفتاح OpenAI غير صحيح/);
+      try { saveCodexKey(bad); } catch (e) { expect((e as Error).message).not.toContain(bad); }
+      expect(codexAuthInfo().keySaved).toBe(false);
+    });
+  });
   it("إصدار أقدم من المدعوم: يرفض", () => failsWith(["--old"], "أقل إصدار مدعوم"));
   it("codex ما طبّق وضع الأمان: يوقف", () => failsWith(["--bad-policy"], POLICY_MESSAGE));
   it("Codex refuses an automated approvals reviewer", () => failsWith(["--bad-reviewer"], POLICY_MESSAGE));

@@ -286,7 +286,7 @@ export class OpenCodeAdapter implements EngineAdapter {
         const tools = this.options.planMode ? null : this.options.seeworkTools?.() ?? null;
         this.keyVersion = openCodeKeyVersion();
         this.goKey = openCodeKey();
-        this.startingServer = startServer({ goKey: this.goKey, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv, seework: tools?.stdio?.() ?? null });
+        this.startingServer = startServer({ goKey: this.goKey, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: { ...this.extraEnv, ...this.options.projectEnv?.() }, seework: tools?.stdio?.() ?? null });
         server = await this.startingServer;
       } catch (err) {
         if (gen !== this.generation) return;

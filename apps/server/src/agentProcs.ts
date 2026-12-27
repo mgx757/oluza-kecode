@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { cleanOutput } from "./install.js";
 import { getLogger } from "./log.js";
 import { killProcessTree, trackProcess } from "./procs.js";
+import { withVars } from "./projectSecrets.js";
 import { setupShell, terminalEnv } from "./terminal.js";
 
 /**
@@ -71,7 +72,7 @@ export class AgentProcs {
   private procs = new Map<string, AgentProc>();
   private seq = 0;
 
-  constructor(private readonly opts: { cwd: () => string; closed?: () => boolean; log?: { info(msg: string, ctx?: object): void; warn(msg: string, ctx?: object): void } }) {}
+  constructor(private readonly opts: { cwd: () => string; vars?: () => Record<string, string>; closed?: () => boolean; log?: { info(msg: string, ctx?: object): void; warn(msg: string, ctx?: object): void } }) {}
 
   /** العمليات اللي لسا شغّالة */
   running(): number {
@@ -98,7 +99,7 @@ export class AgentProcs {
     const shell = setupShell(process.platform === "win32" ? `${cmd}\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 } }` : cmd);
     const child = spawn(shell.file, shell.args, {
       cwd: this.opts.cwd(),
-      env: { ...terminalEnv(process.env, getLogger().secretValues()), NO_COLOR: "1", FORCE_COLOR: "0" },
+      env: { ...withVars(terminalEnv(process.env, getLogger().secretValues()), this.opts.vars?.() ?? {}), NO_COLOR: "1", FORCE_COLOR: "0" },
       shell: false,
       windowsHide: true,
       // مجموعة عمليات خاصة على غير ويندوز: الإيقاف يقتل الشجرة كاملة

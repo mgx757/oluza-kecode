@@ -37,6 +37,7 @@ import {
 import { acpMcpServers, seeworkToolCall } from "./acp-mcp.js";
 import type { EngineAdapter, EngineHost, EngineStartOptions, SeeWorkToolSpec, SavedAttachment } from "./types.js";
 import { loadProjectInstructions } from "./instructions.js";
+import { withVars } from "../projectSecrets.js";
 import { partialRead } from "../fileReads.js";
 
 /**
@@ -412,7 +413,7 @@ export class AcpAdapter implements EngineAdapter {
     // stdio كله pipe ومحدد صراحةً، بدون shell. خارج ويندوز: قائد مجموعة حتى نقتل الشجرة كاملة بمعرّفها
     const child = spawn(spec.file, spec.args, {
       cwd: this.options.cwd,
-      env: acpEnvironment(this.spec, { ...process.env, ...this.extraEnv }),
+      env: acpEnvironment(this.spec, withVars({ ...process.env, ...this.extraEnv }, this.options.projectEnv?.() ?? {})),
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       windowsVerbatimArguments: spec.verbatim,

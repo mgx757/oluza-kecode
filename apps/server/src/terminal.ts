@@ -4,6 +4,7 @@ import path from "node:path";
 import { MAX_TERMINALS_PER_SESSION, type Engine, type EngineSetupAction, type ServerEvent } from "@seework/shared";
 import { resolveCommand } from "./engines/check.js";
 import { scope } from "./log.js";
+import { withVars } from "./projectSecrets.js";
 import { killProcessTree, trackProcess } from "./procs.js";
 
 /**
@@ -132,6 +133,8 @@ export interface TerminalOpenExtra {
   setup?: TerminalSetup;
   /** بيئة الخادم بعد تعديلها (دخول Claude في مجلد SeeWork)؛ نفس تنظيف بيئة الطرفيات ينطبق عليها. الافتراضي process.env */
   env?: NodeJS.ProcessEnv;
+  /** متغيّرات تنضاف بعد التنظيف (أسرار المشروع) */
+  vars?: Record<string, string>;
   /** بعد خروج الصدفة (لحالها أو بالقتل)، مرة وحدة */
   onExit?: (code: number | null) => void;
 }
@@ -176,7 +179,7 @@ export class TerminalManager {
     const id = randomUUID();
     let pty: PtyProcess;
     try {
-      pty = this.spawn(shell.file, shell.args, { cwd, env: terminalEnv(extra.env ?? process.env, this.opts.secrets ?? []), cols, rows });
+      pty = this.spawn(shell.file, shell.args, { cwd, env: withVars(terminalEnv(extra.env ?? process.env, this.opts.secrets ?? []), extra.vars ?? {}), cols, rows });
     } catch (err) {
       log.warn("تعذّر فتح الطرفية", { sessionId, err, data: { shell: path.basename(shell.file) } });
       throw new Error(`تعذّر تشغيل الصدفة ${path.basename(shell.file)}: ${(err as Error).message}`);

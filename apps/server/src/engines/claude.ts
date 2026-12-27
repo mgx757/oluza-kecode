@@ -29,6 +29,7 @@ import { z } from "zod";
 import { partialRead } from "../fileReads.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SeeWorkToolProp, SeeWorkTools, McpLaunch, SavedAttachment } from "./types.js";
 import { hookMatchers } from "../projectHooks.js";
+import { withVars } from "../projectSecrets.js";
 import { toSdkServer } from "../projectTrust.js";
 
 export { stderrLevel };
@@ -563,6 +564,8 @@ export class ClaudeAdapter implements EngineAdapter {
       ...(seework?.tools.length ? { seework: seeworkServer(seework) } : {}),
     };
     const keyMode = auth?.mode === "apiKey" && !!auth.key;
+    const vars = this.options.projectEnv?.() ?? {};
+    const env = keyMode && auth?.mode === "apiKey" && auth.key ? claudeKeyEnv(process.env, auth.key) : auth?.mode === "claudeLogin" ? claudeLoginEnv(process.env) : null;
     const settings: Settings = {
       ...(keyMode ? claudeKeySettings() : {}),
       ...(planning ? {
@@ -597,7 +600,7 @@ export class ClaudeAdapter implements EngineAdapter {
         canUseTool: this.canUseTool,
         hooks: { ...projectHooks, PreToolUse: [{ hooks: [this.gateSensitiveReads] }, ...(projectHooks.PreToolUse ?? [])] },
         spawnClaudeCodeProcess: this.spawnClaude,
-        ...(keyMode && auth?.key ? { env: claudeKeyEnv(process.env, auth.key) } : auth?.mode === "claudeLogin" ? { env: claudeLoginEnv(process.env) } : {}),
+        ...(env || Object.keys(vars).length ? { env: withVars(env ?? { ...process.env }, vars) } : {}),
         ...(Object.keys(settings).length ? { settings } : {}),
         // ما نقرأ .claude/settings*.json حق المستودع أبداً: قواعد allow وhooks فيه تتجاوز canUseTool (بطاقة الموافقة).
         // مجلد موثوق: "project" بس مع projectConfigRoot = المجلد النظيف (سكلز ووكلاء وأوامر منقّاة، بدون إعدادات ولا .mcp.json)

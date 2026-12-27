@@ -17,6 +17,7 @@ import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEn
 import { acpAgent } from "./engines/acp-agents.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
+import { codexAuthInfo, deleteCodexKey, saveCodexKey, setCodexAuthMode } from "./codexAuth.js";
 import { deleteOpenCodeKey, openCodeKey, saveOpenCodeKey } from "./openCodeKey.js";
 import { ClaudeAuth } from "./claudeAuth.js";
 import { engineProvider, SIGN_IN_ENGINES } from "./engines/providers.js";
@@ -542,6 +543,7 @@ export async function startServer({
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: authInfo() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "opencode-key", saved: !!openCodeKey() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "codex-auth", info: codexAuthInfo() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "updates", info: updates.info() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "preferences", prefs: preferences.get() } satisfies ServerEvent));
     // قبل حالة المحرّكات: الواجهة تضيفهم لقائمة المحرّكات أولاً
@@ -652,6 +654,23 @@ export async function startServer({
         }
         return;
       }
+      if (cmd.type === "set-codex-auth" || cmd.type === "save-codex-key" || cmd.type === "delete-codex-key") {
+        // المفتاح ما يُكتب في السجل ولا يرجع في أي رد
+        done(true);
+        try {
+          if (cmd.type === "set-codex-auth") setCodexAuthMode(cmd.mode);
+          else if (cmd.type === "save-codex-key") saveCodexKey(cmd.key);
+          else deleteCodexKey();
+          log.info("تغيّر إعداد Codex", { data: { command: cmd.type } });
+          broadcast({ type: "codex-auth", info: codexAuthInfo() });
+          engines.signedIn("codex");
+          void engines.recheckOne("codex");
+          for (const s of sessions.values()) if (s.engine === "codex") s.credentialsChanged();
+        } catch (err) {
+          reply({ type: "codex-auth", info: codexAuthInfo(), error: clip((err as Error).message, 200) });
+        }
+        return;
+      }
       if (cmd.type === "engine-setup") {
         try {
           handlerSpy?.("engine-setup", cmd, origin);
@@ -701,7 +720,7 @@ export async function startServer({
         })().catch((err: unknown) => fail((err as Error).message));
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-codex-auth" | "save-codex-key" | "delete-codex-key" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>;
       // قرار موافقة أو جواب من الصندوق وصل بعد ما انحل الطلب (تبويب ثاني، انتهى الدور، إيقاف): خطأ واضح للطالب بس
       if (msgId && (command.type === "approve" || command.type === "reject" || command.type === "answer")) {
         const s = sessions.get(command.sessionId);
@@ -859,7 +878,7 @@ export async function startServer({
         const blocked = s.terminalBlock;
         if (blocked) throw new Error(blocked);
         // المجلد من الجلسة نفسها: مسار النسخة (worktree) أو المجلد المباشر
-        terminals.open(s.id, s.cwd, cmd.cols, cmd.rows);
+        terminals.open(s.id, s.cwd, cmd.cols, cmd.rows, { vars: s.secrets("user") });
         return;
       }
       case "terminal-input":
@@ -941,7 +960,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-codex-auth" | "save-codex-key" | "delete-codex-key" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
     if (cmd.type === "voice-state") return reply({ type: "voice-state", voice: voice.state() });
     if (cmd.type === "voice-install") return void voice.install();
     if (cmd.type === "voice-install-cancel") return voice.cancel();
