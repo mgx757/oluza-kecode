@@ -28,6 +28,7 @@ const PAGES: Array<{ page: SwPage; icon: MsName; label: () => string }> = [
   { page: "git", icon: "commit", label: () => L.reviewGit },
   { page: "agents", icon: "smart_toy", label: () => L.agents },
   { page: "toolkit", icon: "tune", label: () => L.toolkit },
+  { page: "about", icon: "info", label: () => L.about },
   { page: "activity", icon: "history", label: () => L.activityLog },
 ];
 const PAGES_BOTTOM: Array<{ page: SwPage; icon: MsName; label: () => string }> = [
@@ -45,6 +46,7 @@ const PAGE_TITLE: Partial<Record<SwPage, () => string>> = {
   agents: () => L.agents,
   settings: () => L.settings,
   activity: () => L.activityLog,
+  about: () => L.about,
 };
 
 export function SeeworkMobileShell(props: ShellProps) {

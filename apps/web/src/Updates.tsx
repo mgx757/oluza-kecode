@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { ClientCommand, EngineStatus, UpdateInfo } from "@seework/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import { Ms } from "./seework/Ms";
@@ -7,7 +7,7 @@ import { Modal } from "./Modal";
 import { autoDownloadTarget, checkedAtText, openReleasePage, outdatedEngines, releaseDate, updateErrorText, updaterBridge, type UpdaterState } from "./updateModel";
 
 /** حالة التنزيل في عملية سطح المكتب؛ idle في المتصفح والجوال */
-function useUpdaterState(): UpdaterState {
+export function useUpdaterState(): UpdaterState {
   const updater = updaterBridge();
   const [state, setState] = useState<UpdaterState>({ phase: "idle" });
   useEffect(() => {
@@ -23,8 +23,8 @@ function useUpdaterState(): UpdaterState {
   return state;
 }
 
-/** ينزّل الإصدار الجديد في الخلفية ويرجّع رقمه لما يجهز للتثبيت. اللي أوقفه المستخدم أو رفضه الفحص ما ينعاد لحاله، وانقطاع الاتصال ينعاد مع التحقق الجاي */
-export function useAutoDownload(info: UpdateInfo | null): string | null {
+/** ينزّل الإصدار الجديد في الخلفية ويرجّع وين وصل. اللي أوقفه المستخدم أو رفضه الفحص ما ينعاد لحاله، وانقطاع الاتصال ينعاد مع التحقق الجاي */
+export function useAutoDownload(info: UpdateInfo | null): UpdaterState {
   const state = useUpdaterState();
   const tried = useRef("");
   const target = autoDownloadTarget(info);
@@ -35,7 +35,7 @@ export function useAutoDownload(info: UpdateInfo | null): string | null {
     tried.current = target.version;
     void updater.download(target.version, target.sha256);
   }, [target?.version, info?.checkedAt]); // eslint-disable-line react-hooks/exhaustive-deps
-  return state.phase === "ready" ? state.version ?? null : null;
+  return state;
 }
 
 /**
@@ -164,7 +164,7 @@ export function UpdatePanel(props: {
 }
 
 /** وين وصل التنزيل أو التثبيت */
-function UpdateProgress({ state, running }: { state: UpdaterState; running: number }) {
+export function UpdateProgress({ state, running }: { state: UpdaterState; running: number }) {
   if (state.phase === "error") return <p className="form-error" role="alert">{updateErrorText(state.error)}</p>;
   if (state.phase === "downloading") {
     const percent = state.total ? Math.floor(((state.received ?? 0) / state.total) * 100) : null;
@@ -176,17 +176,17 @@ function UpdateProgress({ state, running }: { state: UpdaterState; running: numb
     );
   }
   if (state.phase === "verifying") return <p role="status">{tx("نتحقق من الملف وتوقيعه…", "Checking the file and its signature…")}</p>;
-  if (state.phase === "installing") return <p role="status">{tx("يقفل SeeWork ويبدأ المثبّت…", "SeeWork is closing and the installer will start…")}</p>;
+  if (state.phase === "installing") return <p role="status">{tx("يقفل SeeWork ويتحدّث، ويفتح لحاله…", "SeeWork is closing to update, and will open again…")}</p>;
   return (
     <p role="status">
-      {tx("التحديث جاهز. بيقفل SeeWork ويفتح المثبّت.", "The update is ready. SeeWork will close and open the installer.")}
+      {tx("التحديث جاهز. بيقفل SeeWork ويتحدّث ويفتح لحاله.", "The update is ready. SeeWork will close, update and open again.")}
       {running > 0 && <strong> {tx(`فيه ${running} محادثة شغّالة بتوقف.`, `${running} running chat${running === 1 ? "" : "s"} will stop.`)}</strong>}
     </p>
   );
 }
 
 /** قسم التحديثات في الإعدادات: التحقق التلقائي، «تحقق الآن»، وآخر وقت تحقق */
-export function UpdatesSection(props: { info: UpdateInfo | null; connected: boolean; send: (cmd: ClientCommand) => boolean; onOpenPanel: () => void }) {
+export function UpdatesSection(props: { info: UpdateInfo | null; connected: boolean; send: (cmd: ClientCommand) => boolean; children?: ReactNode }) {
   const info = props.info;
   const offline = !props.connected || !info;
   return (
@@ -197,6 +197,7 @@ export function UpdatesSection(props: { info: UpdateInfo | null; connected: bool
           <Ms n="sync" className={`text-[17px]${info?.checking ? " animate-spin" : ""}`} />
         </button>
       </div>
+      {props.children}
       <label className="check-row">
         <input type="checkbox" checked={info?.autoCheck ?? true} disabled={offline} onChange={(e) => props.send({ type: "set-update-auto", enabled: e.target.checked })} />
         {tx("تحقق تلقائيًا من وجود إصدار جديد (كل 6 ساعات)", "Automatically check for a new version (every 6 hours)")}
@@ -218,14 +219,6 @@ export function UpdatesSection(props: { info: UpdateInfo | null; connected: bool
         </p>
       )}
       {info?.error && <p className="muted small-text">{serverText(info.error)}</p>}
-      {info?.available && info.latest && (
-        <div className="row">
-          <span>{tx(`إصدار جديد ${info.latest.version}`, `New version ${info.latest.version}`)}</span>
-          <button type="button" className="btn small" onClick={props.onOpenPanel}>
-            {tx("عرض", "View")}
-          </button>
-        </div>
-      )}
     </section>
   );
 }

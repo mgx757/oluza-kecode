@@ -22,7 +22,8 @@ import { DesignRow } from "./DesignRow";
 import { bridge, HIDDEN_PAGES, MENU_ROW, navOn, Notifications, openNotice, ProjectNode, searchPages, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
 import { groupProjects } from "../sidebarModel";
 import { serverText } from "../composerLocale";
-import { ChatMenu, RenameField } from "./artkShared";
+import { ChatMenu, RenameField, UpdateButton } from "./artkShared";
+import { RailHover } from "./RailHover";
 
 /* ===== كلاسات التصميم (ARTK1) ===== */
 const HDR_BTN = "inline-flex size-8 items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -330,7 +331,7 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
   );
   return (
     <aside aria-label={L.unifiedSidebar} data-sw-glass="tree" className={`w-60 shrink-0 ${PANEL}`}>
-      <nav aria-label={L.sections} className={`p-gutter-sm flex items-center gap-1 border-b ${HAIR}`}>
+      <nav aria-label={L.sections}><RailHover axis="x" className={`p-gutter-sm flex items-center gap-1 border-b ${HAIR}`}>
         <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNewChat} className={NAV_BTN}>
           <Ms n="add_comment" className="text-[18px] text-light-primary dark:text-dark-primary" />
         </button>
@@ -338,7 +339,7 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
           <Ms n="search" className="text-[18px]" />
         </button>
         {NAV.filter((n) => artkShown(n.page)).map(nav)}
-      </nav>
+      </RailHover></nav>
       <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
         {(pinnedProjects.length > 0 || pinnedList.length > 0) && (
           <section aria-label={L.pinnedChats} className="space-y-gutter-xs">
@@ -460,11 +461,14 @@ function UserMenu(props: ShellProps) {
           {item("tune", L.toolkit, () => props.onPage("toolkit"))}
           {item("settings", L.settings, () => props.onPage("settings"))}
           {item("data_usage", L.usage, () => props.onPage("usage"))}
+          {!props.update && item("download", L.updatesRow, () => props.onPage("about"))}
+          {item("info", L.about, () => props.onPage("about"))}
           {item("history", L.activityLog, () => props.onPage("activity"))}
           {props.onDesign && <DesignRow design={props.design ?? DEFAULT_DESIGN} onDesign={(d) => choose(() => props.onDesign!(d))} />}
           {item("forum", L.interfaceLanguage, () => selectLang(lang === "ar" ? "en" : "ar"), sideText(L.langName))}
         </div>
       )}
+      <UpdateButton update={props.update} wide className="mb-1 w-full h-9 px-gutter-sm rounded-lg inline-flex items-center gap-gutter-sm" />
       <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full px-gutter-sm py-1.5 rounded-lg flex items-center justify-between gap-gutter-sm text-start hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container transition-colors duration-state-change">
         <span className="inline-flex items-center gap-gutter-sm min-w-0">
           <span className="shrink-0 inline-flex" aria-hidden="true"><SeeWorkIcon size={28} label="" /></span>

@@ -90,7 +90,20 @@ export function ThemeButton(props: Pick<ShellProps, "theme" | "onTheme"> & { cla
 const MENU_BOX = `absolute z-50 w-56 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-lg p-gutter-xs`;
 const MENU_ICON = `text-[15px] ${MUTED}`;
 
-/** «المزيد»: سجل النشاط، والتصميم، واللغة. beside = تنفتح جنب الزر لفوق (الشريط الجانبي في ARTK2) */
+/** إصدار جديد: يطلع فوق «المزيد»، وبعد التحديث يرجع سطر داخله */
+export function UpdateButton(props: Pick<ShellProps, "update"> & { className: string; wide?: boolean }) {
+  const u = props.update;
+  if (!u) return null;
+  const label = L.updateButton(u.version, u.percent);
+  return (
+    <button type="button" title={label} aria-label={label} className={`sw-update ${props.className}`} onClick={u.run}>
+      <Ms n="download" className={`text-[18px]${u.percent === null ? "" : " motion-safe:animate-pulse"}`} />
+      {props.wide && <span className="font-label text-label-lg">{label}</span>}
+    </button>
+  );
+}
+
+/** «المزيد»: حول، وسجل النشاط، والتصميم، واللغة. beside = تنفتح جنب الزر لفوق (الشريط الجانبي في ARTK2) */
 export function MoreMenu(props: ShellProps & { className: string; beside?: boolean; children: ReactNode }) {
   const { menu, setMenu, wrap, trigger, choose } = useRowMenu();
   const side = (text: string) => <span className={`ms-auto font-label text-label-sm ${MUTED}`}>{text}</span>;
@@ -101,6 +114,14 @@ export function MoreMenu(props: ShellProps & { className: string; beside?: boole
       </button>
       {menu && (
         <div role="menu" aria-label={L.more} className={`${MENU_BOX} ${props.beside ? "start-full bottom-0 ms-gutter-md" : "end-0 top-full mt-gutter-xs"}`}>
+          {!props.update && (
+            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => props.onPage("about"))}>
+              <Ms n="download" className={MENU_ICON} /> {L.updatesRow}
+            </button>
+          )}
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => props.onPage("about"))}>
+            <Ms n="info" className={MENU_ICON} /> {L.about}
+          </button>
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => props.onPage("activity"))}>
             <Ms n="history" className={MENU_ICON} /> {L.activityLog}
           </button>

@@ -5,7 +5,7 @@ import type { PendingPlan, ProjectTask, SessionInfo, TaskSchedule } from "@seewo
 import { PlanCard } from "../src/PlanCard";
 import { linkTargets, TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
 import { limitsText } from "../src/seework/limits";
-import { SwTasks } from "../src/seework/TasksPage";
+import { SwTasks, taskMenu } from "../src/seework/TasksPage";
 import { AttemptCompare, attemptFiles, leftoverAttempts } from "../src/seework/AttemptCompare";
 import { reducer } from "../src/useServer";
 
@@ -111,11 +111,15 @@ describe("محاولات متوازية والتشغيل في الخلفية", (
     expect(html).toContain('aria-label="Open the Claude attempt"');
     // المهمة فيها محاولة تنتظر موافقة
     expect(html).toContain("Awaiting approval");
-    expect(html).toContain('aria-label="Run in the background: Add tests"');
-    expect(html).toContain('aria-label="Try with several engines: Add tests"');
+    expect(html).toContain('aria-label="Task options: Add tests"');
+    const attempt = { engine: "codex" } as SessionInfo;
+    const item = (attempts: number, column: "todo" | "progress" | "done" = "progress", remote = false) => taskMenu({ column, attempts: Array(attempts).fill(attempt), task: {} as ProjectTask }, remote);
+    expect(item(0)).toEqual(expect.arrayContaining(["background", "engines"]));
     // المهمة الأولى بدأت: بدون «في الخلفية»، والتجربة باقية (محاولتين من 4)
-    expect(html).not.toContain('aria-label="Run in the background: Fix login"');
-    expect(html).toContain('aria-label="Try with several engines: Fix login"');
+    expect(item(2)).not.toContain("background");
+    expect(item(2)).toContain("engines");
+    expect(item(4)).not.toContain("engines");
+    expect(item(0, "done")).toEqual(["done", "edit", "delete"]);
   });
 
   it("مهمة تنتظر ثانية: مين تقدر تنتظر، ووش يبان عليها", () => {
@@ -142,8 +146,8 @@ describe("محاولات متوازية والتشغيل في الخلفية", (
     const linked = html([a, b]);
     expect(linked.replace(/[\u2068\u2069]/g, "")).toContain("Starts after “First” · Codex");
     expect(linked).toContain('aria-label="Remove link: Second"');
-    expect(linked).toContain('aria-label="Start after another task: First"');
-    expect(linked).not.toContain('aria-label="Start after another task: Second"');
+    expect(taskMenu({ column: "todo", attempts: [], task: a }, false)).toContain("link");
+    expect(taskMenu({ column: "todo", attempts: [], task: b }, false)).not.toContain("link");
     expect(html([{ ...a, doneAt: 1 }, b])).toContain("The task before it is finished");
     expect(html([{ ...a, doneAt: 1 }, { ...b, after: after("a", "boom") }])).toContain("start on its own: boom");
   });
@@ -276,14 +280,15 @@ describe("سقف المهمة", () => {
   it("اللوحة: زر السقف وقيمته، والمهمة اللي وقفت عنده تبيّن، والخالصة بدونه", () => {
     stubLang("en");
     const html = page([task("1", { limits: { minutes: 30 } })]);
-    expect(html).toContain('aria-label="Cost and time limit: task 1"');
+    // السقف من الكمبيوتر بس
+    expect(taskMenu({ column: "todo", attempts: [], task: task("1") }, false)).toContain("limit");
+    expect(taskMenu({ column: "todo", attempts: [], task: task("1") }, true)).not.toContain("limit");
     expect(html).toContain("Limit: 30 min");
     expect(page([task("1")])).not.toContain("Limit:");
     const stopped = page([task("1", { sessionId: "r", limits: { costUsd: 1 } })], [sess("r", { cwd: "D:/proj", createdAt: 2, engine: "codex", limitHit: "cost", workspace: { mode: "direct", originalDir: "D:/proj", git: true } as SessionInfo["workspace"] })]);
     expect(stopped).toContain("Stopped: reached the cost limit");
     const done = page([task("1", { doneAt: 5, limits: { minutes: 30 } })]);
     expect(done).not.toContain("Limit: 30 min");
-    expect(done).not.toContain("Cost and time limit: task 1");
   });
 
   it("من الجوال ما يطلع زر السقف، والقيمة تبقى ظاهرة", () => {

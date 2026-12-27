@@ -14,9 +14,10 @@ import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, useChatMenu, useSearchKey } from "./artkShared";
+import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
 import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
+import { RailHover } from "./RailHover";
 import { ScrollStrip, tabWidth } from "./ScrollStrip";
 
 const ROUND = `inline-flex size-9 shrink-0 items-center justify-center rounded-full ${MUTED} ${HOVER} disabled:opacity-40 disabled:pointer-events-none`;
@@ -185,7 +186,7 @@ function Dock(props: ShellProps & { onSearch: () => void }) {
     );
   };
   return (
-    <div className="relative z-10 shrink-0 ps-gutter-md pe-gutter-xs pb-gutter-md flex items-center">
+    <RailHover className="relative z-10 shrink-0 ps-gutter-md pe-gutter-xs pb-gutter-md flex items-center">
       <nav aria-label={L.sections} data-artk2-dock="" className={`flex flex-col items-center gap-0.5 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container p-1.5`}>
         <button type="button" title={`${L.allChats} (${shortcutLabel("search")})`} aria-label={L.allChats} aria-haspopup="dialog" aria-keyshortcuts={ariaShortcut("search")} data-artk2-search="" className={DOCK_BTN} onClick={props.onSearch}>
           <Ms n="search" className="text-[18px]" />
@@ -194,9 +195,10 @@ function Dock(props: ShellProps & { onSearch: () => void }) {
         {ARTK_NAV.filter((n) => n.page !== "usage").map(page)}
         {sep}
         {ARTK_NAV.filter((n) => n.page === "usage").map(page)}
+        <UpdateButton update={props.update} className={DOCK_BTN} />
         <MoreMenu {...props} beside className={DOCK_BTN}><Ms n="menu" className="text-[18px]" /></MoreMenu>
       </nav>
-    </div>
+    </RailHover>
   );
 }
 

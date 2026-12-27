@@ -182,7 +182,7 @@ export function SwActivity(props: {
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-      <div className="max-w-5xl mx-auto space-y-gutter-md">
+      <div className="max-w-[1160px] mx-auto space-y-gutter-md">
         <div className={`flex flex-wrap items-center justify-between gap-gutter-md border-b ${BOV} pb-gutter-sm`}>
           <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterActivity}>
             {tab("all", L.all)}

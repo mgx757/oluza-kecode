@@ -61,6 +61,8 @@ import { EngineSetupDialog } from "./EngineSetupDialog";
 import { ConnectionStatus } from "./OutboxView";
 import { attachmentFile, needsKey, SessionView } from "./SessionView";
 import { ProjectComposer, type ProjectChoice } from "./ProjectComposer";
+import { SwAbout } from "./seework/AboutPage";
+import { updaterBridge } from "./updateModel";
 import { SessionDialogs } from "./SessionDialogs";
 import { StartDialogs } from "./StartDialogs";
 import { useSessionDialogs } from "./useSessionDialogs";
@@ -106,7 +108,17 @@ export function App() {
   /** «ذكّرني لاحقاً» لإصدار: الإشعار يختفي لين إعادة التشغيل */
   const [remindLater, setRemindLaterState] = useState(remindLaterVersion);
   const updateVersion = notifyVersion(server.updates, remindLater);
-  const updateReady = useAutoDownload(server.updates);
+  const updater = useAutoDownload(server.updates);
+  const updateReady = updater.phase === "ready" ? updater.version : undefined;
+  const runningChats = Object.values(sessions).filter((s) => s.status === "running").length;
+  const newVersion = !mobile && server.updates?.available ? server.updates.latest?.version : undefined;
+  const downloading = updater.version === newVersion && (updater.phase === "downloading" || updater.phase === "verifying");
+  // جاهز وما فيه محادثة شغّالة: ضغطة تحدّث على طول. غيرها يفتح «حول» وفيها وش بيوقف
+  const railUpdate = newVersion ? {
+    version: newVersion,
+    percent: downloading ? (updater.phase === "downloading" && updater.total ? Math.floor(((updater.received ?? 0) / updater.total) * 100) : 0) : null,
+    run: () => (updateReady === newVersion && !runningChats ? void updaterBridge()?.install() : goPage("about")),
+  } : null;
   /** صفحة الاستهلاك؛ sessionId = فُتحت بـ /usage من جلسة (صف الجلسة ومشروعها) */
   const [usageOpen, setUsageOpen] = useState<{ sessionId?: string } | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
@@ -476,6 +488,7 @@ export function App() {
           tasks={server.tasks}
           notices={[...(mobile ? [] : [...updateNotice(updateVersion, updateReady === updateVersion), ...engineNotices(server.engines?.statuses)]), ...pendingNotices(list, feeds, lost, titleOf)]}
           onOpenUpdate={() => setUpdateOpen(true)}
+          update={railUpdate}
           chatTools={active && swPage === "chat" ? {
             changes: showChanges,
             onChanges: () => setShowChanges(!showChanges),
@@ -666,8 +679,10 @@ export function App() {
                 updates={server.updates}
                 preferences={server.preferences}
                 readyEngines={readyEngines}
-                onOpenUpdate={() => setUpdateOpen(true)}
               />
+            )
+            : swPage === "about" ? (
+              <SwAbout info={server.updates} updater={updater} running={runningChats} connected={connected} send={send} />
             )
             : swPage === "activity" ? (
               <SwActivity

@@ -17,7 +17,10 @@ import { isRemoteMode } from "../deviceAuth";
 import { composerText as tx, isEnglish, serverText } from "../composerLocale";
 import { EXTERNAL_REL, externalHref } from "../safeUrl";
 import { AttemptCompare } from "./AttemptCompare";
+import { GithubMark } from "../icons";
 import { IssuesPicker } from "./IssuesPicker";
+import type { MsName } from "./icons.gen";
+import { MENU_ROW, useRowMenu } from "./Shell";
 import { EngineIcon } from "../icons";
 import { LimitFields, limitsText, limitsToDraft, parseLimitsDraft } from "./limits";
 import { Ms } from "./Ms";
@@ -203,13 +206,13 @@ export function SwTasks(props: {
     return (
       <div className="space-y-gutter-sm">
         <div className="relative flex gap-gutter-sm">
+          <button type="button" disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+            <GithubMark size={16} />
+            {L.fromGithub}
+          </button>
           <button type="button" aria-expanded={adding} disabled={!board.length || off} onClick={() => setAdding((v) => !v)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
             <Ms n="add" className="text-[16px]" />
             {L.newTask}
-          </button>
-          <button type="button" disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
-            <Ms n="code" className="text-[16px]" />
-            {L.fromGithub}
           </button>
           {adding && board.length > 0 && <AddTask projects={board} send={props.send} onClose={() => setAdding(false)} />}
         </div>
@@ -223,7 +226,7 @@ export function SwTasks(props: {
   if (artk) {
     return (
       <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-        <div className="mx-auto max-w-[880px] space-y-gutter-lg">
+        <div className="mx-auto max-w-[1160px] space-y-gutter-lg">
           <div className="relative flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
             <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterTasks}>
               {tab("all", L.all)}
@@ -233,6 +236,10 @@ export function SwTasks(props: {
               {tab("done", L.done)}
             </div>
             <div className="flex items-center gap-gutter-xs">
+            <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg border border-light-outline-variant dark:border-dark-outline-variant px-gutter-md font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+              <GithubMark size={15} />
+              <span>{L.fromGithub}</span>
+            </button>
             <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
               <Ms n="schedule" className="text-[15px]" />
               <span>{L.schedule}</span>
@@ -240,10 +247,6 @@ export function SwTasks(props: {
             <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
               <Ms n="add" className="text-[15px]" />
               <span>{L.newTask}</span>
-            </button>
-            <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg border border-light-outline-variant dark:border-dark-outline-variant px-gutter-md font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
-              <Ms n="code" className="text-[15px]" />
-              <span>{L.fromGithub}</span>
             </button>
             </div>
             {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
@@ -260,7 +263,7 @@ export function SwTasks(props: {
   }
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-      <div className="max-w-6xl mx-auto space-y-gutter-lg">
+      <div className="max-w-[1160px] mx-auto space-y-gutter-lg">
         <div className="relative flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
           <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterTasks}>
             {tab("all", L.all)}
@@ -272,14 +275,14 @@ export function SwTasks(props: {
             <button type="button" title={view === "board" ? L.listView : L.boardView} aria-label={L.listView} aria-pressed={view === "list"} onClick={toggleView} className={`inline-flex size-8 items-center justify-center rounded ${view === "list" ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
               <Ms n="format_list_bulleted" className="text-[16px]" />
             </button>
+            <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+              <GithubMark size={16} />
+            </button>
             <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="schedule" className="text-[16px]" />
             </button>
             <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="add" className="text-[16px]" />
-            </button>
-            <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
-              <Ms n="code" className="text-[16px]" />
             </button>
           </div>
           {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
@@ -372,42 +375,77 @@ function AttemptList(props: { row: Row; actions: Actions }) {
   );
 }
 
-/** «شغّلها في الخلفية» و«جرّبها بأكثر من محرّك» (مع نافذة اختيار المحرّكات) */
-function AttemptTools(props: { row: Row; off: boolean; actions: Actions }) {
-  const r = props.row;
-  const [picking, setPicking] = useState(false);
-  if (r.column === "done") return null;
-  const used = new Set(r.attempts.map((s) => s.engine));
+type TaskTool = "engines" | "link" | "edit" | "limit";
+/** وش يطلع في قائمة المهمة: الخالصة تتعدّل وتنحذف بس، والخلفية للي ما بدأت لها محاولة، والربط للي ما بدأت ولا هي مربوطة */
+export function taskMenu(r: Pick<Row, "column" | "attempts" | "task">, remote: boolean): Array<"done" | "background" | TaskTool | "delete"> {
+  const live = r.column !== "done";
+  return [
+    "done",
+    ...(live && !r.attempts.length ? ["background" as const] : []),
+    ...(live && r.attempts.length < MAX_TASK_ATTEMPTS ? ["engines" as const] : []),
+    ...(r.column === "todo" && !r.task.after ? ["link" as const] : []),
+    ...(live && !remote ? ["limit" as const] : []),
+    "edit",
+    "delete",
+  ];
+}
+/** زر القائمة: كل اللي تقدر تسويه في المهمة غير فتحها وبدئها. اللي يحتاج بيانات تنفتح نافذته الصغيرة مكان القائمة */
+function TaskMenu(props: { row: Row; off: boolean; actions: Actions }) {
+  const { row: r, off, actions } = props;
+  const { menu, setMenu, wrap, trigger, choose } = useRowMenu();
+  const [tool, setTool] = useState<TaskTool | null>(null);
+  const close = () => {
+    setTool(null);
+    trigger.current?.focus();
+  };
   const left = MAX_TASK_ATTEMPTS - r.attempts.length;
+  const used = new Set(r.attempts.map((s) => s.engine));
+  const item = (icon: MsName, label: string, run: () => void, danger = false) => (
+    <button key={icon} type="button" role="menuitem" disabled={off} className={`${MENU_ROW} disabled:opacity-40${danger ? " !text-light-error dark:!text-dark-error" : ""}`} onClick={() => choose(run)}>
+      <Ms n={icon} className={`text-[17px] ${danger ? "" : TV}`} /> {label}
+    </button>
+  );
   return (
-    <span className="relative inline-flex items-center">
-      {!r.attempts.length && (
-        <button type="button" title={L.runInBackground} aria-label={L.runInBackgroundFor(r.task.title)} disabled={props.off} onClick={() => props.actions.background(r)} className={ICON_BTN}>
-          <Ms n="schedule" className="text-[14px]" />
-        </button>
+    <div ref={wrap} className="relative inline-flex">
+      <button ref={trigger} type="button" title={L.more} aria-label={L.taskOptions(r.task.title)} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setTool(null); setMenu((v) => !v); }} className={TASK_BTN}>
+        <Ms n="more_horiz" className="text-[20px]" />
+      </button>
+      {menu && (
+        <div role="menu" aria-label={L.taskOptions(r.task.title)} className="absolute end-0 top-full z-30 mt-1 w-60 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-xs shadow-lg">
+          {taskMenu(r, isRemoteMode()).map((k) => ({
+            done: () => item("check", L.markDone(!!r.task.doneAt), () => actions.done(r)),
+            background: () => item("schedule", L.runInBackground, () => actions.background(r)),
+            engines: () => item("call_split", L.tryEngines, () => setTool("engines")),
+            link: () => item("link", L.linkTask, () => setTool("link")),
+            limit: () => item("hourglass_empty", L.limitTask, () => setTool("limit")),
+            edit: () => item("edit", L.editTask, () => setTool("edit")),
+            delete: () => item("delete", L.deleteTask, () => actions.remove(r), true),
+          })[k]())}
+        </div>
       )}
-      {left > 0 && (
-        <button type="button" title={L.tryEngines} aria-label={L.tryEnginesFor(r.task.title)} aria-expanded={picking} disabled={props.off} onClick={() => setPicking((v) => !v)} className={ICON_BTN}>
-          <Ms n="call_split" className="text-[14px]" />
-        </button>
-      )}
-      {picking && <EnginePicker engines={props.actions.readyEngines.filter((e) => !used.has(e))} max={left} title={r.task.title} onStart={(list) => { setPicking(false); props.actions.tryEngines(r, list); }} onClose={() => setPicking(false)} />}
-    </span>
+      {tool === "engines" && <EnginePicker engines={actions.readyEngines.filter((e) => !used.has(e))} max={left} title={r.task.title} onStart={(list) => { setTool(null); actions.tryEngines(r, list); }} onClose={close} />}
+      {tool === "link" && <LinkPicker row={r} actions={actions} onClose={close} />}
+      {tool === "limit" && <LimitPicker row={r} actions={actions} onClose={close} />}
+      {tool === "edit" && <EditPicker row={r} actions={actions} onClose={close} />}
+    </div>
   );
 }
 
-/** «ابدأها بعد مهمة ثانية»: للمهام اللي ما بدأت */
-function LinkTool(props: { row: Row; off: boolean; actions: Actions }) {
+const TASK_BTN = `shrink-0 inline-flex size-9 items-center justify-center rounded-lg ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`;
+/** افتح محادثة المهمة، أو ابدأها: أيقونة واضحة بدون كلمة */
+function TaskGo(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
-  const [open, setOpen] = useState(false);
-  if (r.column !== "todo" || r.task.after) return null;
+  const linked = r.session?.id;
+  if (linked) return (
+    <button type="button" title={L.openSession} aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={`${TASK_BTN} border border-light-outline-variant dark:border-dark-outline-variant`}>
+      <Ms n="open_in_new" className="text-[19px]" />
+    </button>
+  );
+  if (r.column === "done") return null;
   return (
-    <span className="relative inline-flex items-center">
-      <button type="button" title={L.linkTask} aria-label={L.linkTaskFor(r.task.title)} aria-expanded={open} disabled={props.off} onClick={() => setOpen((v) => !v)} className={ICON_BTN}>
-        <Ms n="link" className="text-[14px]" />
-      </button>
-      {open && <LinkPicker row={r} actions={props.actions} onClose={() => setOpen(false)} />}
-    </span>
+    <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="shrink-0 inline-flex size-9 items-center justify-center rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
+      <Ms n="play_arrow" className="text-[22px]" />
+    </button>
   );
 }
 
@@ -472,19 +510,6 @@ function LinkNote(props: { row: Row; off: boolean; actions: Actions }) {
 }
 
 /** تعديل عنوان المهمة وتفاصيلها. محادثة بدأت من المهمة ما تتغيّر، التعديل للمرة الجاية */
-function EditTool(props: { row: Row; off: boolean; actions: Actions }) {
-  const r = props.row;
-  const [open, setOpen] = useState(false);
-  return (
-    <span className="relative inline-flex items-center">
-      <button type="button" title={L.editTask} aria-label={L.editTaskFor(r.task.title)} aria-expanded={open} disabled={props.off} onClick={() => setOpen((v) => !v)} className={ICON_BTN}>
-        <Ms n="edit" className="text-[14px]" />
-      </button>
-      {open && <EditPicker row={r} actions={props.actions} onClose={() => setOpen(false)} />}
-    </span>
-  );
-}
-
 function EditPicker(props: { row: Row; actions: Actions; onClose: () => void }) {
   const r = props.row;
   const [title, setTitle] = useState(r.task.title);
@@ -503,20 +528,6 @@ function EditPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
 }
 
 /** سقف المهمة لحالها. من الكمبيوتر بس، مثل سقف المشروع */
-function LimitTool(props: { row: Row; off: boolean; actions: Actions }) {
-  const r = props.row;
-  const [open, setOpen] = useState(false);
-  if (r.column === "done" || isRemoteMode()) return null;
-  return (
-    <span className="relative inline-flex items-center">
-      <button type="button" title={L.limitTask} aria-label={L.limitTaskFor(r.task.title)} aria-expanded={open} disabled={props.off} onClick={() => setOpen((v) => !v)} className={ICON_BTN}>
-        <Ms n="hourglass_empty" className="text-[14px]" />
-      </button>
-      {open && <LimitPicker row={r} actions={props.actions} onClose={() => setOpen(false)} />}
-    </span>
-  );
-}
-
 function LimitPicker(props: { row: Row; actions: Actions; onClose: () => void }) {
   const r = props.row;
   const [draft, setDraft] = useState(() => limitsToDraft(r.task.limits));
@@ -626,36 +637,12 @@ function EngineTag(props: { session: SessionInfo }) {
   );
 }
 
-/** بقية الأزرار تظهر عند المرور أو التركيز، وعلى شاشة اللمس دائماً لأنه ما فيه مرور */
-const HOVER_TOOLS = "flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-state-change";
-
-/** أزرار المهمة: التعديل والحذف ظاهرين دائماً */
+/** أزرار المهمة: فتحها أو بدؤها، والباقي في القائمة */
 function CardActions(props: { row: Row; off: boolean; actions: Actions }) {
-  const r = props.row;
-  const linked = r.session?.id;
   return (
-    <div className="flex items-center">
-      <div className={HOVER_TOOLS}>
-      {linked ? (
-        <button type="button" title={L.openSession} aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={ICON_BTN}>
-          <Ms n="open_in_new" className="text-[14px]" />
-        </button>
-      ) : r.column !== "done" ? (
-        <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className={ICON_BTN}>
-          <Ms n="play_arrow" className="text-[15px]" />
-        </button>
-      ) : null}
-      <AttemptTools row={r} off={props.off} actions={props.actions} />
-      <LinkTool row={r} off={props.off} actions={props.actions} />
-      <LimitTool row={r} off={props.off} actions={props.actions} />
-      <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
-        <Ms n="check" className="text-[14px]" />
-      </button>
-      </div>
-      <EditTool row={r} off={props.off} actions={props.actions} />
-      <button type="button" title={L.deleteTask} aria-label={L.deleteTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
-        <Ms n="delete" className="text-[14px]" />
-      </button>
+    <div className="flex items-center gap-gutter-xs">
+      <TaskGo {...props} />
+      <TaskMenu {...props} />
     </div>
   );
 }
@@ -718,7 +705,6 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
 /* ===== ARTK1 (stitch_/_3): صف لكل مهمة بنقطة حالة، والمحرّك والمشروع على الطرف، وزر بدء ظاهر ===== */
 function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
-  const linked = r.session?.id;
   const dot = r.column === "done"
     ? <Ms n="check_circle" className="text-[15px] text-success shrink-0" />
     : <span className={`size-2.5 rounded-full shrink-0 ${r.approval ? "bg-warning" : r.running ? "bg-light-primary dark:bg-dark-primary" : "bg-light-outline dark:bg-dark-outline"}`} aria-hidden="true" />;
@@ -750,31 +736,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
       <div className="flex items-center gap-gutter-sm shrink-0">
         <span className={`font-mono text-mono-sm ${TV} truncate max-w-40`} dir="auto">{r.project}</span>
         {r.session && <EngineTag session={r.session} />}
-        <div className={HOVER_TOOLS}>
-          <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
-            <Ms n="check" className="text-[14px]" />
-          </button>
-          <AttemptTools row={r} off={props.off} actions={props.actions} />
-          <LinkTool row={r} off={props.off} actions={props.actions} />
-          <LimitTool row={r} off={props.off} actions={props.actions} />
-        </div>
-        <div className="flex items-center">
-          <EditTool row={r} off={props.off} actions={props.actions} />
-          <button type="button" title={L.deleteTask} aria-label={L.deleteTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
-            <Ms n="delete" className="text-[14px]" />
-          </button>
-        </div>
-        {linked ? (
-          <button type="button" aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={`h-7 inline-flex items-center gap-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm font-label text-label-sm ${TS} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
-            <Ms n="open_in_new" className="text-[13px]" />
-            <span>{L.openShort}</span>
-          </button>
-        ) : r.column !== "done" ? (
-          <button type="button" aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="h-7 inline-flex items-center gap-1 rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
-            <Ms n="play_arrow" className="text-[13px]" />
-            <span>{L.startShort}</span>
-          </button>
-        ) : null}
+        <CardActions row={r} off={props.off} actions={props.actions} />
       </div>
     </article>
   );

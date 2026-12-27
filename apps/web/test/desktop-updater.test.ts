@@ -1,4 +1,5 @@
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
@@ -22,11 +23,15 @@ const mod = require("../../desktop/updater.cjs") as {
   createUpdater(deps: Record<string, unknown>): Updater;
   installerUrl(version: string): string;
   isNewer(version: string, current: string): boolean;
+  updateMessage(version: string, sha256: string): Buffer;
   readSignature(file: string): Promise<Signature>;
 };
 
 const BODY = Buffer.alloc(300_000, "seework");
 const SHA = createHash("sha256").update(BODY).digest("hex");
+const KEYS = generateKeyPairSync("ed25519");
+const PUBLIC = KEYS.publicKey.export({ type: "spki", format: "der" }).toString("base64");
+const sigFor = (version = "0.3.0", sha = SHA, key = KEYS.privateKey) => sign(null, mod.updateMessage(version, sha), key).toString("base64");
 const signed = (subject = "CN=SeeWork"): Signature => ({ status: "Valid", subject, timestamped: true });
 const unsigned: Signature = { status: "NotSigned", subject: "", timestamped: false };
 
@@ -47,7 +52,7 @@ afterEach(async () => {
 });
 
 /** خادم حقيقي مكان GitHub: نفس مسار التنزيل بس */
-async function make(over: Record<string, unknown> = {}, respond?: Parameters<typeof createServer>[1]) {
+async function make({ sig = sigFor(), ...over }: Record<string, unknown> & { sig?: string | null } = {}, respond?: Parameters<typeof createServer>[1]) {
   server = createServer(respond ?? ((_req, res) => res.writeHead(200, { "content-length": BODY.length }).end(BODY)));
   await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
   const asked: string[] = [];
@@ -56,9 +61,9 @@ async function make(over: Record<string, unknown> = {}, respond?: Parameters<typ
   const run = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }));
   const signature = vi.fn(async (file: string) => (file === "app.exe" ? unsigned : signed()));
   const updater = mod.createUpdater({
-    supported: true, currentVersion: "0.2.0", currentExe: "app.exe", dir, quit, run, signature,
+    supported: true, publicKey: PUBLIC, currentVersion: "0.2.0", currentExe: "app.exe", dir, quit, run, signature,
     onState: (s: UpdaterState) => states.push(s),
-    fetch: (url: string, init: RequestInit) => (asked.push(url), fetch(`http://127.0.0.1:${(server!.address() as AddressInfo).port}/`, init)),
+    fetch: (url: string, init: RequestInit) => (asked.push(url), url.endsWith(".sig") ? Promise.resolve(new Response(sig ?? "", { status: sig === null ? 404 : 200 })) : fetch(`http://127.0.0.1:${(server!.address() as AddressInfo).port}/`, init)),
     ...over,
   });
   return { updater, asked, states, quit, run, signature };
@@ -69,8 +74,9 @@ describe("التحديث من داخل تطبيق ويندوز", () => {
   it("ينزّل من مستودع الإصدارات، يتحقق، ويشغّل المثبّت بعد الخروج بس", async () => {
     const t = await make();
     expect(await t.updater.download({ version: "0.3.0", sha256: SHA })).toEqual({ phase: "ready", version: "0.3.0" });
-    expect(t.asked).toEqual([`https://github.com/${RELEASES_REPO}/releases/download/v0.3.0/SeeWork-Setup.exe`]);
-    expect(isAllowedReleaseUrl(t.asked[0])).toBe(true);
+    const url = `https://github.com/${RELEASES_REPO}/releases/download/v0.3.0/SeeWork-Setup.exe`;
+    expect(t.asked).toEqual([`${url}.sig`, url]);
+    expect(isAllowedReleaseUrl(url)).toBe(true);
     expect(readFileSync(file()).equals(BODY)).toBe(true);
     expect([...new Set(t.states.map((s) => s.phase))]).toEqual(["downloading", "verifying", "ready"]);
     expect(t.updater.launchPending()).toBe(false);
@@ -78,15 +84,21 @@ describe("التحديث من داخل تطبيق ويندوز", () => {
     expect(t.quit).toHaveBeenCalledOnce();
     expect(t.run).not.toHaveBeenCalled();
     expect(t.updater.launchPending()).toBe(true);
-    expect(t.run).toHaveBeenCalledWith(file(), ["--updated"], { detached: true, stdio: "ignore" });
+    expect(t.run).toHaveBeenCalledWith(file(), ["--updated", "/S", "--force-run"], { detached: true, stdio: "ignore" });
   });
 
   it("بصمة مختلفة، أو توقيع غير صالح، أو جهة ثانية: ينحذف الملف وما يتشغّل", async () => {
     const cases: [Record<string, unknown>, string, string][] = [
-      [{}, "a".repeat(64), "checksum"],
-      [{ signature: async () => unsigned }, SHA, "signature"],
-      [{ signature: async () => ({ ...signed(), status: "HashMismatch" }) }, SHA, "signature"],
-      [{ signature: async () => ({ ...signed(), timestamped: false }) }, SHA, "signature"],
+      // ملف غير اللي توقّع، وبدون توقيع SeeWork، وبتوقيع إصدار ثاني، وبمفتاح ثاني
+      [{ sig: sigFor("0.3.0", "a".repeat(64)) }, "a".repeat(64), "checksum"],
+      [{ sig: null }, SHA, "signature"],
+      [{ sig: "nope" }, SHA, "signature"],
+      [{ sig: sigFor("0.2.9") }, SHA, "signature"],
+      [{ sig: sigFor("0.3.0", SHA, generateKeyPairSync("ed25519").privateKey) }, SHA, "signature"],
+      // النسخة الحالية عليها شهادة ويندوز: الجديدة لازم مثلها
+      [{ signature: async (f: string) => (f === "app.exe" ? signed() : unsigned) }, SHA, "signature"],
+      [{ signature: async (f: string) => (f === "app.exe" ? signed() : { ...signed(), status: "HashMismatch" }) }, SHA, "signature"],
+      [{ signature: async (f: string) => (f === "app.exe" ? signed() : { ...signed(), timestamped: false }) }, SHA, "signature"],
       [{ signature: async () => Promise.reject(new Error("powershell")) }, SHA, "signature"],
       [{ signature: async (f: string) => signed(f === "app.exe" ? "CN=SeeWork" : "CN=Other") }, SHA, "publisher"],
     ];
@@ -158,6 +170,17 @@ describe("التحديث من داخل تطبيق ويندوز", () => {
     expect(await first).toEqual({ phase: "idle" });
     slow = false;
     expect((await t.updater.download({ version: "0.3.0", sha256: SHA })).phase).toBe("ready");
+  });
+
+  it("سكربت التوقيع: يكتب توقيع يقبله التطبيق، ويرفض مفتاح غير اللي داخله", () => {
+    const exe = path.join(root, "SeeWork-Setup.exe");
+    writeFileSync(exe, BODY);
+    const run = (env: Record<string, string>) => execFileSync(process.execPath, [path.join(__dirname, "../../../scripts/sign-update.mjs"), "0.3.0", exe], { env: { ...process.env, ...env }, encoding: "utf8", stdio: "pipe" });
+    const pem = KEYS.privateKey.export({ type: "pkcs8", format: "pem" }) as string;
+    expect(() => run({ UPDATE_SIGNING_KEY: pem })).toThrow();
+    expect(existsSync(`${exe}.sig`)).toBe(false);
+    expect(run({ UPDATE_SIGNING_KEY: pem, UPDATE_PUBLIC_KEY: PUBLIC }).trim()).toBe(SHA);
+    expect(verify(null, mod.updateMessage("0.3.0", SHA), KEYS.publicKey, Buffer.from(readFileSync(`${exe}.sig`, "utf8"), "base64"))).toBe(true);
   });
 
   it.runIf(process.platform === "win32")("توقيع ويندوز الحقيقي: ملف نظام موقّع، وملف بدون توقيع", async () => {

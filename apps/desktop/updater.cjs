@@ -1,8 +1,8 @@
 // تحديث SeeWork من داخله: ينزّل SeeWork-Setup.exe من مستودع الإصدارات، ويتحقق منه، ويشغّله بعد ما يطلع التطبيق.
-// الواجهة ترسل رقم الإصدار وبصمته بس، والرابط يتركّب هنا. ما يتشغّل ملف إلا لو طابق بصمته وكان توقيعه صالحاً،
-// ولو النسخة الحالية موقّعة لازم يكون الموقّع نفسه.
+// الواجهة ترسل رقم الإصدار وبصمته بس، والرابط يتركّب هنا. ما ينزل ملف إلا لو رقمه وبصمته موقّعين بمفتاح SeeWork
+// (السري في مستودع الإصدارات بس)، وما يتشغّل إلا لو طابق بصمته. ولو النسخة الحالية عليها شهادة ويندوز لازم الجديدة بنفس الموقّع.
 const { execFile, spawn } = require("node:child_process");
-const { createHash } = require("node:crypto");
+const { createHash, createPublicKey, verify: verifySignature } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -10,6 +10,10 @@ const RELEASES_REPO = "mgx757/seework-releases";
 // نفس صيغ العلامات في scripts/release-notes.mjs
 const VERSION = /^\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?$/;
 const SHA256 = /^[0-9a-f]{64}$/;
+/** الجزء العام من مفتاح التحديثات (Ed25519). تغييره يقطع التحديث عن كل النسخ المثبّتة */
+const UPDATE_KEY = "MCowBQYDK2VwAyEA3JIkziZqN3oiF7EwLXcYiPCjveFgA354QWJ0MyhaPgE=";
+/** اللي ينوقّع: الرقم مع البصمة، فتوقيع إصدار ما يصلح لغيره */
+const updateMessage = (version, sha256) => Buffer.from(`seework-update\n${version}\n${sha256}`);
 const MAX_BYTES = 1024 * 1024 * 1024;
 /** ما وصل شي لهذي المدة: نوقف التنزيل */
 const IDLE_MS = 60_000;
@@ -67,7 +71,7 @@ class UpdateError extends Error {
  * الحالة: { phase: "idle" | "downloading" | "verifying" | "ready" | "installing" | "error", version?, received?, total?, error? }
  * supported = نسخة مثبّتة على ويندوز (نسخة التطوير ما تنحدّث من هنا)
  */
-function createUpdater({ supported, currentVersion, currentExe, dir, quit, onState = () => {}, fetch = globalThis.fetch, signature = readSignature, run = spawn, idleMs = IDLE_MS, maxBytes = MAX_BYTES }) {
+function createUpdater({ supported, currentVersion, currentExe, dir, quit, onState = () => {}, fetch = globalThis.fetch, publicKey = UPDATE_KEY, signature = readSignature, run = spawn, idleMs = IDLE_MS, maxBytes = MAX_BYTES }) {
   let state = { phase: "idle" };
   let abort = null;
   let ready = null; // { file, version, sha256 }
@@ -87,19 +91,26 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
   };
   if (supported) clean();
 
+  /** توقيع SeeWork على رقم الإصدار وبصمته، من الملف المنشور جنب المثبّت */
+  async function approved(version, sha256, signal) {
+    const res = await fetch(`${installerUrl(version)}.sig`, { redirect: "follow", signal });
+    if (res.status === 404) throw new UpdateError("signature", "missing");
+    if (!res.ok) throw new UpdateError("network", `HTTP ${res.status}`);
+    const sig = (await res.text()).trim();
+    const key = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
+    if (!/^[A-Za-z0-9+/]{86}==$/.test(sig) || !verifySignature(null, updateMessage(version, sha256), key, Buffer.from(sig, "base64"))) throw new UpdateError("signature", "invalid");
+  }
+
   async function verify(file, sha256) {
     if ((await hashFile(file)) !== sha256) throw new UpdateError("checksum");
-    let next;
-    try {
-      next = await signature(file);
-    } catch (err) {
-      throw new UpdateError("signature", err.message);
-    }
-    if (next.status !== "Valid" || !next.subject || !next.timestamped) throw new UpdateError("signature", next.status);
-    const mine = await signature(currentExe).catch((err) => {
+    const read = (f) => signature(f).catch((err) => {
       throw new UpdateError("signature", err.message);
     });
-    if (mine.status !== "NotSigned" && mine.subject !== next.subject) throw new UpdateError("publisher");
+    const mine = await read(currentExe);
+    if (mine.status === "NotSigned") return;
+    const next = await read(file);
+    if (next.status !== "Valid" || !next.subject || !next.timestamped) throw new UpdateError("signature", next.status);
+    if (mine.subject !== next.subject) throw new UpdateError("publisher");
   }
 
   async function save(res, file, version, signal, touch) {
@@ -152,6 +163,8 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
       clean();
       fs.mkdirSync(dir, { recursive: true });
       touch();
+      await approved(version, sha256, control.signal);
+      touch();
       const res = await fetch(installerUrl(version), { redirect: "follow", signal: control.signal });
       if (!res.ok || !res.body) throw new UpdateError("network", `HTTP ${res.status}`);
       await save(res, file, version, control.signal, touch);
@@ -198,7 +211,7 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
     launchPending() {
       if (!launch) return false;
       // --updated: المثبّت يستخدم نفس مجلد التثبيت بدون ما يسأل عنه
-      const child = run(launch, ["--updated"], { detached: true, stdio: "ignore" });
+      const child = run(launch, ["--updated", "/S", "--force-run"], { detached: true, stdio: "ignore" });
       child.on?.("error", (err) => console.error("تعذّر تشغيل المثبّت", err));
       child.unref?.();
       return true;
@@ -206,4 +219,4 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
   };
 }
 
-module.exports = { createUpdater, installerUrl, isNewer, readSignature };
+module.exports = { UPDATE_KEY, createUpdater, installerUrl, isNewer, readSignature, updateMessage };

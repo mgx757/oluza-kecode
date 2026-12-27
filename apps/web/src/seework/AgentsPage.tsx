@@ -59,19 +59,19 @@ export function SwAgents(props: {
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-      <div className="max-w-6xl mx-auto space-y-gutter-lg">
+      <div className="max-w-[1160px] mx-auto space-y-gutter-lg">
         <div className={`flex flex-wrap items-center justify-between gap-gutter-md border-b ${BOV} pb-gutter-sm`}>
           <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterAgents}>
             {tab("all", L.all)}
             {tab("on", L.connected)}
             {tab("off", L.disconnected)}
           </div>
-          <div className="flex items-center gap-gutter-xs">
-            <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
-              <Ms n="refresh" className={`text-[16px]${props.checking ? " animate-spin" : ""}`} />
+          <div className="flex items-center gap-gutter-sm">
+            <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-11 items-center justify-center rounded-xl border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low ${TS} ${HV} disabled:opacity-40`}>
+              <Ms n="refresh" className={`text-[22px]${props.checking ? " animate-spin" : ""}`} />
             </button>
-            <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={() => setAdding(true)} className={`inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary ${HV}`}>
-              <Ms n="add" className="text-[16px]" />
+            <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={() => setAdding(true)} className="inline-flex size-11 items-center justify-center rounded-xl bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90">
+              <Ms n="add" className="text-[24px]" />
             </button>
           </div>
         </div>
