@@ -4,7 +4,7 @@ import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { Readable } from "node:stream";
-import type { AppConnectorId, AppConnectorState } from "@seework/shared";
+import { SLACK_SCOPES, type AppConnectorId, type AppConnectorState } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import type { McpLaunch } from "./engines/types.js";
@@ -20,6 +20,20 @@ import { secretStoreFor } from "./mcpServers.js";
 const log = scope("server");
 
 interface Spec {
+  /** خدمات تشترك في عميل المستخدم نفسه (Google) */
+  family?: string;
+  /** بدون دخول من المتصفح: توكن ينشئه المستخدم في حسابه */
+  tokenOnly?: true;
+  /** عميل SeeWork المعرّف بصفحته العامة (OAuth Client ID Metadata Document) */
+  clientId?: string;
+  /** عنوان الرجوع مسجّل عند الخدمة بمنفذه */
+  fixedPort?: true;
+  /** الخدمة تقبل localhost بس، مو 127.0.0.1 */
+  localhost?: true;
+  /** الخدمة ما تقبل عميل بدون سر، فتعطينا واحد وقت التسجيل */
+  secretClient?: true;
+  /** لو يختلف عن عنوان الخادم */
+  resource?: string;
   authorize: string;
   token: string;
   register?: string;
@@ -31,23 +45,108 @@ interface Spec {
 }
 
 const G = "https://www.googleapis.com/auth/";
+/** عميل Google واحد من حساب المستخدم يكفي كل خدماته، وكل خدمة تطلب صلاحياتها بس */
+const google = (scopes: string[], servers: Spec["servers"]): Spec => ({
+  family: "google",
+  authorize: "https://accounts.google.com/o/oauth2/v2/auth",
+  token: "https://oauth2.googleapis.com/token",
+  revoke: "https://oauth2.googleapis.com/revoke",
+  scope: scopes.map((s) => G + s).join(" "),
+  extra: { access_type: "offline", prompt: "consent" },
+  servers,
+});
+/** صفحة تعريف SeeWork (مستودع seework-releases)، للخدمات اللي ما تسجّل عملاء جدد. عنوان الرجوع فيها بالمنفذ MANUAL_PORT */
+const CLIENT_PAGE = "https://mgx757.github.io/seework-releases/client.json";
 const own = (host: string, name: string): Spec => ({ authorize: `https://${host}/authorize`, token: `https://${host}/token`, register: `https://${host}/register`, servers: [{ name, url: `https://${host}/mcp` }] });
 
 export const CONNECTOR_SPECS: Record<AppConnectorId, Spec> = {
-  google: {
-    authorize: "https://accounts.google.com/o/oauth2/v2/auth",
-    token: "https://oauth2.googleapis.com/token",
-    revoke: "https://oauth2.googleapis.com/revoke",
-    scope: ["drive.readonly", "drive.file", "documents"].map((s) => G + s).join(" "),
-    extra: { access_type: "offline", prompt: "consent" },
-    servers: [
-      { name: "google-docs", url: "https://docsmcp.googleapis.com/mcp/v1" },
-      { name: "google-drive", url: "https://drivemcp.googleapis.com/mcp/v1" },
-    ],
+  google: google(["drive.readonly", "drive.file", "documents"], [
+    { name: "google-docs", url: "https://docsmcp.googleapis.com/mcp/v1" },
+    { name: "google-drive", url: "https://drivemcp.googleapis.com/mcp/v1" },
+  ]),
+  "google-calendar": google(["calendar.calendarlist.readonly", "calendar.events", "calendar.events.freebusy"], [{ name: "google-calendar", url: "https://calendarmcp.googleapis.com/mcp/v1" }]),
+  gmail: google(["gmail.readonly", "gmail.compose"], [{ name: "gmail", url: "https://gmailmcp.googleapis.com/mcp/v1" }]),
+  github: { tokenOnly: true, authorize: "", token: "", servers: [{ name: "github", url: "https://api.githubcopilot.com/mcp/" }] },
+  // Slack ما يسجّل عملاء جدد: تطبيق داخلي في مساحة المستخدم، ومعه PKCE فما يحتاج سر
+  slack: {
+    fixedPort: true,
+    localhost: true,
+    authorize: "https://slack.com/oauth/v2_user/authorize",
+    token: "https://slack.com/api/oauth.v2.user.access",
+    scope: SLACK_SCOPES.join(" "),
+    servers: [{ name: "slack", url: "https://mcp.slack.com/mcp" }],
+  },
+  dropbox: {
+    authorize: "https://www.dropbox.com/oauth2/authorize",
+    token: "https://api.dropboxapi.com/oauth2/token",
+    register: "https://www.dropbox.com/oauth2/register",
+    scope: "account_info.read files.metadata.read files.metadata.write files.content.read files.content.write sharing.read",
+    extra: { token_access_type: "offline" },
+    servers: [{ name: "dropbox", url: "https://mcp.dropbox.com/mcp" }],
   },
   canva: own("mcp.canva.com", "canva"),
   notion: own("mcp.notion.com", "notion"),
   linear: own("mcp.linear.app", "linear"),
+  supabase: {
+    secretClient: true,
+    authorize: "https://api.supabase.com/v1/oauth/authorize",
+    token: "https://api.supabase.com/v1/oauth/token",
+    register: "https://api.supabase.com/platform/oauth/apps/register",
+    servers: [{ name: "supabase", url: "https://mcp.supabase.com/mcp" }],
+  },
+  vercel: {
+    clientId: CLIENT_PAGE,
+    fixedPort: true,
+    authorize: "https://vercel.com/oauth/authorize",
+    token: "https://api.vercel.com/login/oauth/token",
+    revoke: "https://api.vercel.com/login/oauth/token/revoke",
+    scope: "openid offline_access",
+    resource: "https://mcp.vercel.com/",
+    servers: [{ name: "vercel", url: "https://mcp.vercel.com/" }],
+  },
+  lovable: {
+    authorize: "https://lovable.dev/oauth/authorize",
+    token: "https://lovable.dev/oauth/token",
+    register: "https://lovable.dev/oauth/register",
+    revoke: "https://lovable.dev/oauth/revoke",
+    scope: "offline projects:read projects:write workspaces:read lovable:mcp",
+    resource: "https://mcp.lovable.dev",
+    servers: [{ name: "lovable", url: "https://mcp.lovable.dev/mcp" }],
+  },
+  wordpress: {
+    authorize: "https://public-api.wordpress.com/oauth2-1/authorize",
+    token: "https://public-api.wordpress.com/oauth2-1/token",
+    register: "https://public-api.wordpress.com/oauth2-1/register",
+    revoke: "https://public-api.wordpress.com/oauth2-1/revoke",
+    servers: [{ name: "wordpress", url: "https://public-api.wordpress.com/wpcom/v2/mcp/v1" }],
+  },
+  elevenlabs: {
+    clientId: CLIENT_PAGE,
+    fixedPort: true,
+    authorize: "https://elevenlabs.io/app/oauth/authorize",
+    token: "https://api.us.elevenlabs.io/v1/oauth/token",
+    revoke: "https://api.us.elevenlabs.io/v1/oauth/revoke",
+    scope: "user_read text_to_speech speech_history_read voice_generation convai_read convai_write",
+    servers: [{ name: "elevenlabs", url: "https://api.elevenlabs.io/v1/mcp" }],
+  },
+  heygen: {
+    authorize: "https://api2.heygen.com/v1/oauth/authorize",
+    token: "https://api2.heygen.com/v1/oauth/token",
+    register: "https://api2.heygen.com/v1/oauth/register",
+    revoke: "https://api2.heygen.com/v1/oauth/revoke",
+    scope: "openid profile email",
+    resource: "https://mcp.heygen.com/mcp/v1",
+    servers: [{ name: "heygen", url: "https://mcp.heygen.com/mcp/v1/" }],
+  },
+  higgsfield: {
+    authorize: "https://higgsfield.ai/_clerk/oauth/authorize",
+    token: "https://higgsfield.ai/_clerk/oauth/token",
+    register: "https://higgsfield.ai/_clerk/oauth/register",
+    revoke: "https://higgsfield.ai/_clerk/oauth/token/revoke",
+    scope: "openid email offline_access",
+    servers: [{ name: "higgsfield", url: "https://mcp.higgsfield.ai/mcp" }],
+  },
+  "desktop-commander": { ...own("mcp.desktopcommander.app", "desktop-commander"), scope: "mcp:tools desktop:auth", resource: "https://mcp.desktopcommander.app" },
 };
 const IDS = Object.keys(CONNECTOR_SPECS) as AppConnectorId[];
 
@@ -187,32 +286,34 @@ export class Connectors {
     if (!spec) throw new Error("التطبيق غير معروف.");
     this.waiting.get(id)?.cancel();
     this.errors.delete(id);
+    if (spec.tokenOnly) return this.useToken(id, spec, client?.secret?.trim());
     const manual = client?.id?.trim();
-    // Google: إعداد سابق محفوظ يكفي، فما نطلبه مرة ثانية
-    const old = !manual && !spec.register ? loadSecrets(id) : null;
-    if (!manual && !old && !spec.register) throw new Error("أدخل Client ID وClient secret أول.");
+    // إعداد سابق محفوظ يكفي، فما نطلبه مرة ثانية. وعميل Google من أي خدمة مربوطة يصلح للباقي
+    const open = !!spec.register || !!spec.clientId;
+    const old = !manual && !open ? [id, ...this.relatives(id)].map(loadSecrets).find((s) => s) ?? null : null;
+    if (!manual && !old && !open) throw new Error("أدخل Client ID أول.");
     const state = b64(randomBytes(24));
     const verifier = b64(randomBytes(48));
     const server = http.createServer();
     try {
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
-        server.listen(manual && spec.register ? MANUAL_PORT : 0, "127.0.0.1", resolve);
+        server.listen(spec.fixedPort || (manual && spec.register) ? MANUAL_PORT : 0, "127.0.0.1", resolve);
       });
     } catch {
       throw new Error("ما قدرنا نجهّز استقبال الدخول على الجهاز. أعد المحاولة.");
     }
-    const redirect = `http://127.0.0.1:${(server.address() as AddressInfo).port}/callback`;
+    const redirect = `http://${spec.localhost ? "localhost" : "127.0.0.1"}:${(server.address() as AddressInfo).port}/callback`;
     let creds: { clientId: string; clientSecret?: string };
     try {
-      creds = manual ? { clientId: manual, ...(client?.secret?.trim() ? { clientSecret: client.secret.trim() } : {}) } : old ? { clientId: old.clientId, ...(old.clientSecret ? { clientSecret: old.clientSecret } : {}) } : await this.register(spec, redirect);
+      creds = manual ? { clientId: manual, ...(client?.secret?.trim() ? { clientSecret: client.secret.trim() } : {}) } : spec.clientId ? { clientId: spec.clientId } : old ? { clientId: old.clientId, ...(old.clientSecret ? { clientSecret: old.clientSecret } : {}) } : await this.register(spec, redirect);
     } catch (err) {
       server.close();
       log.warn("الخدمة رفضت تسجيل SeeWork", { data: { app: id, reason: err instanceof OAuthError ? err.code : "network" } });
       throw new Error(err instanceof OAuthError ? "الخدمة ما قبلت ربط SeeWork مباشرة. أنشئ عميلاً في حسابك عندهم وأدخل رقمه." : "ما قدرنا نوصل للخدمة. تأكد من النت.");
     }
     const url = new URL(spec.authorize);
-    for (const [k, v] of Object.entries({ response_type: "code", client_id: creds.clientId, redirect_uri: redirect, state, code_challenge: b64(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256", ...(spec.scope ? { scope: spec.scope } : {}), ...(spec.register ? { resource: spec.servers[0].url } : {}), ...spec.extra })) url.searchParams.set(k, v);
+    for (const [k, v] of Object.entries({ response_type: "code", client_id: creds.clientId, redirect_uri: redirect, state, code_challenge: b64(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256", ...(spec.scope ? { scope: spec.scope } : {}), ...(spec.register || spec.clientId ? { resource: spec.resource ?? spec.servers[0].url } : {}), ...spec.extra })) url.searchParams.set(k, v);
 
     const finish = () => {
       clearTimeout(timer);
@@ -256,6 +357,36 @@ export class Connectors {
     this.deps.changed();
   }
 
+  /** خدمات ثانية بنفس العميل */
+  private relatives(id: AppConnectorId): AppConnectorId[] {
+    const f = this.specs[id].family;
+    return f ? IDS.filter((x) => x !== id && this.specs[x].family === f) : [];
+  }
+
+  /** توكن من المستخدم: نجرّبه على الخادم قبل ما نحفظه */
+  private async useToken(id: AppConnectorId, spec: Spec, token: string | undefined): Promise<void> {
+    if (!token) throw new Error("الصق التوكن أول.");
+    let status = 0;
+    try {
+      const res = await this.fetch(spec.servers[0].url, {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "SeeWork", version: "1" } } }),
+        redirect: "error",
+        signal: AbortSignal.timeout(CALL_MS),
+      });
+      status = res.status;
+      await res.body?.cancel();
+    } catch {
+      throw new Error("تعذّر الوصول للخدمة. تحقق من الاتصال وحاول مرة ثانية.");
+    }
+    if (status < 200 || status > 299) throw new Error(status === 401 || status === 403 ? "الخدمة ما قبلت التوكن. تأكد منه ومن صلاحياته." : "الخدمة ما ردت بشكل صحيح. حاول بعد شوي.");
+    saveSecrets(id, { clientId: "token", access: token });
+    await this.listen();
+    log.info("انربط تطبيق بتوكن", { data: { app: id } });
+    this.deps.changed();
+  }
+
   /** يفصل التطبيق ويحذف دخوله من الجهاز (وعند Google يلغيه من حسابه) */
   async disconnect(id: AppConnectorId): Promise<void> {
     this.errors.delete(id);
@@ -267,7 +398,8 @@ export class Connectors {
     const saved = read().find((a) => a.id === id);
     if (saved) {
       const s = loadSecrets(id);
-      const revoke = this.specs[id].revoke;
+      // Google يلغي دخول العميل كله، فخدماته الثانية المربوطة تنقطع معه
+      const revoke = this.relatives(id).some((x) => read().some((a) => a.id === x && !a.expired)) ? undefined : this.specs[id].revoke;
       if (s && revoke) await this.fetch(revoke, { method: "POST", body: new URLSearchParams({ token: s.refresh ?? s.access }), redirect: "error", signal: AbortSignal.timeout(CALL_MS) }).catch(() => log.warn("ما قدرنا نلغي الدخول عند الخدمة", { data: { app: id } }));
       try {
         for (let i = 0; i < saved.parts; i++) part(id, i).delete();
@@ -283,7 +415,7 @@ export class Connectors {
     const res = await this.fetch(spec.register!, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ client_name: "SeeWork", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: "none" }),
+      body: JSON.stringify({ client_name: "SeeWork", redirect_uris: [redirect], grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], token_endpoint_auth_method: spec.secretClient ? "client_secret_post" : "none" }),
       redirect: "error",
       signal: AbortSignal.timeout(CALL_MS),
     });
@@ -296,7 +428,7 @@ export class Connectors {
     const res = await this.fetch(spec.token, {
       method: "POST",
       headers: { accept: "application/json" },
-      body: new URLSearchParams({ ...body, client_id: client.clientId, ...(client.clientSecret ? { client_secret: client.clientSecret } : {}), ...(spec.register ? { resource: spec.servers[0].url } : {}) }),
+      body: new URLSearchParams({ ...body, client_id: client.clientId, ...(client.clientSecret ? { client_secret: client.clientSecret } : {}), ...(spec.register || spec.clientId ? { resource: spec.resource ?? spec.servers[0].url } : {}) }),
       redirect: "error",
       signal: AbortSignal.timeout(CALL_MS),
     });

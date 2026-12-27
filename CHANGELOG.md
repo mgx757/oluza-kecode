@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### جديد
+
+- **تطبيقات أكثر تنربط بـ SeeWork:** Google Calendar وGmail وGitHub وSlack وDropbox وSupabase وVercel وLovable وWordPress.com وElevenLabs وHeyGen وHiggsfield وRemote Desktop Commander، ومعها Figma في نفس المكان.
+
+### تحسينات
+
+- صفحة «الإضافات» صار اسمها «المكونات الإضافية»، وفيها قسمين: التطبيقات والمهارات.
+
 ## [0.4.0-beta.21] - 2026-12-27
 
 ### تحسينات

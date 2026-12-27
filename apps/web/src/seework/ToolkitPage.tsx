@@ -1,4 +1,4 @@
-/** صفحة «الإضافات»: المهارات والوكلاء والأوامر وخوادم MCP والإضافات المركّبة للمحرّكات، للمستخدم وللمشروع المختار */
+/** صفحة «المكونات الإضافية»: قسم للتطبيقات المربوطة، وقسم للمهارات والوكلاء والأوامر وخوادم MCP والإضافات المركّبة للمحرّكات، للمستخدم وللمشروع المختار */
 import { useCallback, useEffect, useState } from "react";
 import type { AppConnectorState, ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@seework/shared";
 import { isRemoteMode } from "../deviceAuth";
@@ -41,6 +41,8 @@ export function SwToolkit(props: {
   saved?: ToolkitSaved;
   connected: boolean;
   send: (cmd: ClientCommand) => unknown;
+  /** القسم المفتوح أول؛ الجوال ما يربط تطبيقات فيفتح على المهارات */
+  start?: "apps" | "skills";
 }) {
   const [dir, setDir] = useState(props.current ?? "");
   const [kind, setKind] = useState<ToolkitKind>("skill");
@@ -50,6 +52,7 @@ export function SwToolkit(props: {
   const [mcp, setMcp] = useState<"new" | "figma" | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const canEdit = !isRemoteMode();
+  const [section, setSection] = useState(canEdit ? props.start ?? "apps" : "skills");
   const onSaved = useCallback(() => {
     setDialog(null);
     setMcp(null);
@@ -71,11 +74,17 @@ export function SwToolkit(props: {
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-4xl mx-auto space-y-gutter-md">
-        <header>
-          <h1 className={`font-title text-title-lg ${TS}`}>{L.toolkit}</h1>
-          <p className={`font-body text-body-md ${TV}`}>{L.toolkitSub}</p>
-        </header>
-        {canEdit && <ConnectedApps apps={props.apps ?? null} connected={connected} send={send} />}
+        <h1 className={`font-title text-title-lg ${TS}`}>{L.toolkit}</h1>
+        {canEdit && (
+          <div role="group" aria-label={L.toolkit} className={`grid grid-cols-2 gap-gutter-xs rounded-xl border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low p-1`}>
+            {(["apps", "skills"] as const).map((s) => (
+              <button key={s} type="button" aria-pressed={section === s} onClick={() => setSection(s)} className={`h-9 rounded-lg font-label text-label-lg transition-colors ${section === s ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : TV}`}>{s === "apps" ? L.toolkitApps : L.toolkitSkills}</button>
+            ))}
+          </div>
+        )}
+        {section === "apps" ? (
+          <ConnectedApps apps={props.apps ?? null} connected={connected} send={send} figma={{ on: !!items?.some((i) => i.own && i.name === FIGMA_MCP.name), add: () => setMcp("figma") }} />
+        ) : (<>
         <div className="flex flex-wrap gap-gutter-sm">
           <input type="search" dir="auto" aria-label={L.toolkitSearch} placeholder={L.toolkitSearch} value={query} onChange={(e) => setQuery(e.target.value)} className={`${FIELD} flex-1 min-w-40`} />
           <select aria-label={L.toolkitProject} value={dir} onChange={(e) => setDir(e.target.value)} className={`${FIELD} max-w-full`}>
@@ -136,6 +145,7 @@ export function SwToolkit(props: {
             ))}
           </ul>
         )}
+        </>)}
       </div>
       {mcp && <McpDialog key={mcp} figma={mcp === "figma"} saved={saved ?? null} connected={connected} send={send} onClose={() => setMcp(null)} onSaved={onSaved} />}
       {dialog && (

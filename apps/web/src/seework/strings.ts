@@ -218,7 +218,8 @@ export const L = catalog({
   startInSeeWork: ["بدء العمل في SeeWork", "Start working in SeeWork"],
 
   /* سجل النشاط */
-  toolkit: ["الإضافات", "Add-ons"],
+  toolkit: ["المكونات الإضافية", "Add-ons"],
+  toolkitApps: ["التطبيقات", "Apps"],
   toolkitSub: ["المهارات والتطبيقات والإضافات وخوادم MCP", "Skills, apps, plugins and MCP servers"],
   toolkitSearch: ["ابحث بالاسم أو الوصف", "Search by name or description"],
   toolkitKinds: ["النوع", "Kind"],
