@@ -112,7 +112,7 @@ it("التصاميم ما تتشابه: اللون والخلفية والزوا
 });
 
 it("ثلاثة تصاميم بالترتيب", () => {
-  expect(DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4"]);
+  expect(DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK3"]);
   // اللي له ملف ألوان ما فيه نقطة «متصل» خضراء، وملفه مستورد
   expect(DESIGNS.filter(hidesConnDot)).toEqual(THEMED);
   for (const d of THEMED) expect(read("src/App.tsx")).toContain(`import "./seework/${d}.css";`);

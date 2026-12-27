@@ -60,7 +60,7 @@ export function cardShortcut(e: {
 /** قرار اختصار البطاقة لضغطة؛ داخل الطرفية أو حقل كتابة = لا شي */
 export function cardKeyAction(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey?: boolean; target: EventTarget | null }, danger = false) {
   const t = e.target as { closest?: (sel: string) => unknown } | null;
-  const editable = !!(t && typeof t.closest === "function" && t.closest("input, textarea, select, [contenteditable='true']"));
+  const editable = !!(t && typeof t.closest === "function" && t.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])"));
   return cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, ...(e.shiftKey ? { shiftKey: true } : {}), editable, danger, terminal: inTerminal(e.target) });
 }
 

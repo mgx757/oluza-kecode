@@ -31,6 +31,7 @@ import { type ListPreferences } from "./titles";
 import { type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { engineSwitched, isEngineSwitch, useFreshTurn } from "./chatLayout";
 import { MessageRail } from "./MessageRail";
+import { ChatHero } from "./seework/ChatHero";
 import { ChatUsage } from "./seework/ChatUsage";
 import { ariaShortcut, isShortcut, shortcutLabel } from "./shortcuts";
 import { SwChangesInspector } from "./seework/ChangesInspector";
@@ -434,10 +435,7 @@ export function SessionView(props: {
               <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />)}
             <div className="chat-col">
               {(props.seework ? feed.every(isEngineSwitch) : feed.length === 0) && (
-                <div className="session-empty">
-                  <strong>{tx("ما الذي تود إنجازه اليوم؟", "What would you like to get done today?")}</strong>
-                  <span>{tx("اكتب فكرتك، ولنبدأ العمل عليها معًا.", "Write your idea, and let's start working on it together.")}</span>
-                </div>
+                <ChatHero />
               )}
               <ActionLock.Provider value={lock}><PrComments.Provider value={props.prComments ?? NO_PR_COMMENTS}>
               <OutboxContext.Provider value={props.outbox ?? null}>

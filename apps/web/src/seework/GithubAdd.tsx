@@ -3,6 +3,7 @@ import { checkCloneFolderName, repoNameFromUrl, validateRepoUrl, type ClientComm
 import { defaultCloneParent, newCloneId, saveCloneParent } from "../CloneDialog";
 import { composerText as tx, serverText } from "../composerLocale";
 import type { CloneState } from "../useServer";
+import { GithubMark } from "../icons";
 import { INK, LINE, MUTED } from "./artkClasses";
 import { Ms } from "./Ms";
 import { L } from "./strings";
@@ -30,7 +31,7 @@ const QUIET = `${BTN} ${MUTED} hover:bg-light-surface-container-high dark:hover:
 const GREEN = `${BTN} bg-success text-white hover:opacity-90`;
 
 /** زر الربط يفتح جنبه خانة الرابط وزر التنزيل. بعد ما ينزل المستودع تختار وين ينحفظ */
-export function GithubAdd(props: CloneTools & { className: string }) {
+export function GithubAdd(props: CloneTools) {
   const { clones, connected, nativeFolder, send } = props;
   const [open, setOpen] = useState(!!current);
   const [url, setUrl] = useState(current?.url ?? "");
@@ -112,11 +113,11 @@ export function GithubAdd(props: CloneTools & { className: string }) {
   const problem = (staged && st !== seen && st.error) || error;
   return (
     <>
-      <button type="button" title={L.connectGithub} aria-label={L.connectGithub} aria-expanded={open} disabled={!!id} onClick={() => { setError(null); setOpen((v) => !v); }} className={props.className}>
-        <Ms n="link" className="text-[15px]" />
+      <button type="button" title={L.connectGithub} aria-label={L.connectGithub} aria-expanded={open} disabled={!!id} onClick={() => { setError(null); setOpen((v) => !v); }} className="gh-connect">
+        <span className="gh-connect-in"><GithubMark size={17} /><span>{L.connectGithub}</span></span>
       </button>
       {open && (
-        <form onSubmit={(e) => { e.preventDefault(); if (!id) start(); }} onKeyDown={(e) => { if (e.key === "Escape" && !id) cancel(); }} className="relative flex min-w-0 items-center gap-gutter-xs">
+        <form onSubmit={(e) => { e.preventDefault(); if (!id) start(); }} onKeyDown={(e) => { if (e.key === "Escape" && !id) cancel(); }} className="gh-form relative flex min-w-0 items-center gap-gutter-xs">
           <input ref={input} type="text" inputMode="url" dir="ltr" autoComplete="off" spellCheck={false} aria-label={L.githubLink} placeholder="https://github.com/owner/repo" value={url} disabled={!!id} aria-invalid={!!problem} aria-describedby={problem || note ? "github-add-note" : undefined} onChange={(e) => { setUrl(e.target.value); setError(null); }} className={`h-8 w-72 min-w-0 max-w-full rounded-lg border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-mono text-mono-sm ${INK} focus:outline-none focus:border-light-outline dark:focus:border-dark-outline disabled:opacity-60`} />
           {staged ? (
             <button type="button" title={tx("اختر المجلد", "Choose the folder")} aria-label={tx("اختر المجلد", "Choose the folder")} disabled={pickAt > 0} onClick={() => { setError(null); pick(); }} className={GREEN}><Ms n="folder_open" className="text-[17px]" /></button>

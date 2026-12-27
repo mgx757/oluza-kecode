@@ -25,6 +25,7 @@ import { ReviewCard } from "./Review";
 import { TurnSummaryCard, relPath, turnSummaries } from "./TurnSummary";
 import { replyRevs, turnMedia } from "./media";
 import { MediaGrid, MediaRev, MediaScope } from "./MediaView";
+import { AlertMark } from "./AlertMark";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { failedPrompts, isEngineSwitch } from "./chatLayout";
 import { continuePrompt, NetworkRetry, QuietNote, retryableError } from "./TurnStatus";
@@ -1359,9 +1360,9 @@ export function FeedEntry(props: { item: FeedItem; /** تنبيهات المحر
       return null;
     case "error":
       return (
-        <div className="msg error" role="alert">
-          {item.engineFailure ? <EngineErrorMessage message={item.text} code={item.errorCode} engine={props.engine} onRetry={props.onRetry} /> : serverText(item.text)}
-        </div>
+        <AlertMark label={tx("توقف هنا بخطأ: عرض السبب", "It stopped here with an error: show why")}>
+          {item.engineFailure ? <EngineErrorMessage message={item.text} code={item.errorCode} engine={props.engine} onRetry={props.onRetry} /> : <p>{serverText(item.text)}</p>}
+        </AlertMark>
       );
     case "handoff":
       return <HandoffLine item={item} />;

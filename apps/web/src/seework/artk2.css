@@ -28,8 +28,7 @@
 /* الإنجليزي: نفس الخط للغتين */
 :root[data-design="artk2"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "SeeWork Text", sans-serif; }
 
-/* ===== تدرّج النمط: الشعار والصفحة المفتوحة وزر الإرسال، والكتابة فوقه بلون --on-seework ===== */
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-logo],
+/* ===== تدرّج النمط: الصفحة المفتوحة وزر الإرسال، والكتابة فوقه بلون --on-seework ===== */
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-dock] [aria-current="page"] { background: var(--a2-grad); color: var(--on-seework); }
 
 /* ===== الهيكل ===== */

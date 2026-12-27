@@ -1,13 +1,13 @@
 /**
- * هيكل ARTK4: إطار ملوّن في الوضعين حول ورقة المحتوى. على الجنب شريط مشاريعك (صورة لكل مشروع بحالته) وتحته الصفحات،
- * وفوق الورقة محادثات المشروع المفتوح بطاقات، والمفتوحة منها ملتصقة بالورقة مثل فاصل الملفات.
+ * هيكل ARTK3 (معرّفه artk4: معرّف artk3 لتصميم سابق انحذف، ومحفوظ عند ناس): إطار ملوّن في الوضعين حول ورقة المحتوى. على الجنب شريط مشاريعك (صورة لكل مشروع بحالته) وتحته الصفحات،
+ * وفوق الورقة سطر واحد: محادثات المشروع المفتوح بطاقات، ومقابلها الأدوات، والمفتوحة منها ملتصقة بالورقة مثل فاصل الملفات.
  * الألوان والخط في artk4.css، والبيانات والأفعال نفسها من ShellProps.
  */
 import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@seework/shared";
 import { relTime } from "../sidebarModel";
 import { Ms } from "./Ms";
-import { IconGlobe } from "../icons";
+import { IconGlobe, SeeWorkIcon } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { shortcutLabel } from "../shortcuts";
@@ -18,7 +18,7 @@ import { bridge, navOn, useTreeModel, WindowControls, type ShellProps } from "./
 import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, ThemeButton, useChatMenu, useSearchKey } from "./artkShared";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { chatState, type ChatState } from "./chatState";
-import { ScrollStrip } from "./ScrollStrip";
+import { ScrollStrip, tabWidth } from "./ScrollStrip";
 import { avatarColors, entryChat, initials, railGroups, type RailGroup } from "./artk4Projects";
 
 /** الإطار غامق دائماً، فألوانه متغيّرات في artk4.css بدل light/dark */
@@ -38,15 +38,15 @@ export function Artk4Shell(props: ShellProps) {
   const groups = railGroups(useTreeModel(props));
   const onChat = props.page === "chat";
   const active = props.sessions.find((s) => s.id === props.activeId);
-  const group = onChat ? groups.find((g) => g.sessions.some((s) => s.id === props.activeId)) : undefined;
+  // المحادثات تبقى فوق في كل الصفحات؛ علامة المفتوح في صفحة المحادثة بس
+  const group = groups.find((g) => g.sessions.some((s) => s.id === props.activeId));
   const inspector = onChat && !!active && !!props.chatTools?.changes;
   return (
     <div className="sw-root">
       <div data-sw-canvas="" data-artk4="" className={`fixed inset-0 z-0 flex overflow-hidden bg-[var(--a4-frame)] ${INK} font-body`}>
-        <ProjectRail {...props} groups={groups} current={group} />
+        <ProjectRail {...props} groups={groups} current={onChat ? group : undefined} />
         <div className="flex-1 min-w-0 flex flex-col">
-          <Head {...props} group={group} active={onChat ? active : undefined} inspector={inspector} onSearch={() => setSearchOpen(true)} />
-          {onChat && <Cards {...props} group={group} />}
+          <Head {...props} group={group} inspector={inspector} onSearch={() => setSearchOpen(true)} />
           <div data-artk4-sheet="" className="relative flex-1 min-h-0 flex overflow-hidden rounded-ss-[22px] bg-light-surface dark:bg-dark-surface">
             <main data-artk4-main="" className="flex-1 min-w-0 flex flex-col overflow-hidden">
               <ArtkUi.Provider value={true}>
@@ -72,7 +72,7 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
   }, [current?.key, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="w-[68px] shrink-0 flex flex-col items-center">
-      <button type="button" title={L.allProjects} aria-label={L.allProjects} onClick={() => props.onPage("projects")} className={`h-14 w-full shrink-0 inline-flex items-center justify-center font-display text-headline-md ${ON_FRAME}`}>S</button>
+      <button type="button" title={L.allProjects} aria-label={L.allProjects} onClick={() => props.onPage("projects")} className={`h-14 w-full shrink-0 inline-flex items-center justify-center`} data-sw-logo=""><SeeWorkIcon size={36} label="" /></button>
       <nav aria-label={L.projectRail} data-artk4-rail="" className="flex-1 min-h-0 w-full overflow-y-auto flex flex-col items-center gap-gutter-sm py-1">
         {props.groups.map((g) => {
           const on = g === current;
@@ -103,26 +103,20 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
 
 const pageTitle = (page: ShellProps["page"]) => ARTK_NAV.find((n) => navOn(page, n.page))?.label ?? (page === "activity" ? L.activityLog : L.chats);
 
-/** اسم المكان اللي أنت فيه، وأدوات المحادثة، وأدوات التطبيق */
-function Head(props: ShellProps & { group?: RailGroup; active?: SessionInfo; inspector: boolean; onSearch: () => void }) {
+/** سطر واحد: المحادثات، ثم أدوات المحادثة وأدوات التطبيق. اسم الصفحة لقارئ الشاشة بس */
+function Head(props: ShellProps & { group?: RailGroup; inspector: boolean; onSearch: () => void }) {
   const frameless = !!bridge()?.frameless;
   const { group: g, chatTools: tools } = props;
   const title = props.page !== "chat" ? pageTitle(props.page) : g ? groupName(g, props) : L.recentChats;
-  const branch = props.active?.workspace?.branch ?? props.active?.workspace?.baseBranch;
   const tool = (icon: MsName, label: string, on: boolean, run: () => void, off?: string | null) => (
     <button type="button" title={off ?? label} aria-label={label} aria-pressed={on} disabled={!!off && !on} className={on ? FRAME_BTN_ON : FRAME_BTN} onClick={run}><Ms n={icon} className="text-[17px]" /></button>
   );
   return (
-    <header data-artk4-head="" className={`relative z-20 h-14 shrink-0 ps-gutter-md pe-gutter-md flex items-center gap-gutter-xs${frameless ? " sw-drag" : ""}`}>
+    <header data-artk4-head="" className={`relative z-20 h-12 shrink-0 ps-gutter-md pe-gutter-md flex items-center gap-gutter-xs${frameless ? " sw-drag" : ""}`}>
       <button type="button" title={L.back} aria-label={L.back} disabled={!props.canBack} className={FRAME_BTN} onClick={props.onBack}><Ms n="chevron_right" className="text-[18px] ms-flip" /></button>
       <button type="button" title={L.forward} aria-label={L.forward} disabled={!props.canForward} className={FRAME_BTN} onClick={props.onForward}><Ms n="chevron_left" className="text-[18px] ms-flip" /></button>
-      {g?.project && props.onOpenProject ? (
-        <button type="button" title={g.project.dir} onClick={() => props.onOpenProject!(g.project!.dir)} className={`min-w-0 truncate font-display text-headline-md ${ON_FRAME} hover:underline underline-offset-4`}><bdi>{title}</bdi></button>
-      ) : (
-        <span className={`min-w-0 truncate font-display text-headline-md ${ON_FRAME}`}><bdi>{title}</bdi></span>
-      )}
-      {branch && <span className={`hidden xl:inline-flex min-w-0 items-center gap-1 ms-gutter-sm rounded-full bg-white/10 px-2.5 py-1 font-label text-label-sm ${OFF_FRAME}`}><Ms n="call_split" className="text-[13px]" /><span className="truncate" dir="ltr">{branch}</span></span>}
-      <span className="flex-1" />
+      <h1 className="sr-only">{title}</h1>
+      <Cards {...props} group={g} />
       {tools && props.page === "chat" && tool("terminal", L.terminal, tools.terminal, tools.onTerminal, tools.terminalDisabled)}
       {tools?.onBrowser && props.page === "chat" && (
         <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? FRAME_BTN_ON : FRAME_BTN} onClick={tools.onBrowser}>
@@ -140,7 +134,7 @@ function Head(props: ShellProps & { group?: RailGroup; active?: SessionInfo; ins
   );
 }
 
-/** محادثات المشروع بطاقات؛ بدون مشروع مفتوح: محادثاتك من كل المشاريع، الأحدث أول */
+/** محادثات المشروع بطاقات ملتصقة بالورقة؛ بدون مشروع مفتوح: محادثاتك من كل المشاريع، الأحدث أول */
 function Cards(props: ShellProps & { group?: RailGroup }) {
   const { group: g, activeId } = props;
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -154,22 +148,23 @@ function Cards(props: ShellProps & { group?: RailGroup }) {
   const newChat = () => (g?.project ? props.onNewSessionIn(g.project.dir) : props.onNewChat());
   const newLabel = g?.project ? L.newChatIn(groupName(g, props)) : L.newChat;
   return (
-    <div className="relative z-10 shrink-0 ps-gutter-xl pe-gutter-md flex items-end gap-gutter-sm">
+    <div className="self-end flex-1 min-w-0 flex items-end gap-gutter-xs [container-type:inline-size]">
       <ScrollStrip strip={strip} label={g ? L.chatsOf(groupName(g, props)) : L.recentChats} mark="data-artk4-cards" buttonClass={FRAME_BTN} className="flex items-end gap-1.5">
         {list.map((s) => {
-          const on = s.id === activeId;
+          const on = props.page === "chat" && s.id === activeId;
+          const branch = s.workspace?.branch ?? s.workspace?.baseBranch;
           const state = chatState(s);
           const title = props.titleOf(s);
           return (
-            <div key={s.id} onContextMenu={chatMenu.on(s)} className={`shrink-0 w-48 h-9 rounded-t-xl flex ${on ? "bg-light-surface dark:bg-dark-surface" : "bg-white/[0.08] hover:bg-white/[0.15] transition-colors"}`} data-artk4-card={on ? "on" : "off"}>
+            <div key={s.id} onContextMenu={chatMenu.on(s)} style={{ width: tabWidth(list.length, 6, 44) }} className={`shrink-0 h-9 rounded-t-xl flex ${on ? "bg-light-surface dark:bg-dark-surface" : "bg-white/[0.08] hover:bg-white/[0.15] transition-colors"}`} data-artk4-card={on ? "on" : "off"}>
               {renaming === s.id ? (
                 <span className="flex-1 min-w-0 self-center px-gutter-sm flex"><RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(null)} className={`w-full h-7 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} /></span>
               ) : (
-                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={state === "idle" ? title : `${title} · ${stateLabel(state)}`} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="flex-1 min-w-0 px-gutter-md flex items-center gap-gutter-sm text-start">
+                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={[title, branch, state !== "idle" && stateLabel(state)].filter(Boolean).join(" · ")} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="flex-1 min-w-0 px-gutter-sm 2xl:px-gutter-md flex items-center gap-gutter-sm text-start">
                   <span className={`size-2 shrink-0 rounded-full ${(on ? STATE_ON : STATE_BG)[state]}`} aria-hidden="true" />
-                  <span className={`flex-1 min-w-0 truncate font-label text-label-lg ${on ? `${INK} font-semibold` : ON_FRAME}`}><bdi>{title}</bdi></span>
+                  <span dir="auto" className={`flex-1 min-w-0 truncate font-label text-label-lg ${on ? `${INK} font-semibold` : ON_FRAME}`}>{title}</span>
                   {state !== "idle" && <span className="sr-only">{stateLabel(state)}</span>}
-                  <span className={`shrink-0 font-label text-label-sm ${on ? MUTED : OFF_FRAME}`}>{relTime(s.lastActivity)}</span>
+                  <span className={`hidden 2xl:inline shrink-0 font-label text-label-sm ${on ? MUTED : OFF_FRAME}`}>{relTime(s.lastActivity)}</span>
                 </button>
               )}
             </div>

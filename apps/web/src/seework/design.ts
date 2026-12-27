@@ -14,7 +14,7 @@ export const DESIGN_KEY = "seework.design";
 /** الترتيب نفسه في كل القوائم: الأساسي أول */
 export const DESIGNS: readonly Design[] = ["artk1", "artk2", "artk4"];
 export const DEFAULT_DESIGN: Design = "artk1";
-export const DESIGN_NAMES: Record<Design, string> = { artk1: "ARTK1", artk2: "ARTK2", artk4: "ARTK4" };
+export const DESIGN_NAMES: Record<Design, string> = { artk1: "ARTK1", artk2: "ARTK2", artk4: "ARTK3" };
 /** ما تعرض نقطة «متصل» الخضراء. الانقطاع يطلع شريطه المعتاد في كل التصاميم */
 export const hidesConnDot = (d: Design) => d !== "artk1";
 

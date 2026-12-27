@@ -9,6 +9,7 @@ import { groupProjects, projectKey, type Project } from "../sidebarModel";
 import { Ms } from "./Ms";
 import { L } from "./strings";
 import { ArtkUi } from "./design";
+import { GithubMark } from "../icons";
 import { GithubAdd, type CloneTools } from "./GithubAdd";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
@@ -66,7 +67,7 @@ export function SwProjects(props: {
             {tab("imported", L.imported)}
           </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
-            {props.clone ? <GithubAdd {...props.clone} className={ICON_BTN} /> : (
+            {props.clone ? <GithubAdd {...props.clone} /> : (
               <button type="button" title={L.githubLink} aria-label={L.githubLink} onClick={props.onClone} className={ICON_BTN}>
                 <Ms n="link" className="text-[16px]" />
               </button>
@@ -156,7 +157,7 @@ function ArtkProjects(props: {
   const activeKey = props.activeDir ? projectKey(props.activeDir) : null;
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-      <div className="mx-auto max-w-[880px] space-y-gutter-lg">
+      <div className="mx-auto max-w-[1160px] space-y-gutter-lg">
         <div className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
           <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterProjects}>
             {props.tab("all", L.all)}
@@ -165,9 +166,9 @@ function ArtkProjects(props: {
             {props.tab("imported", L.imported)}
           </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
-            {props.clone ? <GithubAdd {...props.clone} className={SOFT_BTN} /> : (
-              <button type="button" title={L.connectGithub} aria-label={L.connectGithub} onClick={props.onClone} className={SOFT_BTN}>
-                <Ms n="link" className="text-[15px]" />
+            {props.clone ? <GithubAdd {...props.clone} /> : (
+              <button type="button" title={L.connectGithub} aria-label={L.connectGithub} onClick={props.onClone} className="gh-connect">
+                <span className="gh-connect-in"><GithubMark size={17} /><span>{L.connectGithub}</span></span>
               </button>
             )}
             <button type="button" title={L.newProject} aria-label={L.newProject} onClick={props.onAddFolder} className={PRIMARY_BTN}>
@@ -176,7 +177,7 @@ function ArtkProjects(props: {
           </div>
         </div>
 
-        <section aria-label={L.projectList} className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md">
+        <section aria-label={L.projectList} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
           {props.shown.map((p) => {
             const kind = kindOf(p);
             const branch = p.sessions.find((s) => s.workspace?.branch)?.workspace?.branch;

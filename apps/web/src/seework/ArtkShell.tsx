@@ -12,7 +12,7 @@ import { relTime } from "../sidebarModel";
 import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { taskStatus } from "../Tasks";
 import { Ms } from "./Ms";
-import { IconGlobe } from "../icons";
+import { IconGlobe, SeeWorkIcon } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { ariaShortcut, isSearchKey, shortcutLabel } from "../shortcuts";
@@ -467,7 +467,7 @@ function UserMenu(props: ShellProps) {
       )}
       <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="w-full px-gutter-sm py-1.5 rounded-lg flex items-center justify-between gap-gutter-sm text-start hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container transition-colors duration-state-change">
         <span className="inline-flex items-center gap-gutter-sm min-w-0">
-          <span className="size-7 shrink-0 rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary inline-flex items-center justify-center font-label text-label-sm" aria-hidden="true">S</span>
+          <span className="shrink-0 inline-flex" aria-hidden="true"><SeeWorkIcon size={28} label="" /></span>
           <span className="min-w-0 flex flex-col">
             <span className="truncate font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" dir="ltr">SeeWork</span>
             <span className="truncate font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.userMenuSub}</span>

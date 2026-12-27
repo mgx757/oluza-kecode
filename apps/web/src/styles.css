@@ -117,7 +117,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* ===== الهيكل ===== */
 .app { display: flex; height: 100%; }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
-.app-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 20px; background: var(--del-bg); color: var(--danger); font-size: 14px; }
+.app-error { padding: 4px 20px 0; font-size: 14px; }
 .work { display: flex; flex-wrap: wrap; flex: 1; min-height: 0; overflow-y: auto; }
 
 /* ===== القائمة الجانبية ===== */
@@ -317,11 +317,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 .reply-block-tools button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 .reply-block-tools button:focus-visible { outline: 2px solid var(--seework); outline-offset: -2px; }
 :root .reply-block pre.code-block.code-block { margin: 0; border: 0; border-radius: 0; background: transparent; }
-.reply-block-text { padding: 12px 14px; }
-.sw-root .sw-prose .reply-block-text p, .reply-block-text p { margin: 0; font-size: 14px; line-height: 1.8; white-space: pre-wrap; }
-.reply-block-edit { display: block; box-sizing: border-box; inline-size: 100%; min-block-size: 64px; max-block-size: 60vh; padding: 12px 14px; border: 0; outline: none; resize: none; background: transparent; color: var(--ink); font: 13px/1.7 var(--mono, monospace); tab-size: 2; }
-.reply-block.draft .reply-block-edit { font: inherit; font-size: 14px; line-height: 1.8; }
-.reply-block:focus-within:has(.reply-block-edit) { border-color: var(--seework); }
+.reply-block-text { padding: 12px 14px; font-size: 15px; line-height: 1.85; white-space: pre-wrap; unicode-bidi: plaintext; text-align: start; }
+.reply-block [contenteditable]:is(:focus, :focus-visible) { outline: none !important; }
+.reply-block [contenteditable] { cursor: text; min-block-size: 1.6em; }
+.reply-block pre.code-block > code { display: block; }
+.reply-block { transition: border-color .15s, box-shadow .15s; }
+.reply-block:has([contenteditable]:hover) { border-color: color-mix(in srgb, var(--seework) 45%, var(--line)); }
+.reply-block:has([contenteditable]:focus) { border-color: var(--seework); box-shadow: 0 0 0 3px color-mix(in srgb, var(--seework) 16%, transparent); }
 .inline-code { background: var(--raised); border-radius: 4px; padding: 1px 5px; font-size: 14px; }
 
 /* رد الوكيل المنسّق (Markdown.tsx). الاتجاه على كل كتلة، فكل المسافات منطقية (start/end) */
@@ -1057,6 +1059,8 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 /* رسالة ما وصلها رد: علامة حمراء جنبها، والسبب بالضغط */
 .msg-failed { flex: none; display: inline-flex; align-items: center; justify-content: center; inline-size: 32px; block-size: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--danger); cursor: pointer; }
 .msg-failed.warn { color: var(--signal); }
+.alert-mark { display: grid; justify-items: start; gap: 6px; }
+.alert-mark > .msg-failed-why { margin-block-start: 0; }
 .msg-failed.warn:hover { background: color-mix(in srgb, var(--signal) 14%, transparent); }
 .msg-failed-why.warn { border-color: color-mix(in srgb, var(--signal) 45%, transparent); }
 .msg-failed-why p { margin: 0; }
