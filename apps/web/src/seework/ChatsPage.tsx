@@ -1,8 +1,8 @@
 /**
- * صفحة «المحادثات»: كل محادثاتك من كل المشاريع، الأحدث أولاً ومقسومة بالأيام، مع بحث وتصفية (ينتظرك، يعمل).
+ * صفحة «المحادثات»: كل محادثاتك من كل المشاريع، الأحدث أولاً ومقسومة بالأيام، مع تصفية (ينتظرك، يعمل). البحث في الشريط الجانبي.
  * الصف نفسه حق صفحة المشروع (ProjectChatRow)، ومعه اسم المشروع وسبب الانتظار.
  */
-import { useContext, useRef, useState } from "react";
+import { useContext, useState } from "react";
 import { isMerged, type SessionInfo } from "@seework/shared";
 import { num } from "../sessionUi";
 import { bucketByDay, bucketLabel, isScratch, projectDir } from "../sidebarModel";
@@ -13,6 +13,8 @@ import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
+/** لون زر الإضافة على خلفية الصفحة */
+const ACCENT = "!text-light-primary dark:!text-dark-primary";
 /** أكثر من كذا يبطّئ الصفحة؛ الباقي بزر «عرض المزيد» */
 const PAGE = 100;
 
@@ -34,35 +36,10 @@ export function needsWhy(s: SessionInfo): string | null {
 
 const isRunning = (s: SessionInfo) => s.status === "running" || !!s.checks || !!s.fix;
 
-export function filterChats(sessions: readonly SessionInfo[], filter: ChatFilter, term: string, text: (s: SessionInfo) => string): SessionInfo[] {
-  const q = term.trim().toLowerCase();
+export function filterChats(sessions: readonly SessionInfo[], filter: ChatFilter): SessionInfo[] {
   return [...sessions]
     .sort((a, b) => b.lastActivity - a.lastActivity)
-    .filter((s) => (filter === "all" || (filter === "needs" ? !isRunning(s) && !!needsWhy(s) : isRunning(s))) && (!q || text(s).toLowerCase().includes(q)));
-}
-
-/** زر البحث ثابت، والخانة تتفرّع منه بنفس حركة زر ربط GitHub. إقفالها يمسح البحث */
-function ChatSearch(props: { term: string; onTerm: (t: string) => void }) {
-  const [open, setOpen] = useState(!!props.term);
-  const button = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    props.onTerm("");
-    setOpen(false);
-    button.current?.focus();
-  };
-  return (
-    <div className="gh-box">
-      <button ref={button} type="button" title={L.searchChats} aria-label={L.searchChats} aria-expanded={open} onClick={() => (open ? close() : setOpen(true))} className="gh-connect">
-        <span className="gh-connect-in gh-only"><Ms n="search" className="text-[18px]" /></span>
-      </button>
-      {open && (
-        <div role="search" className="gh-form at-end" onKeyDown={(e) => e.key === "Escape" && close()}>
-          <input type="text" autoFocus dir="auto" value={props.term} onChange={(e) => props.onTerm(e.target.value)} placeholder={L.searchChats} aria-label={L.searchChats} className={`gh-input font-body text-body-md ${TS}`} />
-          <button type="button" title={L.closeSearch} aria-label={L.closeSearch} onClick={close} className={`shrink-0 inline-flex size-8 items-center justify-center rounded-full ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}><Ms n="close" className="text-[16px]" /></button>
-        </div>
-      )}
-    </div>
-  );
+    .filter((s) => filter === "all" || (filter === "needs" ? !isRunning(s) && !!needsWhy(s) : isRunning(s)));
 }
 
 export function SwChats(props: {
@@ -82,12 +59,10 @@ export function SwChats(props: {
   const artk = useContext(ArtkUi);
   const phone = !!props.phone;
   const [filter, setFilter] = useState<ChatFilter>("all");
-  const [term, setTerm] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const where = (s: SessionInfo) => (isScratch(s) ? L.chat : props.projectName(projectDir(s)));
-  const text = (s: SessionInfo) => `${props.titleOf(s)} ${where(s)}`;
-  const count = (f: ChatFilter) => filterChats(props.sessions, f, "", text).length;
-  const list = filterChats(props.sessions, filter, term, text);
+  const count = (f: ChatFilter) => filterChats(props.sessions, f).length;
+  const list = filterChats(props.sessions, filter);
   const shown = list.slice(0, limit);
   const round = artk ? "rounded-lg" : "rounded-sm";
   const card = artk ? "rounded-xl" : "rounded-md";
@@ -97,7 +72,7 @@ export function SwChats(props: {
       <h1 className="sr-only">{L.chats}</h1>
       <div className="mx-auto w-full max-w-[1160px] space-y-gutter-lg">
         <div className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
-          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterChats}>
+          <div className="sw-ring-tabs flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterChats}>
             {filters.map(([f, label]) => (
               <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => { setFilter(f); setLimit(PAGE); }} className={filter === f ? `rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-md py-gutter-xs font-label text-label-sm ${TS}` : `rounded-sm px-gutter-md py-gutter-xs font-label text-label-sm ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>
                 {label} ({num(count(f))})
@@ -105,15 +80,14 @@ export function SwChats(props: {
             ))}
           </div>
           <div className="flex items-center gap-gutter-xs">
-            <ChatSearch term={term} onTerm={(t) => { setTerm(t); setLimit(PAGE); }} />
-            <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNew} className={`inline-flex shrink-0 items-center justify-center ${phone ? "size-11" : "size-9"} ${round} bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90`}>
-              <Ms n="add" className="text-[20px]" />
+            <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNew} className="gh-connect">
+              <span className={`gh-connect-in gh-only ${ACCENT}`}><Ms n="add" className="text-[22px]" /></span>
             </button>
           </div>
         </div>
         {shown.length === 0 && (
           <p className={`m-0 ${card} border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg text-center font-body text-body-md ${TV}`}>
-            {term.trim() ? L.noResults : filter === "needs" ? L.todayNoNeeds : filter === "running" ? L.todayNoRunning : L.noChatsYet}
+            {filter === "needs" ? L.todayNoNeeds : filter === "running" ? L.todayNoRunning : L.noChatsYet}
           </p>
         )}
         {bucketByDay(shown).map((g) => (
