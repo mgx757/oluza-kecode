@@ -59,11 +59,11 @@ describe("تنبيهات المحرّك عند الرسالة", () => {
 describe("إعدادات الوكيل", () => {
   it("تنطبق على المحادثات الجديدة لهذا الوكيل بس، وتغلب آخر نموذج", () => {
     rememberModel("sonnet", "claude-code");
-    expect([lastModel("claude-code"), defaultApprovalMode("claude-code"), startEffort("claude-code")]).toEqual(["sonnet", "ask", {}]);
-    saveAgentDefaults("claude-code", { model: "opus", effort: "high", mode: "partial" });
+    expect([lastModel("claude-code"), defaultApprovalMode("claude-code"), startEffort("claude-code")]).toEqual(["sonnet", "partial", {}]);
+    saveAgentDefaults("claude-code", { model: "opus", effort: "high", mode: "ask" });
     rememberModel("haiku", "claude-code");
-    expect([lastModel("claude-code"), defaultApprovalMode("claude-code"), startEffort("claude-code")]).toEqual(["opus", "partial", { effort: "high" }]);
-    expect([defaultApprovalMode("codex"), agentDefaults("codex")]).toEqual(["ask", {}]);
+    expect([lastModel("claude-code"), defaultApprovalMode("claude-code"), startEffort("claude-code")]).toEqual(["opus", "ask", { effort: "high" }]);
+    expect([defaultApprovalMode("codex"), agentDefaults("codex")]).toEqual(["partial", {}]);
   });
 
   it("قيمة خربانة في التخزين ما تنطبق", () => {
