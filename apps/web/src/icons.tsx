@@ -24,6 +24,7 @@ const paths = {
   chevron: "m6 9 6 6 6-6", chevronStart: "m15 5-7 7 7 7", check: "m4 12 5 5L20 6",
   close: "M5 5l14 14M19 5 5 19", up: "m5 14 7-7 7 7", drive: "M3 6h18v12H3zM7 15h2m3 0h2",
   compare: "M12 3v18M4 6h5v12H4zM15 6h5v12h-5z",
+  pick: "M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M4 15v4a1 1 0 0 0 1 1h4M11 11l9 3.5-4 1.5-1.5 4z",
   globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18z", phone: "M7 2h10v20H7zM11 18.5h2",
   turnBack: "M19 12H5m6-6-6 6 6 6", turnForward: "M5 12h14m-6-6 6 6-6 6",
   search: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5", slash: "M5 19 19 5M7 5h.01M17 19h.01",
@@ -86,6 +87,7 @@ export const IconFile = icon("file");
 export const IconTerminal = icon("terminal");
 export const IconGlobe = icon("globe");
 export const IconCompare = icon("compare");
+export const IconPick = icon("pick");
 export const IconPhone = icon("phone");
 /** سهما المتصفح: شريط العنوان ltr دايماً، فما ينقلبون */
 export const IconTurnBack = icon("turnBack");

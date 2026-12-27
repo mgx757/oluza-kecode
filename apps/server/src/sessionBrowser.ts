@@ -2,6 +2,7 @@ import type { BrowserAct, BrowserShot, BrowserState, ServerEvent } from "@seewor
 import { findBrowser, previewUrlProblem, startBrowser, type RunningBrowser } from "./agentPreview.js";
 import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 import { PageLog } from "./browserLog.js";
+import { cleanElement, inspectScript } from "./browserPick.js";
 import { redactSecrets, scope } from "./log.js";
 
 /**
@@ -425,6 +426,11 @@ export class BrowserManager {
         const next = h.entries[h.currentIndex + (act.kind === "back" ? -1 : 1)];
         if (next) await this.send(e, "Page.navigateToHistoryEntry", { entryId: next.id });
         return;
+      }
+      case "inspect": {
+        // رسالة الصفحة توقفها، وصفحة معلّقة ما ترد: نرجع بدون عنصر بدل ما ننتظر
+        const r = e.state.dialog ? null : await this.send(e, "Runtime.evaluate", { expression: inspectScript(act.x, act.y), returnByValue: true, timeout: 1000 }).catch(() => null);
+        return void this.opts.emit({ type: "browser-element", sessionId, element: cleanElement((r?.result as { value?: unknown } | undefined)?.value), picked: act.pick });
       }
       case "compare":
         return this.compare(e, "compare", act.reload);

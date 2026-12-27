@@ -1,4 +1,4 @@
-import type { BrowserConsoleEntry, BrowserRequest, BrowserShot, BrowserState, ServerEvent } from "@seework/shared";
+import type { BrowserConsoleEntry, BrowserElement, BrowserRequest, BrowserShot, BrowserState, ServerEvent } from "@seework/shared";
 
 /** المتصفح المدمج: حالته وصوره خارج الـ reducer (الصور كثيرة، وترسمها اللوحة مباشرة) */
 
@@ -15,6 +15,9 @@ export interface BrowserView {
   requests: BrowserRequest[];
   /** مقارنة قبل وبعد المعروضة */
   compare?: { before: BrowserShot; after: BrowserShot | null };
+  /** وضع تحديد العنصر: اللي تحت الماوس، ثم اللي اختاره المستخدم */
+  hover?: BrowserElement | null;
+  picked?: BrowserElement;
 }
 
 const MAX_ENTRIES = 300;
@@ -61,7 +64,11 @@ class BrowserStore {
   handle(e: ServerEvent): boolean {
     if (e.type === "browser-frame") this.frames.get(e.sessionId)?.(e.data);
     else if (e.type === "browser-compare") this.patch(e.sessionId, { compare: { before: e.before, after: e.after }, error: undefined });
-    else if (e.type === "browser-log") {
+    else if (e.type === "browser-element") {
+      // المختار يثبت: رد حركة وصل بعده ما يغيّره
+      if (e.picked && e.element) this.patch(e.sessionId, { picked: e.element, hover: null });
+      else if (!e.picked && !this.get(e.sessionId).picked) this.patch(e.sessionId, { hover: e.element });
+    } else if (e.type === "browser-log") {
       const v = this.get(e.sessionId);
       this.patch(e.sessionId, { messages: merge(e.reset ? [] : v.messages, e.console), requests: merge(e.reset ? [] : v.requests, e.requests) });
     } else if (e.type === "browser-state") {
@@ -71,7 +78,7 @@ class BrowserStore {
         const before = this.get(e.sessionId).state;
         // الوكيل بدأ يستخدم الصفحة: تنفتح اللوحة عشان المستخدم يشوفه
         const show = !!e.state?.agent && !before?.agent;
-        this.patch(e.sessionId, { state: e.state ?? null, ...(e.state ? {} : { compare: undefined }), ...(show ? { open: true } : {}), ...(e.state && e.state.url !== before?.url ? { address: e.state.url, error: undefined } : {}) });
+        this.patch(e.sessionId, { state: e.state ?? null, ...(e.state ? {} : { compare: undefined, hover: null, picked: undefined }), ...(show ? { open: true } : {}), ...(e.state && e.state.url !== before?.url ? { address: e.state.url, error: undefined, hover: null, picked: undefined } : {}) });
       }
     } else return false;
     return true;

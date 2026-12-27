@@ -28,6 +28,7 @@ import type { AuditLogData } from "../useServer";
 import { L } from "./strings";
 import { useGlass } from "./glass";
 import { DEFAULT_DESIGN, DESIGN_NAMES, type Design, DESIGNS } from "./design";
+import { hasPalettes } from "./palettes";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 import { PaletteSwatches } from "./PaletteRow";
 import { DefaultPolicy } from "./DefaultPolicy";
@@ -111,9 +112,9 @@ export function SwSettings(props: {
                   </select>
                 </Row>
               )}
-              {props.design === "artk2" && (
-                <Row title={L.artk2Palette} setting="palette" stacked>
-                  <PaletteSwatches />
+              {hasPalettes(props.design) && (
+                <Row title={L.palette} setting="palette" stacked>
+                  <PaletteSwatches design={props.design} />
                 </Row>
               )}
               <Row title={L.glassEffect} setting="glass">

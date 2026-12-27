@@ -62,4 +62,15 @@
 .browser-dialog p { margin: 0; max-height: 40vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .browser-dialog input { height: 34px; padding: 0 10px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--canvas-inset); color: var(--ink); }
 .browser-dialog-actions { display: flex; gap: 8px; }
+.issues-picker .issues-list { display: flex; flex-direction: column; gap: 8px; }
+.issues-picker .issues-list strong { display: block; font-weight: 500; }
+/* تحديد عنصر: مكان المربع بإحداثيات الصفحة (يسار/فوق)، مو باتجاه الواجهة */
+.browser-page.picking .browser-input { cursor: crosshair; }
+.browser-pick-box { position: absolute; pointer-events: none; outline: 2px solid var(--seework); outline-offset: -1px; background: color-mix(in srgb, var(--seework) 14%, transparent); }
+.browser-pick-box.picked { background: color-mix(in srgb, var(--seework) 22%, transparent); }
+.browser-pick-box span { position: absolute; left: 0; bottom: 100%; max-width: 260px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px 4px 0 0; background: var(--ink); color: var(--raised); font: 500 11px/16px var(--mono, ui-monospace, monospace); }
+.browser-pick-box span.inside { bottom: auto; top: 0; border-radius: 0 0 4px 0; }
+.browser-pick-form.low { inset-block: auto 16px; }
+.browser-pick-form small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; font-family: var(--mono, ui-monospace, monospace); }
+.browser-pick-form textarea { min-height: 56px; padding: 8px 10px; resize: none; border: 1px solid var(--control-line); border-radius: 8px; background: var(--canvas-inset); color: var(--ink); font: inherit; }
 @media (max-width: 767px) { .browser-panel { position: fixed; z-index: 45; inset: 0; border: 0; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); } }

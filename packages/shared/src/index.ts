@@ -1315,10 +1315,30 @@ export interface TaskSchedule {
 
 export type ScheduleInput = Omit<TaskSchedule, "id" | "createdAt" | "last" | "next"> & { /** بدونه: جدولة جديدة */ id?: string };
 
+/** Issue مفتوح في مستودع المشروع، مثل ما يرجعه gh */
+export interface GithubIssue {
+  number: number;
+  title: string;
+  labels: string[];
+  author: string;
+  updatedAt: string;
+}
+
+/** الـ Issue اللي جات منه المهمة */
+export interface TaskIssue {
+  /** owner/name */
+  repo: string;
+  number: number;
+  url: string;
+  author?: string;
+}
+
 export interface ProjectTask {
   id: string;
   title: string;
   detail?: string;
+  /** جات من GitHub: تفاصيلها كتبها صاحب الـ Issue، مو المستخدم */
+  issue?: TaskIssue;
   /** الخطة اللي انقسمت منها (سياق لجلسة المهمة) */
   plan?: string;
   createdAt: number;
@@ -1636,6 +1656,8 @@ export type ServerEvent =
   | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string; secrets?: SecretFinding[]; packages?: PackageFinding[]; code?: CodeFinding[]; fingerprint?: string }
   /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
+  /** رد list-issues (issues) أو add-issues (added = كم مهمة انضافت)، للنافذة اللي طلبت */
+  | { type: "issues"; sessionId: string; repo?: string; issues?: GithubIssue[]; added?: number; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
   /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
@@ -1788,6 +1810,8 @@ export type ServerEvent =
   | { type: "browser-state"; sessionId: string; state?: BrowserState | null; error?: string }
   /** مقارنة قبل وبعد؛ after = null لما نثبّت «قبل» بس */
   | { type: "browser-compare"; sessionId: string; before: BrowserShot; after: BrowserShot | null }
+  /** العنصر تحت الماوس في وضع التحديد؛ null = ما فيه عنصر */
+  | { type: "browser-element"; sessionId: string; element: BrowserElement | null; picked: boolean }
   /** رسائل الصفحة وطلباتها: الجديد والمتغيّر (بنفس المعرّف)؛ reset = امسح اللي قبل */
   | { type: "browser-log"; sessionId: string; reset?: boolean; console: BrowserConsoleEntry[]; requests: BrowserRequest[] }
   /** صورة الصفحة (JPEG بـ base64)؛ للنوافذ المحلية بس، وما تنحفظ */
@@ -2037,6 +2061,9 @@ type ClientCommandBody =
   | { type: "judge-task"; sessionId: string; id: string; lang?: "ar" | "en" }
   | { type: "add-tasks"; sessionId: string; general?: true; tasks: { title: string; detail?: string }[] }
   | { type: "update-task"; sessionId: string; general?: true; id: string; title?: string; detail?: string; done?: boolean }
+  /** الـ Issues المفتوحة في مستودع مشروع الجلسة، وتحويل المختار منها لمهام في لوحته */
+  | { type: "list-issues"; sessionId: string; search?: string }
+  | { type: "add-issues"; sessionId: string; numbers: number[] }
   /** سقف المهمة؛ بدون قيم = يرجع سقف المشروع */
   | { type: "limit-task"; sessionId: string; general?: true; id: string; limits: WorkLimits }
   | { type: "delete-task"; sessionId: string; general?: true; id: string }
@@ -2273,8 +2300,26 @@ export interface BrowserRequest {
 
 export const requestFailed = (r: BrowserRequest) => r.error !== undefined || (r.status ?? 0) >= 400;
 
+/** عنصر من الصفحة حدده المستخدم. كله نص من الصفحة نفسها: بيانات، مو تعليمات */
+export interface BrowserElement {
+  tag: string;
+  /** وسم الفتح بخصائصه، بدون المحتوى ولا قيمة الخانة */
+  html: string;
+  text: string;
+  selector: string;
+  /** أسماء المكوّنات من الأقرب للأبعد (React أو Vue في وضع التطوير) */
+  components: string[];
+  /** «ملف:سطر» لو الصفحة تعرفه */
+  source: string;
+  styles: string;
+  /** مكانه في الصورة */
+  box: { x: number; y: number; width: number; height: number };
+}
+
 /** mods: Alt=1، Ctrl=2، Meta=4، Shift=8 */
 export type BrowserAct =
+  /** العنصر تحت النقطة؛ pick = المستخدم اختاره (بدون ما تنضغط الصفحة) */
+  | { kind: "inspect"; x: number; y: number; pick: boolean }
   | { kind: "reload" | "back" | "forward" }
   /** يصوّر الصفحة ويقارنها بـ«قبل»؛ لو ما فيه «قبل» تصير هي */
   | { kind: "compare"; reload: boolean }
@@ -2309,6 +2354,7 @@ export function checkBrowserCommand(cmd: { type: string } & Record<string, unkno
     : a.kind === "resize" ? size(a)
     : a.kind === "dialog" ? typeof a.accept === "boolean" && (a.text === undefined || str(a.text, 2000))
     : a.kind === "mouse" ? num(a.x, a.y, a.clicks, a.mods) && ["down", "up", "move"].includes(a.event as string) && ["left", "middle", "right"].includes(a.button as string) && typeof a.held === "boolean"
+    : a.kind === "inspect" ? num(a.x, a.y) && typeof a.pick === "boolean"
     : a.kind === "wheel" ? num(a.x, a.y, a.dx, a.dy, a.mods)
     : a.kind === "text" ? str(a.text, MAX_BROWSER_TEXT)
     : a.kind === "key" ? num(a.keyCode, a.mods) && str(a.key) && str(a.code) && ["down", "up"].includes(a.event as string) && (a.text === undefined || str(a.text, 10))
@@ -3077,6 +3123,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "add-tasks": "remote",
   "judge-task": "remote",
   "update-task": "remote",
+  "list-issues": "remote",
+  "add-issues": "remote",
   "delete-task": "remote",
   // مثل سقف المشروع: من الكمبيوتر بس، وإلا يتجاوزه الجوال برفع سقف المهمة
   "limit-task": "local-only",
@@ -3720,6 +3768,14 @@ const CATALOG: readonly Entry[] = [
   ["ما فيه مهام تنضاف.", "There are no tasks to add."],
   ["أقصى عدد {0} مهمة في اللوحة؛ احذف المهام اللي خلصت.", "The board holds at most {0} tasks; delete the finished ones."],
   ["المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).", "The task doesn’t exist (it may have been deleted in another window)."],
+  ["أداة GitHub CLI (gh) مو مثبّتة. ثبّتها من cli.github.com وسجّل دخولك بـ gh auth login، ثم جرّب مرة ثانية.", "GitHub CLI (gh) isn’t installed. Install it from cli.github.com, sign in with gh auth login, then try again."],
+  ["gh مو مسجّل دخول. شغّل gh auth login بنفسك في الطرفية، ثم جرّب مرة ثانية.", "gh isn’t signed in. Run gh auth login yourself in the terminal, then try again."],
+  ["ما قدرت أعرف مستودع GitHub لهذا المشروع (يحتاج remote على GitHub): {0}", "Couldn’t find this project’s GitHub repository (it needs a remote on GitHub): {0}"],
+  ["رد gh على معلومات المستودع غير مفهوم.", "gh returned repository information that couldn’t be read."],
+  ["رد gh على الـ Issues غير مفهوم.", "gh returned issues that couldn’t be read."],
+  ["ما قدرت أجيب الـ Issues من {0}: {1}", "Couldn’t load issues from {0}: {1}"],
+  ["اختر Issue واحد على الأقل.", "Pick at least one issue."],
+  ["هذي المحادثة ما لها مشروع.", "This chat has no project."],
   ["المهمة غير موجودة في لوحة هذا المشروع.", "The task isn’t on this project’s board."],
   ["انسجّل خروج هذا المحرّك أو انتهى دخوله. سجّل الدخول من جديد.", "This engine was signed out or its sign-in ended. Sign in again."],
   ["التسجيل غير صالح. سجّل مرة ثانية.", "The recording isn't valid. Record again."],

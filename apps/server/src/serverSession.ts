@@ -17,6 +17,7 @@ import { resolveMemoryProposal } from "./seeworkTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrNeedsReview } from "./pr.js";
+import { addIssues, closesLine, listIssues } from "./issues.js";
 import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
 import { fixPrBlock, fixPrPrompt, prFailures } from "./prFailure.js";
@@ -364,6 +365,21 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ ...send(readTasks(scope)), error: err.message });
       }
     }
+    case "list-issues":
+    case "add-issues": {
+      const { scope, dir } = boardOf(s);
+      try {
+        if (isGeneral({ scope })) throw new TasksError("هذي المحادثة ما لها مشروع.");
+        if (cmd.type === "list-issues") return reply({ type: "issues", sessionId: s.id, ...(await listIssues(dir, cmd.search, gh)) });
+        const { tasks, added } = await addIssues(scope, dir, cmd.numbers, gh);
+        log.info("انضافت مهام من GitHub Issues", { sessionId: s.id, data: { added } });
+        if (added) broadcast({ type: "tasks", sessionId: s.id, scope, dir, tasks });
+        return reply({ type: "issues", sessionId: s.id, added });
+      } catch (err) {
+        if (!(err instanceof PrError || err instanceof TasksError)) throw err;
+        return reply({ type: "issues", sessionId: s.id, error: err.message });
+      }
+    }
     case "judge-task":
       return judgeAttempts(ctx, s, cmd.id, cmd.lang === "en" ? "en" : "ar");
     case "save-schedule":
@@ -422,7 +438,12 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "create-pr":
       // أي رفض (gh مو مثبّت، الجلسة شغّالة، فشل الرفع…) يرجع للنافذة نفسها كنتيجة، مو كخطأ عام
       try {
-        if (cmd.type === "prepare-pr") return reply({ type: "pr-draft", sessionId: s.id, ...(await s.preparePr(gh)) });
+        if (cmd.type === "prepare-pr") {
+          const draft = await s.preparePr(gh);
+          // الجلسة بدأت من Issue: دمج الطلب يقفله، والمستخدم يشوف السطر ويقدر يشيله
+          const closes = closesLine(boardOf(s).scope, s.id, draft.repo);
+          return reply({ type: "pr-draft", sessionId: s.id, ...draft, ...(closes ? { body: `${draft.body}\n\n${closes}`.trim() } : {}) });
+        }
         const r = await s.createPr(cmd.draftId, cmd.title, cmd.body, gh, cmd.allow);
         return reply({ type: "pr-result", sessionId: s.id, ok: true, url: r.url, ...(r.existed ? { existed: true } : {}) });
       } catch (err) {

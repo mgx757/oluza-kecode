@@ -14,6 +14,11 @@ const PAGES: Record<string, string> = {
     <button style="top:250px" onclick="document.title=confirm('Sure?')?'yes':'no'">c</button><a style="top:300px" href="/go">redirect</a>
     <script>addEventListener('scroll',()=>document.title=scrollY?'scrolled':'top');i.onkeydown=e=>{if(e.key==='Enter')document.title='enter '+i.value}</script>`,
   "/two": "<title>Two</title>two",
+  "/pick": `<title>Pick</title><style>*{margin:0}main>*{position:absolute;left:0;width:200px;height:40px}</style><main>
+    <button class="save big" style="top:0" onclick="document.title='clicked'">Save  it</button><button data-testid=cancel style="top:50px">No</button>
+    <input type=password value="hunter2" style="top:100px"><div id=host style="top:150px"></div></main>
+    <script>host.attachShadow({mode:'open'}).innerHTML='<b style="display:block;height:40px">in</b>';
+    document.querySelector('.save')['__reactFiber$x']={type:'button',return:{type:function SaveButton(){},_debugSource:{fileName:'src/Form.tsx',lineNumber:42},return:{type:function Form(){},return:null}}}</script>`,
   "/bad": "<title>Bad</title><script>console.log('hi',{a:1});fetch('/fail');null.x</script>",
 };
 
@@ -27,10 +32,12 @@ describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
   let state: BrowserState | null | undefined;
   let frames = 0;
   let frame = "";
+  const picked: Extract<ServerEvent, { type: "browser-element" }>[] = [];
   let log = { console: [] as BrowserConsoleEntry[], requests: [] as BrowserRequest[] };
   const b = new BrowserManager({
     emit: (e: ServerEvent) => {
       if (e.type === "browser-state") state = e.state;
+      if (e.type === "browser-element") picked.push(e);
       if (e.type === "browser-log") {
         const next = e.reset ? { console: [], requests: [] } : log;
         const put = <T extends { id: string }>(a: T[], b: T[]) => [...a.filter((x) => !b.some((y) => y.id === x.id)), ...b];
@@ -84,6 +91,29 @@ describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
     await act({ kind: "wheel", x: 400, y: 300, dx: 0, dy: -2000, mods: 0 });
     await until({ title: "top" });
     await act({ kind: "reload" });
+    await until({ title: "Home", loading: false });
+  });
+
+  it("تحديد عنصر: يوصف العنصر والمكوّن وملفه، وما تنضغط الصفحة ولا تنقرأ قيمة الخانة", async () => {
+    await b.open("s", { url: `${base}/pick`, ...size });
+    await until({ title: "Pick", loading: false });
+    const at = async (y: number, pick = true) => {
+      await act({ kind: "inspect", x: 20, y, pick });
+      return picked.at(-1)!;
+    };
+    expect(await at(10)).toMatchObject({
+      picked: true,
+      element: { tag: "button", text: "Save it", selector: "html > body > main > button:nth-of-type(1)", components: ["SaveButton", "Form"], source: "src/Form.tsx:42", box: { x: 0, y: 0, width: 200, height: 40 } },
+    });
+    expect(picked.at(-1)!.element!.html).toContain('class="save big"');
+    expect((await at(60, false))).toMatchObject({ picked: false, element: { selector: 'button[data-testid="cancel"]' } });
+    const field = (await at(110)).element!;
+    expect(field.tag).toBe("input");
+    expect(JSON.stringify(field)).not.toContain("hunter2");
+    expect((await at(160)).element).toMatchObject({ tag: "b", text: "in" });
+    expect((await at(5000)).element).toBeNull();
+    expect(state!.title).toBe("Pick");
+    await b.open("s", { url: base, ...size });
     await until({ title: "Home", loading: false });
   });
 

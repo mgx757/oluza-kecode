@@ -399,6 +399,7 @@ export const L = catalog({
   listView: ["عرض قائمة", "List view"],
   boardView: ["عرض لوحة", "Board view"],
   newTask: ["مهمة جديدة", "New task"],
+  fromGithub: ["من GitHub Issues", "From GitHub Issues"],
   openProjectFirst: ["افتح محادثة أول عشان تضيف مهام", "Open a chat first to add tasks"],
   engineNoticeDetail: ["اضغط للحل", "Select to fix it"],
   generalBoard: ["عام (بدون مشروع)", "General (no project)"],
@@ -578,7 +579,6 @@ export const L = catalog({
   /* تصميم ARTK1 */
   design: ["التصميم", "Design"],
   palette: ["الألوان", "Colors"],
-  artk2Palette: ["ألوان ARTK2", "ARTK2 colors"],
   /* ARTK2 وARTK4 */
   openChats: ["المحادثات المفتوحة", "Open chats"],
   closeTab: (name: string) => tx(`إقفال تبويب ${name}`, `Close tab ${name}`),

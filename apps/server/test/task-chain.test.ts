@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { addTasks, deleteTask, dropFailureLinks, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeLater } from "./removeLater.js";
 
 let dataDir: string;
 let projectDir: string;
@@ -21,9 +22,9 @@ beforeEach(() => {
   process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
-afterEach(() => {
+afterEach(async () => {
   setLogger(null);
-  for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  await removeLater(dataDir, projectDir, logDir);
 });
 
 const none: TaskSessionState = { live: () => false, merged: () => false };

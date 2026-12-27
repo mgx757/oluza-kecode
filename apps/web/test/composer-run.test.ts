@@ -55,10 +55,9 @@ describe("إطار مربع الكتابة وقت العمل", () => {
 
   it("كل تصميم له ألوانه وزواياه، في الداكن والفاتح", () => {
     const seen = new Set<string>();
-    for (const n of [2, 4]) {
-      const root = `:root[data-design="artk${n}"][data-skin="seework"]`;
+    for (const [file, root] of [["artk4", ':root[data-design="artk4"][data-skin="seework"]'], ["palettes", ':root:is([data-design="artk2"], [data-design="artk4"])[data-skin="seework"][data-palette="ocean"]']]) {
       for (const head of [root, `${root}[data-theme="light"]`]) {
-        const sheet = css(`seework/artk${n}.css`);
+        const sheet = css(`seework/${file}.css`);
         const at = sheet.indexOf(`${head} .sw-root .sw-chat .command-composer {`);
         expect(at, head).toBeGreaterThan(-1);
         const body = sheet.slice(at, sheet.indexOf("}", at));

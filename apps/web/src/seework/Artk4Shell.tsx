@@ -1,11 +1,11 @@
 /**
- * هيكل ARTK4: إطار بنفسجي في الوضعين حول ورقة المحتوى. على الجنب شريط مشاريعك (صورة لكل مشروع بحالته) وتحته الصفحات،
+ * هيكل ARTK4: إطار ملوّن في الوضعين حول ورقة المحتوى. على الجنب شريط مشاريعك (صورة لكل مشروع بحالته) وتحته الصفحات،
  * وفوق الورقة محادثات المشروع المفتوح بطاقات، والمفتوحة منها ملتصقة بالورقة مثل فاصل الملفات.
  * الألوان والخط في artk4.css، والبيانات والأفعال نفسها من ShellProps.
  */
 import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@seework/shared";
-import { engineLabel, relTime } from "../sidebarModel";
+import { relTime } from "../sidebarModel";
 import { Ms } from "./Ms";
 import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
@@ -21,7 +21,7 @@ import { chatState, type ChatState } from "./chatState";
 import { ScrollStrip } from "./ScrollStrip";
 import { avatarColors, entryChat, initials, railGroups, type RailGroup } from "./artk4Projects";
 
-/** الإطار بنفسجي دائماً، فألوانه متغيّرات في artk4.css بدل light/dark */
+/** الإطار غامق دائماً، فألوانه متغيّرات في artk4.css بدل light/dark */
 const ON_FRAME = "text-[color:var(--a4-ink)]";
 const OFF_FRAME = "text-[color:var(--a4-muted)]";
 const FRAME_BTN = `inline-flex size-9 shrink-0 items-center justify-center rounded-md ${OFF_FRAME} hover:bg-white/10 hover:text-[color:var(--a4-ink)] transition-colors disabled:opacity-40 disabled:pointer-events-none`;
@@ -161,24 +161,22 @@ function Cards(props: ShellProps & { group?: RailGroup }) {
           const state = chatState(s);
           const title = props.titleOf(s);
           return (
-            <div key={s.id} onContextMenu={chatMenu.on(s)} className={`shrink-0 w-48 h-[58px] rounded-t-xl flex ${on ? "bg-light-surface dark:bg-dark-surface" : "bg-white/[0.08] hover:bg-white/[0.15] transition-colors"}`} data-artk4-card={on ? "on" : "off"}>
+            <div key={s.id} onContextMenu={chatMenu.on(s)} className={`shrink-0 w-48 h-9 rounded-t-xl flex ${on ? "bg-light-surface dark:bg-dark-surface" : "bg-white/[0.08] hover:bg-white/[0.15] transition-colors"}`} data-artk4-card={on ? "on" : "off"}>
               {renaming === s.id ? (
-                <span className="flex-1 min-w-0 self-center px-gutter-sm flex"><RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(null)} className={`w-full h-8 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} /></span>
+                <span className="flex-1 min-w-0 self-center px-gutter-sm flex"><RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(null)} className={`w-full h-7 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} /></span>
               ) : (
-                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="flex-1 min-w-0 px-gutter-md flex flex-col justify-center gap-0.5 text-start">
-                  <span className={`block w-full truncate font-label text-label-lg ${on ? `${INK} font-semibold` : ON_FRAME}`}><bdi>{title}</bdi></span>
-                  <span className={`flex items-center gap-1.5 font-label text-label-sm ${on ? MUTED : OFF_FRAME}`}>
-                    <span className={`size-2 shrink-0 rounded-full ${(on ? STATE_ON : STATE_BG)[state]}`} aria-hidden="true" />
-                    <span className="truncate">{state === "idle" ? engineLabel(s) : stateLabel(state)}</span>
-                    <span className="ms-auto shrink-0">{relTime(s.lastActivity)}</span>
-                  </span>
+                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={state === "idle" ? title : `${title} · ${stateLabel(state)}`} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(s.id)} className="flex-1 min-w-0 px-gutter-md flex items-center gap-gutter-sm text-start">
+                  <span className={`size-2 shrink-0 rounded-full ${(on ? STATE_ON : STATE_BG)[state]}`} aria-hidden="true" />
+                  <span className={`flex-1 min-w-0 truncate font-label text-label-lg ${on ? `${INK} font-semibold` : ON_FRAME}`}><bdi>{title}</bdi></span>
+                  {state !== "idle" && <span className="sr-only">{stateLabel(state)}</span>}
+                  <span className={`shrink-0 font-label text-label-sm ${on ? MUTED : OFF_FRAME}`}>{relTime(s.lastActivity)}</span>
                 </button>
               )}
             </div>
           );
         })}
       </ScrollStrip>
-      <span className="shrink-0 h-[58px] inline-flex items-center">
+      <span className="shrink-0 h-9 inline-flex items-center">
         <button type="button" title={newLabel} aria-label={newLabel} className={FRAME_BTN} onClick={newChat}><Ms n="add" className="text-[19px]" /></button>
       </span>
       {chatMenu.menu}
