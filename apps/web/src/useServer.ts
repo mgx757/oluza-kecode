@@ -5,6 +5,7 @@ import { type AppConnectorState, ASK_TOOL, GENERAL_BOARD, type PrFailure, type R
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { browserStore } from "./browserStore";
 import { terminalStore } from "./terminals";
+import { issuesStore } from "./seework/IssuesPicker";
 import { engineSetupStore } from "./engineSetupStore";
 import { liveReplies } from "./liveReply";
 import { emitAppControl } from "./appControl";
@@ -431,6 +432,8 @@ export function reducer(state: State, action: Action): State {
     case "browser-frame":
     case "browser-log":
     case "browser-compare":
+    case "browser-element":
+    case "issues":
     case "terminal-opened":
     case "terminal-output":
     case "terminal-exit":
@@ -736,6 +739,7 @@ export function useServer() {
         if (pushStore.handle(event)) return;
         if (terminalStore.handle(event)) return;
         if (browserStore.handle(event)) return;
+        if (issuesStore.handle(event)) return;
         // الرد وهو ينكتب: مخزن مستقل، فما ينرسم إلا سطره بدل المحادثة كاملة مع كل جزء
         if (liveReplies.handle(event)) return;
         if (mediaStore.handle(event)) return;

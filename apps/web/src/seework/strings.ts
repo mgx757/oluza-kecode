@@ -399,6 +399,7 @@ export const L = catalog({
   listView: ["عرض قائمة", "List view"],
   boardView: ["عرض لوحة", "Board view"],
   newTask: ["مهمة جديدة", "New task"],
+  fromGithub: ["من GitHub Issues", "From GitHub Issues"],
   openProjectFirst: ["افتح محادثة أول عشان تضيف مهام", "Open a chat first to add tasks"],
   engineNoticeDetail: ["اضغط للحل", "Select to fix it"],
   generalBoard: ["عام (بدون مشروع)", "General (no project)"],

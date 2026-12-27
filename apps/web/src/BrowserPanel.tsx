@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import type { BrowserAct, BrowserSize, ClientCommand } from "@seework/shared";
 import { BrowserCompare } from "./BrowserCompare";
 import { BrowserLog } from "./BrowserLog";
+import { PickLayer } from "./BrowserPick";
 import { browserStore, localLinks } from "./browserStore";
-import { IconClose, IconCompare, IconGlobe, IconPhone, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
+import { IconClose, IconCompare, IconGlobe, IconPhone, IconPick, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
 import { serverText, composerText as tx } from "./composerLocale";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 
@@ -38,6 +39,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [opening, setOpening] = useState(false);
   const [shooting, setShooting] = useState(false);
+  const [picking, setPicking] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -146,6 +148,12 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>, event: "down" | "up") => {
+    if (picking) {
+      // الكتابة ما توصل للصفحة وقت التحديد، والتنقل بـ Tab يبقى للتطبيق
+      if (e.key === "Escape" && event === "down") pickMode(false);
+      if (e.key !== "Tab") e.preventDefault();
+      return;
+    }
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Escape" && e.shiftKey) {
       // مخرج لوحة المفاتيح: باقي الأزرار (حتى Tab) للصفحة
@@ -166,6 +174,18 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
     setShooting(true);
     act(a);
   };
+
+  // تحديد عنصر: الماوس يسأل عن العنصر بدل ما يوصل للصفحة
+  const clearPick = () => browserStore.patch(sessionId, { hover: null, picked: undefined });
+  const pickMode = (on: boolean) => {
+    setPicking(on);
+    clearPick();
+    if (on) input.current?.focus();
+  };
+  useEffect(() => {
+    if (!live) setPicking(false);
+  }, [live]);
+  useEffect(() => () => browserStore.patch(sessionId, { hover: null, picked: undefined }), [sessionId]);
 
   const blocked = externalHref(state?.blocked);
   const fit = phone && area.height ? Math.min(1, area.height / PHONE.height, area.width / PHONE.width) : 1;
@@ -205,7 +225,15 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           onFocus={(e) => e.target.select()}
           onBlur={() => live && setAddress(null)}
         />
-        <button type="button" className={`icon-btn small ${view.compare ? "on" : ""}`} aria-label={tx("قارن قبل وبعد", "Compare before and after")} title={tx("قارن قبل وبعد", "Compare before and after")} disabled={!live || !!state!.agent || shooting || !props.connected} onClick={() => shoot({ kind: "compare", reload: false })}>
+        {props.onReport && (
+          <button type="button" className={`icon-btn small ${picking ? "on" : ""}`} aria-pressed={picking} aria-label={tx("حدد عنصر وعلّق عليه", "Pick an element and comment")} title={tx("حدد عنصر وعلّق عليه", "Pick an element and comment")} disabled={!live || !!view.compare || !props.connected} onClick={() => pickMode(!picking)}>
+            <IconPick size={16} />
+          </button>
+        )}
+        <button type="button" className={`icon-btn small ${view.compare ? "on" : ""}`} aria-label={tx("قارن قبل وبعد", "Compare before and after")} title={tx("قارن قبل وبعد", "Compare before and after")} disabled={!live || !!state!.agent || shooting || !props.connected} onClick={() => {
+          pickMode(false);
+          shoot({ kind: "compare", reload: false });
+        }}>
           <IconCompare size={16} />
         </button>
         <button type="button" className={`icon-btn small ${phone ? "on" : ""}`} aria-pressed={phone} aria-label={tx("مقاس الجوال", "Phone size")} title={tx("مقاس الجوال", "Phone size")} onClick={() => setPhone(!phone)}>
@@ -224,6 +252,12 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           <span>{tx("الوكيل يستخدم الصفحة الحين.", "The agent is using this page now.")}</span>
         </div>
       )}
+      {/* يبقى بعد الاختيار: اختفاؤه يغيّر مقاس الصفحة، فيتحرك العنصر من تحت مربعه */}
+      {picking && (
+        <div className="browser-note agent" role="status">
+          <span>{view.picked ? tx("اكتب تعليقك على العنصر المحدد.", "Write your comment on the selected element.") : tx("اضغط على العنصر اللي تبي تعلّق عليه. Esc للخروج.", "Click the element you want to comment on. Esc to exit.")}</span>
+        </div>
+      )}
       {(error || blocked) && (
         <div className="browser-note" role="alert">
           <span>{error ?? tx("المتصفح المدمج للعناوين المحلية بس، فما فتحنا هذا الموقع.", "The built-in browser is for local addresses only, so this site wasn’t opened.")}</span>
@@ -239,7 +273,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
       )}
       <div className="browser-stage" ref={stage} {...{ inert: live && view.compare ? ("" as unknown as boolean) : undefined }}>
         {live ? (
-          <div className="browser-page" style={shape}>
+          <div className={`browser-page ${picking ? "picking" : ""}`} style={shape}>
             <canvas ref={canvas} role="img" aria-label={state!.title || state!.url} />
             {/* يستقبل الماوس والكتابة (وطرق الإدخال واللصق) بدل الصورة */}
             <textarea
@@ -253,6 +287,11 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
               onPointerDown={(e) => {
                 e.preventDefault();
                 e.currentTarget.focus();
+                if (picking) {
+                  cancelAnimationFrame(moveFrame.current);
+                  if (e.button === 0) act({ kind: "inspect", ...point(e), pick: true });
+                  return;
+                }
                 e.currentTarget.setPointerCapture(e.pointerId);
                 // حركة مؤجلة ما توصل بعد الضغطة
                 move.current = null;
@@ -262,11 +301,12 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
                 act({ kind: "mouse", event: "down", ...point(e), button: button(e), clicks: clicks.current.n, mods: mods(e), held: true });
               }}
               onPointerUp={(e) => {
+                if (picking) return;
                 move.current = null;
                 act({ kind: "mouse", event: "up", ...point(e), button: button(e), clicks: clicks.current.n, mods: mods(e), held: false });
               }}
               onPointerMove={(e) => {
-                const next: BrowserAct = { kind: "mouse", event: "move", ...point(e), button: "left", clicks: 0, mods: mods(e), held: (e.buttons & 1) === 1 };
+                const next: BrowserAct = picking ? { kind: "inspect", ...point(e), pick: false } : { kind: "mouse", event: "move", ...point(e), button: "left", clicks: 0, mods: mods(e), held: (e.buttons & 1) === 1 };
                 move.current = next;
                 cancelAnimationFrame(moveFrame.current);
                 moveFrame.current = requestAnimationFrame(() => {
@@ -293,6 +333,23 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
                 if (text) act({ kind: "text", text: text.slice(0, 60_000) });
               }}
             />
+            {picking && !state!.dialog && (
+              <PickLayer
+                url={state!.url}
+                width={state!.width}
+                height={state!.height}
+                hover={view.hover}
+                picked={view.picked}
+                onCancel={() => {
+                  clearPick();
+                  input.current?.focus();
+                }}
+                onAdd={(text) => {
+                  props.onReport?.(text);
+                  pickMode(false);
+                }}
+              />
+            )}
             {state!.dialog && <PageDialog key={state!.dialog.message} dialog={state!.dialog} onAnswer={(accept, text) => act({ kind: "dialog", accept, ...(text !== undefined ? { text } : {}) })} />}
           </div>
         ) : (

@@ -7,7 +7,7 @@
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type WorkLimits } from "@seework/shared";
+import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectKey } from "../sidebarModel";
@@ -15,7 +15,9 @@ import { linkTargets, taskSessions, taskStatus } from "../Tasks";
 import { modeText } from "../ApprovalModeUi";
 import { isRemoteMode } from "../deviceAuth";
 import { composerText as tx, isEnglish, serverText } from "../composerLocale";
+import { EXTERNAL_REL, externalHref } from "../safeUrl";
 import { AttemptCompare } from "./AttemptCompare";
+import { IssuesPicker } from "./IssuesPicker";
 import { EngineIcon } from "../icons";
 import { LimitFields, limitsText, limitsToDraft, parseLimitsDraft } from "./limits";
 import { Ms } from "./Ms";
@@ -125,6 +127,10 @@ export function SwTasks(props: {
   };
   const [adding, setAdding] = useState(false);
   const [scheduling, setScheduling] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const issueProjects = boards.filter((b) => !("general" in b) && (props.only === undefined || b.key === projectKey(props.only)))
+    .map((b) => ({ key: b.key, name: b.name, sessionId: b.sessionId, tasks: Object.values(props.tasks).find((t) => t && projectKey(t.dir) === b.key)?.tasks ?? [] }));
+  const picker = importing && issueProjects.length > 0 && <IssuesPicker projects={issueProjects} connected={props.connected} send={props.send} onClose={() => setImporting(false)} />;
   const scheduleProjects: ScheduleProject[] = boards.map((b) => {
     const info = "general" in b ? props.schedules?.[GENERAL_BOARD] : Object.values(props.schedules ?? {}).find((x) => x && projectKey(x.dir) === b.key);
     return { ...b, ...(info ? { info } : {}) };
@@ -196,16 +202,21 @@ export function SwTasks(props: {
     const board = boards.filter((b) => b.key === only);
     return (
       <div className="space-y-gutter-sm">
-        <div className="relative">
-          <button type="button" aria-expanded={adding} disabled={!board.length || off} onClick={() => setAdding((v) => !v)} className={`w-full h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+        <div className="relative flex gap-gutter-sm">
+          <button type="button" aria-expanded={adding} disabled={!board.length || off} onClick={() => setAdding((v) => !v)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
             <Ms n="add" className="text-[16px]" />
             {L.newTask}
+          </button>
+          <button type="button" disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+            <Ms n="code" className="text-[16px]" />
+            {L.fromGithub}
           </button>
           {adding && board.length > 0 && <AddTask projects={board} send={props.send} onClose={() => setAdding(false)} />}
         </div>
         {mine.length === 0 && <p className={`py-gutter-md text-center font-body text-body-md ${TV}`}>{L.noProjectTasks}</p>}
         {mine.map((r) => <ArtkTaskRow key={r.task.id} row={r} off={off} actions={actions} />)}
         {compare}
+        {picker}
       </div>
     );
   }
@@ -230,6 +241,10 @@ export function SwTasks(props: {
               <Ms n="add" className="text-[15px]" />
               <span>{L.newTask}</span>
             </button>
+            <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg border border-light-outline-variant dark:border-dark-outline-variant px-gutter-md font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+              <Ms n="code" className="text-[15px]" />
+              <span>{L.fromGithub}</span>
+            </button>
             </div>
             {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
           </div>
@@ -239,6 +254,7 @@ export function SwTasks(props: {
           </section>
         </div>
         {compare}
+        {picker}
       </main>
     );
   }
@@ -261,6 +277,9 @@ export function SwTasks(props: {
             </button>
             <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="add" className="text-[16px]" />
+            </button>
+            <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+              <Ms n="code" className="text-[16px]" />
             </button>
           </div>
           {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
@@ -292,6 +311,7 @@ export function SwTasks(props: {
                   <p className={`font-label text-label-lg ${TS} truncate`} dir="auto">{r.task.title}</p>
                   {r.task.detail && <p className={`font-body text-body-sm ${TV} truncate`} dir="auto">{r.task.detail}</p>}
                 </div>
+                {r.task.issue && <IssueLink issue={r.task.issue} />}
                 <span className={`font-label text-label-sm ${TV} shrink-0`}>{r.project}</span>
                 {r.session && <EngineTag session={r.session} />}
                 <StatusBadge row={r} />
@@ -302,6 +322,7 @@ export function SwTasks(props: {
         )}
       </div>
       {compare}
+      {picker}
     </main>
   );
 }
@@ -563,6 +584,7 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
     <article className={`group rounded-sm border ${r.running ? "border-light-outline dark:border-dark-outline" : "border-light-outline-variant dark:border-dark-outline-variant"} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-xs`}>
       <div className="flex items-center justify-between gap-gutter-sm">
         <span className={`font-label text-label-lg ${TS}`} dir="auto">{r.task.title}</span>
+        {r.task.issue && <IssueLink issue={r.task.issue} />}
         <StatusBadge row={r} />
       </div>
       {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
@@ -587,6 +609,12 @@ function StatusBadge(props: { row: Row }) {
   if (r.running) return <span className="shrink-0 rounded-sm bg-success-container px-gutter-xs py-gutter-xs font-label text-label-sm text-on-success-container">{L.running}</span>;
   if (r.column === "progress") return <span className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs py-gutter-xs font-label text-label-sm ${TV}`}>{L.waitingForYou}</span>;
   return null;
+}
+
+/** رقم الـ Issue اللي جات منه المهمة، يفتحه في GitHub */
+function IssueLink(props: { issue: TaskIssue }) {
+  const { url } = props.issue;
+  return externalHref(url) ? <a href={externalHref(url)} target="_blank" rel={EXTERNAL_REL} title={`${props.issue.repo}#${props.issue.number}`} dir="ltr" className={`shrink-0 font-mono text-mono-sm ${TV} hover:underline`}>#{props.issue.number}</a> : null;
 }
 
 function EngineTag(props: { session: SessionInfo }) {
@@ -710,6 +738,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-gutter-xs">
             <h3 className={`font-title text-title-md ${TS} truncate`} dir="auto">{r.task.title}</h3>
+            {r.task.issue && <IssueLink issue={r.task.issue} />}
             {badge}
           </div>
           {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}

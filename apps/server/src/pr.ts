@@ -104,27 +104,29 @@ export function githubRepoOf(url: string): string | null {
   return m ? `${m[1]}/${m[2]}` : null;
 }
 
-/** يتأكد إن gh مثبّت ومسجّل، ويعرف المستودع والفرع الأساسي وفرع الجلسة (في fork: owner:branch) */
-export async function prTarget(ws: WorkspaceInfo, gh: GhRunner): Promise<PrTarget> {
-  if (ws.mode !== "worktree" || !ws.worktreePath || !ws.branch) throw new PrError("طلب الدمج يحتاج جلسة بنسخة مستقلة (فرعها الخاص).");
-  const branch = assertSessionBranch(ws.branch);
-  const cwd = ws.worktreePath;
+/** يتأكد إن gh مثبّت ومسجّل، ويعرف مستودع المجلد على GitHub وفرعه الأساسي */
+export async function githubRepo(cwd: string, gh: GhRunner): Promise<{ repo: string; defaultBranch?: string }> {
   const version = await gh(["--version"], { cwd });
   if (version.code === -1) throw new PrError("أداة GitHub CLI (gh) مو مثبّتة. ثبّتها من cli.github.com وسجّل دخولك بـ gh auth login، ثم جرّب مرة ثانية.");
   const auth = await gh(["auth", "status"], { cwd });
   if (auth.code !== 0) throw new PrError("gh مو مسجّل دخول. شغّل gh auth login بنفسك في الطرفية، ثم جرّب مرة ثانية.");
   const view = await gh(["repo", "view", "--json", "nameWithOwner,defaultBranchRef"], { cwd });
   if (view.code !== 0) throw new PrError(`ما قدرت أعرف مستودع GitHub لهذا المشروع (يحتاج remote على GitHub): ${errorLines(view.stderr)}`);
-  let repo: string;
-  let defaultBranch: string | undefined;
   try {
     const j = JSON.parse(view.stdout) as { nameWithOwner?: unknown; defaultBranchRef?: { name?: unknown } };
     if (typeof j.nameWithOwner !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(j.nameWithOwner)) throw new Error("repo");
-    repo = j.nameWithOwner;
-    defaultBranch = typeof j.defaultBranchRef?.name === "string" ? j.defaultBranchRef.name : undefined;
+    return { repo: j.nameWithOwner, ...(typeof j.defaultBranchRef?.name === "string" ? { defaultBranch: j.defaultBranchRef.name } : {}) };
   } catch {
     throw new PrError("رد gh على معلومات المستودع غير مفهوم.");
   }
+}
+
+/** المستودع والفرع الأساسي وفرع الجلسة (في fork: owner:branch) */
+export async function prTarget(ws: WorkspaceInfo, gh: GhRunner): Promise<PrTarget> {
+  if (ws.mode !== "worktree" || !ws.worktreePath || !ws.branch) throw new PrError("طلب الدمج يحتاج جلسة بنسخة مستقلة (فرعها الخاص).");
+  const branch = assertSessionBranch(ws.branch);
+  const cwd = ws.worktreePath;
+  const { repo, defaultBranch } = await githubRepo(cwd, gh);
   const baseName = ws.baseBranch ?? defaultBranch;
   if (!baseName) throw new PrError("ما عرفت الفرع الأساسي للطلب.");
   const base = assertBranchName(baseName);
