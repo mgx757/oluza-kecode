@@ -94,6 +94,7 @@ fs.copyFileSync(path.join(root, "apps", "server", "src", "seework-mcp.mjs"), pat
 fs.cpSync(path.join(root, "apps", "web", "dist"), path.join(stage, "web"), { recursive: true, force: true });
 for (const file of desktopFiles) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
 fs.copyFileSync(path.join(root, "brand", "favicon.ico"), path.join(stage, "icon.ico"));
+fs.copyFileSync(path.join(__dirname, "installer.nsh"), path.join(stage, "installer.nsh"));
 fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
   name: "seework-desktop",
   version,
@@ -121,6 +122,6 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
       ...(signed ? { signtoolOptions: { signingHashAlgorithms: ["sha256"], ...(certificateSha1 ? { certificateSha1 } : {}) } } : {}),
     },
     // معرّف المثبّت من أول نسخة: يخلي النسخة الجديدة تتثبّت فوق القديمة حتى لو تغيّر الاسم وappId. لا يتغيّر
-    nsis: { guid: "e10f87f1-2dfb-524b-8701-93fd2dfc97b1", artifactName: "SeeWork-Setup.${ext}", oneClick: false, allowToChangeInstallationDirectory: true },
+    nsis: { guid: "e10f87f1-2dfb-524b-8701-93fd2dfc97b1", artifactName: "SeeWork-Setup.${ext}", oneClick: false, allowToChangeInstallationDirectory: true, include: "installer.nsh" },
   },
 }, null, 2));

@@ -175,7 +175,7 @@ export function UpdateProgress({ state, running }: { state: UpdaterState; runnin
     );
   }
   if (state.phase === "verifying") return <p role="status">{tx("نتحقق من الملف وتوقيعه…", "Checking the file and its signature…")}</p>;
-  if (state.phase === "installing") return <p role="status">{tx("يقفل SeeWork ويتحدّث، ويفتح لحاله…", "SeeWork is closing to update, and will open again…")}</p>;
+  if (state.phase === "installing") return <p role="status">{tx("يقفل SeeWork وتطلع نافذة التقدّم، ويفتح لحاله لما يخلص…", "SeeWork is closing. A progress window shows the update, and SeeWork opens again when it's done…")}</p>;
   return (
     <p role="status">
       {tx("التحديث جاهز. بيقفل SeeWork ويتحدّث ويفتح لحاله.", "The update is ready. SeeWork will close, update and open again.")}
