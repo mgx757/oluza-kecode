@@ -6,6 +6,7 @@ import { activeLang, selectLang } from "../locale";
 import { groupProjects, projectKey } from "../sidebarModel";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
+import { shareChat } from "../shareChat";
 import { L } from "./strings";
 import { isSearchKey } from "../shortcuts";
 import { DEFAULT_DESIGN } from "./design";
@@ -76,14 +77,6 @@ export function NoticeBell(props: ShellProps & { className: string }) {
         />
       )}
     </div>
-  );
-}
-
-export function ThemeButton(props: Pick<ShellProps, "theme" | "onTheme"> & { className: string }) {
-  return (
-    <button type="button" title={L.toggleTheme} aria-label={L.toggleTheme} className={props.className} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
-      <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[17px]" />
-    </button>
   );
 }
 
@@ -229,6 +222,9 @@ export function ChatMenu(props: ShellProps & { session: SessionInfo; className: 
           </button>
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onRename)}>
             <Ms n="edit" className={MENU_ICON} /> {L.rename}
+          </button>
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => shareChat(s.id))}>
+            <Ms n="send" className={MENU_ICON} /> {L.shareChat}
           </button>
           {props.onMoveSession && (
             <button type="button" role="menuitem" disabled={locked} className={`${MENU_ROW} disabled:opacity-50 disabled:cursor-not-allowed`} onClick={() => setMoving(true)}>

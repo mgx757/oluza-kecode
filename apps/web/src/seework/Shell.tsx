@@ -8,6 +8,7 @@ import type { FeedItem, TasksInfo } from "../useServer";
 import type { ListEntryPreference, ListPreferences } from "../titles";
 import { hideProject, onHiddenChange, readHidden } from "../appControl";
 import { isScratch, relTime, visibleProjects, type Project } from "../sidebarModel";
+import type { EnginePlan } from "@seework/shared";
 import type { Theme } from "../theme";
 import { Ms } from "./Ms";
 import { L } from "./strings";
@@ -111,14 +112,14 @@ export interface ShellProps {
   onDeleteSession: (s: SessionInfo) => void;
   /** نقل محادثة لمشروع ثاني: null = انتقلت، وإلا سبب المنع (report = يطلع في الشريط العلوي) */
   onMoveSession?: (s: SessionInfo, dir: string, report?: boolean) => Promise<string | null>;
-  theme: Theme;
-  onTheme: (t: Theme) => void;
   notices: SwNotice[];
+  /** حدود خطط الوكلاء لزر الاستهلاك */
+  plans?: EnginePlan[];
   onOpenUpdate?: () => void;
   /** إصدار جديد: زر فوق «المزيد». percent = لسه ينزّل */
   update?: { version: string; percent: number | null; run: () => void } | null;
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
-  chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: boolean; onTerminal: () => void; terminalDisabled?: string | null; browser?: boolean; onBrowser?: () => void };
+  chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; browser?: boolean; onBrowser?: () => void };
   /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
   /** الجوال وARTK2 وARTK4: مكان نقطة حالة الاتصال في الشريط العلوي */
   connSlot?: (el: HTMLElement | null) => void;

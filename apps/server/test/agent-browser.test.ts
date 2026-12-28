@@ -70,7 +70,7 @@ describe.skipIf(!findBrowser())("browser_page", () => {
   it("يفتح ويضغط ويكتب، والصفحة تبقى بين الطلبات ويشوفها المستخدم", async () => {
     setup();
     expect((await call({})).text).toContain("Pass url");
-    expect((await call({ url: "https://example.com" })).text).toContain("Only local addresses");
+    expect((await call({ url: "file:///C:/x" })).text).toContain("Only http and https");
     const first = await call({ url: base });
     expect(first.isError, first.text).toBe(false);
     expect(first.images![0]!.mimeType).toBe("image/jpeg");
@@ -126,6 +126,29 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     await vi.waitFor(() => expect(cards()).toHaveLength(2));
     s.reject(cards()[1]!.request.id);
     expect((await again).text).toContain("did not approve");
+  }, 60_000);
+
+  it("الموقع الخارجي: ما ينفتح للوكيل ولا يقراه إلا بموافقة، ومرة لكل موقع مع الجزئي", async () => {
+    setup("partial");
+    const no = call({ url: "https://outside.invalid/a" });
+    await vi.waitFor(() => expect(cards()).toHaveLength(1));
+    expect(cards()[0]!.request).toMatchObject({ tool: "BrowserSite", input: { url: "https://outside.invalid/a" } });
+    s.reject(cards()[0]!.request.id);
+    expect((await no).text).toContain("did not approve opening outside.invalid");
+    expect(b.address(s.id)).toBeNull();
+    // المستخدم فتحه بنفسه: القراءة لها بطاقتها
+    await b.open(s.id, { url: "https://outside.invalid/a", width: 800, height: 600, scale: 1, mobile: false });
+    const read = call({});
+    await vi.waitFor(() => expect(cards()).toHaveLength(2));
+    s.approve(cards()[1]!.request.id);
+    expect((await read).text).toContain("Could not open https://outside.invalid/a");
+    await call({ url: "https://www.outside.invalid/b" });
+    expect(cards()).toHaveLength(2);
+    // موافقة موقع ما تفتح غيره
+    const other = call({ url: "https://other.invalid" });
+    await vi.waitFor(() => expect(cards()).toHaveLength(3));
+    s.reject(cards()[2]!.request.id);
+    await other;
   }, 60_000);
 
   it("الإلغاء يطلع من صفحة معلّقة، والمتصفح يقدر ينقفل", async () => {

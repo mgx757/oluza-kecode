@@ -3,14 +3,14 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { checkBrowserCommand, type BrowserAct, type BrowserConsoleEntry, type BrowserRequest, type BrowserState, type ServerEvent } from "@seework/shared";
 import { findBrowser } from "../src/agentPreview.js";
-import { BrowserManager, normalizeAddress } from "../src/sessionBrowser.js";
+import { BrowserManager, normalizeAddress, siteOf } from "../src/sessionBrowser.js";
 
 /** المتصفح المدمج بـ Chrome أو Edge الحقيقي على خادم محلي */
 
 const PAGES: Record<string, string> = {
   "/": `<title>Home</title><style>*{margin:0}body{height:3000px}a,button,input{position:absolute;left:0;width:200px;height:40px}</style>
     <input id=i style="top:0"><button style="top:50px" onclick="document.title='clicked '+i.value">b</button>
-    <a style="top:100px" href="/two">two</a><a style="top:150px" href="https://example.com/x">out</a><a style="top:200px" target=_blank href="/two">new</a>
+    <a style="top:100px" href="/two">two</a><a style="top:150px" href="https://outside.invalid/x">out</a><a style="top:200px" target=_blank href="/two">new</a>
     <button style="top:250px" onclick="document.title=confirm('Sure?')?'yes':'no'">c</button><a style="top:300px" href="/go">redirect</a>
     <script>addEventListener('scroll',()=>document.title=scrollY?'scrolled':'top');i.onkeydown=e=>{if(e.key==='Enter')document.title='enter '+i.value}</script>`,
   "/two": "<title>Two</title>two",
@@ -24,7 +24,7 @@ const PAGES: Record<string, string> = {
 
 describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
   const server = http.createServer((req, res) => {
-    if (req.url === "/go") return res.writeHead(302, { location: "https://example.com/away" }).end();
+    if (req.url === "/go") return res.writeHead(302, { location: "https://outside.invalid/away" }).end();
     if (req.url === "/fail") return res.writeHead(500, { "content-type": "application/json" }).end('{"error":"no table"}');
     res.writeHead(200, { "content-type": "text/html" }).end(PAGES[req.url!] ?? "<title>404</title>");
   });
@@ -144,17 +144,16 @@ describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
     await until({ url: `${base}/`, loading: false });
   });
 
-  it("الموقع الخارجي يوقف، حتى من تحويلة، وينعرض رابطه", async () => {
+  it("المستخدم يفتح أي موقع، من رابط أو تحويلة أو العنوان؛ وغير http ما ينفتح", async () => {
     await click(150);
-    await until({ blocked: "https://example.com/x" });
-    expect(state!.url).toBe(`${base}/`);
-    await act({ kind: "reload" });
-    await until({ title: "Home", loading: false });
+    await until({ url: "https://outside.invalid/x", loading: false, error: "net::ERR_FAILED" });
     expect(state!.blocked).toBeUndefined();
+    await b.open("s", { url: base, ...size });
+    await until({ title: "Home", loading: false });
     await click(300);
-    await until({ blocked: "https://example.com/away" });
-    await expect(b.open("s", { url: "https://example.com", ...size })).rejects.toThrow("المحلية بس");
-    await expect(b.open("s", { url: "file:///C:/x", ...size })).rejects.toThrow("المحلية بس");
+    await until({ url: "https://outside.invalid/away" });
+    await expect(b.open("s", { url: "file:///C:/x", ...size })).rejects.toThrow("العنوان غير صحيح");
+    await expect(b.open("s", { url: "https://me:pass@outside.invalid", ...size })).rejects.toThrow("العنوان غير صحيح");
   });
 
   it("خادم مقفول يعرض السبب، والجوال يغيّر المقاس", async () => {
@@ -199,6 +198,11 @@ describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
 it("العنوان المختصر والأوامر الغلط", () => {
   expect(normalizeAddress(" 3000/a ")).toBe("http://localhost:3000/a");
   expect(normalizeAddress("localhost:5173")).toBe("http://localhost:5173");
+  expect(normalizeAddress("google.com")).toBe("https://google.com");
+  expect(normalizeAddress("www.site.co.uk/a?b=1")).toBe("https://www.site.co.uk/a?b=1");
+  expect(normalizeAddress("192.168.1.5:3000")).toBe("http://192.168.1.5:3000");
+  expect(normalizeAddress("app.localhost:3000")).toBe("http://app.localhost:3000");
+  expect(siteOf("https://www.Google.com/a")).toBe("google.com");
   expect(checkBrowserCommand({ type: "browser-act", sessionId: "s", act: { kind: "back" } })).toBeNull();
   for (const act of [null, { kind: "x" }, { kind: "wheel", x: 1, y: Number.NaN, dx: 0, dy: 0, mods: 0 }, { kind: "text", text: 5 }, { kind: "resize", width: 1, height: 1, scale: 1 }])
     expect(checkBrowserCommand({ type: "browser-act", sessionId: "s", act })).not.toBeNull();

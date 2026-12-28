@@ -566,7 +566,10 @@ export class ClaudeAdapter implements EngineAdapter {
     const keyMode = auth?.mode === "apiKey" && !!auth.key;
     const vars = this.options.projectEnv?.() ?? {};
     const env = keyMode && auth?.mode === "apiKey" && auth.key ? claudeKeyEnv(process.env, auth.key) : auth?.mode === "claudeLogin" ? claudeLoginEnv(process.env) : null;
+    const limit = this.options.contextLimit?.() ?? 0;
     const settings: Settings = {
+      // نفس الحد وسط الدور، لأن ضغطنا يشتغل بين الأدوار بس
+      ...(limit ? { autoCompactWindow: limit } : {}),
       ...(keyMode ? claudeKeySettings() : {}),
       ...(planning ? {
         disableAllHooks: true,

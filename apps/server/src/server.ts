@@ -254,7 +254,7 @@ export async function startServer({
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** OpenCode consent covers only workspace instructions. Claude uses its own filtered project settings. */
-  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "autoCompact" | "outputStyle" | "delegation" | "replay"> => ({
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "autoCompact" | "contextLimit" | "outputStyle" | "delegation" | "replay"> => ({
     replay,
     // نقل السياق عند تبديل المحرّك: الإعداد العام وقت التبديل نفسه
     handoffEnabled: () => preferences.get().handoff,
@@ -263,6 +263,7 @@ export async function startServer({
       const p = preferences.get();
       return p.autoCompact ? p.autoCompactAt : 0;
     },
+    contextLimit: () => preferences.get().contextLimit,
     outputStyle: () => outputStylePrompt(preferences.get()),
     delegation,
     ...trustOptions(engine),

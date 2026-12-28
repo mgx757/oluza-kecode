@@ -242,8 +242,8 @@ export function SwTasks(props: {
             <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="gh-connect">
               <span className="gh-connect-in !text-light-primary dark:!text-dark-primary"><Ms n="schedule" className="text-[16px]" /><span>{L.schedule}</span></span>
             </button>
-            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="gh-connect">
-              <span className="gh-connect-in !text-light-primary dark:!text-dark-primary"><Ms n="add" className="text-[18px]" /><span>{L.newTask}</span></span>
+            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="inline-flex h-9 items-center gap-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary ps-gutter-sm pe-gutter-md font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-50">
+              <Ms n="add" className="text-[18px]" /><span>{L.newTask}</span>
             </button>
             </div>
             {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
@@ -428,7 +428,7 @@ function TaskMenu(props: { row: Row; off: boolean; actions: Actions }) {
   );
 }
 
-const TASK_BTN = `shrink-0 inline-flex size-9 items-center justify-center rounded-lg ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`;
+const TASK_BTN = `shrink-0 inline-flex size-9 items-center justify-center rounded-full ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`;
 /** افتح محادثة المهمة، أو ابدأها: أيقونة واضحة بدون كلمة */
 function TaskGo(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
@@ -440,7 +440,7 @@ function TaskGo(props: { row: Row; off: boolean; actions: Actions }) {
   );
   if (r.column === "done") return null;
   return (
-    <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="shrink-0 inline-flex size-9 items-center justify-center rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
+    <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="shrink-0 inline-flex size-9 items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
       <Ms n="play_arrow" className="text-[22px]" />
     </button>
   );

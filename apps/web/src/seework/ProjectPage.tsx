@@ -11,6 +11,7 @@ import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { EngineIcon } from "../icons";
 import { dateLocale } from "../composerLocale";
 import { Ms } from "./Ms";
+import { shareChat } from "../shareChat";
 import { L } from "./strings";
 import { ArtkUi } from "./design";
 import { PinButton } from "./Projects";
@@ -178,7 +179,11 @@ export function ProjectChatRow(props: {
     </span>
   );
   return (
-    <li className={`group relative flex items-center first:rounded-t-[inherit] last:rounded-b-[inherit] hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ${props.active ? "bg-light-surface-container dark:bg-dark-surface-container" : ""}`}>
+    <li onContextMenu={(e) => {
+      if ((e.target as HTMLElement).closest("input")) return;
+      e.preventDefault();
+      setMenu(true);
+    }} className={`group relative flex items-center first:rounded-t-[inherit] last:rounded-b-[inherit] hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ${props.active ? "bg-light-surface-container dark:bg-dark-surface-container" : ""}`}>
       <div ref={wrap} className="contents">
         {renaming ? (
           <form
@@ -249,6 +254,9 @@ export function ProjectChatRow(props: {
             </button>
             <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => setRenaming(true))}>
               <Ms n="edit" className={MENU_ICON} /> {L.rename}
+            </button>
+            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => shareChat(s.id))}>
+              <Ms n="send" className={MENU_ICON} /> {L.shareChat}
             </button>
             <button type="button" role="menuitem" disabled={deleteDisabled} className={`${MENU_ROW} !text-light-error dark:!text-dark-error disabled:opacity-50 disabled:cursor-not-allowed`} onClick={() => choose(props.onDelete)}>
               <Ms n="delete" className="text-[14px]" /> {L.deleteChat}

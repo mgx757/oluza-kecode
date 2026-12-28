@@ -113,12 +113,15 @@
 @keyframes hero-spin { to { transform: rotate(360deg); } }
 @keyframes hero-shine { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 
-/* زر ربط GitHub: إطار متدرّج يلف مع التمرير */
+/* إطار متدرّج ثابت حول الأزرار؛ زر ربط GitHub بس يلف مع التمرير */
 @property --gh-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .gh-connect { position: relative; display: inline-flex; padding: 1.5px; border: 0; border-radius: 999px; cursor: pointer; background: conic-gradient(from var(--gh-turn), var(--line) 0 55%, var(--seework) 75%, var(--line) 95%); transition: box-shadow .2s, transform .2s; }
 .gh-connect-in { display: inline-flex; align-items: center; gap: 8px; block-size: 33px; padding-inline: 12px 16px; border-radius: inherit; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
 .gh-connect-in > svg { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
-.gh-connect:is(:hover, :focus-visible, [aria-expanded="true"]) { background: conic-gradient(from var(--gh-turn), var(--seework) 0 20%, var(--line) 45% 60%, var(--seework) 100%); box-shadow: 0 4px 20px color-mix(in srgb, var(--seework) 28%, transparent); animation: gh-turn 2.4s linear infinite; }
+.gh-connect:is(:hover, :focus-visible, [aria-expanded="true"]) { background: conic-gradient(from var(--gh-turn), var(--seework) 0 20%, var(--line) 45% 60%, var(--seework) 100%); box-shadow: 0 4px 20px color-mix(in srgb, var(--seework) 28%, transparent); }
+/* الثابت: إطار كامل حول الزر */
+.gh-connect:not(.gh-live) { background: conic-gradient(var(--seework) 0 20%, color-mix(in srgb, var(--seework) 45%, var(--line)) 45% 60%, var(--seework) 100%); }
+.gh-live:is(:hover, :focus-visible, [aria-expanded="true"]) { animation: gh-turn 2.4s linear infinite; }
 .gh-connect:hover .gh-connect-in > svg { transform: rotate(-10deg) scale(1.14); }
 .gh-connect:active { transform: scale(.97); }
 .gh-connect:focus-visible { outline: 2px solid var(--seework); outline-offset: 2px; }
@@ -144,10 +147,10 @@
 @keyframes gh-drop { from { opacity: 0; transform: translateY(-14px) scale(.94); } }
 @keyframes gh-in { from { opacity: 0; } }
 
-/* التبويب المفتوح في شريط الصفحة: نفس إطار زر GitHub يلف حوله */
+/* التبويب المفتوح في شريط الصفحة: نفس إطار زر GitHub، ثابت */
 .sw-root .sw-ring-tabs > [role="tab"] { border: 1.5px solid transparent !important; border-radius: 999px !important; }
 .sw-root .sw-ring-tabs > [role="tab"]:is([aria-selected="true"], :hover, :focus-visible) { color: var(--ink) !important; background: linear-gradient(var(--raised), var(--raised)) padding-box, conic-gradient(from var(--gh-turn), var(--line) 0 35%, var(--seework) 70%, var(--line) 95%) border-box !important; }
-.sw-root .sw-ring-tabs > [role="tab"][aria-selected="true"] { font-weight: 600; background: linear-gradient(var(--raised), var(--raised)) padding-box, conic-gradient(from var(--gh-turn), var(--seework) 0 20%, var(--line) 45% 60%, var(--seework) 100%) border-box !important; box-shadow: 0 3px 16px color-mix(in srgb, var(--seework) 24%, transparent) !important; animation: gh-turn 3.6s linear infinite; }
+.sw-root .sw-ring-tabs > [role="tab"][aria-selected="true"] { font-weight: 600; background: linear-gradient(var(--raised), var(--raised)) padding-box, conic-gradient(from var(--gh-turn), var(--seework) 0 20%, var(--line) 45% 60%, var(--seework) 100%) border-box !important; box-shadow: 0 3px 16px color-mix(in srgb, var(--seework) 24%, transparent) !important; }
 
 .gh-connect-in.gh-only { inline-size: 33px; padding: 0; justify-content: center; }
 
@@ -167,11 +170,48 @@
 /* زر التحديث فوق «المزيد» */
 .sw-update { color: var(--seework) !important; background: color-mix(in srgb, var(--seework) 16%, transparent) !important; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--seework) 55%, transparent); animation: update-glow 2.4s ease-in-out infinite; }
 @keyframes update-glow { 50% { box-shadow: inset 0 0 0 1.5px var(--seework), 0 0 14px color-mix(in srgb, var(--seework) 40%, transparent); } }
-.about-update { display: grid; justify-items: start; gap: 10px; margin-block: 6px 12px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--seework) 45%, var(--line)); border-radius: 14px; background: color-mix(in srgb, var(--seework) 7%, transparent); }
-.about-update details { inline-size: 100%; }
+/* «حول» والتحديثات */
+.about-box { border: 1px solid var(--line); border-radius: 16px; }
+.about-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 20px; }
+.about-hero[data-new] { border-color: color-mix(in srgb, var(--seework) 50%, var(--line)); }
+.about-hero > div { flex: 1; min-inline-size: 180px; }
+.about-hero progress { flex-basis: 100%; inline-size: 100%; block-size: 6px; accent-color: var(--seework); }
+.about-status { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.about-main { display: inline-flex; align-items: center; justify-content: center; gap: 8px; block-size: 40px; padding-inline: 18px; border: 1px solid var(--line); border-radius: 999px; color: var(--ink); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.about-main:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.about-main[data-go] { border-color: transparent; background: var(--seework); color: var(--on-seework, #fff); }
+.about-main[data-go]:hover:not(:disabled) { background: color-mix(in srgb, var(--seework) 88%, var(--ink)); }
+.about-main:disabled { opacity: .6; }
+.about-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-block-size: 52px; padding: 8px 20px; }
+.about-row + .about-row { border-block-start: 1px solid var(--line); }
+.about-row small { display: block; color: var(--muted); font-size: 12px; }
+.about-head { margin: 0; padding: 16px 20px 4px; font-size: 15px; font-weight: 600; }
+.about-notes { padding: 4px 20px 18px; }
+.sw-switch { appearance: none; position: relative; flex: none; inline-size: 38px; block-size: 22px; margin: 0; border-radius: 999px; background: color-mix(in srgb, var(--muted) 45%, transparent); cursor: pointer; transition: background .18s; }
+.sw-switch::before { content: ""; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 16px; block-size: 16px; border-radius: 50%; background: #fff; transition: inset-inline-start .18s; }
+.sw-switch:checked { background: var(--seework); }
+.sw-switch:checked::before { inset-inline-start: 19px; }
+.sw-switch:focus-visible { outline: 2px solid var(--seework); outline-offset: 2px; }
+.sw-switch:disabled { opacity: .5; cursor: default; }
+.update-ask p { margin: 0 0 8px; }
+
+/* زر الاستهلاك: حلقة في الأيقونة، وبطاقة بالتمرير */
+.usage-ring circle { fill: none; stroke: color-mix(in srgb, currentColor 28%, transparent); stroke-width: 2.6; }
+.usage-ring circle:nth-child(2) { stroke: var(--usage, var(--success)); stroke-linecap: round; transition: stroke-dasharray .4s; }
+.usage-ring circle:nth-child(3) { fill: var(--usage, var(--success)); stroke: none; }
+[data-level="signal"] { --usage: var(--signal); }
+[data-level="danger"] { --usage: var(--danger); }
+.usage-card { position: fixed; z-index: 70; pointer-events: none; display: grid; gap: 12px; inline-size: 250px; padding: 14px 16px; border: 1px solid color-mix(in srgb, var(--seework) 45%, var(--line)); border-radius: 16px; background: var(--raised); color: var(--ink); font-size: 12px; box-shadow: 0 10px 34px rgb(0 0 0 / .32); animation: gh-in .16s ease-out; }
+.usage-card > strong { font-size: 13px; }
+.usage-card section { display: grid; gap: 6px; }
+.usage-card header { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+.usage-card section > div { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; color: var(--muted); }
+.usage-card b { color: var(--usage, var(--ink)); font-variant-numeric: tabular-nums; }
+.usage-card div > i { grid-column: 1 / -1; display: block; block-size: 4px; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.usage-card div > i > i { display: block; block-size: 100%; border-radius: 9px; background: var(--usage, var(--success)); }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-ring, .hero-agent, .chat-hero .hero-line, .sw-root .sw-ring-tabs > [role="tab"], .gh-connect, .gh-form, .gh-form > *, .sw-update, .rail-hint { animation: none !important; }
+  .hero-ring, .hero-agent, .chat-hero .hero-line, .gh-live, .gh-form, .gh-form > *, .sw-update, .rail-hint { animation: none !important; }
   [data-rail-hover] button > * { scale: none !important; transition: none !important; }
   .chat-hero .hero-line { background-position: 50% 0; }
 }

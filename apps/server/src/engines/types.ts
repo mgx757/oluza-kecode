@@ -219,6 +219,8 @@ export interface EngineStartOptions {
   mcpServers?: () => McpLaunch[];
   /** أسرار المشروع اللي المستخدم سمح للوكيل فيها: تنضاف لبيئة عملية المحرّك عند كل تشغيل */
   projectEnv?: () => Record<string, string>;
+  /** أقصى سياق اختاره المستخدم بالتوكنز؛ 0 = حد النموذج */
+  contextLimit?: () => number;
   /**
    * القراءة اللي المحرّك يسمح بها لنفسه بدون طلب: لو تذكر ملف أسرار أو مفتاح (isSensitiveRead) لازم تمر على requestApproval.
    * false = وضع الوصول الكامل بس؛ غيابها = true. المحرّكات اللي ما تقدر تعترض قراءتها تتجاهلها

@@ -12,6 +12,12 @@ import { turnMark } from "./delivery";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { PairRequestDialog, RemoteIndicator } from "./RemoteAccess";
 import { UpdatePanel, useAutoDownload } from "./Updates";
+import { InstallPrompt, WhatsNew } from "./UpdatePrompts";
+import { showNotification } from "./alerts";
+import { onShareChat } from "./shareChat";
+
+/** «وش الجديد» انقفلت في هذا التشغيل */
+const NEWS_KEY = "seework.update.newsClosed";
 import { notifyVersion, remindLaterVersion, setRemindLater } from "./updateModel";
 import { lastModel, modelsFor } from "./models";
 import { activeWorktree, lsGet, lsSet } from "./sessionUi";
@@ -119,6 +125,30 @@ export function App() {
     percent: downloading ? (updater.phase === "downloading" && updater.total ? Math.floor(((updater.received ?? 0) / updater.total) * 100) : 0) : null,
     run: () => (updateReady === newVersion && !runningChats ? void updaterBridge()?.install() : goPage("about")),
   } : null;
+  // نزل التحديث: نسأل هل يثبته، ولو النافذة مو قدامه يوصله إشعار ويندوز
+  const askInstall = newVersion && updateReady === newVersion && remindLater !== newVersion ? newVersion : undefined;
+  useEffect(() => {
+    if (askInstall && !document.hasFocus()) showNotification(tx("تحديث جديد جاهز", "A new update is ready"), tx(`نزل SeeWork ${askInstall}. تبي تثبته الحين؟`, `SeeWork ${askInstall} was downloaded. Install it now?`), "seework-update", () => {});
+  }, [askInstall]);
+  const [newsClosed, setNewsClosed] = useState(() => sessionStorage.getItem(NEWS_KEY) === "1");
+  const latest = server.updates?.latest;
+  const news = !newsClosed && !mobile && !isRemoteMode() && server.updates?.updated && latest?.version === server.updates.current && latest.notes ? latest : undefined;
+  useEffect(() => {
+    onShareChat(setExportOpen);
+    return () => onShareChat(null);
+  }, [setExportOpen]);
+  // حلقة الاستهلاك في الشريط الجانبي: بعد ما يستقر التشغيل، ثم كل 10 دقايق
+  const pollPlans = connected && !mobile && !isRemoteMode();
+  useEffect(() => {
+    if (!pollPlans) return;
+    const ask = () => send({ type: "get-usage-page" });
+    const first = window.setTimeout(ask, 10_000);
+    const every = window.setInterval(ask, 10 * 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [pollPlans, send]);
   /** صفحة الاستهلاك؛ sessionId = فُتحت بـ /usage من جلسة (صف الجلسة ومشروعها) */
   const [usageOpen, setUsageOpen] = useState<{ sessionId?: string } | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
@@ -396,7 +426,7 @@ export function App() {
           models={modelsFor(active.engine, modelsByEngine)}
           modelsOf={(e) => modelsFor(e, modelsByEngine)}
           onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
-          terminal={{ open: swTerminal, onOpen: setSwTerminal }}
+          terminal={{ open: swTerminal, onOpen: setSwTerminal, button: !mobile }}
           hideTools
           onTerminalBlock={setSwTerminalBlock}
           seework
@@ -481,8 +511,7 @@ export function App() {
           }}
           onDeleteSession={requestDelete}
           onMoveSession={(s, dir, report) => server.moveSession(s.id, dir, report)}
-          theme={theme}
-          onTheme={setTheme}
+          plans={server.usagePage?.plans}
           design={design}
           onDesign={setDesign}
           tasks={server.tasks}
@@ -492,9 +521,6 @@ export function App() {
           chatTools={active && swPage === "chat" ? {
             changes: showChanges,
             onChanges: () => setShowChanges(!showChanges),
-            terminal: swTerminal,
-            onTerminal: () => setSwTerminal(!swTerminal),
-            terminalDisabled: swTerminalBlock,
             browser: swBrowser,
             ...(isRemoteMode() ? {} : { onBrowser: () => browserStore.toggle(active.id) }),
           } : undefined}
@@ -736,6 +762,16 @@ export function App() {
           onClose={() => setUsageOpen(null)}
         />
       )}
+
+      {askInstall ? (
+        <InstallPrompt version={askInstall} running={runningChats} onInstall={() => void updaterBridge()?.install()} onLater={() => {
+          setRemindLater(askInstall);
+          setRemindLaterState(askInstall);
+        }} />
+      ) : news && <WhatsNew release={news} onClose={() => {
+        sessionStorage.setItem(NEWS_KEY, "1");
+        setNewsClosed(true);
+      }} />}
 
       {updateOpen && server.updates?.latest && (
         <UpdatePanel

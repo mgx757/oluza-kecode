@@ -14,10 +14,11 @@ import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
+import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
 import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
 import { RailHover } from "./RailHover";
+import { UsageButton } from "./UsageButton";
 import { ScrollStrip, tabWidth } from "./ScrollStrip";
 
 const ROUND = `inline-flex size-9 shrink-0 items-center justify-center rounded-full ${MUTED} ${HOVER} disabled:opacity-40 disabled:pointer-events-none`;
@@ -143,7 +144,6 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
       </div>
       <ChatTools {...props} />
       <NoticeBell {...props} className={ROUND} />
-      <ThemeButton theme={props.theme} onTheme={props.onTheme} className={ROUND} />
       <WindowControls bare />
     </header>
   );
@@ -160,7 +160,6 @@ function ChatTools(props: ShellProps & { inspector: boolean }) {
   );
   return (
     <div role="group" aria-label={L.chatTools} data-artk2-tools="" className="flex shrink-0 items-center gap-gutter-xs">
-      {tool("terminal", L.terminal, tools.terminal, tools.onTerminal, tools.terminalDisabled)}
       {tools.onBrowser && (
         <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? ROUND_ON : ROUND} onClick={tools.onBrowser}>
           <IconGlobe size={18} />
@@ -194,7 +193,7 @@ function Dock(props: ShellProps & { onSearch: () => void }) {
         {sep}
         {ARTK_NAV.filter((n) => n.page !== "usage").map(page)}
         {sep}
-        {ARTK_NAV.filter((n) => n.page === "usage").map(page)}
+        <UsageButton plans={props.plans} current={navOn(props.page, "usage")} className={navOn(props.page, "usage") ? DOCK_ON : DOCK_BTN} onClick={() => props.onPage("usage")} />
         <UpdateButton update={props.update} className={DOCK_BTN} />
         <MoreMenu {...props} beside className={DOCK_BTN}><Ms n="menu" className="text-[18px]" /></MoreMenu>
       </nav>

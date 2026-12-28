@@ -98,10 +98,13 @@ export function SwSettings(props: {
                 </select>
               </Row>
               <Row title={L.defaultTheme}>
-                <select aria-label={L.defaultTheme} value={props.theme} onChange={(e) => props.onTheme(e.target.value as Theme)} className={SELECT}>
-                  <option value="dark">{L.dark}</option>
-                  <option value="light">{L.light}</option>
-                </select>
+                <div role="group" aria-label={L.defaultTheme} className={`inline-flex items-center gap-0.5 rounded-full border ${BOV} bg-light-surface-container dark:bg-dark-surface-container p-0.5`}>
+                  {(["light", "dark"] as const).map((t) => (
+                    <button key={t} type="button" title={t === "dark" ? L.dark : L.light} aria-label={t === "dark" ? L.dark : L.light} aria-pressed={props.theme === t} onClick={() => props.onTheme(t)} className={`inline-flex h-7 w-10 items-center justify-center rounded-full transition-colors ${props.theme === t ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" : TV}`}>
+                      <Ms n={t === "dark" ? "dark_mode" : "light_mode"} className="text-[17px]" />
+                    </button>
+                  ))}
+                </div>
               </Row>
               {props.onDesign && (
                 <Row title={L.design} setting="design">

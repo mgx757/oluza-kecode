@@ -964,6 +964,11 @@ html:lang(en) .path-end { text-align: left; }
 .turn-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-inline-size: 0; }
 .turn-foot > .turn-actions { flex: 0 1 auto; max-inline-size: 100%; flex-wrap: wrap; margin: 0; padding: 0; }
 .turn-foot > .turn-summary { flex: 1 1 100%; min-inline-size: 0; }
+/* أزرار الرد ونموذجه ومدته: تطلع لما يمر الماوس على الرد أو سطرها. اللمس ما فيه مرور فتبقى ظاهرة */
+@media (hover: hover) {
+  .turn-foot > :is(.turn-agent, .turn-actions) { opacity: 0; transition: opacity .15s; }
+  :is(.turn-end:hover, .turn-end:focus-within, :hover + .turn-end) .turn-foot > :is(.turn-agent, .turn-actions) { opacity: 1; }
+}
 .turn-agent { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-inline-size: 0; font-size: 13px; line-height: 20px; color: var(--muted); }
 .turn-agent-mark { display: inline-grid; place-items: center; inline-size: 24px; block-size: 24px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--ink); }
 .turn-agent-name { color: var(--ink); font-weight: 600; }

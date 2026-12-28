@@ -23,7 +23,7 @@ afterEach(async () => {
   for (const d of [dir, dataDir]) rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
 });
 
-function setup(auto = true, at = 85) {
+function setup(auto = true, at = 85, limit = 0) {
   const events: ServerEvent[] = [];
   const adapter = new FakeAdapter();
   const sent: string[] = [];
@@ -32,7 +32,7 @@ function setup(auto = true, at = 85) {
     sent.push(text);
     return (send as (...a: unknown[]) => void)(text, ...rest);
   };
-  const s = new Session(dir, (e) => events.push(e), "claude-code", adapter, { workspace: { mode: "direct", originalDir: dir, git: false }, autoCompact: () => (auto ? at : 0) });
+  const s = new Session(dir, (e) => events.push(e), "claude-code", adapter, { workspace: { mode: "direct", originalDir: dir, git: false }, autoCompact: () => (auto ? at : 0), contextLimit: () => limit });
   sessions.push(s);
   const done = (isError = false) => adapter.host.onTurnDone({ isError, ...(isError ? { errorMessage: "boom" } : {}) });
   const lines = () => events.flatMap((e) => (e.type === "notice" && e.compact ? [e.text] : []));
@@ -49,6 +49,19 @@ describe("سياق المحادثة", () => {
     expect(t.s.info().context).toEqual({ used: 80_000, window: 100_000 });
     expect(t.sent).toEqual(["ابدأ"]);
     expect(t.lines()).toEqual([]);
+  });
+
+  it("حد المستخدم: يصغّر سياق النموذج وما يكبّره، والضغط يمشي عليه", async () => {
+    const small = setup(true, 85, 300_000);
+    small.adapter.host.onContext?.(100_000, 200_000);
+    expect(small.s.info().context).toEqual({ used: 100_000, window: 200_000 });
+    const big = setup(true, 85, 300_000);
+    await big.s.send("ابدأ");
+    big.adapter.host.onContext?.(270_000, 1_000_000);
+    expect(big.s.info().context).toEqual({ used: 270_000, window: 300_000 });
+    big.done();
+    await tick();
+    expect(big.sent).toEqual(["ابدأ", "/compact"]);
   });
 
   it("وصل الحد: يضغط مرة، ويطلع سطرين، والرسالة المنتظرة تنرسل بعده", async () => {

@@ -31,6 +31,8 @@ export function RailHover({ axis = "y", children, ...rest }: HTMLAttributes<HTML
   };
   const show = (b: HTMLElement) => {
     release();
+    // له بطاقته الخاصة (UsageButton)
+    if (b.dataset.railCard !== undefined) return;
     const text = b.title || b.getAttribute("aria-label") || "";
     over.current = { button: b, title: b.title || null };
     b.removeAttribute("title");

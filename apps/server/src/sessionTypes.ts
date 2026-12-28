@@ -39,6 +39,7 @@ export interface SessionOptions {
   warnLargeReads?: () => boolean;
   /** النسبة اللي يبدأ عندها ضغط السياق التلقائي، و0 = مطفّي (الإعداد العام) */
   autoCompact?: () => number;
+  contextLimit?: () => number;
   /** تعليمات أسلوب الرد (outputStyle.ts)؛ "" = بدون */
   outputStyle?: () => string;
   /** مخزن الحفظ على القرص؛ بدونه الجلسة في الذاكرة فقط */

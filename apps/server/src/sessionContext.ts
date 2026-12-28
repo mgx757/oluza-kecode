@@ -8,7 +8,9 @@ import type { Session } from "./session.js";
 
 export function noteContext(s: Session, used: number, window?: number) {
   if (!Number.isFinite(used) || used <= 0) return;
-  const max = window && window > 0 ? window : s.context?.window;
+  const limit = s.contextLimitFn();
+  const model = window && window > 0 ? window : s.context?.window;
+  const max = model && limit ? Math.min(model, limit) : model;
   const before = s.context;
   s.context = { used: Math.round(used), ...(max ? { window: max } : {}) };
   // تحديث وسط الدور: بس لو تغيّر شي يبان في الشريط

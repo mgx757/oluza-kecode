@@ -219,7 +219,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           spellCheck={false}
           autoComplete="off"
           aria-label={tx("عنوان الصفحة", "Page address")}
-          placeholder="localhost:3000"
+          placeholder={tx("google.com أو localhost:3000", "google.com or localhost:3000")}
           value={address ?? view.address}
           onChange={(e) => setAddress(e.target.value)}
           onFocus={(e) => e.target.select()}
@@ -260,7 +260,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
       )}
       {(error || blocked) && (
         <div className="browser-note" role="alert">
-          <span>{error ?? tx("المتصفح المدمج للعناوين المحلية بس، فما فتحنا هذا الموقع.", "The built-in browser is for local addresses only, so this site wasn’t opened.")}</span>
+          <span>{error ?? tx("الصفحة حاولت تفتح موقع ما وافقت عليه للوكيل، فوقفناه.", "The page tried to open a site you haven’t approved for the agent, so it was stopped.")}</span>
           {!error && blocked && (
             <a className="btn small" href={externalHref(blocked)} target="_blank" rel={EXTERNAL_REL} title={blocked}>
               {tx("افتحه في متصفحك", "Open in your browser")}

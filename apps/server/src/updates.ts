@@ -8,9 +8,9 @@ import { clip, scope } from "./log.js";
 const log = scope("update");
 
 /** أول تحقق بعد التشغيل (ما نزاحم بدء الخادم وفحص المحرّكات) */
-export const FIRST_CHECK_DELAY_MS = 30_000;
+export const FIRST_CHECK_DELAY_MS = 5_000;
 /** الفاصل بين التحققات التلقائية */
-export const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const CHECK_INTERVAL_MS = 15 * 60 * 1000;
 /** مهلة طلب GitHub الواحد */
 export const CHECK_TIMEOUT_MS = 10_000;
 /** حد ملاحظات الإصدار المحفوظة والمعروضة */
@@ -36,6 +36,8 @@ interface Saved {
   checkedAt?: number;
   latest?: UpdateRelease;
   skipped: string[];
+  /** آخر إصدار اشتغل على هذا الجهاز */
+  ran?: string;
 }
 
 export interface UpdateCheckerOptions {
@@ -72,7 +74,7 @@ export function parseRelease(raw: unknown, includePrereleases = false): UpdateRe
 }
 
 /**
- * يتحقق من آخر إصدار في RELEASES_REPO: بعد 30 ثانية من start() ثم كل 6 ساعات لو التحقق التلقائي شغّال،
+ * يتحقق من آخر إصدار في RELEASES_REPO: بعد ثواني من start() ثم كل ربع ساعة لو التحقق التلقائي شغّال،
  * أو عند «تحقق الآن». الخادم يعرض الخبر بس، والتنزيل والتثبيت في apps/desktop/updater.cjs. عدم الاتصال وحد الطلبات يُسجَّلون بصمت
  * (بدون أي نافذة)، وآخر نتيجة ناجحة تبقى.
  */
@@ -82,6 +84,7 @@ export class UpdateChecker {
   private readonly file: string;
   private readonly now: () => number;
   private state: Saved;
+  private updated = false;
   private error: string | undefined;
   private inflight: Promise<UpdateInfo> | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
@@ -93,6 +96,7 @@ export class UpdateChecker {
     this.file = opts.file ?? updatesFile();
     this.now = opts.now ?? Date.now;
     this.state = this.load();
+    if (this.updated) this.save();
   }
 
   /** يستقبل الحالة بعد كل تغيير (للبث لكل النوافذ) */
@@ -115,6 +119,7 @@ export class UpdateChecker {
       ...(checkedAt ? { checkedAt } : {}),
       ...(latest ? { latest } : {}),
       available,
+      ...(this.updated ? { updated: true as const } : {}),
       skipped: [...skipped],
       ...(this.error ? { error: this.error } : {}),
     };
@@ -258,12 +263,14 @@ export class UpdateChecker {
   private load(): Saved {
     // اللي ركّب نسخة تجريبية يستقبل اللي بعدها، إلا لو طفّاها
     const onBeta = isPrereleaseVersion(this.current);
-    const fresh: Saved = { v: 1, autoCheck: true, autoDownload: true, beta: onBeta, skipped: [] };
+    const fresh: Saved = { v: 1, autoCheck: true, autoDownload: true, beta: onBeta, skipped: [], ran: this.current };
     try {
       const raw = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Saved>;
       const latest = raw.latest && typeof raw.latest.version === "string" && VERSION_RE.test(raw.latest.version) && isAllowedReleaseUrl(raw.latest.url) ? raw.latest : undefined;
+      this.updated = raw.ran !== this.current && (typeof raw.ran !== "string" || !VERSION_RE.test(raw.ran) || compareVersions(this.current, raw.ran) > 0);
       return {
         v: 1,
+        ran: this.current,
         autoCheck: raw.autoCheck !== false,
         autoDownload: raw.autoDownload !== false,
         beta: typeof raw.beta === "boolean" ? raw.beta : onBeta,

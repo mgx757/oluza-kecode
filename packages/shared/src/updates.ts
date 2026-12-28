@@ -87,7 +87,7 @@ export interface UpdateRelease {
 export interface UpdateInfo {
   /** إصدار SeeWork الشغّال */
   current: string;
-  /** التحقق التلقائي (بعد 30 ثانية من التشغيل ثم كل 6 ساعات) */
+  /** التحقق التلقائي (بعد ثواني من التشغيل ثم كل ربع ساعة) */
   autoCheck: boolean;
   /** تطبيق سطح المكتب ينزّل الإصدار الجديد لحاله؛ التثبيت يبقى بضغطة من المستخدم */
   autoDownload: boolean;
@@ -97,6 +97,8 @@ export interface UpdateInfo {
   checking: boolean;
   /** آخر تحقق نجح (ملي ثانية) */
   checkedAt?: number;
+  /** أول تشغيل بعد التحديث: الواجهة تعرض ملاحظات الإصدار */
+  updated?: true;
   /** آخر إصدار معروف (تجريبي لو beta شغّال)، ولو كان أقدم أو نفس الحالي */
   latest?: UpdateRelease;
   /** latest أحدث من الحالي وما تخطّاه المستخدم */

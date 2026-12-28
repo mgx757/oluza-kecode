@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RemoteSection } from "./RemoteAccess";
 import { isRemoteMode } from "./deviceAuth";
 import { PhonePushSection } from "./PhonePush";
-import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type Engine, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@seework/shared";
+import { APPROVAL_MODES, CONTEXT_LIMITS, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type Engine, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@seework/shared";
 import { HookRow, McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
@@ -482,6 +482,13 @@ export function AutoCompactSection(props: { preferences?: Preferences | null; co
           {choices.map((n) => <option key={n} value={n}>{n}%</option>)}
         </select>
       </label>
+      <label className="compact-at">
+        {tx("أقصى سياق للمحادثة", "Largest chat context")}
+        <select className="input" value={p?.contextLimit ?? 0} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "contextLimit", value: Number(e.target.value) })}>
+          {CONTEXT_LIMITS.map((n) => <option key={n} value={n}>{!n ? tx("حد النموذج", "The model’s limit") : n < 1_000_000 ? tx(`${n / 1000} ألف توكن`, `${n / 1000}K tokens`) : tx("مليون توكن", "1M tokens")}</option>)}
+        </select>
+      </label>
+      <p className="muted small-text">{tx("لو النموذج أصغر من اختيارك، يبقى حد النموذج. يطبّق على كلود كامل من تشغيل المحرّك الجاي.", "If the model is smaller than your choice, its own limit stays. For Claude it fully applies from the next engine start.")}</p>
     </section>
   );
 }

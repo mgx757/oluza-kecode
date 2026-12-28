@@ -513,7 +513,7 @@ const CATALOG: readonly Entry[] = [
   ["انتهت مهلة نافذة اختيار المجلد.", "The folder picker timed out."],
   ["تعذّر تشغيل PowerShell: {0}", "Couldn’t run PowerShell: {0}"],
   ["المسار المرجَّع غير صالح.", "The returned path isn’t valid."],
-  ["المتصفح المدمج يفتح العناوين المحلية بس، مثل http://localhost:3000.", "The built-in browser opens local addresses only, like http://localhost:3000."],
+  ["العنوان غير صحيح. اكتب موقع مثل google.com أو عنوان محلي مثل localhost:3000.", "That address isn’t valid. Type a site such as google.com, or a local address such as localhost:3000."],
   ["المتصفح قاعد يفتح، انتظر لحظة.", "The browser is opening. Wait a moment."],
   ["وصلت للحد الأقصى: {0} متصفحات مفتوحة. اقفل واحد في محادثة ثانية.", "You've reached the limit of {0} open browsers. Close one in another chat."],
   ["ما لقينا Chrome أو Edge على هذا الجهاز.", "Chrome or Edge wasn't found on this computer."],

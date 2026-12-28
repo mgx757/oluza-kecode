@@ -60,10 +60,8 @@ const CLIENT_PAGE = "https://mgx757.github.io/seework-releases/client.json";
 const own = (host: string, name: string): Spec => ({ authorize: `https://${host}/authorize`, token: `https://${host}/token`, register: `https://${host}/register`, servers: [{ name, url: `https://${host}/mcp` }] });
 
 export const CONNECTOR_SPECS: Record<AppConnectorId, Spec> = {
-  google: google(["drive.readonly", "drive.file", "documents"], [
-    { name: "google-docs", url: "https://docsmcp.googleapis.com/mcp/v1" },
-    { name: "google-drive", url: "https://drivemcp.googleapis.com/mcp/v1" },
-  ]),
+  google: google(["drive.readonly", "drive.file"], [{ name: "google-drive", url: "https://drivemcp.googleapis.com/mcp/v1" }]),
+  "google-docs": google(["drive.readonly", "drive.file", "documents"], [{ name: "google-docs", url: "https://docsmcp.googleapis.com/mcp/v1" }]),
   "google-calendar": google(["calendar.calendarlist.readonly", "calendar.events", "calendar.events.freebusy"], [{ name: "google-calendar", url: "https://calendarmcp.googleapis.com/mcp/v1" }]),
   gmail: google(["gmail.readonly", "gmail.compose"], [{ name: "gmail", url: "https://gmailmcp.googleapis.com/mcp/v1" }]),
   github: { tokenOnly: true, authorize: "", token: "", servers: [{ name: "github", url: "https://api.githubcopilot.com/mcp/" }] },

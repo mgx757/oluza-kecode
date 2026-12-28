@@ -53,7 +53,8 @@ export interface McpDraft {
 
 /** تطبيقات تنربط بتسجيل دخول من المتصفح (connectors.ts). setup = خطوة في حساب المستخدم أول مرة: عميل Google (واحد لكل خدماته)، أو تطبيق Slack، أو توكن */
 export const APP_CONNECTORS = [
-  { id: "google", label: "Google Docs + Drive", setup: "google" },
+  { id: "google", label: "Google Drive", setup: "google" },
+  { id: "google-docs", label: "Google Docs", setup: "google" },
   { id: "google-calendar", label: "Google Calendar", setup: "google" },
   { id: "gmail", label: "Gmail", setup: "google" },
   { id: "github", label: "GitHub", setup: "token" },
