@@ -195,6 +195,18 @@
 .sw-switch:disabled { opacity: .5; cursor: default; }
 .update-ask p { margin: 0 0 8px; }
 
+/* استيراد المحادثات */
+.import-chats .modal-body { display: grid; gap: 12px; }
+.import-list { display: grid; gap: 14px; max-block-size: min(46vh, 420px); overflow-y: auto; padding-inline-end: 4px; }
+.import-list fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.import-list legend { display: flex; align-items: center; gap: 8px; inline-size: 100%; padding: 0 0 6px; font-weight: 600; font-size: 13px; }
+.import-list small { color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.import-row { display: flex; align-items: center; gap: 10px; min-block-size: 40px; padding-inline: 10px; border-radius: 10px; font-size: 13px; cursor: pointer; }
+.import-row:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.import-list legend label { padding: 0; border: 0; background: none; box-shadow: none; }
+.import-row > span:not(:has(img, svg)) { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-row[data-off] { opacity: .55; cursor: default; }
+
 /* زر الاستهلاك: حلقة في الأيقونة، وبطاقة بالتمرير */
 .usage-ring circle { fill: none; stroke: color-mix(in srgb, currentColor 28%, transparent); stroke-width: 2.6; }
 .usage-ring circle:nth-child(2) { stroke: var(--usage, var(--success)); stroke-linecap: round; transition: stroke-dasharray .4s; }

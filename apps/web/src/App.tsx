@@ -14,6 +14,7 @@ import { PairRequestDialog, RemoteIndicator } from "./RemoteAccess";
 import { UpdatePanel, useAutoDownload } from "./Updates";
 import { InstallPrompt, WhatsNew } from "./UpdatePrompts";
 import { showNotification } from "./alerts";
+import { ImportChats } from "./seework/ImportChats";
 import { onShareChat } from "./shareChat";
 
 /** «وش الجديد» انقفلت في هذا التشغيل */
@@ -109,6 +110,7 @@ export function App() {
   const [agentOpen, setAgentOpen] = useState<Engine | null>(null);
   // تغيير الاختصارات يحدّث التلميحات في كل الواجهة
   useShortcuts();
+  const [importOpen, setImportOpen] = useState(false);
   /** لوحة الإصدار الجديد: تنفتح بضغطة من المستخدم بس، ما تقاطع العمل */
   const [updateOpen, setUpdateOpen] = useState(false);
   /** «ذكّرني لاحقاً» لإصدار: الإشعار يختفي لين إعادة التشغيل */
@@ -606,6 +608,7 @@ export function App() {
                 onPin={(key) => updateProjectPreference(key, { pinned: !projectPreferences[key]?.pinned })}
                 onAddFolder={openFolder}
                 onClone={() => setCloneOpen(true)}
+                {...(isRemoteMode() || mobile ? {} : { onImport: () => setImportOpen(true) })}
                 {...(isRemoteMode() ? {} : { clone: { connected, send, clones: server.clones, nativeFolder, onDone: (path: string) => startProject(path, { cloned: true }) } })}
                 {...(active ? { activeDir: projectDir(active) } : {})}
               />
@@ -772,6 +775,12 @@ export function App() {
         sessionStorage.setItem(NEWS_KEY, "1");
         setNewsClosed(true);
       }} />}
+
+      {importOpen && (
+        <ImportChats connected={connected} send={send} onClose={() => setImportOpen(false)} onDone={(done) => {
+          for (const d of done) updateSessionPreference(d.sessionId, { name: d.title });
+        }} />
+      )}
 
       {updateOpen && server.updates?.latest && (
         <UpdatePanel

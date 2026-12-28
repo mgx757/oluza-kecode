@@ -4,6 +4,7 @@ import { voiceRecorder } from "./voiceRecorder";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { browserStore } from "./browserStore";
 import { terminalStore } from "./terminals";
+import { importStore } from "./seework/importStore";
 import { issuesStore } from "./seework/issuesStore";
 import { engineSetupStore } from "./engineSetupStore";
 import { liveReplies } from "./liveReply";
@@ -511,6 +512,7 @@ export function createServerClient() {
         if (terminalStore.handle(event)) return;
         if (browserStore.handle(event)) return;
         if (issuesStore.handle(event)) return;
+        if (importStore.handle(event)) return;
         // الرد وهو ينكتب: مخزن مستقل، فما ينرسم إلا سطره بدل المحادثة كاملة مع كل جزء
         if (liveReplies.handle(event)) return;
         if (mediaStore.handle(event)) return;

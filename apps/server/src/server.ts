@@ -51,6 +51,8 @@ import { EngineChecks, requireSafeEndpoint } from "./serverEngineChecks.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleProjectCommand, isProjectCommand } from "./serverProject.js";
 import { handleSessionCommand, handleStartSession, removeSession } from "./serverSession.js";
+import { listImportable } from "./chatImport.js";
+import { importChats, knownChats } from "./importChats.js";
 import { probePlan } from "./planProbe.js";
 import { RemoteAccess, remoteAttachmentProblem, type ClientOrigin, type RemoteOptions } from "./remote/index.js";
 
@@ -455,7 +457,7 @@ export async function startServer({
     push.reminder(r);
     broadcast({ type: "reminder", ...r, native: !!onReminder });
   };
-  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id) };
+  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, restore, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id) };
   outcomes = new TaskOutcomes(ctx);
   const scheduler = new TaskScheduler(ctx);
 
@@ -1017,6 +1019,8 @@ export async function startServer({
 
     if (cmd.type === "get-engine-stats") return reply({ type: "engine-stats", ...engineStats(cmd.days) });
     if (cmd.type === "get-audit-log") return reply({ type: "audit-log", ...auditLog(cmd.query, cmd.limit) });
+    if (cmd.type === "list-import-chats") return reply({ type: "import-chats", chats: await listImportable(knownChats(ctx)) });
+    if (cmd.type === "import-chats") return reply({ type: "import-chats", ...(await importChats(ctx, cmd)) });
     if (cmd.type === "get-usage-page") {
       // النشاط من سجلات الجلسات الموجودة (فوري)، والحدود بعده لأن المحرّك قد يتأخر في ردها
       const logs = await readTurnLogs([...sessions.values()]);

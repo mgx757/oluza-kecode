@@ -33,6 +33,8 @@ export function SwProjects(props: {
   onClone: () => void;
   /** التنزيل من خانة الرابط في الصفحة. بدونها (الجوال) زر الربط يفتح النافذة */
   clone?: CloneTools;
+  /** استيراد محادثات Claude Code وCodex (على الكمبيوتر بس) */
+  onImport?: () => void;
   /** مشروع الجلسة المفتوحة: إطار مميّز على بطاقته (ARTK1) */
   activeDir?: string;
 }) {
@@ -69,6 +71,11 @@ export function SwProjects(props: {
             {tab("imported", L.imported)}
           </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
+            {props.onImport && (
+              <button type="button" title={L.importChats} aria-label={L.importChats} onClick={props.onImport} className="gh-connect">
+                <span className="gh-connect-in"><Ms n="download" className="text-[17px]" /><span>{L.importShort}</span></span>
+              </button>
+            )}
             {props.clone ? <GithubAdd {...props.clone} /> : (
               <button type="button" title={L.githubLink} aria-label={L.githubLink} onClick={props.onClone} className={ICON_BTN}>
                 <Ms n="link" className="text-[16px]" />
@@ -150,6 +157,8 @@ function ArtkProjects(props: {
   onAddFolder: () => void;
   onClone: () => void;
   clone?: CloneTools;
+  /** استيراد محادثات Claude Code وCodex (على الكمبيوتر بس) */
+  onImport?: () => void;
 }) {
   const activeKey = props.activeDir ? projectKey(props.activeDir) : null;
   return (
@@ -163,6 +172,11 @@ function ArtkProjects(props: {
             {props.tab("imported", L.imported)}
           </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
+            {props.onImport && (
+              <button type="button" title={L.importChats} aria-label={L.importChats} onClick={props.onImport} className="gh-connect">
+                <span className="gh-connect-in"><Ms n="download" className="text-[17px]" /><span>{L.importShort}</span></span>
+              </button>
+            )}
             {props.clone ? <GithubAdd {...props.clone} /> : (
               <button type="button" title={L.connectGithub} aria-label={L.connectGithub} onClick={props.onClone} className="gh-connect">
                 <span className="gh-connect-in"><GithubMark size={17} /><span>{L.connectGithub}</span></span>

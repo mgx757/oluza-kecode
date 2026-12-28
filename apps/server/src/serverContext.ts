@@ -8,7 +8,7 @@ import type { PrWatcher } from "./prWatch.js";
 import type { PreferencesStore } from "./preferences.js";
 import type { EngineChecks } from "./serverEngineChecks.js";
 import type { Session, SessionOptions } from "./session.js";
-import type { SessionStore } from "./store.js";
+import type { SessionMeta, SessionStore } from "./store.js";
 import type { TerminalManager } from "./terminal.js";
 import type { UpdateChecker } from "./updates.js";
 
@@ -25,6 +25,8 @@ export interface ServerCtx {
   createAdapter: (engine: Engine) => EngineAdapter;
   sessionEmit: (event: ServerEvent) => void;
   addSession: (s: Session) => void;
+  /** جلسة من بياناتها المحفوظة على القرص */
+  restore: (meta: SessionMeta) => Session | undefined;
   refreshSharers: (worktreePath: string | undefined) => void;
   siblings: () => Session[];
   projectOpts: (engine: Engine) => Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "autoCompact" | "contextLimit" | "outputStyle" | "delegation" | "replay">;

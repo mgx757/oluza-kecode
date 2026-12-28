@@ -613,6 +613,8 @@ export const L = catalog({
   unifiedSidebar: ["القائمة الجانبية الموحدة", "Unified sidebar"],
   pinChat: ["تثبيت المحادثة", "Pin chat"],
   shareChat: ["مشاركة المحادثة", "Share chat"],
+  importChats: ["استيراد محادثات Claude وCodex", "Import Claude and Codex chats"],
+  importShort: ["استيراد", "Import"],
   userMenu: ["قائمة المستخدم", "User menu"],
   userMenuSub: ["الإعدادات والاستهلاك", "Settings and usage"],
   langName: ["العربية", "English"],

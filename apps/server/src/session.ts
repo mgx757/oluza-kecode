@@ -119,6 +119,8 @@ export class Session {
   readonly createdAt: number;
   lastActivity: number;
   engineSessionId: string | undefined;
+  /** معرّف المحادثة الأصلية لو انستوردت من Claude Code أو Codex (chatImport.ts) */
+  importedFrom: string | undefined;
   otherEngines: NonNullable<SessionMeta["otherEngines"]> = {};
   /** نقل سياق ينتظر أول رسالة للمحرّك الجديد: until = عدد أحداث السجل لحظة التبديل، since = بداية الفرق (رجوع لمحرّك سابق) */
   handoffPending: { from: Engine; to: Engine; until: number; since?: number } | null = null;
@@ -342,6 +344,7 @@ export class Session {
     this.createdAt = saved?.createdAt ?? now;
     this.lastActivity = saved?.lastActivity ?? now;
     this.engineSessionId = saved?.engineSessionId;
+    this.importedFrom = saved?.importedFrom;
     this.otherEngines = saved?.otherEngines ?? {};
     if (options.handoffEnabled) this.handoffEnabledFn = options.handoffEnabled;
     if (options.warnLargeReads) this.largeReadsFn = options.warnLargeReads;
