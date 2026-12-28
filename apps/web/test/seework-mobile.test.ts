@@ -17,7 +17,7 @@ const noop = () => {};
 const shellProps = (over: Partial<ShellProps> = {}): ShellProps => ({
   page: "overview", onPage: noop, canBack: false, canForward: false, onBack: noop, onForward: noop, sessions: [], activeId: null, titleOf: () => "t",
   sessionPreferences: {}, projectPreferences: {}, onSessionPreference: noop, onProjectPreference: noop, onProjectSettings: noop, onSelectSession: noop,
-  onNewChat: noop, onNewProject: noop, onNewSessionIn: noop, onDeleteSession: noop, theme: "dark", onTheme: noop, notices: [], children: null, ...over,
+  onNewChat: noop, onNewProject: noop, onNewSessionIn: noop, onDeleteSession: noop, notices: [], children: null, ...over,
 });
 const shell = (over?: Partial<ShellProps>) => renderToStaticMarkup(createElement(SeeworkMobileShell, shellProps(over)));
 
@@ -37,7 +37,7 @@ describe("SeeWork للجوال: الهيكل", () => {
   it("الطرفية معطّلة بدون جلسة مفتوحة، وزر التغييرات يظهر بس لجلسة فيها نسخة مستقلة", () => {
     stubLang("en");
     expect(shell()).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Terminal/s);
-    const chat = shell({ page: "chat", chatTitle: "Fix it", changeCount: 3, chatTools: { changes: false, onChanges: noop, terminal: false, onTerminal: noop } });
+    const chat = shell({ page: "chat", chatTitle: "Fix it", changeCount: 3, chatTools: { changes: false, onChanges: noop } });
     expect(chat).toContain("Fix it");
     expect(chat).toContain(L.agentChanges);
     expect(shell({ page: "chat", chatTitle: "Fix it" })).not.toContain(L.agentChanges);

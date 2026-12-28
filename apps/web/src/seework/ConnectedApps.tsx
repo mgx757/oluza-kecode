@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { APP_CONNECTORS, SLACK_SCOPES, type AppConnectorId, type AppConnectorState, type ClientCommand } from "@seework/shared";
-import booking from "../assets/apps/bookingdotcom.svg";
-import canva from "../assets/apps/canva.svg";
+import canva from "../assets/apps/canva.png";
+import desktopCommander from "../assets/apps/desktop-commander.png";
 import dropbox from "../assets/apps/dropbox.svg";
 import elevenlabs from "../assets/apps/elevenlabs.svg";
 import figma from "../assets/apps/figma.svg";
@@ -9,10 +9,12 @@ import gmail from "../assets/apps/gmail.svg";
 import googleCalendar from "../assets/apps/googlecalendar.svg";
 import googleDocs from "../assets/apps/googledocs.svg";
 import googleDrive from "../assets/apps/googledrive.svg";
+import heygen from "../assets/apps/heygen.ico";
+import higgsfield from "../assets/apps/higgsfield.png";
 import linear from "../assets/apps/linear.svg";
 import lovable from "../assets/apps/lovable.svg";
 import notion from "../assets/apps/notion.svg";
-import spotify from "../assets/apps/spotify.svg";
+import slack from "../assets/apps/slack.svg";
 import supabase from "../assets/apps/supabase.svg";
 import vercel from "../assets/apps/vercel.svg";
 import wordpress from "../assets/apps/wordpress.svg";
@@ -36,39 +38,33 @@ const BTN = `shrink-0 rounded border ${BOV} px-gutter-sm py-gutter-xs font-label
 const ICON = `shrink-0 inline-flex size-9 items-center justify-center rounded-lg border ${BOV} ${TS} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors disabled:opacity-50`;
 
 type Logo = { src: string; color?: string; full?: true };
-/** شعارات كل خدمة بلونها. اللي ما له شعار برخصة مفتوحة يطلع بأول حرف */
-const LOGOS: Record<string, Logo[]> = {
-  google: [{ src: googleDocs, color: "#4285f4" }, { src: googleDrive, color: "#4285f4" }],
-  "google-calendar": [{ src: googleCalendar, color: "#4285f4" }],
-  gmail: [{ src: gmail, color: "#ea4335" }],
-  dropbox: [{ src: dropbox, color: "#0061ff" }],
-  canva: [{ src: canva, color: "#00c4cc" }],
-  notion: [{ src: notion }],
-  linear: [{ src: linear, color: "#5e6ad2" }],
-  supabase: [{ src: supabase, color: "#3fcf8e" }],
-  vercel: [{ src: vercel }],
-  lovable: [{ src: lovable, full: true }],
-  wordpress: [{ src: wordpress, color: "#3858e9" }],
-  elevenlabs: [{ src: elevenlabs }],
-  figma: [{ src: figma, full: true }],
-  spotify: [{ src: spotify, color: "#1ed760" }],
-  booking: [{ src: booking, color: "#2f6fe0" }],
+/** شعار كل خدمة بلونها؛ full = صورة ملوّنة كما هي */
+const LOGOS: Record<string, Logo> = {
+  google: { src: googleDrive, color: "#4285f4" },
+  "google-docs": { src: googleDocs, color: "#4285f4" },
+  "google-calendar": { src: googleCalendar, color: "#4285f4" },
+  gmail: { src: gmail, color: "#ea4335" },
+  dropbox: { src: dropbox, color: "#0061ff" },
+  canva: { src: canva, full: true },
+  notion: { src: notion },
+  linear: { src: linear, color: "#5e6ad2" },
+  supabase: { src: supabase, color: "#3fcf8e" },
+  vercel: { src: vercel },
+  lovable: { src: lovable, full: true },
+  wordpress: { src: wordpress, color: "#3858e9" },
+  elevenlabs: { src: elevenlabs },
+  figma: { src: figma, full: true },
+  slack: { src: slack, full: true },
+  higgsfield: { src: higgsfield, full: true },
+  heygen: { src: heygen, full: true },
+  "desktop-commander": { src: desktopCommander, full: true },
 };
 function AppLogo({ id, label }: { id: string; label: string }) {
   if (id === "github") return <GithubMark size={20} />;
-  const logos = LOGOS[id];
-  if (!logos) return <span className="inline-grid size-5 place-items-center rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-label text-label-sm" aria-hidden="true">{label[0]}</span>;
-  return <>{logos.map((l) => (l.full ? <img key={l.src} src={l.src} alt="" width={20} height={20} /> : <MaskIcon key={l.src} size={20} src={l.src} {...(l.color ? { color: l.color } : {})} />))}</>;
+  const logo = LOGOS[id];
+  if (!logo) return <span className="inline-grid size-5 place-items-center rounded bg-light-surface-container-high dark:bg-dark-surface-container-high font-label text-label-sm" aria-hidden="true">{label[0]}</span>;
+  return logo.full ? <img src={logo.src} alt="" width={24} height={24} className="rounded-md" /> : <MaskIcon size={22} src={logo.src} {...(logo.color ? { color: logo.color } : {})} />;
 }
-
-/** خدمات ما تفتح الربط لتطبيقنا للحين. نعرضها مع السبب بدل زر ما يشتغل */
-const CLOSED: { id: string; label: string; why: () => string }[] = [
-  { id: "outlook", label: "Outlook", why: () => tx("مايكروسوفت تفتحه لحسابات الشركات بس، وبموافقة مسؤول الشركة.", "Microsoft opens this to work accounts only, with an administrator’s approval.") },
-  { id: "teams", label: "Microsoft Teams", why: () => tx("مايكروسوفت تفتحه لحسابات الشركات بس، وبموافقة مسؤول الشركة.", "Microsoft opens this to work accounts only, with an administrator’s approval.") },
-  { id: "booking", label: "Booking.com", why: () => tx("متاح لشركاء Booking.com المسجّلين بس.", "Only for registered Booking.com partners.") },
-  { id: "spotify", label: "Spotify", why: () => tx("خادمهم تجريبي لشركاء محددين، وما يقبل تطبيقات جديدة.", "Their server is a pilot for selected partners and takes no new apps.") },
-  { id: "linkedin", label: "LinkedIn", why: () => tx("ما عندهم خادم رسمي للحسابات الشخصية.", "They have no official server for personal accounts.") },
-];
 
 /** تعريف جاهز لتطبيق Slack: يلصقه المستخدم في صفحة Slack فيطلع بصلاحياته وعنوان الرجوع */
 const SLACK_MANIFEST = JSON.stringify({
@@ -80,7 +76,6 @@ const SLACK_MANIFEST = JSON.stringify({
 /** ربط التطبيقات بتسجيل دخول من المتصفح. يطلع في «المكونات الإضافية» على الكمبيوتر بس. figma: خادمها المحلي ينضاف للمحرّكات من نافذة خوادم MCP */
 export function ConnectedApps(props: { apps: AppConnectorState[] | null; connected: boolean; send: (cmd: ClientCommand) => unknown; figma: { on: boolean; add: () => void } }) {
   const { apps, connected, send } = props;
-  const [why, setWhy] = useState<string | null>(null);
   // عميل Google من خدمة مربوطة يكفي الباقي، فما نطلب الإعداد مرة ثانية
   const googleReady = APP_CONNECTORS.some((a) => "setup" in a && a.setup === "google" && (apps?.find((x) => x.id === a.id)?.state ?? "off") !== "off");
   const [setup, setSetup] = useState<AppConnectorId | null>(null);
@@ -138,16 +133,6 @@ export function ConnectedApps(props: { apps: AppConnectorState[] | null; connect
             ? <><Ms n="check" className="text-[18px] text-success" /><span className="sr-only">{tx("مربوط", "Connected")}</span></>
             : <button type="button" className={ICON} disabled={!connected} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} Figma`} onClick={props.figma.add}><Ms n="link" className="text-[18px]" /></button>}
         </li>
-        {CLOSED.map((a) => (
-          <li key={a.id} className={CARD}>
-            <span className={`shrink-0 inline-flex opacity-60 ${TS}`}><AppLogo id={a.id} label={a.label} /></span>
-            <div className="min-w-28 flex-1">
-              <p className={`font-label text-label-md ${TV}`}><bdi>{a.label}</bdi></p>
-              {why === a.id && <p role="status" className={`font-body text-body-sm ${TV}`}>{a.why()}</p>}
-            </div>
-            <button type="button" className={ICON} aria-expanded={why === a.id} title={tx("غير متاح الحين: عرض السبب", "Not available yet: show why")} aria-label={`${a.label}: ${tx("غير متاح الحين، عرض السبب", "not available yet, show why")}`} onClick={() => setWhy(why === a.id ? null : a.id)}><Ms n="info" className="text-[18px]" /></button>
-          </li>
-        ))}
       </ul>
       {setup && <ClientDialog id={setup} onClose={() => setSetup(null)} onSubmit={(clientId, clientSecret) => { send({ type: "connect-app", id: setup, ...(clientId ? { clientId } : {}), ...(clientSecret ? { clientSecret } : {}) }); setSetup(null); }} />}
     </section>

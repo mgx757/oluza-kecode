@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientCommand, ServerEvent, UpdateInfo } from "@seework/shared";
 import { Sidebar } from "../src/Sidebar";
-import { UpdatePanel, UpdatesSection } from "../src/Updates";
+import { UpdatePanel } from "../src/Updates";
+import { InstallPrompt, WhatsNew } from "../src/UpdatePrompts";
 import { SwAbout } from "../src/seework/AboutPage";
 import { notifyVersion, openReleasePage, outdatedEngines, updateErrorText } from "../src/updateModel";
 import { openNotice, updateNotice } from "../src/seework/Shell";
@@ -112,12 +113,13 @@ describe("لوحة الإصدار الجديد", () => {
 
 describe("قسم التحديثات في «حول»", () => {
   const render = (i: UpdateInfo | null, connected = true) =>
-    renderToStaticMarkup(createElement(UpdatesSection, { info: i, connected, send: (_c: ClientCommand) => true }));
+    renderToStaticMarkup(createElement(SwAbout, { info: i, updater: { phase: "idle" }, running: 0, connected, send: (_c: ClientCommand) => true }));
 
   it("التحقق التلقائي، و«تحقق الآن»، وآخر وقت تحقق، والإصدار الجديد", () => {
-    const html = render(info());
+    const html = render(info({ available: false }));
     expect(html).toContain("تحقق الآن");
-    expect(html).toMatch(/type="checkbox" checked=""/);
+    expect(html).toContain("عندك آخر إصدار");
+    expect(html).toMatch(/role="switch"[^>]*checked=""/);
     expect(html).toContain("آخر تحقق");
   });
 
@@ -126,13 +128,28 @@ describe("قسم التحديثات في «حول»", () => {
     expect(page(info())).toContain("0.3.0");
     expect(page(info())).toContain("تنزيل");
     expect(page(info())).toContain("Saleh Almalki");
-    expect(page(info({ available: false }))).not.toContain("about-update");
+    expect(page(info())).toContain("data-new");
+    // ملاحظات إصدار ثاني ما تنعرض على أنها نسخته
+    expect(page(info({ available: false }))).not.toMatch(/data-new|وش الجديد/);
+    expect(page(info({ available: false, current: "0.3.0" }))).toContain("وش الجديد في");
+  });
+
+  it("النافذتين: تثبيت أو لاحقاً ومعها تنبيه المحادثات الشغّالة، وملاحظات الإصدار بدون HTML", () => {
+    const noop = () => {};
+    const ask = (running: number) => renderToStaticMarkup(createElement(InstallPrompt, { version: "0.3.0", running, onInstall: noop, onLater: noop }));
+    expect(ask(0)).toContain("ثبّت الحين");
+    expect(ask(0)).toContain("لاحقاً");
+    expect(ask(0)).not.toContain("بتوقف");
+    expect(ask(2)).toContain("فيه 2 محادثة شغّالة بتوقف");
+    const news = renderToStaticMarkup(createElement(WhatsNew, { release: info().latest!, onClose: noop }));
+    expect(news).toContain("0.3.0");
+    expect(news).not.toContain("<img src=x");
   });
 
   it("مطفي: المربع غير محدد؛ وأثناء التحقق الزر معطّل؛ والخطأ ينعرض نصاً", () => {
-    expect(render(info({ autoCheck: false }))).not.toMatch(/type="checkbox" checked=""/);
-    expect(render(info({ checking: true }))).toMatch(/aria-label="جارٍ التحقق…" disabled=""/);
-    expect(render(info({ error: "ما فيه اتصال بالإنترنت أو GitHub ما يرد." }))).toContain("ما فيه اتصال بالإنترنت");
+    expect(render(info({ autoCheck: false }))).toMatch(/^(?:(?!role="switch").)*role="switch" class="sw-switch"\/>/s);
+    expect(render(info({ checking: true, available: false }))).toMatch(/class="about-main" disabled=""/);
+    expect(render(info({ available: false, error: "ما فيه اتصال بالإنترنت أو GitHub ما يرد." }))).toContain("ما فيه اتصال بالإنترنت");
     expect(render(info({ checkedAt: undefined, available: false, latest: undefined }))).toContain("ما صار تحقق بعد");
   });
 });

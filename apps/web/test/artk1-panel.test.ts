@@ -26,7 +26,7 @@ const session = (n: number, over: Partial<SessionInfo> = {}) =>
 const shellProps = (over: Partial<ShellProps> = {}): ShellProps => ({
   page: "overview", onPage: noop, canBack: false, canForward: false, onBack: noop, onForward: noop, sessions: [], activeId: null, titleOf: () => "t",
   sessionPreferences: {}, projectPreferences: {}, onSessionPreference: noop, onProjectPreference: noop, onProjectSettings: noop, onSelectSession: noop,
-  onNewChat: noop, onNewProject: noop, onNewSessionIn: noop, onDeleteSession: noop, theme: "dark", onTheme: noop, notices: [], children: null, ...over,
+  onNewChat: noop, onNewProject: noop, onNewSessionIn: noop, onDeleteSession: noop, notices: [], children: null, ...over,
 });
 /** النص الظاهر بس، بدون الوسوم ولا أسماء الأيقونات */
 const visible = (html: string) => html.replace(/<svg[\s\S]*?<\/svg>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -156,16 +156,16 @@ describe("ARTK2: الشريط العائم", () => {
     expect(html.match(/data-artk2-search/g)).toHaveLength(1);
   });
 
-  it("الاستهلاك فوق «المزيد» مباشرة، والطرفية ولوحة البيئة في الشريط العلوي قبل التنبيهات", () => {
+  it("الاستهلاك فوق «المزيد» مباشرة، ولوحة البيئة في الشريط العلوي قبل التنبيهات، وبدون طرفية ومظهر", () => {
     stubLang("ar");
-    const chatTools = { changes: false, terminal: true, onChanges: () => {}, onTerminal: () => {}, terminalDisabled: null };
+    const chatTools = { changes: false, onChanges: () => {} };
     const html = renderToStaticMarkup(createElement(Artk2Shell, shellProps({ sessions: [session(1)], chatTools })));
     const at = html.indexOf("data-artk2-dock");
     const names = (part: string) => [...part.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
     expect(names(html.slice(at)).slice(-3)).toEqual([L.settings, L.envUsage, L.more]);
-    expect(names(html.slice(at))).not.toContain(L.terminal);
+    expect(names(html)).not.toContain(L.terminal);
+    expect(names(html)).not.toContain(L.toggleTheme);
     const top = names(html.slice(0, at));
-    expect(top.slice(top.indexOf(L.terminal), top.indexOf(L.terminal) + 2)).toEqual([L.terminal, L.environmentPanel]);
     expect(top.indexOf(L.environmentPanel)).toBe(top.findIndex((n) => n!.includes(L.notifications)) - 1);
     // بدون محادثة ما لها فايدة
     const page = renderToStaticMarkup(createElement(Artk2Shell, shellProps({ sessions: [session(1)] })));

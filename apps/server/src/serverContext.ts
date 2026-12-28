@@ -27,7 +27,7 @@ export interface ServerCtx {
   addSession: (s: Session) => void;
   refreshSharers: (worktreePath: string | undefined) => void;
   siblings: () => Session[];
-  projectOpts: (engine: Engine) => Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "autoCompact" | "outputStyle" | "delegation" | "replay">;
+  projectOpts: (engine: Engine) => Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "autoCompact" | "contextLimit" | "outputStyle" | "delegation" | "replay">;
   gh: GhRunner;
   prWatch: PrWatcher;
   nativePicker: NativePicker;

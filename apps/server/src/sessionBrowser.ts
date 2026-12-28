@@ -1,5 +1,5 @@
 import type { BrowserAct, BrowserShot, BrowserState, ServerEvent } from "@seework/shared";
-import { findBrowser, previewUrlProblem, startBrowser, type RunningBrowser } from "./agentPreview.js";
+import { findBrowser, previewUrlProblem, startBrowser, webUrlProblem, type RunningBrowser } from "./agentPreview.js";
 import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 import { PageLog } from "./browserLog.js";
 import { cleanElement, inspectScript } from "./browserPick.js";
@@ -91,17 +91,24 @@ export interface AgentPage {
   image: string;
 }
 
-/** «localhost:3000» أو «3000» بدل العنوان الكامل */
+/** موقع واحد: google.com وwww.google.com، بـ http أو https */
+export const siteOf = (url: string) => new URL(url).host.toLowerCase().replace(/^www\./, "");
+
+/** «localhost:3000» أو «3000» أو «google.com» بدل العنوان الكامل */
 export function normalizeAddress(raw: string): string {
   const t = raw.trim();
   if (/^\d{2,5}(\/|$)/.test(t)) return `http://localhost:${t}`;
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `http://${t}`;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t)) return t;
+  // المواقع العامة https، والمحلية (وعناوين الشبكة بالأرقام) http
+  return /^(?!\d+(?:\.\d+){3}(?:[:/]|$))[^/:\s]+\.[a-z]{2,}(?:[:/?#]|$)/i.test(t) && previewUrlProblem(`http://${t}`) ? `https://${t}` : `http://${t}`;
 }
 
 export class BrowserManager {
   private readonly entries = new Map<string, Entry>();
   /** محادثات متصفحها قاعد يشتغل */
   private readonly starting = new Set<string>();
+  /** الموقع الخارجي اللي وافق عليه المستخدم لنداء الوكيل الحالي */
+  private readonly agentSite = new Map<string, string>();
 
   constructor(private readonly opts: { emit: (e: ServerEvent) => void; browser?: () => string | null; idleMs?: number }) {}
 
@@ -120,7 +127,7 @@ export class BrowserManager {
   }
 
   /** الوكيل يستخدم نفس الصفحة اللي قدام المستخدم. الموافقة على الخطوات قبل ما نوصل هنا؛ يرمي برسالة إنجليزية */
-  async agent(sessionId: string, o: { url?: string; steps?: readonly PreviewStep[]; saveBefore?: boolean; signal: AbortSignal }): Promise<AgentPage> {
+  async agent(sessionId: string, o: { url?: string; site?: string; steps?: readonly PreviewStep[]; saveBefore?: boolean; signal: AbortSignal }): Promise<AgentPage> {
     const known = this.entries.get(sessionId);
     if (known?.agent) throw new Error("Another browser call is still running in this session.");
     if (known?.state.dialog) throw new Error("The page is showing a message that the user has to answer first.");
@@ -140,6 +147,7 @@ export class BrowserManager {
     const timer = setTimeout(stop, limit);
     o.signal.addEventListener("abort", stop, { once: true });
     let e = known;
+    if (o.site) this.agentSite.set(sessionId, o.site);
     try {
       if (!e) {
         await Promise.race([this.open(sessionId, { url: o.url!, ...AGENT_SIZE }, true), gaveUp]);
@@ -155,6 +163,7 @@ export class BrowserManager {
     } finally {
       clearTimeout(timer);
       o.signal.removeEventListener("abort", stop);
+      this.agentSite.delete(sessionId);
       e ??= this.entries.get(sessionId);
       if (e) {
         delete e.agent;
@@ -283,7 +292,7 @@ export class BrowserManager {
 
   async open(sessionId: string, o: BrowserOpen, byAgent = false): Promise<void> {
     const url = normalizeAddress(o.url);
-    if (previewUrlProblem(url)) throw new Error("المتصفح المدمج يفتح العناوين المحلية بس، مثل http://localhost:3000.");
+    if (webUrlProblem(url)) throw new Error("العنوان غير صحيح. اكتب موقع مثل google.com أو عنوان محلي مثل localhost:3000.");
     const known = this.entries.get(sessionId);
     if (known) {
       await this.resize(known, o);
@@ -484,14 +493,14 @@ export class BrowserManager {
       this.publish(e);
     } else if (method === "Fetch.requestPaused") {
       const url = (p.request as { url: string }).url;
-      const outside = p.frameId === e.target && url !== "about:blank" && previewUrlProblem(url);
+      const outside = p.frameId === e.target && url !== "about:blank" && this.outside(e, url);
       if (!outside) return quiet(this.send(e, "Fetch.continueRequest", { requestId: p.requestId }));
       quiet(this.send(e, "Fetch.failRequest", { requestId: p.requestId, errorReason: "Aborted" }));
       this.block(e, url);
     } else if (method === "Page.windowOpen") {
       // رابط يفتح نافذة جديدة: نفتحه في نفس الصفحة، والنافذة الجديدة يقفلها onTarget
       const url = String(p.url ?? "");
-      if (previewUrlProblem(url)) this.block(e, url);
+      if (this.outside(e, url)) this.block(e, url);
       else quiet(this.navigate(e, url));
     } else if (method === "Page.javascriptDialogOpening" && e.agent) {
       const accept = e.agent.accept || p.type === "alert" || p.type === "beforeunload";
@@ -508,7 +517,9 @@ export class BrowserManager {
       this.publish(e);
     } else if (method === "Page.frameNavigated" && !(p.frame as { parentId?: string }).parentId) {
       const f = p.frame as { url: string; unreachableUrl?: string };
-      if (!f.unreachableUrl && f.url !== "about:blank") Object.assign(e.state, { url: f.url, error: undefined, blocked: undefined });
+      // رابط أو تحويلة لموقع ما فتح: نبيّن عنوانه وخطأه بدل ما يبقى العنوان القديم
+      if (f.unreachableUrl) Object.assign(e.state, { url: f.unreachableUrl, error: e.state.error ?? "net::ERR_FAILED" });
+      else if (f.url !== "about:blank") Object.assign(e.state, { url: f.url, error: undefined, blocked: undefined });
       quiet(this.refresh(e));
     } else if ((method === "Page.navigatedWithinDocument" && p.frameId === e.target)) {
       e.state.url = String(p.url);
@@ -520,6 +531,12 @@ export class BrowserManager {
       Object.assign(e.state, { loading: false, error: "crashed" });
       this.publish(e);
     }
+  }
+
+  /** المستخدم يفتح أي موقع. وقت نداء الوكيل: المحلي، والموقع اللي وافق عليه المستخدم بس */
+  private outside(e: Entry, url: string): boolean {
+    if (webUrlProblem(url)) return true;
+    return !!e.agent && !!previewUrlProblem(url) && siteOf(url) !== this.agentSite.get(e.sessionId);
   }
 
   private block(e: Entry, url: string) {

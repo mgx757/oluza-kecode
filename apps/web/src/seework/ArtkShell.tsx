@@ -14,6 +14,8 @@ import { taskStatus } from "../Tasks";
 import { Ms } from "./Ms";
 import { IconGlobe, SeeWorkIcon } from "../icons";
 import type { MsName } from "./icons.gen";
+import { UsageMini } from "./UsageButton";
+import { shareChat } from "../shareChat";
 import { L } from "./strings";
 import { ariaShortcut, isSearchKey, shortcutLabel } from "../shortcuts";
 import { InspectorSlot } from "./inspectorSlot";
@@ -143,9 +145,6 @@ function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () 
               <Ms n="commit" className="text-[15px]" />
             </button>
           )}
-          <button type="button" title={tools?.terminalDisabled ?? L.terminal} aria-label={L.terminal} aria-pressed={!!tools?.terminal} className={tools?.terminal ? PILL_BTN_ON : PILL_BTN} disabled={!tools || (!!tools.terminalDisabled && !tools.terminal)} onClick={tools?.onTerminal}>
-            <Ms n="terminal" className="text-[15px]" />
-          </button>
           {tools?.onBrowser && (
             <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? PILL_BTN_ON : PILL_BTN} onClick={tools.onBrowser}>
               <IconGlobe size={15} />
@@ -180,9 +179,6 @@ function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () 
               />
             )}
           </div>
-          <button type="button" aria-label={L.toggleTheme} className={HDR_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
-            <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[16px]" />
-          </button>
         </div>
         {frameless && <div className={SEP} />}
         <WindowControls bare />
@@ -250,6 +246,9 @@ function ChatRow(props: {
           </button>
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => setRenaming(true))}>
             <Ms n="edit" className={MENU_ICON} /> {L.rename}
+          </button>
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => shareChat(props.session.id))}>
+            <Ms n="send" className={MENU_ICON} /> {L.shareChat}
           </button>
           <button type="button" role="menuitem" disabled={deleteDisabled} className={`${MENU_ROW} !text-light-error dark:!text-dark-error disabled:opacity-50 disabled:cursor-not-allowed`} onClick={() => choose(props.onDelete)}>
             <Ms n="delete" className="text-[14px]" /> {L.deleteChat}
@@ -460,7 +459,7 @@ function UserMenu(props: ShellProps) {
           {item("smart_toy", L.agents, () => props.onPage("agents"))}
           {item("tune", L.toolkit, () => props.onPage("toolkit"))}
           {item("settings", L.settings, () => props.onPage("settings"))}
-          {item("data_usage", L.usage, () => props.onPage("usage"))}
+          {item("data_usage", L.usage, () => props.onPage("usage"), <UsageMini plans={props.plans} />)}
           {!props.update && item("download", L.updatesRow, () => props.onPage("about"))}
           {item("info", L.about, () => props.onPage("about"))}
           {item("history", L.activityLog, () => props.onPage("activity"))}

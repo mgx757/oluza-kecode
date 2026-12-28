@@ -43,8 +43,8 @@ export function findBrowser(env: NodeJS.ProcessEnv = process.env, platform: Node
   return candidates.find((p) => existsSync(p)) ?? null;
 }
 
-/** عنوان محلي بس (http/https على localhost أو loopback)؛ يرجع سبب الرفض أو null */
-export function previewUrlProblem(raw: string): string | null {
+/** أي موقع http/https بدون اسم وكلمة مرور في العنوان؛ يرجع سبب الرفض أو null */
+export function webUrlProblem(raw: string): string | null {
   let u: URL;
   try {
     u = new URL(raw);
@@ -52,8 +52,14 @@ export function previewUrlProblem(raw: string): string | null {
     return "url is not a valid address.";
   }
   if (u.protocol !== "http:" && u.protocol !== "https:") return "Only http and https addresses are allowed.";
-  if (u.username || u.password) return "Addresses with a user name or password are not allowed.";
-  const h = u.hostname.toLowerCase();
+  return u.username || u.password ? "Addresses with a user name or password are not allowed." : null;
+}
+
+/** عنوان محلي بس (localhost أو loopback)؛ يرجع سبب الرفض أو null */
+export function previewUrlProblem(raw: string): string | null {
+  const problem = webUrlProblem(raw);
+  if (problem) return problem;
+  const h = new URL(raw).hostname.toLowerCase();
   const local = h === "localhost" || h.endsWith(".localhost") || h === "[::1]" || /^127(\.\d{1,3}){3}$/.test(h);
   return local ? null : "Only local addresses are allowed (localhost, 127.0.0.1 or [::1]), such as a dev server you started.";
 }

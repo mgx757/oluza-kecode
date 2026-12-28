@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ClientCommand, EngineStatus, UpdateInfo } from "@seework/shared";
-import { composerText as tx, serverText } from "./composerLocale";
-import { Ms } from "./seework/Ms";
+import { composerText as tx } from "./composerLocale";
 import { CopyButton } from "./EngineUi";
 import { Modal } from "./Modal";
-import { autoDownloadTarget, checkedAtText, openReleasePage, outdatedEngines, releaseDate, updateErrorText, updaterBridge, type UpdaterState } from "./updateModel";
+import { autoDownloadTarget, openReleasePage, outdatedEngines, releaseDate, updateErrorText, updaterBridge, type UpdaterState } from "./updateModel";
 
 /** حالة التنزيل في عملية سطح المكتب؛ idle في المتصفح والجوال */
 export function useUpdaterState(): UpdaterState {
@@ -62,7 +61,7 @@ export function UpdatePanel(props: {
   const inApp = updater && latest.sha256 ? { updater, sha256: latest.sha256 } : null;
   const busy = state.phase === "downloading" || state.phase === "verifying" || state.phase === "installing";
   return (
-    <Modal title={tx(`إصدار جديد ${latest.version}`, `New version ${latest.version}`)} onClose={props.onClose} className="update-panel">
+    <Modal title={tx(`إصدار جديد \u2066${latest.version}\u2069`, `New version ${latest.version}`)} onClose={props.onClose} className="update-panel">
       <div className="modal-body">
         <dl className="update-versions">
           <dt>{tx("الإصدار الحالي", "Current version")}</dt>
@@ -182,43 +181,5 @@ export function UpdateProgress({ state, running }: { state: UpdaterState; runnin
       {tx("التحديث جاهز. بيقفل SeeWork ويتحدّث ويفتح لحاله.", "The update is ready. SeeWork will close, update and open again.")}
       {running > 0 && <strong> {tx(`فيه ${running} محادثة شغّالة بتوقف.`, `${running} running chat${running === 1 ? "" : "s"} will stop.`)}</strong>}
     </p>
-  );
-}
-
-/** قسم التحديثات في الإعدادات: التحقق التلقائي، «تحقق الآن»، وآخر وقت تحقق */
-export function UpdatesSection(props: { info: UpdateInfo | null; connected: boolean; send: (cmd: ClientCommand) => boolean; children?: ReactNode }) {
-  const info = props.info;
-  const offline = !props.connected || !info;
-  return (
-    <section aria-labelledby="set-updates" className="field">
-      <div className="row">
-        <h3 id="set-updates">{tx("التحديثات", "Updates")}</h3>
-        <button type="button" className="icon-btn push" title={info?.checking ? tx("جارٍ التحقق…", "Checking…") : tx("تحقق الآن", "Check now")} aria-label={info?.checking ? tx("جارٍ التحقق…", "Checking…") : tx("تحقق الآن", "Check now")} disabled={offline || info?.checking} onClick={() => props.send({ type: "check-updates" })}>
-          <Ms n="sync" className={`text-[17px]${info?.checking ? " animate-spin" : ""}`} />
-        </button>
-      </div>
-      {props.children}
-      <label className="check-row">
-        <input type="checkbox" checked={info?.autoCheck ?? true} disabled={offline} onChange={(e) => props.send({ type: "set-update-auto", enabled: e.target.checked })} />
-        {tx("تحقق تلقائيًا من وجود إصدار جديد (كل 6 ساعات)", "Automatically check for a new version (every 6 hours)")}
-      </label>
-      {updaterBridge() && (
-        <label className="check-row">
-          <input type="checkbox" checked={info?.autoDownload ?? true} disabled={offline} onChange={(e) => props.send({ type: "set-update-options", autoDownload: e.target.checked })} />
-          {tx("نزّل الإصدار الجديد تلقائيًا، والتثبيت بضغطة منك", "Download new versions automatically; you choose when to install")}
-        </label>
-      )}
-      <label className="check-row">
-        <input type="checkbox" checked={info?.beta ?? false} disabled={offline} onChange={(e) => props.send({ type: "set-update-options", beta: e.target.checked })} />
-        {tx("استقبل النسخ التجريبية", "Get beta versions")}
-      </label>
-      {info && (
-        <p className="muted small-text" role="status">
-          {tx("الإصدار الحالي", "Current version")} <bdi dir="ltr">{info.current}</bdi> · {tx("آخر تحقق", "Last checked")}: {checkedAtText(info.checkedAt)}
-          {info.checkedAt && !info.available && !info.error ? ` · ${tx("عندك آخر إصدار", "You’re up to date")}` : ""}
-        </p>
-      )}
-      {info?.error && <p className="muted small-text">{serverText(info.error)}</p>}
-    </section>
   );
 }

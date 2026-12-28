@@ -161,7 +161,7 @@ describe("UpdateChecker", () => {
     expect(a).toEqual(b);
   });
 
-  it("الجدولة: أول تحقق بعد 30 ثانية ثم كل 6 ساعات", async () => {
+  it("الجدولة: أول تحقق بعد ثواني ثم كل ربع ساعة", async () => {
     vi.useFakeTimers();
     const { c, f } = checker(async () => json(200, release("0.3.0")));
     c.start();
@@ -174,6 +174,17 @@ describe("UpdateChecker", () => {
     c.stop();
     await vi.advanceTimersByTimeAsync(CHECK_INTERVAL_MS * 2);
     expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("أول تشغيل بعد التحديث يتعلّم مرة وحدة، والتثبيت الجديد والرجوع لنسخة أقدم لا", async () => {
+    const file = tmpFile();
+    const at = (currentVersion: string) => new UpdateChecker({ currentVersion, file }).info().updated;
+    expect(at("0.2.0")).toBeUndefined();
+    writeFileSync(file, JSON.stringify({ v: 1, skipped: [] }));
+    expect(at("0.2.0")).toBe(true);
+    expect(at("0.2.0")).toBeUndefined();
+    expect(at("0.3.0")).toBe(true);
+    expect(at("0.2.0")).toBeUndefined();
   });
 
   it("المستخدم أطفأ التحقق التلقائي: ما فيه أي طلب، و«تحقق الآن» يبقى يشتغل", async () => {

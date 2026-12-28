@@ -15,10 +15,11 @@ import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, useTreeModel, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, ThemeButton, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
+import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { chatState, type ChatState } from "./chatState";
 import { RailHover } from "./RailHover";
+import { UsageButton } from "./UsageButton";
 import { ScrollStrip, tabWidth } from "./ScrollStrip";
 import { avatarColors, entryChat, initials, railGroups, type RailGroup } from "./artk4Projects";
 
@@ -95,6 +96,7 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
       <nav aria-label={L.sections} className="shrink-0 w-full flex flex-col items-center gap-0.5 py-gutter-sm border-t border-white/15">
         {ARTK_NAV.map((n) => {
           const on = navOn(props.page, n.page);
+          if (n.page === "usage") return <UsageButton key={n.page} plans={props.plans} current={on} className={on ? FRAME_BTN_ON : FRAME_BTN} onClick={() => props.onPage(n.page)} />;
           return <button key={n.page} type="button" title={n.label} aria-label={n.label} aria-current={on ? "page" : undefined} className={on ? FRAME_BTN_ON : FRAME_BTN} onClick={() => props.onPage(n.page)}><Ms n={n.icon} className="text-[18px]" /></button>;
         })}
         <UpdateButton update={props.update} className={FRAME_BTN} />
@@ -120,7 +122,6 @@ function Head(props: ShellProps & { group?: RailGroup; inspector: boolean; onSea
       <button type="button" title={L.forward} aria-label={L.forward} disabled={!props.canForward} className={FRAME_BTN} onClick={props.onForward}><Ms n="chevron_left" className="text-[18px] ms-flip" /></button>
       <h1 className="sr-only">{title}</h1>
       <Cards {...props} group={g} />
-      {tools && props.page === "chat" && tool("terminal", L.terminal, tools.terminal, tools.onTerminal, tools.terminalDisabled)}
       {tools?.onBrowser && props.page === "chat" && (
         <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? FRAME_BTN_ON : FRAME_BTN} onClick={tools.onBrowser}>
           <IconGlobe size={17} />
@@ -130,7 +131,6 @@ function Head(props: ShellProps & { group?: RailGroup; inspector: boolean; onSea
       {tools && props.page === "chat" && <span className="mx-1 h-5 w-px bg-white/20" aria-hidden="true" />}
       <button type="button" title={`${L.quickSearch} (${shortcutLabel("search")})`} aria-label={L.quickSearch} className={FRAME_BTN} onClick={props.onSearch}><Ms n="search" className="text-[17px]" /></button>
       <NoticeBell {...props} className={FRAME_BTN} />
-      <ThemeButton theme={props.theme} onTheme={props.onTheme} className={FRAME_BTN} />
       <span data-artk4-window="" className="inline-flex"><WindowControls bare /></span>
     </header>
   );

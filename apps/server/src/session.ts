@@ -130,6 +130,8 @@ export class Session {
   /** تنبيه الملفات الكبيرة: الإعداد العام يفعّله (server.ts) */
   largeReadsFn: () => boolean = () => false;
   autoCompactFn: () => number = () => 0;
+  /** أقصى سياق اختاره المستخدم بالتوكنز؛ 0 = حد النموذج */
+  contextLimitFn: () => number = () => 0;
   /** حجم السياق عند المحرّك (sessionContext.ts) */
   context: SessionInfo["context"];
   /** دور الضغط التلقائي شغّال */
@@ -265,6 +267,8 @@ export class Session {
   /** المتصفح المدمج (يضبطه الخادم)، وعناوين وافق المستخدم على خطوات الوكيل فيها */
   browser: BrowserManager | null = null;
   readonly browserOrigins = new Set<string>();
+  /** مواقع خارجية وافق المستخدم يقراها الوكيل في متصفح المحادثة */
+  readonly browserSites = new Set<string>();
   /** اقتراحات الذاكرة بعد الدمج (mergeNotes.ts) وهي تشتغل */
   mergeNotesRun: { abort: AbortController; done: Promise<unknown> } | null = null;
   /** سؤال الحَكَم اللي انطلب من هذي الجلسة (judge.ts) وهو يشتغل */
@@ -342,6 +346,7 @@ export class Session {
     if (options.handoffEnabled) this.handoffEnabledFn = options.handoffEnabled;
     if (options.warnLargeReads) this.largeReadsFn = options.warnLargeReads;
     if (options.autoCompact) this.autoCompactFn = options.autoCompact;
+    if (options.contextLimit) this.contextLimitFn = options.contextLimit;
     this.context = saved?.context;
     if (options.outputStyle) this.outputStyleFn = options.outputStyle;
     const hp = saved?.handoffPending;

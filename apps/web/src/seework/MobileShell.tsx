@@ -125,9 +125,6 @@ export function SeeworkMobileShell(props: ShellProps) {
                   </div>
                 </>
               )}
-              <button type="button" title={L.toggleTheme} aria-label={L.toggleTheme} className={ICON_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
-                <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[18px]" />
-              </button>
             </div>
           </div>
         </header>

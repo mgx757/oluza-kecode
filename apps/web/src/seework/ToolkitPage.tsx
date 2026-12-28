@@ -74,13 +74,13 @@ export function SwToolkit(props: {
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-[1160px] mx-auto space-y-gutter-md">
-        <h1 className={`font-title text-title-lg ${TS}`}>{L.toolkit}</h1>
+        <h1 className="sr-only">{L.toolkit}</h1>
         {canEdit && (
-          <div role="group" aria-label={L.toolkit} className={`grid grid-cols-2 gap-gutter-xs rounded-xl border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low p-1`}>
+          <div className={`flex border-b ${BOV} pb-gutter-sm`}><div role="tablist" aria-label={L.toolkit} className="sw-ring-tabs flex flex-wrap items-center gap-gutter-xs">
             {(["apps", "skills"] as const).map((s) => (
-              <button key={s} type="button" aria-pressed={section === s} onClick={() => setSection(s)} className={`h-9 rounded-lg font-label text-label-lg transition-colors ${section === s ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : TV}`}>{s === "apps" ? L.toolkitApps : L.toolkitSkills}</button>
+              <button key={s} type="button" role="tab" aria-selected={section === s} onClick={() => setSection(s)} className={`px-gutter-md py-gutter-xs font-label text-label-sm ${section === s ? TS : TV}`}>{s === "apps" ? L.toolkitApps : L.toolkitSkills}</button>
             ))}
-          </div>
+          </div></div>
         )}
         {section === "apps" ? (
           <ConnectedApps apps={props.apps ?? null} connected={connected} send={send} figma={{ on: !!items?.some((i) => i.own && i.name === FIGMA_MCP.name), add: () => setMcp("figma") }} />

@@ -19,10 +19,11 @@
 
 | الملف | المصدر | الرخصة |
 |---|---|---|
-| `gemini-color.svg` و`grok.svg` و`antigravity-color.svg` | `@lobehub/icons-static-svg@1.107.0` | MIT |
+| `gemini-color.svg` و`grok.svg` و`antigravity-color.svg` و`github-copilot.svg` (`githubcopilot`) و`kiro-color.svg` | `@lobehub/icons-static-svg@1.107.0` | MIT |
 | `../apps/googledocs.svg` و`googledrive.svg` و`notion.svg` و`linear.svg` | `simple-icons@16.42.0` | CC0 1.0 |
-| `../apps/` فيها `gmail` و`googlecalendar` و`dropbox` و`elevenlabs` و`supabase` و`vercel` و`spotify` و`wordpress` و`bookingdotcom` | `simple-icons@16.42.0` | CC0 1.0 |
+| `../apps/` فيها `gmail` و`googlecalendar` و`dropbox` و`elevenlabs` و`supabase` و`vercel` و`wordpress` | `simple-icons@16.42.0` | CC0 1.0 |
 | `../apps/figma.svg` و`lovable.svg` (ملوّنة) | `@lobehub/icons-static-svg@1.107.0` | MIT |
-| `../apps/canva.svg` | `simple-icons@15.0.0` | CC0 1.0 |
+| `../apps/canva.png` و`higgsfield.png` و`heygen.ico` و`desktop-commander.png` | أيقونات المواقع الرسمية (canva.com وhiggsfield.ai وheygen.com وdesktopcommander.app)، 2026-12-28 | علامة تجارية لصاحبها |
+| `../apps/slack.svg` | مرسوم هنا بألوان Slack | علامة تجارية لصاحبها |
 
 الشعارات علامات تجارية لأصحابها، وتُستخدم هنا للدلالة على المحرّك أو التطبيق بس.

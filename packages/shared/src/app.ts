@@ -21,6 +21,8 @@ export interface Preferences {
   autoCompact: boolean;
   /** النسبة اللي يبدأ عندها الضغط التلقائي (AUTO_COMPACT_RANGE) */
   autoCompactAt: number;
+  /** أقصى سياق للمحادثة بالتوكنز (CONTEXT_LIMITS)؛ 0 = حد النموذج. ما يكبّر النموذج، بس يصغّره */
+  contextLimit: number;
   /** نقل سياق المحادثة للمحرّك الجديد لما يتبدّل المحرّك (مفعّل افتراضياً) */
   handoff: boolean;
   /** وكيل الجلسة يقدر يفوّض مهمة لمحرّك ثاني بأداة seework_delegate (كل طلب ببطاقة). يطبّق من تشغيل المحرّك الجاي */
@@ -51,5 +53,6 @@ export type OutputStyle = (typeof OUTPUT_STYLES)[number];
 export const MAX_OUTPUT_STYLE_TEXT = 2000;
 /** الضغط التلقائي يبدأ لما يوصل السياق نسبة من حجم النموذج يختارها المستخدم */
 export const AUTO_COMPACT_RANGE = { min: 50, max: 95 } as const;
+export const CONTEXT_LIMITS = [0, 300_000, 500_000, 1_000_000] as const;
 
-export const DEFAULT_PREFERENCES: Preferences = { autoCompact: true, autoCompactAt: 85, handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, agentApp: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
+export const DEFAULT_PREFERENCES: Preferences = { autoCompact: true, autoCompactAt: 85, contextLimit: 0, handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, agentApp: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
