@@ -93,6 +93,8 @@ export interface UpdateInfo {
   autoDownload: boolean;
   /** يستقبل الإصدارات التجريبية (-beta و-rc) */
   beta: boolean;
+  /** نسخة متجر مايكروسوفت: المتجر يحدّثها، فما نتحقق من GitHub */
+  store?: true;
   /** فيه تحقق شغّال الحين */
   checking: boolean;
   /** آخر تحقق نجح (ملي ثانية) */

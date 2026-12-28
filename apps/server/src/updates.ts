@@ -48,6 +48,8 @@ export interface UpdateCheckerOptions {
   /** ملف الحالة؛ الافتراضي updatesFile() */
   file?: string;
   now?: () => number;
+  /** نسخة متجر مايكروسوفت: ما تتحقق ولا تعرض إصدارات GitHub */
+  store?: boolean;
 }
 
 /** إصدار من رد GitHub، أو null لو مسودة أو تجريبي أو بيانات ما نثق فيها */
@@ -84,6 +86,7 @@ export class UpdateChecker {
   private readonly file: string;
   private readonly now: () => number;
   private state: Saved;
+  private readonly store: boolean;
   private updated = false;
   private error: string | undefined;
   private inflight: Promise<UpdateInfo> | null = null;
@@ -95,6 +98,7 @@ export class UpdateChecker {
     this.fetchImpl = opts.fetch ?? fetch;
     this.file = opts.file ?? updatesFile();
     this.now = opts.now ?? Date.now;
+    this.store = opts.store ?? process.env.SEEWORK_STORE === "1";
     this.state = this.load();
     if (this.updated) this.save();
   }
@@ -109,7 +113,7 @@ export class UpdateChecker {
     const { skipped, checkedAt, autoCheck, autoDownload, beta } = this.state;
     // إصدار تجريبي محفوظ من قبل ما يطفّي المستخدم الخيار: ما ينعرض
     const latest = this.state.latest && (beta || !isPrereleaseVersion(this.state.latest.version)) ? this.state.latest : undefined;
-    const available = !!latest && compareVersions(latest.version, this.current) > 0 && !skipped.includes(latest.version);
+    const available = !this.store && !!latest && compareVersions(latest.version, this.current) > 0 && !skipped.includes(latest.version);
     return {
       current: this.current,
       autoCheck,
@@ -120,6 +124,7 @@ export class UpdateChecker {
       ...(latest ? { latest } : {}),
       available,
       ...(this.updated ? { updated: true as const } : {}),
+      ...(this.store ? { store: true as const } : {}),
       skipped: [...skipped],
       ...(this.error ? { error: this.error } : {}),
     };
@@ -128,6 +133,7 @@ export class UpdateChecker {
   /** يجدول التحققات التلقائية؛ كل موعد يتأكد إن المستخدم ما أطفأ التحقق */
   start(): void {
     this.stop();
+    if (this.store) return;
     const tick = () => {
       if (this.state.autoCheck) void this.check();
     };
@@ -148,6 +154,7 @@ export class UpdateChecker {
 
   /** تحقق واحد؛ أي طلب أثناء تحقق جارٍ يشارك نفس الوعد. ما يرمي: الفشل ينحفظ في error */
   check(): Promise<UpdateInfo> {
+    if (this.store) return Promise.resolve(this.info());
     if (this.inflight) return this.inflight;
     this.inflight = (async () => {
       try {

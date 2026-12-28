@@ -21,7 +21,9 @@ let background;
 let windowHidden = false;
 const ORIGIN = "seework://app";
 // نفس معرّف اختصار المثبّت: بدونه إشعارات ويندوز تطلع باسم وأيقونة Electron
-if (process.platform === "win32") app.setAppUserModelId(APP_ID);
+// نسخة المتجر لها معرّفها من الحزمة، والمتجر يحدّثها ويشغّلها مع ويندوز
+const fromStore = process.windowsStore === true;
+if (process.platform === "win32" && !fromStore) app.setAppUserModelId(APP_ID);
 useExistingData(app);
 /** سجل الانهيار (crash.cjs)؛ يتصل بسجل SeeWork أول ما تتحمّل حزمة الخادم */
 const log = createDesktopLog();
@@ -131,7 +133,7 @@ for (const action of ["state", "download", "install", "cancel"]) {
 
 async function start() {
   updater = createUpdater({
-    supported: app.isPackaged && process.platform === "win32",
+    supported: app.isPackaged && process.platform === "win32" && !fromStore,
     currentVersion: app.getVersion(),
     currentExe: process.execPath,
     dir: path.join(app.getPath("userData"), "update"),
@@ -142,6 +144,7 @@ async function start() {
   });
   // Keep packaged data separate from a simultaneously running development server.
   process.env.SEEWORK_DATA_DIR ??= path.join(app.getPath("userData"), "data");
+  if (fromStore) process.env.SEEWORK_STORE = "1";
   Menu.setApplicationMenu(null);
   const runtime = app.isPackaged ? path.join(process.resourcesPath, "runtime") : path.join(__dirname, "runtime");
   const { startServer, getLogger } = await import(pathToFileURL(path.join(runtime, "desktop-server.mjs")).href);
@@ -168,13 +171,14 @@ async function start() {
   installPermissionHandlers(session.defaultSession);
   background = createBackground({
     app,
+    fromStore,
     Tray,
     Menu,
     settingsFile: path.join(app.getPath("userData"), "desktop-settings.json"),
     iconPath: path.join(__dirname, "icon.ico"),
     showWindow: () => void showWindow(),
   });
-  dropOldLoginItem(app);
+  if (!fromStore) dropOldLoginItem(app);
   background.start();
   // مع ويندوز (--hidden): الخادم شغّال والنافذة تتجهّز مخفية، عشان التنبيهات تشتغل وفتحها يكون فوري
   windowHidden = startedHidden(process.argv);
