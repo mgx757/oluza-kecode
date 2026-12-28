@@ -55,12 +55,12 @@ const logRecords = () =>
 
 type FakeLine = { pid?: number; apiKeyEnv?: string[]; in?: { id?: number | string; method?: string; params?: any; result?: any } };
 
-function setup(opts: { flags?: string[]; resumeId?: string } = {}) {
+function setup(opts: { flags?: string[]; resumeId?: string; importedFrom?: string } = {}) {
   const fakeLog = path.join(tmp, `fake-${randomUUID()}.jsonl`);
   const adapter = new CodexAdapter({ launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, ...(opts.flags ?? [])] }) });
   const events: ServerEvent[] = [];
   const restore = opts.resumeId
-    ? { v: 1, id: randomUUID(), engine: "codex" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const }
+    ? { v: 1, id: randomUUID(), engine: "codex" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, ...(opts.importedFrom ? { importedFrom: opts.importedFrom } : {}), status: "idle" as const }
     : undefined;
   const session = new Session(project, (e) => events.push(e), "codex", adapter, { restore });
   sessions.push(session);
@@ -448,6 +448,19 @@ describe("CodexAdapter: موت العملية والإيقاف والاستئن�
     expect(reported).toBeTruthy();
     expect(t.requests("thread/resume")[0].params).toMatchObject({ threadId: reported, approvalPolicy: "untrusted", sandbox: "workspace-write" });
     expect(t.of("assistant-text").at(-1)?.text).toBe("تم.");
+  });
+
+  it("محادثة مستوردة: أول تشغيل يفرّع منها وما يكتب فيها، ويحفظ معرّف التفريعة", async () => {
+    const from = "01a13ef0-0000-7000-8000-import000001";
+    const t = setup({ resumeId: from, importedFrom: from });
+    await t.session.send("scenario:text");
+    await t.idleAfterTurn();
+    expect(t.requests("thread/resume")).toEqual([]);
+    expect(t.requests("thread/start")).toEqual([]);
+    expect(t.requests("thread/fork")[0].params).toMatchObject({ threadId: from, cwd: project, approvalPolicy: "untrusted", sandbox: "workspace-write" });
+    expect(t.session.engineSessionId).toBeTruthy();
+    expect(t.session.engineSessionId).not.toBe(from);
+    expect(t.session.importedFrom).toBe(from);
   });
 
   it("الاستئناف بعد إعادة التشغيل يمرر معرّف thread، والاستخدام القديم ما ينحسب مرتين", async () => {

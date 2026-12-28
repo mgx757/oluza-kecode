@@ -38,6 +38,8 @@ import type { SkillsListParams } from "./codex-protocol/v2/SkillsListParams.js";
 import type { SkillsListResponse } from "./codex-protocol/v2/SkillsListResponse.js";
 import type { SkillMetadata } from "./codex-protocol/v2/SkillMetadata.js";
 import type { ThreadCompactStartParams } from "./codex-protocol/v2/ThreadCompactStartParams.js";
+import type { ThreadForkParams } from "./codex-protocol/v2/ThreadForkParams.js";
+import type { ThreadForkResponse } from "./codex-protocol/v2/ThreadForkResponse.js";
 import type { ThreadResumeParams } from "./codex-protocol/v2/ThreadResumeParams.js";
 import type { ThreadResumeResponse } from "./codex-protocol/v2/ThreadResumeResponse.js";
 import type { ThreadStartParams } from "./codex-protocol/v2/ThreadStartParams.js";
@@ -201,6 +203,8 @@ export class CodexAdapter implements EngineAdapter {
   private ready = false;
   /** الـ thread الحالي؛ يبقى بعد موت العملية حتى نستأنفه في التشغيل القادم */
   private threadId: string | undefined;
+  /** محادثة مستوردة: أول تشغيل يفرّع منها بدل ما يكتب فيها */
+  private forkFrom: string | undefined;
   private lastReportedId: string | undefined;
   /** الدور الشغّال الحين (من رد turn/start أو حدث turn/started) */
   private turnId: string | null = null;
@@ -258,6 +262,7 @@ export class CodexAdapter implements EngineAdapter {
     this.options = options;
     this.host = host;
     this.threadId = options.resumeId;
+    this.forkFrom = options.fork ? options.resumeId : undefined;
   }
 
   setEffort(effort: ReasoningEffort | null) {
@@ -614,10 +619,12 @@ export class CodexAdapter implements EngineAdapter {
         ...(memory ? { developerInstructions: memory } : {}),
         ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd) } : Object.keys(servers).length ? { config: { mcp_servers: servers } } : {}),
       } as const;
-      let res: ThreadStartResponse | ThreadResumeResponse | null = null;
+      let res: ThreadStartResponse | ThreadResumeResponse | ThreadForkResponse | null = null;
       if (this.threadId) {
         try {
-          res = await rpc.request<ThreadResumeResponse>("thread/resume", { threadId: this.threadId, ...policy } satisfies ThreadResumeParams);
+          res = this.forkFrom === this.threadId
+            ? await rpc.request<ThreadForkResponse>("thread/fork", { threadId: this.threadId, ...policy } satisfies ThreadForkParams)
+            : await rpc.request<ThreadResumeResponse>("thread/resume", { threadId: this.threadId, ...policy } satisfies ThreadResumeParams);
         } catch (err) {
           const reason = (err as Error).message;
           if (!RESUME_NOT_FOUND.test(reason)) throw err;
@@ -642,7 +649,7 @@ export class CodexAdapter implements EngineAdapter {
         await verifyPlanMcp(rpc, res.thread.id);
         if (gen !== this.generation) return;
         this.collaboration = { mode: "plan", settings: { model: res.model, reasoning_effort: res.reasoningEffort, developer_instructions: null } };
-      } else if ("collaborationMode" in res && res.collaborationMode?.mode === "plan") {
+      } else if ("collaborationMode" in res && (res.collaborationMode as { mode?: string } | null)?.mode === "plan") {
         this.collaboration = { mode: "default", settings: { model: res.model, reasoning_effort: res.reasoningEffort, developer_instructions: null } };
       }
       this.modelId = res.model;

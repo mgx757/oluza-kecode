@@ -75,6 +75,7 @@ export function meta(s: Session): SessionMeta {
     usage: s.usage,
     lastSeq: s.lastSeq,
     engineSessionId: s.engineSessionId,
+    ...(s.importedFrom ? { importedFrom: s.importedFrom } : {}),
     ...(Object.keys(s.otherEngines).length ? { otherEngines: s.otherEngines } : {}),
     ...(s.handoffPending ? { handoffPending: s.handoffPending } : {}),
     ...(s.model ? { model: s.model } : {}),

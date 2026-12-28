@@ -286,6 +286,12 @@ async function onRequest(msg) {
       threadId = r.thread.id;
       return respond(id, r);
     }
+    case "thread/fork": {
+      const r = tpl("threadStart");
+      r.thread.forkedFromId = params.threadId;
+      threadId = r.thread.id;
+      return respond(id, r);
+    }
     case "thread/resume": {
       if (params.threadId.includes("missing")) return send({ id, error: { ...tpl("resumeNotFound"), message: `no rollout found for thread id ${params.threadId}` } });
       const r = tpl("threadResume");

@@ -186,6 +186,8 @@ export interface EngineStartOptions {
    * إذا فشل الاستئناف يبدأ المحوّل جلسة جديدة ويستدعي host.onResumeFailed بدل ما يطيح.
    */
   resumeId?: string;
+  /** resumeId محادثة مستوردة من خارج SeeWork: نكمل على تفريعة منها، والأصل ما ينكتب فيه */
+  fork?: boolean;
   /** النموذج المختار عند التشغيل؛ بدون قيمة = افتراضي المحرّك */
   model?: string;
   effort?: ReasoningEffort | null;

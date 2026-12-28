@@ -2,7 +2,7 @@ import type { ClaudeAuthMode, CodexAuthMode, Engine, LoginEngine, ReasoningEffor
 import type { AppConnectorId, McpDraft, ToolkitDraft } from "./toolkit.ts";
 import type { MemoryKind, PackagesChoice, ProjectPolicy, TrustDecision, TrustEngine, WorkLimits } from "./project.ts";
 import type { Attachment } from "./media.ts";
-import type { ApprovalMode, Isolation, ReportKind, ReportLang } from "./session.ts";
+import type { ApprovalMode, ImportableChat, Isolation, ReportKind, ReportLang } from "./session.ts";
 import type { MergeGuardSettings } from "./merge.ts";
 import type { ScheduleInput, TaskAfter } from "./tasks.ts";
 import type { DelegationMode, ReviewScope } from "./delegation.ts";
@@ -177,6 +177,9 @@ type ClientCommandBody =
   | { type: "update-task"; sessionId: string; general?: true; id: string; title?: string; detail?: string; done?: boolean }
   /** الـ Issues المفتوحة في مستودع مشروع الجلسة، وتحويل المختار منها لمهام في لوحته */
   | { type: "list-issues"; sessionId: string; search?: string }
+  /** محادثات Claude Code وCodex الموجودة على الجهاز، واستيراد المختار منها */
+  | { type: "list-import-chats" }
+  | { type: "import-chats"; chats: { engine: ImportableChat["engine"]; id: string }[] }
   | { type: "add-issues"; sessionId: string; numbers: number[] }
   /** سقف المهمة؛ بدون قيم = يرجع سقف المشروع */
   | { type: "limit-task"; sessionId: string; general?: true; id: string; limits: WorkLimits }

@@ -129,6 +129,7 @@ function takeSwitchHandoff(s: Session): string {
 export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogger, state: NonNullable<EngineState>, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">) {
   adapter.start({
     cwd: s.cwd, uploadsDir: s.uploadsDir, log, resumeId: state.engineSessionId,
+    ...(s.importedFrom && s.importedFrom === state.engineSessionId ? { fork: true } : {}),
     planMode: s.planning, effort: state.effort, ...(state.model ? { model: state.model } : {}),
     ...(project.projectLaunch ? { project: () => s.adapter === adapter ? s.projectLaunch() : null } : {}),
     ...(project.projectTrusted ? { projectTrusted: () => s.adapter === adapter && s.projectTrusted() } : {}),

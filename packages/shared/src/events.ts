@@ -5,7 +5,7 @@ import type { PrFailure } from "./pr.ts";
 import type { AuditEntry, FolderInfo, MemoryEntry, MemoryProposalKind, TrustEntry } from "./project.ts";
 import type { GitStatus, UpdateInfo } from "./updates.ts";
 import type { MediaChunk } from "./media.ts";
-import type { AgentSender, ChangedFile, DirEntry, FileRef, LineEndingsOnly, ReportKind, ReportLang, SessionInfo } from "./session.ts";
+import type { AgentSender, ChangedFile, DirEntry, FileRef, ImportableChat, LineEndingsOnly, ReportKind, ReportLang, SessionInfo } from "./session.ts";
 import type { CodeFinding, MergeReview, PackageFinding, SecretFinding } from "./merge.ts";
 import type { AgentPlanStep, CheckRun } from "./checks.ts";
 import type { GithubIssue, ProjectTask, Reminder, TaskSchedule } from "./tasks.ts";
@@ -103,6 +103,8 @@ export type ServerEvent =
   | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string; secrets?: SecretFinding[]; packages?: PackageFinding[]; code?: CodeFinding[]; fingerprint?: string }
   /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
+  /** رد list-import-chats (chats) أو import-chats (done = الجلسات الجديدة، failed = كم ما نفع)، للنافذة اللي طلبت */
+  | { type: "import-chats"; chats?: ImportableChat[]; done?: { sessionId: string; title: string }[]; failed?: number; error?: string }
   /** رد list-issues (issues) أو add-issues (added = كم مهمة انضافت)، للنافذة اللي طلبت */
   | { type: "issues"; sessionId: string; repo?: string; issues?: GithubIssue[]; added?: number; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */

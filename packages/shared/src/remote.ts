@@ -185,6 +185,9 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "judge-task": "remote",
   "update-task": "remote",
   "list-issues": "remote",
+  // تقرا مجلدات من خارج SeeWork: من الكمبيوتر بس
+  "list-import-chats": "local-only",
+  "import-chats": "local-only",
   "add-issues": "remote",
   "delete-task": "remote",
   // مثل سقف المشروع: من الكمبيوتر بس، وإلا يتجاوزه الجوال برفع سقف المهمة

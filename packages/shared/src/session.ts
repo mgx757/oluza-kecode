@@ -238,6 +238,22 @@ export const LEGACY_LABEL = "Kecode";
 /** فرع جلسة SeeWork: seework/ ثم معرّف قصير (حروف hex صغيرة فقط)؛ والمحادثات القديمة فروعها بالاسم السابق */
 export const SESSION_BRANCH = new RegExp(`^(?:seework|${LEGACY_NAME})/[0-9a-f]{8}$`);
 
+/** محادثة Claude Code أو Codex من خارج SeeWork، تنفع للاستيراد */
+export interface ImportableChat {
+  engine: Extract<Engine, "claude-code" | "codex">;
+  id: string;
+  title: string;
+  cwd: string;
+  /** مجلدها موجود على الجهاز */
+  folder: boolean;
+  /** آخر تعديل */
+  at: number;
+  bytes: number;
+  /** موجودة في SeeWork من قبل */
+  imported?: true;
+}
+export const MAX_IMPORT_CHATS = 50;
+
 export const emptyUsage = (): UsageTotals => ({
   inputTokens: 0,
   outputTokens: 0,

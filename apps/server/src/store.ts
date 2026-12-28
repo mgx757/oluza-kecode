@@ -52,6 +52,8 @@ export interface SessionMeta {
   usage: UsageTotals;
   /** معرّف جلسة المحرّك للاستئناف بعد إعادة التشغيل */
   engineSessionId?: string;
+  /** معرّف المحادثة الأصلية لو انستوردت من خارج SeeWork */
+  importedFrom?: string;
   /** leftAt = عدد أحداث السجل لحظة ما ترك المحرّك المحادثة (نقل الفرق بس لو رجعنا له) */
   otherEngines?: Partial<Record<Engine, { engineSessionId?: string; model?: string; effort?: ReasoningEffort | null; leftAt?: number }>>;
   /** نقل سياق ينتظر أول رسالة للمحرّك بعد التبديل (Session.handoffPending) */
@@ -497,9 +499,9 @@ export class SessionWriter {
     private readonly eventsFile: string,
   ) {}
 
-  append(event: HistoryEvent) {
+  append(event: HistoryEvent, ts = Date.now()) {
     const { sessionId: _id, ...rest } = compactForStorage(event);
-    const line = JSON.stringify({ ts: Date.now(), ...rest } satisfies StoredLine) + "\n";
+    const line = JSON.stringify({ ts, ...rest } satisfies StoredLine) + "\n";
     mkdirSync(this.dir, { recursive: true });
     // لو آخر كتابة انقطعت في نص سطر نبدأ بسطر جديد، وإلا يلتصق الحدث الجديد بالسطر التالف ويضيع معه
     if (this.needsNewline === null) this.needsNewline = endsMidLine(this.eventsFile);
