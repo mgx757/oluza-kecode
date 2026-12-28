@@ -134,6 +134,14 @@ describe("قسم التحديثات في «حول»", () => {
     expect(page(info({ available: false, current: "0.3.0" }))).toContain("وش الجديد في");
   });
 
+  it("نسخة المتجر: بدون تحقق ولا خيارات تحديث، والإبلاغ والخصوصية موجودين", () => {
+    const html = render(info({ store: true, available: false }));
+    expect(html).toContain("يتحدّث لحاله من متجر مايكروسوفت");
+    expect(html).not.toMatch(/تحقق الآن|role="switch"|seework-releases/);
+    expect(html).toContain("/issues/new");
+    expect(html).toContain("/docs/privacy.md");
+  });
+
   it("النافذتين: تثبيت أو لاحقاً ومعها تنبيه المحادثات الشغّالة، وملاحظات الإصدار بدون HTML", () => {
     const noop = () => {};
     const ask = (running: number) => renderToStaticMarkup(createElement(InstallPrompt, { version: "0.3.0", running, onInstall: noop, onLater: noop }));

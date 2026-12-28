@@ -44,6 +44,7 @@ const STRINGS = {
     keepRunning: "يبقى شغّال لما تقفل النافذة",
     startAtLogin: "يبدأ مع ويندوز",
     startAtLoginInstalled: "يبدأ مع ويندوز (في النسخة المثبّتة بس)",
+    startAtLoginStore: "يبدأ مع ويندوز (من إعدادات ويندوز ← التطبيقات ← بدء التشغيل)",
     quit: "خروج من SeeWork",
     hintTitle: "SeeWork ما زال شغّال",
     hintBody: "الوكلاء يكملون بالخلفية. افتحه من الأيقونة جنب الساعة، أو اطلع منه من قائمتها.",
@@ -54,6 +55,7 @@ const STRINGS = {
     keepRunning: "Keep running when the window closes",
     startAtLogin: "Start with Windows",
     startAtLoginInstalled: "Start with Windows (installed app only)",
+    startAtLoginStore: "Start with Windows (Windows Settings → Apps → Startup)",
     quit: "Quit SeeWork",
     hintTitle: "SeeWork is still running",
     hintBody: "Agents keep working in the background. Open it from the icon by the clock, or quit from its menu.",
@@ -71,7 +73,8 @@ function createBackground(deps) {
   const execPath = deps.execPath ?? process.execPath;
   const t = stringsFor(app.getLocale?.());
   // التسجيل مع ويندوز للنسخة المثبّتة بس: في التطوير يسجّل electron.exe مع مجلد مؤقت
-  const canStartAtLogin = platform === "win32" && app.isPackaged === true;
+  // ونسخة المتجر مسارها يتغيّر مع كل تحديث: ويندوز يشغّلها من مهمة بدء التشغيل في الحزمة
+  const canStartAtLogin = platform === "win32" && app.isPackaged === true && !deps.fromStore;
   let settings = readSettings(settingsFile);
   let tray = null;
   let quitting = false;
@@ -106,7 +109,7 @@ function createBackground(deps) {
       },
       {
         id: "start-at-login",
-        label: canStartAtLogin ? t.startAtLogin : t.startAtLoginInstalled,
+        label: canStartAtLogin ? t.startAtLogin : deps.fromStore ? t.startAtLoginStore : t.startAtLoginInstalled,
         type: "checkbox",
         checked: canStartAtLogin && settings.openAtLogin,
         enabled: canStartAtLogin,

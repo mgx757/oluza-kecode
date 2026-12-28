@@ -12,6 +12,9 @@ import { L } from "./strings";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
 const BOX = "about-box bg-light-surface-container-low dark:bg-dark-surface-container-low";
 const APP_REPO = "https://github.com/mgx757/seework";
+/** متجر مايكروسوفت يشترط طريقة يبلّغ فيها المستخدم عن محتوى الذكاء الاصطناعي (11.16) */
+const REPORT = `${APP_REPO}/issues/new`;
+const PRIVACY = `${APP_REPO}/blob/master/docs/privacy.md`;
 const RELEASES = "https://github.com/mgx757/seework-releases/releases";
 
 export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState; running: number; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
@@ -26,6 +29,7 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
   const notes = latest ?? (info?.latest?.version === info?.current ? info?.latest : undefined);
 
   const status = !info ? "…"
+    : info.store ? tx("يتحدّث لحاله من متجر مايكروسوفت", "Updated by the Microsoft Store")
     : info.checking ? tx("نتحقق من الجديد…", "Checking for updates…")
     : phase === "downloading" ? tx(`ينزّل الإصدار ${latest!.version}…`, `Downloading version ${latest!.version}…`)
     : phase === "verifying" ? tx("نتحقق من الملف وتوقيعه…", "Checking the file and its signature…")
@@ -35,7 +39,7 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
     : info.error ? serverText(info.error)
     : info.checkedAt ? tx("عندك آخر إصدار", "You’re up to date")
     : tx("ما صار تحقق بعد", "Not checked yet");
-  const good = !!info && !info.checking && !latest && !info.error && !!info.checkedAt;
+  const good = !!info && !info.store && !info.checking && !latest && !info.error && !!info.checkedAt;
 
   const row = (label: string, side: ReactNode, note?: ReactNode) => (
     <label className="about-row">
@@ -44,10 +48,10 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
     </label>
   );
   const toggle = (checked: boolean, set: (on: boolean) => void) => <input type="checkbox" role="switch" className="sw-switch" checked={checked} disabled={off} onChange={(e) => set(e.target.checked)} />;
-  const link = (label: string, href: string) => (
+  const link = (label: string, href: string, text = href.replace("https://github.com/", "")) => (
     <div className="about-row">
       <dt className={`font-label text-label-lg ${TS}`}>{label}</dt>
-      <dd className="m-0 min-w-0"><a href={externalHref(href)} target="_blank" rel={EXTERNAL_REL} dir="ltr" className={`inline-flex items-center gap-gutter-xs font-label text-label-lg ${TS} hover:underline`}><span className="truncate">{href.replace("https://github.com/", "")}</span><Ms n="open_in_new" className="text-[15px]" /></a></dd>
+      <dd className="m-0 min-w-0"><a href={externalHref(href)} target="_blank" rel={EXTERNAL_REL} dir="ltr" className={`inline-flex items-center gap-gutter-xs font-label text-label-lg ${TS} hover:underline`}><span className="truncate" dir="auto">{text}</span><Ms n="open_in_new" className="text-[15px]" /></a></dd>
     </div>
   );
   const check = <button type="button" className="about-main" disabled={off || info?.checking} onClick={() => send({ type: "check-updates" })}><Ms n="sync" className={`text-[17px]${info?.checking ? " animate-spin" : ""}`} />{tx("تحقق الآن", "Check now")}</button>;
@@ -68,7 +72,7 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
             {phase === "error" && <p className="error-text" role="alert">{updateErrorText(updater.error)}</p>}
             {phase === "ready" && props.running > 0 && <p className="about-status">{tx(`فيه ${props.running} محادثة شغّالة بتوقف.`, `${props.running} running chat${props.running === 1 ? "" : "s"} will stop.`)}</p>}
           </div>
-          {!latest ? check
+          {info?.store ? null : !latest ? check
             : !bridge || !latest.sha256 ? <a data-go="" className="about-main" href={externalHref(latest.url)} target="_blank" rel={EXTERNAL_REL}><Ms n="download" className="text-[17px]" />{tx("تنزيل", "Download")}</a>
             : phase === "ready" ? go(() => void bridge.install(), "sync", L.updateNow)
             : go(() => void bridge.download(latest.version, latest.sha256!), "download", phase === "error" ? tx("جرّب مرة ثانية", "Try again") : tx("نزّل التحديث", "Download update"))}
@@ -82,11 +86,11 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
           </section>
         )}
 
-        <section aria-label={tx("خيارات التحديث", "Update options")} data-sw-glass="tint" className={BOX}>
+        {!info?.store && <section aria-label={tx("خيارات التحديث", "Update options")} data-sw-glass="tint" className={BOX}>
           {row(tx("التحقق التلقائي", "Check automatically"), toggle(info?.autoCheck ?? true, (enabled) => send({ type: "set-update-auto", enabled })), info && <>{tx("آخر تحقق", "Last checked")}: {checkedAtText(info.checkedAt)}</>)}
           {bridge && row(tx("التنزيل التلقائي", "Download automatically"), toggle(info?.autoDownload ?? true, (autoDownload) => send({ type: "set-update-options", autoDownload })))}
           {row(tx("النسخ التجريبية", "Beta versions"), toggle(info?.beta ?? false, (beta) => send({ type: "set-update-options", beta })))}
-        </section>
+        </section>}
 
         <section data-sw-glass="tint" className={BOX} aria-label={L.about}>
           <dl className="m-0">
@@ -95,7 +99,9 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
               <dd className={`m-0 font-label text-label-lg ${TS}`} dir="ltr">Saleh Almalki</dd>
             </div>
             {link(tx("مستودع التطبيق", "App repository"), APP_REPO)}
-            {link(tx("الإصدارات", "Releases"), RELEASES)}
+            {!info?.store && link(tx("الإصدارات", "Releases"), RELEASES)}
+            {link(tx("الخصوصية", "Privacy"), PRIVACY, tx("سياسة الخصوصية", "Privacy policy"))}
+            {link(tx("بلّغ عن مشكلة أو محتوى غير لائق", "Report a problem or inappropriate content"), REPORT, tx("افتح بلاغ", "Open a report"))}
           </dl>
         </section>
       </div>
