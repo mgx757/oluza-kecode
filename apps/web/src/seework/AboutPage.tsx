@@ -33,7 +33,7 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
     : info.checking ? tx("نتحقق من الجديد…", "Checking for updates…")
     : phase === "downloading" ? tx(`ينزّل الإصدار ${latest!.version}…`, `Downloading version ${latest!.version}…`)
     : phase === "verifying" ? tx("نتحقق من الملف وتوقيعه…", "Checking the file and its signature…")
-    : phase === "installing" ? tx("يقفل SeeWork ويتحدّث، ويفتح لحاله…", "SeeWork is closing to update, and will open again…")
+    : phase === "installing" ? tx("يقفل SeeWork وتطلع نافذة التقدّم، ويفتح لحاله لما يخلص…", "SeeWork is closing. A progress window shows the update, and SeeWork opens again when it's done…")
     : phase === "ready" ? tx(`الإصدار ${latest!.version} جاهز للتثبيت`, `Version ${latest!.version} is ready to install`)
     : latest ? L.updateNotice(latest.version)
     : info.error ? serverText(info.error)

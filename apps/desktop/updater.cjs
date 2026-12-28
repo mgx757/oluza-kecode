@@ -5,6 +5,7 @@ const { execFile, spawn } = require("node:child_process");
 const { createHash, createPublicKey, verify: verifySignature } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { downloadDelta } = require("./update-delta.cjs");
 
 const RELEASES_REPO = "mgx757/seework-releases";
 // نفس صيغ العلامات في scripts/release-notes.mjs
@@ -59,6 +60,16 @@ function hashFile(file) {
   });
 }
 
+/**
+ * --updated: المثبّت يستخدم نفس مجلد التثبيت بدون أسئلة، ويعرض نافذة التقدّم بس، ثم يفتح SeeWork (apps/desktop/installer.nsh).
+ * نسخة مثبّتة لكل المستخدمين تتحدّث بصمت مثل أول: نافذتها تحتاج صلاحية المدير
+ */
+function installArgs(exe, env = process.env) {
+  const inside = (folder) => !!folder && path.win32.resolve(exe).toLowerCase().startsWith(path.win32.resolve(folder).toLowerCase() + "\\");
+  const everyone = [env.ProgramFiles, env["ProgramFiles(x86)"], env.ProgramW6432].some(inside);
+  return everyone ? ["--updated", "/S", "--force-run"] : ["--updated", "/currentuser"];
+}
+
 /** سبب معروف يوصل الواجهة برمزه: network | size | checksum | signature | publisher | unsupported | disk */
 class UpdateError extends Error {
   constructor(code, detail) {
@@ -81,12 +92,24 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
     onState(state);
     return state;
   };
+  const installerFile = (version) => `SeeWork-Setup-${version}.exe`;
+  // مثبّت النسخة الحالية يبقى (حوالي 260 ميجا): التحديث الجاي ينزّل الفرق عنه بس. الاسم الثاني من نسخ قبل beta.28
+  const bases = [installerFile(currentVersion), "SeeWork-Setup.exe"];
   // بقايا تنزيل سابق؛ لو المثبّت لسه شغّال يبقى للمرة الجاية
   const clean = () => {
+    let names = [];
     try {
-      fs.rmSync(dir, { recursive: true, force: true });
+      names = fs.readdirSync(dir);
     } catch {
-      /* مقفول */
+      /* ما فيه مجلد */
+    }
+    for (const name of names) {
+      if (bases.includes(name)) continue;
+      try {
+        fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      } catch {
+        /* مقفول */
+      }
     }
   };
   if (supported) clean();
@@ -139,6 +162,27 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
     }
   }
 
+  /** الفرق عن مثبّت النسخة الحالية. false = ما نفع لأي سبب، فينزل الملف كامل */
+  async function saveDelta(file, version, sha256, signal, touch) {
+    const base = bases.map((name) => path.join(dir, name)).find((f) => fs.existsSync(f));
+    if (!base) return false;
+    try {
+      let shown = 0;
+      const onProgress = (received, total) => {
+        if (Date.now() - shown <= 250) return;
+        shown = Date.now();
+        set({ phase: "downloading", version, received, total });
+      };
+      await downloadDelta({ url: installerUrl(version), baseUrl: installerUrl(currentVersion), base, file, fetch, signal, maxBytes, touch, onProgress });
+      if ((await hashFile(file)) !== sha256) throw new Error("checksum");
+      return true;
+    } catch (err) {
+      signal.throwIfAborted();
+      console.warn("ما نزل فرق التحديث، فينزل كامل:", err?.message);
+      return false;
+    }
+  }
+
   async function download(request) {
     const version = String(request?.version ?? "");
     const sha256 = String(request?.sha256 ?? "").toLowerCase();
@@ -156,7 +200,7 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
         control.abort();
       }, idleMs);
     };
-    const file = path.join(dir, "SeeWork-Setup.exe");
+    const file = path.join(dir, installerFile(version));
     ready = null;
     set({ phase: "downloading", version, received: 0, total: 0 });
     try {
@@ -165,9 +209,13 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
       touch();
       await approved(version, sha256, control.signal);
       touch();
-      const res = await fetch(installerUrl(version), { redirect: "follow", signal: control.signal });
-      if (!res.ok || !res.body) throw new UpdateError("network", `HTTP ${res.status}`);
-      await save(res, file, version, control.signal, touch);
+      if (!(await saveDelta(file, version, sha256, control.signal, touch))) {
+        touch();
+        set({ phase: "downloading", version, received: 0, total: 0 });
+        const res = await fetch(installerUrl(version), { redirect: "follow", signal: control.signal });
+        if (!res.ok || !res.body) throw new UpdateError("network", `HTTP ${res.status}`);
+        await save(res, file, version, control.signal, touch);
+      }
       clearTimeout(timer);
       set({ phase: "verifying", version });
       await verify(file, sha256);
@@ -210,8 +258,7 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
     /** ينادى مع حدث quit */
     launchPending() {
       if (!launch) return false;
-      // --updated: المثبّت يستخدم نفس مجلد التثبيت بدون ما يسأل عنه
-      const child = run(launch, ["--updated", "/S", "--force-run"], { detached: true, stdio: "ignore" });
+      const child = run(launch, installArgs(currentExe), { detached: true, stdio: "ignore" });
       child.on?.("error", (err) => console.error("تعذّر تشغيل المثبّت", err));
       child.unref?.();
       return true;
@@ -219,4 +266,4 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
   };
 }
 
-module.exports = { UPDATE_KEY, createUpdater, installerUrl, isNewer, readSignature, updateMessage };
+module.exports = { UPDATE_KEY, createUpdater, installArgs, installerUrl, isNewer, readSignature, updateMessage };

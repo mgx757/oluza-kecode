@@ -1,11 +1,12 @@
 import { createHash, generateKeyPairSync, sign, verify } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { RELEASES_REPO, isAllowedReleaseUrl } from "@seework/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UpdaterState } from "../src/updateModel";
@@ -21,6 +22,7 @@ type Updater = {
 const require = createRequire(import.meta.url);
 const mod = require("../../desktop/updater.cjs") as {
   createUpdater(deps: Record<string, unknown>): Updater;
+  installArgs(exe: string, env?: Record<string, string>): string[];
   installerUrl(version: string): string;
   isNewer(version: string, current: string): boolean;
   updateMessage(version: string, sha256: string): Buffer;
@@ -68,7 +70,7 @@ async function make({ sig = sigFor(), ...over }: Record<string, unknown> & { sig
   });
   return { updater, asked, states, quit, run, signature };
 }
-const file = () => path.join(dir, "SeeWork-Setup.exe");
+const file = (version = "0.3.0") => path.join(dir, `SeeWork-Setup-${version}.exe`);
 
 describe("التحديث من داخل تطبيق ويندوز", () => {
   it("ينزّل من مستودع الإصدارات، يتحقق، ويشغّل المثبّت بعد الخروج بس", async () => {
@@ -84,7 +86,105 @@ describe("التحديث من داخل تطبيق ويندوز", () => {
     expect(t.quit).toHaveBeenCalledOnce();
     expect(t.run).not.toHaveBeenCalled();
     expect(t.updater.launchPending()).toBe(true);
-    expect(t.run).toHaveBeenCalledWith(file(), ["--updated", "/S", "--force-run"], { detached: true, stdio: "ignore" });
+    expect(t.run).toHaveBeenCalledWith(file(), ["--updated", "/currentuser"], { detached: true, stdio: "ignore" });
+  });
+
+  it("المثبّت يعرض نافذة التقدّم، إلا لو SeeWork مثبّت لكل المستخدمين", () => {
+    const env = { ProgramFiles: "C:\\Program Files", "ProgramFiles(x86)": "C:\\Program Files (x86)" };
+    expect(mod.installArgs("C:\\Users\\a\\AppData\\Local\\Programs\\SeeWork\\SeeWork.exe", env)).toEqual(["--updated", "/currentuser"]);
+    expect(mod.installArgs("c:\\program files\\SeeWork\\SeeWork.exe", env)).toEqual(["--updated", "/S", "--force-run"]);
+    expect(mod.installArgs("C:\\Program Files Mine\\SeeWork.exe", env)).toEqual(["--updated", "/currentuser"]);
+    // السكربت اللي يخلي النافذة تقفل لحالها ويفتح التطبيق لازم يدخل في المثبّت
+    const desktop = path.join(__dirname, "../../desktop");
+    expect(readFileSync(path.join(desktop, "prepare.cjs"), "utf8")).toContain('include: "installer.nsh"');
+    expect(readFileSync(path.join(desktop, "installer.nsh"), "utf8")).toContain("!macro customFinishPage");
+  });
+
+  describe("تنزيل الفرق عن المثبّت السابق", () => {
+    // أجزاء بأحجام مختلفة: b2 تغيّر، وb5 جديد في الآخر
+    const part = (name: string, size: number) => Buffer.alloc(size, name);
+    const old = [part("b0", 90_000), part("b1", 40_000), part("b2", 30_000), part("b3", 120_000)];
+    const next = [part("b0", 90_000), part("b1", 40_000), part("new", 20_000), part("b3", 120_000), part("b5", 5_000)];
+    const all = Buffer.concat(next);
+    const sha = createHash("sha256").update(all).digest("hex");
+    const map = (blocks: Buffer[], files?: unknown) =>
+      gzipSync(JSON.stringify({ version: "2", files: files ?? [{ name: "file", offset: 0, checksums: blocks.map((b) => createHash("md5").update(b).digest("base64")), sizes: blocks.map((b) => b.length) }] }));
+
+    /** يحسب اللي نزل فعلاً من المثبّت، بدون الخرائط والتوقيع */
+    async function delta(over: { oldMap?: Buffer | null; newMap?: Buffer | null; base?: Buffer | null; name?: string; range?: (from: number, to: number) => Response } = {}) {
+      const asked: string[] = [];
+      let bytes = 0;
+      const base = over.base === undefined ? Buffer.concat(old) : over.base;
+      mkdirSync(dir, { recursive: true });
+      if (base) writeFileSync(path.join(dir, over.name ?? "SeeWork-Setup-0.2.0.exe"), base);
+      const fetch = async (url: string, init?: RequestInit) => {
+        const range = (init?.headers as Record<string, string> | undefined)?.range;
+        asked.push(url.replace(/.*download\//, "") + (range ? ` ${range}` : ""));
+        if (url.endsWith(".sig")) return new Response(sigFor("0.3.0", sha));
+        if (url.endsWith(".blockmap")) {
+          const body = url.includes("v0.2.0") ? (over.oldMap === undefined ? map(old) : over.oldMap) : over.newMap === undefined ? map(next) : over.newMap;
+          return body ? new Response(new Uint8Array(body)) : new Response("", { status: 404 });
+        }
+        if (range) {
+          const [from, to] = range.replace("bytes=", "").split("-").map(Number);
+          if (over.range) return over.range(from, to);
+          bytes += to - from + 1;
+          return new Response(new Uint8Array(all.subarray(from, to + 1)), { status: 206 });
+        }
+        bytes += all.length;
+        return new Response(new Uint8Array(all), { headers: { "content-length": String(all.length) } });
+      };
+      const t = await make({ fetch });
+      return { ...t, asked, result: await t.updater.download({ version: "0.3.0", sha256: sha }), bytes: () => bytes };
+    }
+
+    it("ينزّل الأجزاء المتغيّرة بس، والملف الناتج مطابق للموقّع", async () => {
+      for (const name of ["SeeWork-Setup-0.2.0.exe", "SeeWork-Setup.exe"]) {
+        const t = await delta({ name });
+        expect(t.result).toEqual({ phase: "ready", version: "0.3.0" });
+        expect(readFileSync(file()).equals(all)).toBe(true);
+        expect(t.asked.filter((a) => a.includes("bytes="))).toEqual(["v0.3.0/SeeWork-Setup.exe bytes=130000-149999", "v0.3.0/SeeWork-Setup.exe bytes=270000-274999"]);
+        expect(t.bytes()).toBe(25_000);
+        // التقدّم يحسب اللي ينزل، مو حجم الملف كامل
+        expect(t.states.find((s) => s.total)?.total).toBe(25_000);
+        rmSync(dir, { recursive: true, force: true });
+        server!.close();
+      }
+    });
+
+    it("أي مشكلة في الفرق: ينزل الملف كامل ويشتغل التحديث", async () => {
+      const cases: Parameters<typeof delta>[0][] = [
+        { base: null },
+        { oldMap: null },
+        { newMap: null },
+        { oldMap: Buffer.from("not gzip") },
+        { newMap: map(next, [{ offset: 0, checksums: ["a"], sizes: [-5] }]) },
+        // المثبّت القديم مقصوص، أو محتواه غير اللي في خريطته
+        { base: Buffer.concat(old).subarray(0, 1000) },
+        { base: Buffer.alloc(280_000, "x") },
+        // الخادم ما يدعم الأجزاء، أو يعطي أقل من المطلوب
+        { range: () => new Response("all", { status: 200 }) },
+        { range: () => new Response("short", { status: 206 }) },
+        // أغلب الملف تغيّر
+        { newMap: map([Buffer.alloc(all.length, "z")]) },
+      ];
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      for (const over of cases) {
+        const t = await delta(over);
+        expect(t.result).toEqual({ phase: "ready", version: "0.3.0" });
+        expect(readFileSync(file()).equals(all)).toBe(true);
+        expect(t.asked.at(-1)).toBe("v0.3.0/SeeWork-Setup.exe");
+        rmSync(dir, { recursive: true, force: true });
+        server!.close();
+      }
+    });
+
+    it("عند التشغيل يبقى مثبّت النسخة الحالية بس", async () => {
+      mkdirSync(dir, { recursive: true });
+      for (const name of ["SeeWork-Setup-0.2.0.exe", "SeeWork-Setup-0.1.0.exe", "SeeWork-Setup-0.3.0.exe", "x.tmp"]) writeFileSync(path.join(dir, name), "x");
+      await make();
+      expect(readdirSync(dir)).toEqual(["SeeWork-Setup-0.2.0.exe"]);
+    });
   });
 
   it("بصمة مختلفة، أو توقيع غير صالح، أو جهة ثانية: ينحذف الملف وما يتشغّل", async () => {
@@ -149,7 +249,7 @@ describe("التحديث من داخل تطبيق ويندوز", () => {
     for (const [respond, over, error] of answers) {
       const t = await make(over, respond);
       expect(await t.updater.download({ version: "0.3.0", sha256: SHA })).toMatchObject({ phase: "error", error });
-      expect(existsSync(dir)).toBe(false);
+      expect(existsSync(file())).toBe(false);
       server!.closeAllConnections();
       await new Promise((r) => server!.close(r));
       server = undefined;
