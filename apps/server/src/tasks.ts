@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, type ProjectTask, type TaskAfter, type TaskIssue, type TaskReport, type TaskVerdict } from "@seework/shared";
+import { ENGINES, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, toApprovalMode, type ProjectTask, type TaskAfter, type TaskIssue, type TaskReport, type TaskVerdict } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { parseLimits } from "./workLimits.js";
 
@@ -203,10 +203,10 @@ export function linkTask(scope: string, dir: string, id: unknown, after: unknown
     if (x.id === t.id) throw new TasksError("هذا الربط يخلي المهام تنتظر بعضها بدون نهاية.");
   const engine = ENGINES.find((e) => e.id === a.engine && e.available)?.id;
   if (!engine) throw new TasksError("المحرّك غير متاح.");
-  if (a.approvalMode !== "ask" && a.approvalMode !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
+  if (toApprovalMode(a.approvalMode) !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
   if (a.when !== undefined && a.when !== "passed" && a.when !== "failed") throw new TasksError("شرط بدء المهمة غير معروف.");
   const model = typeof a.model === "string" && a.model ? clip(a.model, 200) : undefined;
-  t.after = { task: first.id, ...(a.when ? { when: a.when } : {}), engine, approvalMode: a.approvalMode, lang: a.lang === "en" ? "en" : "ar", ...(model ? { model } : {}) };
+  t.after = { task: first.id, ...(a.when ? { when: a.when } : {}), engine, approvalMode: "partial", lang: a.lang === "en" ? "en" : "ar", ...(model ? { model } : {}) };
   writeTasks(scope, dir, tasks);
   return tasks;
 }

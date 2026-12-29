@@ -46,7 +46,7 @@ const paths = {
   copy: "M8 8h12v13H8zM4 16H3V3h13v2", retry: "M20 7v5h-5M4 17v-5h5m10-2a7 7 0 0 0-12-3L4 12m0 0a7 7 0 0 0 12 3l2-3",
   warn: "M12 3 2 21h20L12 3zm0 6v5m0 3h.01", pin: "m8 4 8 0-1 6 3 3H6l3-3-1-6zm4 9v8", unpin: "m8 4 8 0-1 6 3 3H6l3-3-1-6zm4 9v8M4 4l16 16",
   rename: "M4 20h4l12-12-4-4L4 16zM13 7l4 4M4 4h6M4 8h3", gauge: "M4 18a9 9 0 1 1 16 0M12 13l5-5m-5 5-2 4M7 18h10",
-  clone: "M5 8H3v13h13v-2M8 3h13v13H8zM12 9v5m-2.5-2.5h5", modeAsk: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-2 6a2 2 0 1 1 3 1.7c-.7.4-1 1-1 1.8m0 3h.01",
+  clone: "M5 8H3v13h13v-2M8 3h13v13H8zM12 9v5m-2.5-2.5h5",
   pullRequest: "M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 0v12m12-4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 0V9a3 3 0 0 0-3-3h-4m2-2-2 2 2 2",
   tasks: "M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17",
   modePartial: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-4 9 3 3 6-7", modeFull: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-4 9 3 3 6-7m-2-5v4m-2-2h4",
@@ -192,8 +192,7 @@ export function SeeWorkIcon({ size = 56, label = "SeeWork", className }: { size?
   );
 }
 
-/** وضع الموافقات: سؤال (يسأل دائماً)، تحقق (جزئي)، مهام (وصول كامل) */
-export const IconModeAsk = icon("modeAsk");
+/** وضع الموافقات: تحقق (جزئي)، مهام (وصول كامل) */
 export const IconModePartial = icon("modePartial");
 export const IconModeFull = icon("modeFull");
 

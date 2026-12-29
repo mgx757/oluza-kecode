@@ -289,7 +289,8 @@ export const L = catalog({
 
   /* الوكلاء */
   permRead: ["قراءة ملفات المشروع", "Read project files"],
-  permEdit: ["تعديل الملفات داخل مجلد المشروع", "Edit files inside the project folder"],
+  permEdit: ["تعديل الملفات في نسخة المحادثة", "Edit files in the chat’s own copy"],
+  permEditDirect: ["تعديل الملفات في مجلد المشروع نفسه", "Edit files in the project folder itself"],
   permRun: ["تنفيذ أوامر الطرفية والبناء", "Run terminal and build commands"],
   permPush: ["الدفع والدمج على GitHub", "Push and merge on GitHub"],
   filterAgents: ["تصفية الوكلاء", "Filter agents"],
@@ -303,8 +304,7 @@ export const L = catalog({
   agentSessions: (n: number) => tx(`${n} ${n === 1 ? "جلسة" : "جلسات"}`, en(n, "session")),
   agentChats: (n: number) => tx(`${n} ${n === 1 ? "محادثة" : "محادثات"}`, en(n, "chat")),
   runningNow: (n: number) => tx(`${n} تعمل الآن`, `${n} running`),
-  modeAskHint: ["يسألك قبل كل تعديل أو أمر.", "Asks before every edit or command."],
-  modePartialHint: ["يعدّل ملفات المشروع لحاله، ويسألك قبل غيرها.", "Edits project files on its own and asks before anything else."],
+  modePartialHint: ["يعدّل لحاله في نسخة المحادثة. ويسألك قبل الأوامر، وقبل التعديل في مجلد المشروع نفسه.", "Edits the chat’s own copy on its own. Asks before commands, and before editing the project folder itself."],
   modeFullHint: ["ينفّذ كل شي بدون سؤال، حتى الحذف وما برا المجلد.", "Runs everything without asking, including deletions and work outside the folder."],
   agentSettings: ["إعدادات الوكيل", "Agent settings"],
   settingsFor: (name: string) => tx(`إعدادات ${name}`, `${name} settings`),
@@ -479,7 +479,7 @@ export const L = catalog({
   whenFailed: ["إذا فشلت", "If it fails"],
   linkAfter: ["بعد", "After"],
   linkEngine: ["المحرّك", "Engine"],
-  linkApproval: ["الموافقات", "Approvals"],
+  startsPartial: ["تبدأ بوضع «جزئي»: تعدّل في نسختها لحالها، وتنتظرك قبل الأوامر. ولو المشروع بدون git تنتظرك قبل كل تعديل.", "Starts with Partial access: it edits its own copy on its own and waits for you before commands. In a project without git it waits before every edit."],
   linkSave: ["اربطها", "Link"],
   linkNone: ["ما فيه مهمة ثانية ما خلصت في هذا المشروع.", "There's no other unfinished task in this project."],
   unlinkTask: ["ألغِ الربط", "Remove link"],

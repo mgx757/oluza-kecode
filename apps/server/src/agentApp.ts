@@ -210,7 +210,7 @@ export async function appTool(s: Session, a: Record<string, unknown>, signal: Ab
   const changed = (b: Board) => deps.tasksChanged?.(b, s);
   const inWindow = (act: AppControlAction, done: string) => (app.window(act) ? ok(done) : fail("SeeWork's window is not open, so this could not be applied. Ask the user to open it."));
   // صلاحيات اللي يبدأ من هنا ما تتعدّى هذي المحادثة، وما تكون وصول كامل
-  const approvalMode: ApprovalMode = s.approvalMode === "ask" ? "ask" : "partial";
+  const approvalMode: ApprovalMode = "partial";
   const engine = (str(a.engine) || s.engine) as Engine;
   if ((action === "start_task" || action === "new_chat") && engine !== s.engine && !deps.readyEngines().includes(engine)) return fail(`That engine isn't ready on this computer. Ready: ${[...new Set([s.engine, ...deps.readyEngines()])].join(", ")}.`);
   try {

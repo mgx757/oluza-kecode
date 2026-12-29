@@ -105,7 +105,7 @@ function setup(opts: SetupOpts = {}) {
   const adapter = new OpenCodeAdapter({ readyTimeoutMs: opts.readyTimeoutMs, launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, stateFile, ...(opts.flags ?? [])] }) });
   const events: ServerEvent[] = [];
   const restore = opts.resumeId
-    ? { v: 1, id: randomUUID(), engine: "opencode" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const, approvalMode: opts.approvalMode ?? ("ask" as const) }
+    ? { v: 1, id: randomUUID(), engine: "opencode" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const, approvalMode: opts.approvalMode ?? ("partial" as const) }
     : undefined;
   const session = new Session(project, (e) => events.push(e), "opencode", adapter, {
     restore,

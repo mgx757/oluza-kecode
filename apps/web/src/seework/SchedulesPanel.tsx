@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
-import { APPROVAL_MODES, DEFAULT_MODEL, ENGINES, type ClientCommand, type Engine, type TaskSchedule } from "@seework/shared";
-import { modeText } from "../ApprovalModeUi";
-import { composerText as tx, isEnglish, serverText } from "../composerLocale";
+import { DEFAULT_MODEL, ENGINES, type ClientCommand, type Engine, type TaskSchedule } from "@seework/shared";
+import { isEnglish, serverText } from "../composerLocale";
 import { EngineIcon } from "../icons";
 import type { SchedulesInfo } from "../useServer";
 import { Ms } from "./Ms";
@@ -140,7 +139,6 @@ export function ScheduleForm(props: {
   const [engine, setEngine] = useState<Engine | "">(old?.engine ?? engines[0] ?? "")
   // التذكير ما يشغّل محرّك؛ الحقل مطلوب في الجدولة بس
   const runs = engine || (remind ? ENGINES[0]!.id : "");
-  const [mode, setMode] = useState<"ask" | "partial">(old?.approvalMode ?? "partial");
   const [catchUp, setCatchUp] = useState(old?.catchUp === true);
   // 0 = تبقى كلها
   const [keep, setKeep] = useState(old?.keep ?? 0);
@@ -165,7 +163,7 @@ export function ScheduleForm(props: {
         ...(remind ? { remind: true as const } : {}),
         engine: runs,
         ...(model && model !== DEFAULT_MODEL ? { model } : {}),
-        approvalMode: mode,
+        approvalMode: "partial",
         lang: isEnglish() ? "en" : "ar",
         time,
         days: once ? [] : days,
@@ -213,11 +211,9 @@ export function ScheduleForm(props: {
         <label className={label}><span>{L.linkEngine}</span>
           <select value={engine} onChange={(e) => setEngine(e.target.value as Engine)} className={FIELD}>{engines.map((e) => <option key={e} value={e}>{ENGINES.find((x) => x.id === e)?.label ?? e}</option>)}</select>
         </label>
-        <label className={label}><span>{L.linkApproval}</span>
-          <select value={mode} onChange={(e) => setMode(e.target.value as "ask" | "partial")} className={FIELD}>{APPROVAL_MODES.filter((m) => m.id !== "full").map((m) => <option key={m.id} value={m.id}>{tx(m.label, modeText(m.id).label)}</option>)}</select>
-        </label>
         </>}
       </div>
+      {!remind && <p className="m-0 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.startsPartial}</p>}
       {!once && <div role="group" aria-labelledby={`${id}d`} className="space-y-1">
         <span id={`${id}d`} className={`font-label text-label-sm ${TV}`}>{L.scheduleDays}</span>
         <div className="flex flex-wrap gap-1">

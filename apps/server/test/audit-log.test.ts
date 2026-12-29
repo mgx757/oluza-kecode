@@ -35,7 +35,7 @@ afterEach(async () => {
   for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-async function setup(approvalMode: "ask" | "partial" | "full", dir = path.join(dataDir, "sessions")) {
+async function setup(approvalMode: "partial" | "full", dir = path.join(dataDir, "sessions")) {
   const events: ServerEvent[] = [];
   const adapter = new FakeAdapter();
   const s = new Session(projectDir, (e) => events.push(e), "claude-code", adapter, {
@@ -75,6 +75,7 @@ describe("وش ينكتب في سجل السماح التلقائي", () => {
 
   it("الوصول الجزئي ينكتب بوضعه، واللي وافق عليه المستخدم أو رفضه ما ينكتب", async () => {
     const { s, ask, requests } = await setup("partial");
+    s.folderEdits = true;
     expect(await ask("Write", { file_path: path.join(projectDir, "b.txt"), content: "x" })).toMatchObject({ approved: true });
     expect(entries()).toEqual([expect.objectContaining({ tool: "Write", why: "partial" })]);
     for (const ok of [true, false]) {
@@ -89,7 +90,7 @@ describe("وش ينكتب في سجل السماح التلقائي", () => {
   });
 
   it("فحوص المشروع المضبوطة تنكتب، والمقترحة اللي طلعت لها بطاقة لا", async () => {
-    const { s, requests } = await setup("ask");
+    const { s, requests } = await setup("partial");
     writeFileSync(path.join(projectDir, "package.json"), JSON.stringify({ scripts: { test: "node -e 0" } }));
     const run = () => callSeeWorkTool(s, "run_checks", {}, new AbortController().signal);
     const pending = run();

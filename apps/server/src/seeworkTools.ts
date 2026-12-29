@@ -580,7 +580,7 @@ export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown):
 
 /**
  * الضغط والكتابة ممكن يغيّرون بيانات في التطبيق المحلي، فيمرون على بطاقة فيها كل خطوة.
- * «يسأل دائماً»: كل مرة. «وصول جزئي»: مرة لكل عنوان في هذا التشغيل، والبطاقة تقول هذا. «كامل»: بدون سؤال.
+ * «وصول جزئي»: مرة لكل عنوان في هذا التشغيل، والبطاقة تقول هذا. «كامل»: بدون سؤال.
  */
 async function askPreviewSteps(s: Session, url: string, steps: readonly PreviewStep[], signal: AbortSignal, panel = false) {
   // متصفح المستخدم ممكن فيه دخوله: موافقته لحالها، مو موافقة متصفح اللقطات

@@ -60,9 +60,9 @@ describe("إعدادات الوكيل", () => {
   it("تنطبق على المحادثات الجديدة لهذا الوكيل بس، وتغلب آخر نموذج", () => {
     rememberModel("sonnet", "claude-code");
     expect([lastModel("claude-code"), defaultApprovalMode("claude-code"), startEffort("claude-code")]).toEqual(["sonnet", "partial", {}]);
-    saveAgentDefaults("claude-code", { model: "opus", effort: "high", mode: "ask" });
+    saveAgentDefaults("claude-code", { model: "opus", effort: "high", mode: "partial" });
     rememberModel("haiku", "claude-code");
-    expect([lastModel("claude-code"), defaultApprovalMode("claude-code"), startEffort("claude-code")]).toEqual(["opus", "ask", { effort: "high" }]);
+    expect([lastModel("claude-code"), defaultApprovalMode("claude-code"), startEffort("claude-code")]).toEqual(["opus", "partial", { effort: "high" }]);
     expect([defaultApprovalMode("codex"), agentDefaults("codex")]).toEqual(["partial", {}]);
   });
 

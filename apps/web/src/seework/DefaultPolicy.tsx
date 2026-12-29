@@ -4,9 +4,10 @@ import { L } from "./strings";
 /** وش يصير مع كل نوع عمل في وضع الموافقة (نفس وصف الأوضاع في SeeWork) */
 export const policy = (mode: ApprovalMode) => [
   { label: L.permRead, auto: true },
-  { label: L.permEdit, auto: mode !== "ask" },
+  { label: L.permEdit, auto: true },
+  { label: L.permEditDirect, auto: mode === "full" },
   { label: L.permRun, auto: mode === "full" },
-  { label: L.permPush, auto: false },
+  { label: L.permPush, auto: mode === "full" },
 ];
 
 const CHIP = "rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm";

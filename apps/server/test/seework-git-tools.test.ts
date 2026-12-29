@@ -47,7 +47,7 @@ afterEach(async () => {
   for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true, maxRetries: 5 });
 });
 
-function setup(approvalMode: "ask" | "full" = "full", git = true) {
+function setup(approvalMode: "partial" | "full" = "full", git = true) {
   const store = new SessionStore(path.join(dataDir, "sessions"));
   const events: ServerEvent[] = [];
   const s = new Session(projectDir, (e) => events.push(e), "claude-code", new FakeAdapter(), { store, approvalMode, workspace: { mode: "direct", originalDir: projectDir, git } });
@@ -92,7 +92,7 @@ describe("أدوات git للوكيل", () => {
   });
 
   it("restore_checkpoint: بطاقة موافقة، والرفض ما يغيّر شي، والموافقة ترجّع الملفات", async () => {
-    const { s, call, ofType } = setup("ask");
+    const { s, call, ofType } = setup("partial");
     await call("checkpoint");
     write("src/util.ts", "broken\n");
     write("src/extra.ts", "x\n");

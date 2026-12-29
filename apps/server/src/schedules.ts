@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, MAX_SCHEDULE_KEEP, type ScheduleRun, type TaskSchedule } from "@seework/shared";
+import { ENGINES, MAX_SCHEDULE_KEEP, toApprovalMode, type ScheduleRun, type TaskSchedule } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { normalizeModel } from "./sessionSupport.js";
 import { MAX_TASK_DETAIL, MAX_TASK_TITLE, TasksError } from "./tasks.js";
@@ -151,7 +151,7 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
   const remind = i.remind === true;
   const engine = ENGINES.find((e) => e.id === i.engine && e.available)?.id ?? (remind ? ENGINES[0]!.id : undefined);
   if (!engine) throw new TasksError("المحرّك غير متاح.");
-  if (i.approvalMode !== "ask" && i.approvalMode !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
+  if (toApprovalMode(i.approvalMode) !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
   let model: string | undefined;
   // بدون الحقل (تعديل من الجوال أو إيقاف مؤقت) يبقى السقف السابق، والفاضي يشيله
   let limits = old?.limits;
@@ -170,7 +170,7 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
     ...(remind ? { remind: true as const } : {}),
     engine,
     ...(model ? { model } : {}),
-    approvalMode: i.approvalMode,
+    approvalMode: "partial",
     lang: i.lang === "en" ? "en" : "ar",
     time: i.time,
     days,

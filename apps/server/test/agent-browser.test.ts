@@ -54,7 +54,7 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     await s.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
-  function setup(approvalMode: "ask" | "partial" | "full" = "full") {
+  function setup(approvalMode: "partial" | "full" = "full") {
     s = new Session(dir, (e) => events.push(e), "claude-code", new FakeAdapter(), { store: new SessionStore(path.join(dir, "sessions")), approvalMode, workspace: { mode: "direct", originalDir: dir, git: false } });
     b = new BrowserManager({ emit: (e) => events.push(e) });
     s.browser = b;
@@ -138,7 +138,7 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     expect(cards()).toHaveLength(1);
     // متصفح اللقطات موافقته لحالها
     expect(s.previewOrigins.size).toBe(0);
-    s.approvalMode = "ask";
+    s.approvalMode = "partial";
     const again = call({ steps });
     await vi.waitFor(() => expect(cards()).toHaveLength(2));
     s.reject(cards()[1]!.request.id);

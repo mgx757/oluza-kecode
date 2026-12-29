@@ -106,6 +106,7 @@ export async function runHeadless(o: HeadlessOptions, deps: HeadlessDeps = {}): 
           sessions.set(x.id, x);
           s = x;
           x.ownLimits = o.limits;
+          x.folderEdits = true;
         },
       },
       { type: "start-session", cwd: o.cwd, engine: o.engine, approvalMode: o.mode, prompt: { text: o.prompt }, ...(o.model ? { model: o.model } : {}), ...(o.direct ? { isolation: "direct" } : {}) },

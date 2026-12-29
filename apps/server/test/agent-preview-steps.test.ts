@@ -112,7 +112,7 @@ describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقي
       }
     }
   });
-  function setup(approvalMode: "ask" | "partial" | "full" = "full") {
+  function setup(approvalMode: "partial" | "full" = "full") {
     const events: ServerEvent[] = [];
     const s = new Session(dirs[1]!, (e) => events.push(e), "claude-code", new FakeAdapter(), {
       store: new SessionStore(path.join(dirs[0]!, "sessions")), approvalMode, workspace: { mode: "direct", originalDir: dirs[1]!, git: false },
@@ -228,7 +228,7 @@ describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقي
 
   it("الموافقة: «يسأل دائماً» كل مرة، و«وصول جزئي» مرة لكل عنوان، والرفض ما يفتح المتصفح", async () => {
     const steps = [{ action: "press", text: "Tab" }];
-    const ask = setup("ask");
+    const ask = setup("partial");
     for (let i = 1; i <= 2; i++) {
       const r = ask.shot(steps);
       await until(() => ask.cards().length === i);

@@ -36,7 +36,7 @@ const folder = (name: string) => {
 function open(dir: string, o: { status?: SessionStatus; at?: number; scratch?: boolean; worktree?: string } = {}) {
   const s = new Session(o.worktree ?? dir, () => {}, "claude-code", new FakeAdapter(), {
     store: new SessionStore(path.join(root, "data", "sessions")),
-    approvalMode: "ask",
+    approvalMode: "partial",
     workspace: { mode: "direct", originalDir: dir, git: false, ...(o.scratch ? { scratch: true } : {}) },
     siblings: () => sessions,
     delegation: {

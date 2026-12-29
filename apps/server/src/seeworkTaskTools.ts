@@ -209,7 +209,7 @@ export function setReminderTool(s: Session, args: Record<string, unknown>, now =
   try {
     const lang = /[\u0600-\u06FF]/.test(title) ? "ar" : "en";
     // catchUp: لو التطبيق كان مقفول وقتها، يطلع أول ما ينفتح
-    const saved = saveSchedule(scope, dir, { title, detail: text(args.detail), remind: true, engine: s.engine, approvalMode: "ask", lang, time, days, ...(date ? { date } : {}), catchUp: true }, now).at(-1)!;
+    const saved = saveSchedule(scope, dir, { title, detail: text(args.detail), remind: true, engine: s.engine, approvalMode: "partial", lang, time, days, ...(date ? { date } : {}), catchUp: true }, now).at(-1)!;
     const next = nextSlot(saved, now);
     s.log.info("أضاف الوكيل تذكير من المحادثة", { data: { once: !!date } });
     s.publish({ type: "tasks-added", sessionId: s.id, id: randomUUID(), tasks: [], schedule: { id: saved.id, title: saved.title, time, days, ...(date ? { date } : {}), remind: true, engine: saved.engine, approvalMode: saved.approvalMode } });
@@ -254,7 +254,7 @@ export function scheduleTaskTool(s: Session, args: Record<string, unknown>, now 
       detail: text(args.detail),
       engine,
       ...(engine === s.engine && s.model ? { model: s.model } : {}),
-      approvalMode: s.approvalMode === "ask" ? "ask" : "partial",
+      approvalMode: "partial",
       lang: /[\u0600-\u06FF]/.test(title) ? "ar" : "en",
       time,
       days,
@@ -268,7 +268,7 @@ export function scheduleTaskTool(s: Session, args: Record<string, unknown>, now 
     return ok([
       `Scheduled "${saved.title}": ${whenText({ days, date })} at ${time} (this computer's time), with ${ENGINES.find((e) => e.id === engine)?.label ?? engine}.`,
       ...(next ? [`Next run: ${localTime(next)}. It is ${localTime(now)} now.`] : []),
-      saved.approvalMode === "ask" ? "Approvals: asks before every edit and command, so each run waits for the user." : "Approvals: partial access, like the user's own choice in this chat; risky commands still ask.",
+      "Approvals: partial access. It edits its own copy of a git project without asking; edits in the project folder itself and commands wait for the user.",
       "SeeWork must be open and the computer awake at that time. The user sees a card with this and can edit, pause or delete it on the Tasks page. Confirm briefly with the days, time and approvals.",
     ].join("\n"));
   } catch (err) {

@@ -55,7 +55,7 @@ export async function converse(o: { engine: Engine; launch: LaunchSpec; cwd: str
     events.push(e);
     const id = e.type === "edit-request" ? e.edit.id : e.type === "tool-request" ? e.request.id : undefined;
     if (id) setTimeout(() => void (o.approve ? session.approve(id) : session.reject(id)), 0);
-  }, o.engine, replayAdapter(o.engine, o.launch), { approvalMode: "ask" });
+  }, o.engine, replayAdapter(o.engine, o.launch), { approvalMode: "partial" });
   const done = () => events.filter((e) => e.type === "turn-done" || e.type === "error").length;
   try {
     for (const [i, prompt] of o.prompts.entries()) {

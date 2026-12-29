@@ -1,4 +1,4 @@
-import { isApprovalMode, isReasoningEffort, MODEL_ID, type ApprovalMode, type Engine, type ReasoningEffort } from "@seework/shared";
+import { isReasoningEffort, MODEL_ID, toApprovalMode, type ApprovalMode, type Engine, type ReasoningEffort } from "@seework/shared";
 import { lsGet, lsSet } from "./sessionUi";
 
 const KEY = "seework.agentDefaults";
@@ -21,10 +21,11 @@ function all(): Record<string, unknown> {
 
 export function agentDefaults(engine: Engine): AgentDefaults {
   const v = (all()[engine] ?? {}) as Record<string, unknown>;
+  const mode = toApprovalMode(v.mode);
   return {
     ...(typeof v.model === "string" && MODEL_ID.test(v.model) ? { model: v.model } : {}),
     ...(isReasoningEffort(v.effort) ? { effort: v.effort } : {}),
-    ...(isApprovalMode(v.mode) ? { mode: v.mode } : {}),
+    ...(mode ? { mode } : {}),
   };
 }
 

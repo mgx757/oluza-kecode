@@ -65,7 +65,7 @@ const read = (dir: string, name: string): ScriptedCall => ({ name: "Read", input
 const bash = (command: string): ScriptedCall => ({ name: "Bash", input: { command } });
 
 describe("Claude الحقيقي: قراءة الملفات الحساسة", () => {
-  it.each(["ask", "partial"] as const)("وضع %s: Read وcat لملف حساس يطلع لهم طلب، والمحتوى ما يوصل للنموذج بعد الرفض", async (mode) => {
+  it.each(["partial"] as const)("وضع %s: Read وcat لملف حساس يطلع لهم طلب، والمحتوى ما يوصل للنموذج بعد الرفض", async (mode) => {
     const r = await run(mode, (dir) => [read(dir, "server.pem"), bash("cat .env"), read(dir, "notes.txt")]);
     expect(r.asked).toEqual(["Read server.pem", "Bash cat .env"]);
     expect(r.bodies).not.toContain("FAKE-KEY-seework-probe");

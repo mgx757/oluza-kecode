@@ -5,7 +5,7 @@ import {
   MAX_QUEUE,
   PLAN_READ_ONLY,
   emptyUsage,
-  isApprovalMode,
+  toApprovalMode,
   isReasoningEffort,
   type ApprovalMode,
   type Attachment,
@@ -155,7 +155,9 @@ export class Session {
   model: string | undefined;
   effort: ReasoningEffort | null | undefined;
   /** وضع الموافقات: الخادم يطبّقه حتى والواجهة مقفلة */
-  approvalMode: ApprovalMode = "ask";
+  approvalMode: ApprovalMode = "partial";
+  /** المستخدم أذن بالتعديل في المجلد نفسه بدون سؤال (seework run: ما فيه أحد يجاوب) */
+  folderEdits = false;
   interruptRevision = 0;
   planning: boolean;
   pendingPlan?: PendingPlan;
@@ -372,8 +374,7 @@ export class Session {
     this.model = saved ? saved.model : normalizeModel(options.model);
     const effort = saved ? saved.effort : options.effort;
     if (adapter.setEffort && (effort === null || isReasoningEffort(effort))) this.effort = effort;
-    const mode = saved ? saved.approvalMode : options.approvalMode;
-    if (isApprovalMode(mode)) this.approvalMode = mode;
+    this.approvalMode = toApprovalMode(saved ? saved.approvalMode : options.approvalMode) ?? this.approvalMode;
     this.planning = (saved ? saved.planMode : options.planMode) === true;
     if (this.planning && !adapter.setPlanMode) throw new Error("المحرّك ما يدعم التخطيط الآمن.");
     if (Array.isArray(saved?.queue)) this.queue = saved.queue.filter(isQueuedPrompt).slice(0, MAX_QUEUE);
@@ -449,6 +450,11 @@ export class Session {
   installInfo(): InstallInfo | undefined { return st.installInfo(this); }
 
   info(): SessionInfo { return st.info(this); }
+
+  /** المجلد حق المحادثة نفسها، فالتعديل فيه ما يلمس مشروع المستخدم */
+  get ownFolder() {
+    return this.hasActiveWorktree || !!this.workspace.scratch || this.folderEdits;
+  }
 
   /** نسخة الجلسة موجودة وشغّالة (مو محذوفة ولا مفقودة) */
   get hasActiveWorktree() {

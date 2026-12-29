@@ -31,7 +31,7 @@ afterEach(async () => {
   for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true, maxRetries: 5 });
 });
 
-function setup(opts: { approvalMode?: "ask" | "partial" | "full"; scratch?: boolean; engine?: "claude-code" | "gemini" } = {}) {
+function setup(opts: { approvalMode?: "partial" | "full"; scratch?: boolean; engine?: "claude-code" | "gemini" } = {}) {
   const store = new SessionStore(path.join(dataDir, "sessions"));
   const events: ServerEvent[] = [];
   const s = new Session(projectDir, (e) => events.push(e), opts.engine ?? "claude-code", new FakeAdapter(), {
@@ -95,7 +95,7 @@ describe("run_checks", () => {
     writeFileSync(path.join(projectDir, "ok.js"), "console.log('all good')");
     writeFileSync(path.join(projectDir, "fail.js"), "console.error('boom: 2 tests failed'); process.exit(2)");
     writeChecks(memoryScope(projectDir), projectDir, ["node ok.js", "node fail.js"], false);
-    const { s, call, ofType } = setup({ approvalMode: "ask" });
+    const { s, call, ofType } = setup({ approvalMode: "partial" });
     await s.send("ابدأ");
     const r = await call("run_checks");
     expect(r.isError).toBe(false);
@@ -108,7 +108,7 @@ describe("run_checks", () => {
   });
 
   it("المقترحة (بدون إعداد) تمر على بطاقة أمر؛ الرفض يرجع للوكيل، وبدون مقترح رسالة واضحة", async () => {
-    const { s, call, ofType } = setup({ approvalMode: "ask" });
+    const { s, call, ofType } = setup({ approvalMode: "partial" });
     expect(await call("run_checks")).toMatchObject({ isError: true, text: expect.stringContaining("no checks set up") });
     writeFileSync(path.join(projectDir, "package.json"), JSON.stringify({ scripts: { test: "node -e 0" } }));
     const pending = call("run_checks");
@@ -153,7 +153,7 @@ describe("عمليات الخلفية", () => {
   }, 30_000);
 
   it("يمر على بطاقة الأمر في الوضع اليدوي؛ الرفض ما يشغّل شي", async () => {
-    const { s, call, ofType } = setup({ approvalMode: "ask" });
+    const { s, call, ofType } = setup({ approvalMode: "partial" });
     const pending = call("proc_start", { command: node("setInterval(() => {}, 1000)") });
     await waitFor(() => ofType("tool-request").length === 1);
     expect(ofType("tool-request")[0]!.request).toMatchObject({ tool: "Bash" });

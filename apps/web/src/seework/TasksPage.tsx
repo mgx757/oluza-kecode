@@ -7,12 +7,11 @@
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
+import { ENGINES, GENERAL_BOARD, isMerged, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectKey } from "../sidebarModel";
 import { linkTargets, taskSessions, taskStatus } from "../Tasks";
-import { modeText } from "../ApprovalModeUi";
 import { isRemoteMode } from "../deviceAuth";
 import { composerText as tx, isEnglish, serverText } from "../composerLocale";
 import { EXTERNAL_REL, externalHref } from "../safeUrl";
@@ -166,7 +165,7 @@ export function SwTasks(props: {
     readyEngines: props.readyEngines ?? [],
     linkTargets: (r: Row) => linkTargets(r.task, rows.filter((x) => x.scope === r.scope).map((x) => x.task), byId),
     before: (r: Row) => rows.find((x) => x.scope === r.scope && x.task.id === r.task.after?.task),
-    link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "ask" | "partial" }) =>
+    link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "partial" }) =>
       props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: { ...after, lang: isEnglish() ? "en" : "ar", ...(props.modelFor?.(after.engine) ? { model: props.modelFor(after.engine) } : {}) } }),
     unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: null }),
     limit: (r: Row, limits: WorkLimits) => props.send({ type: "limit-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, limits }),
@@ -337,7 +336,7 @@ type Actions = {
   readyEngines: Engine[];
   linkTargets: (r: Row) => ProjectTask[];
   before: (r: Row) => Row | undefined;
-  link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "ask" | "partial" }) => void;
+  link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "partial" }) => void;
   unlink: (r: Row) => void;
   limit: (r: Row, limits: WorkLimits) => void;
   done: (r: Row) => void;
@@ -459,7 +458,6 @@ function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   // الافتراضي: أقرب مهمة قبلها في اللوحة
   const [task, setTask] = useState((targets.filter((t) => t.createdAt < r.task.createdAt).at(-1) ?? targets[0])?.id ?? "");
   const [engine, setEngine] = useState<Engine | "">(engines[0] ?? "");
-  const [mode, setMode] = useState<"ask" | "partial">("partial");
   const [when, setWhen] = useState<"" | TaskCondition>("");
   const problem = !targets.length ? L.linkNone : !engines.length ? L.noReadyEngines : null;
   // التركيز يدخل النافذة: أزرار البطاقة تختفي بدون مرور أو تركيز، والنافذة داخلها
@@ -473,19 +471,18 @@ function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   );
   return (
     <div role="dialog" aria-label={L.linkTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} className="absolute end-0 top-full z-20 mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
-      <p className={`font-body text-body-sm ${TV}`}>{problem ?? (when === "passed" ? L.linkPassedHint : when === "failed" ? L.linkFailedHint : L.linkTaskHint)}</p>
+      <p className={`font-body text-body-sm ${TV}`}>{problem ?? (when === "passed" ? L.linkPassedHint : when === "failed" ? L.linkFailedHint : L.linkTaskHint)}{!problem && <> {L.startsPartial}</>}</p>
       {!problem && (
         <>
           {field(L.linkAfter, task, setTask, targets.map((t) => [t.id, t.title]), true)}
           {field(L.linkWhen, when, (v) => setWhen(v as "" | TaskCondition), [["", L.whenMerged], ["passed", L.whenPassed], ["failed", L.whenFailed]])}
           {field(L.linkEngine, engine, (v) => setEngine(v as Engine), engines.map((e) => [e, engineLabel(e)]))}
-          {field(L.linkApproval, mode, (v) => setMode(v as "ask" | "partial"), APPROVAL_MODES.filter((m) => m.id !== "full").map((m) => [m.id, tx(m.label, modeText(m.id).label)]))}
         </>
       )}
       <div className="flex justify-end gap-gutter-xs">
         <button type="button" autoFocus={!!problem} onClick={props.onClose} className={`h-7 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
         {!problem && (
-          <button type="button" disabled={!task || !engine} onClick={() => { if (engine) props.actions.link(r, { task, ...(when ? { when } : {}), engine, approvalMode: mode }); props.onClose(); }} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.linkSave}</button>
+          <button type="button" disabled={!task || !engine} onClick={() => { if (engine) props.actions.link(r, { task, ...(when ? { when } : {}), engine, approvalMode: "partial" }); props.onClose(); }} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.linkSave}</button>
         )}
       </div>
     </div>

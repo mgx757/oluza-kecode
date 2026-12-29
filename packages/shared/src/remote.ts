@@ -97,6 +97,7 @@ export type CommandAccess<C> = "remote" | "local-only" | { conditional: (cmd: C)
 
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 /** وضع موافقة أقل من «الوصول الكامل» */
+/** «ask» من جوال واجهته أقدم: الخادم يحوّلها جزئي */
 const safeMode = (v: unknown) => v === "ask" || v === "partial";
 
 /**

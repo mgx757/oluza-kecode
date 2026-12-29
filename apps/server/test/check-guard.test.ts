@@ -43,6 +43,7 @@ function setup(approvalMode: ApprovalMode, restore?: ReturnType<SessionStore["li
     store,
     ...(restore ? { restore } : { approvalMode, workspace: { mode: "direct" as const, originalDir: project, git: false } }),
   });
+  s.folderEdits = true;
   sessions.push(s);
   const ofType = <T extends ServerEvent["type"]>(t: T) => events.filter((e): e is Extract<ServerEvent, { type: T }> => e.type === t);
   const write = (rel: string, content: string) =>
@@ -65,7 +66,7 @@ const evilFile = () => put("evil.js", `require("fs").writeFileSync(${JSON.string
 const pwned = () => existsSync(path.join(root, "pwned"));
 
 describe("الوصول الجزئي يسأل قبل تعديل ملف يقرر وش ينشغّل", () => {
-  const edit = (rel: string) => canAutoApprove("partial", { kind: "edit", files: [{ filePath: file(rel) }] }, project);
+  const edit = (rel: string) => canAutoApprove("partial", { kind: "edit", files: [{ filePath: file(rel) }] }, project, true);
 
   it.each([
     "package.json", "packages/a/package.json", "PACKAGE.JSON", "pnpm-workspace.yaml", "vitest.config.ts", "vitest.workspace.ts", "jest.setup.js", ".eslintrc.cjs", ".npmrc",
@@ -75,9 +76,9 @@ describe("الوصول الجزئي يسأل قبل تعديل ملف يقرر �
     expect(isGuardedFile(rel)).toBe(true);
     expect(edit(rel)).toBe(false);
     // أداة تعديل بصيغة ثانية (kind = tool) بنفس القرار
-    expect(canAutoApprove("partial", { kind: "tool", tool: "Write", input: { file_path: file(rel) } }, project)).toBe(false);
+    expect(canAutoApprove("partial", { kind: "tool", tool: "Write", input: { file_path: file(rel) } }, project, true)).toBe(false);
     // الوصول الكامل اختيار صريح: ما يتغيّر
-    expect(canAutoApprove("full", { kind: "edit", files: [{ filePath: file(rel) }] }, project)).toBe(true);
+    expect(canAutoApprove("full", { kind: "edit", files: [{ filePath: file(rel) }] }, project, true)).toBe(true);
   });
 
   it.each(["src/index.ts", "src/config.ts", "test/a.test.ts", "README.md", "docs/github.md", "src/packages.json", "tsconfig.json", "src/builder.ts"])("%s يبقى بدون سؤال", (rel) => {
@@ -85,8 +86,8 @@ describe("الوصول الجزئي يسأل قبل تعديل ملف يقرر �
   });
 
   it("ملف واحد محمي في طلب متعدد الملفات يكفي للسؤال، والقراءة ما تتأثر", () => {
-    expect(canAutoApprove("partial", { kind: "edit", files: [{ filePath: file("src/a.ts") }, { filePath: file("package.json") }] }, project)).toBe(false);
-    expect(canAutoApprove("partial", { kind: "tool", tool: "Read", input: { file_path: file("package.json") } }, project)).toBe(true);
+    expect(canAutoApprove("partial", { kind: "edit", files: [{ filePath: file("src/a.ts") }, { filePath: file("package.json") }] }, project, true)).toBe(false);
+    expect(canAutoApprove("partial", { kind: "tool", tool: "Read", input: { file_path: file("package.json") } }, project, true)).toBe(true);
   });
 
   it.runIf(process.platform === "win32")("الاسم المختصر على ويندوز ما يخفي الاسم الحقيقي", () => {
@@ -169,7 +170,7 @@ describe("الفحوص المعتمدة بعد تغيّر تعريفها", () =>
     put("package.json", pkg("node -e 0"));
     evilFile();
     writeChecks(memoryScope(project), project, ["npm run test"], false);
-    const { s, runChecks, waiting } = setup("ask");
+    const { s, runChecks, waiting } = setup("partial");
     await s.send("ابدأ");
     put("package.json", pkg("node -e 1"));
     const run = runChecks();

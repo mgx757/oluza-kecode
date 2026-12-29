@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@seework/shared";
+import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, toApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@seework/shared";
 import { chatReport } from "./chatReport.js";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -89,7 +89,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
     // محاولة متوازية: الحد قبل ما تنشأ النسخة (المحاولات المحذوفة ما تنحسب)
     const attempt = !!task && cmd.task?.attempt === true;
     if (attempt && taskSessions(task!).filter((x) => sessions.has(x)).length >= MAX_TASK_ATTEMPTS) throw new Error(`أقصى ${MAX_TASK_ATTEMPTS} محاولات للمهمة الوحدة.`);
-    if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
+    if (cmd.approvalMode !== undefined && !toApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
     if (cmd.planMode !== undefined && typeof cmd.planMode !== "boolean") throw new Error("وضع التخطيط غير معروف.");
     // أول رسالة: نتحقق من شكلها قبل ما تنشأ الجلسة (محتواها يتحقق منه الإرسال نفسه، مثل أي رسالة)
     const first = firstPrompt(cmd);

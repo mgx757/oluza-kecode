@@ -93,7 +93,7 @@ it("حذف مهمة: بطاقة حتى في الوصول الكامل، والر
 });
 
 it("بطاقة الحذف ما تنقبل لحالها لو صار الوضع وصول كامل وهي مفتوحة", async () => {
-  const s = open("shop", { mode: "ask" });
+  const s = open("shop", { mode: "partial" });
   const [t] = addTasks("general", folder("general"), [{ title: "x" }]);
   const done = call(s, { action: "delete_task", id: t!.id });
   await vi.waitFor(() => expect(requests()).toHaveLength(1));
@@ -122,7 +122,7 @@ it("يعدّل وينهي ويبدأ مهام أي لوحة", async () => {
 it("يوقف الموعد ويكمّله بدون ما يغيّر باقي إعداداته", async () => {
   const s = open("shop");
   const scope = memoryScope(folder("shop"));
-  const saved = saveSchedule(scope, folder("shop"), { title: "Report", engine: "claude-code", approvalMode: "ask", lang: "en", time: "09:00", days: [1, 3] }).at(-1)!;
+  const saved = saveSchedule(scope, folder("shop"), { title: "Report", engine: "claude-code", approvalMode: "partial", lang: "en", time: "09:00", days: [1, 3] }).at(-1)!;
   await call(s, { action: "pause_schedule", id: saved.id });
   expect(readSchedules(scope)[0]).toMatchObject({ paused: true, days: [1, 3], time: "09:00" });
   await call(s, { action: "resume_schedule", id: saved.id });

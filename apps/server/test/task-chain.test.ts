@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 const none: TaskSessionState = { live: () => false, merged: () => false };
-const after = (task: string, patch: Record<string, unknown> = {}) => ({ task, engine: "codex", approvalMode: "ask", lang: "en", ...patch }) as Omit<TaskAfter, "failed">;
+const after = (task: string, patch: Record<string, unknown> = {}) => ({ task, engine: "codex", approvalMode: "partial", lang: "en", ...patch }) as Omit<TaskAfter, "failed">;
 
 describe("ربط المهام", () => {
   const S = "scope1";
@@ -42,7 +42,7 @@ describe("ربط المهام", () => {
     const [a, b, c] = board();
     link(b, after(a, { model: "gpt-x" }));
     link(c, after(a));
-    expect(readTasks(S)[1]!.after).toEqual({ task: a, engine: "codex", approvalMode: "ask", lang: "en", model: "gpt-x" });
+    expect(readTasks(S)[1]!.after).toEqual({ task: a, engine: "codex", approvalMode: "partial", lang: "en", model: "gpt-x" });
     expect(followersOf(S, a).map((t) => t.id)).toEqual([b, c]);
     link(c, null);
     expect(followersOf(S, a).map((t) => t.id)).toEqual([b]);
@@ -164,7 +164,7 @@ describe("البدء التلقائي عبر الخادم", () => {
     send({ type: "merge-workspace", sessionId: first.id, message: "A" });
     await waitFor(() => !!tasks()[1]?.sessionId);
     const second = sessions().find((s) => s.id === tasks()[1]!.sessionId)!;
-    expect(second).toMatchObject({ engine: "codex", approvalMode: "ask", workspace: { mode: "worktree" } });
+    expect(second).toMatchObject({ engine: "codex", approvalMode: "partial", workspace: { mode: "worktree" } });
     expect(readFileSync(path.join(second.cwd, "a.txt"), "utf8")).toBe("2\n");
     expect(tasks()[1]!.after).toBeUndefined();
     await waitFor(() => adapters[2]?.sent.length === 1);

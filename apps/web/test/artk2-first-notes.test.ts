@@ -28,12 +28,12 @@ describe("حدود الخطة في صفحة الاستهلاك", () => {
 });
 
 describe("سياسة الصلاحيات الافتراضية", () => {
-  it("تتبع الوضع، والدفع لـ GitHub يسأل دايم", () => {
-    expect(policy("ask").map((p) => p.auto)).toEqual([true, false, false, false]);
-    expect(policy("full").map((p) => p.auto)).toEqual([true, true, true, false]);
+  it("الجزئي يعدّل نسخة المحادثة بس، والكامل ما يسأل عن شي", () => {
+    expect(policy("partial").map((p) => p.auto)).toEqual([true, true, false, false, false]);
+    expect(policy("full").map((p) => p.auto)).toEqual([true, true, true, true, true]);
   });
   it("في الإعدادات، مو في صفحة الوكلاء", () => {
-    expect(renderToStaticMarkup(h(DefaultPolicy, { mode: "ask" }))).toContain("set-policy");
+    expect(renderToStaticMarkup(h(DefaultPolicy, { mode: "partial" }))).toContain("set-policy");
     expect(src("seework/SettingsPage.tsx")).toContain("<DefaultPolicy ");
     expect(src("seework/AgentsPage.tsx")).not.toContain("defaultPolicy");
   });

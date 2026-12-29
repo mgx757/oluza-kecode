@@ -23,9 +23,15 @@ function localPath(root: string, relative: string): boolean {
   return true;
 }
 
-/** The shared rules classify the operation. The server checks its local paths before granting it. */
-export function canAutoApprove(mode: ApprovalMode, request: AutoApprovalRequest, cwd: string): boolean {
+const isEdit = (r: AutoApprovalRequest) => r.kind === "edit" || (EDIT_TOOLS as readonly string[]).includes(r.tool);
+
+/**
+ * The shared rules classify the operation. The server checks its local paths before granting it.
+ * ownFolder = المجلد حق المحادثة نفسها (نسختها أو مجلدها المؤقت). في مجلد المشروع نفسه كل تعديل يسأل في الوصول الجزئي
+ */
+export function canAutoApprove(mode: ApprovalMode, request: AutoApprovalRequest, cwd: string, ownFolder: boolean): boolean {
   if (!autoApprove(mode, request, cwd)) return false;
+  if (mode !== "full" && !ownFolder && isEdit(request)) return false;
   // الوصول الكامل ما يقيّد المسارات (اختيار المستخدم الصريح)
   return mode === "full" || (!editsGuardedFile(request, cwd) && insideProject(request, cwd));
 }

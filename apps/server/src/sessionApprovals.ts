@@ -30,7 +30,7 @@ export async function approve(s: Session, id: string, auto = false) {
   // قبل ما يبدأ التنفيذ: الأداة ممكن توقف كل شي بعدها
   if (auto) {
     const files = w.auto?.kind === "edit" ? w.auto.files.map((f) => `${f.delete ? "delete " : ""}${f.filePath}${f.movePath ? ` -> ${f.movePath}` : ""}`) : undefined;
-    recordAudit(s, { tool: w.tool, what: describeUse(w.input, files), why: s.approvalMode === "full" ? "full" : w.auto && canAutoApprove("partial", w.auto, s.cwd) ? "partial" : "policy", engine: w.engine, ...(w.sub ? { sub: true } : {}) });
+    recordAudit(s, { tool: w.tool, what: describeUse(w.input, files), why: s.approvalMode === "full" ? "full" : w.auto && canAutoApprove("partial", w.auto, s.cwd, s.ownFolder) ? "partial" : "policy", engine: w.engine, ...(w.sub ? { sub: true } : {}) });
   }
   if (isShell(w.tool)) protectOriginalPackages(s, String(w.input.command ?? ""));
   w.resolve({ approved: true, input: w.input });

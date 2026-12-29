@@ -40,7 +40,7 @@ export interface TaskSchedule {
   engine: Engine;
   model?: string;
   /** بدون «الوصول الكامل»: المهمة تبدأ وما فيه أحد يتابعها */
-  approvalMode: "ask" | "partial";
+  approvalMode: "partial";
   lang: "ar" | "en";
   /** HH:MM */
   time: string;
@@ -153,7 +153,7 @@ export interface TaskAfter {
   engine: Engine;
   model?: string;
   /** بدون «الوصول الكامل»: المهمة تبدأ والمستخدم ممكن يكون مو موجود */
-  approvalMode: "ask" | "partial";
+  approvalMode: "partial";
   lang: "ar" | "en";
   /** سبب فشل البدء التلقائي (المهمة تبقى تنتظر بدء يدوي) */
   failed?: string;

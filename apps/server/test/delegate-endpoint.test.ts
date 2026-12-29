@@ -69,7 +69,7 @@ async function setup() {
   ws.on("message", (m) => got.push(JSON.parse(m.toString())));
   await new Promise((r) => ws.once("open", r));
   const send = (cmd: ClientCommand) => ws.send(JSON.stringify(cmd));
-  send({ type: "start-session", cwd: projectDir, isolation: "direct", engine: "antigravity", approvalMode: "ask" });
+  send({ type: "start-session", cwd: projectDir, isolation: "direct", engine: "antigravity", approvalMode: "partial" });
   // الجلسات المحفوظة من الاختبار السابق توصل كمان: جلستنا هي اللي في مجلد هذا الاختبار
   const mine = (e: ServerEvent): e is Extract<ServerEvent, { type: "session" }> => e.type === "session" && e.session.cwd === projectDir;
   await waitFor(() => got.some(mine));

@@ -204,20 +204,22 @@ export const isLastChecks = (x: unknown): x is LastChecks => {
 
 /**
  * وضع الموافقات للجلسة (الخادم يطبّقه، مو الواجهة):
- * ask = كل طلب موافقة ينتظر قرار المستخدم؛ partial = قراءة وبحث وتعديلات ملفات داخل الجلسة؛
- * full = صلاحيات partial مع أوامر القراءة المحلية المعروفة.
+ * partial = يقرأ ويبحث لحاله، ويعدّل لحاله في نسخة المحادثة بس. في مجلد المشروع نفسه كل تعديل يسأل، والأوامر تسأل دائماً؛
+ * full = كل شي بدون سؤال.
  */
-export type ApprovalMode = "ask" | "partial" | "full";
+export type ApprovalMode = "partial" | "full";
 
 export const APPROVAL_MODES: readonly { id: ApprovalMode; label: string; hint: string }[] = [
-  { id: "ask", label: "يسأل دائماً", hint: "كل تعديل وأمر يحتاج موافقتك" },
-  { id: "partial", label: "وصول جزئي", hint: "موافقة تلقائية على القراءة والبحث والتعديلات الآمنة داخل مجلد الجلسة. الأوامر والطلبات الحساسة تحتاج موافقتك." },
+  { id: "partial", label: "وصول جزئي", hint: "يقرأ لحاله، ويعدّل لحاله في نسخة المحادثة. لو يشتغل في مجلد مشروعك نفسه يسألك قبل كل تعديل. والأوامر والملفات الحساسة تحتاج موافقتك." },
   { id: "full", label: "وصول كامل", hint: "كل التعديلات والأوامر والشبكة تمشي بدون سؤال، حتى برا المجلد. مثل الوصول الكامل في Claude وCodex." },
 ];
 
-export const DEFAULT_APPROVAL_MODE: ApprovalMode = "ask";
+export const DEFAULT_APPROVAL_MODE: ApprovalMode = "partial";
 
-export const isApprovalMode = (v: unknown): v is ApprovalMode => v === "ask" || v === "partial" || v === "full";
+export const isApprovalMode = (v: unknown): v is ApprovalMode => v === "partial" || v === "full";
+
+/** قيمة محفوظة أو من واجهة أقدم. «ask» (يسأل دائماً) انشال وصار جزئي؛ null = قيمة ما نعرفها */
+export const toApprovalMode = (v: unknown): ApprovalMode | null => (v === "ask" ? "partial" : isApprovalMode(v) ? v : null);
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {

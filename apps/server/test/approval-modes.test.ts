@@ -75,7 +75,7 @@ describe("وضع الموافقات في الخادم", () => {
   });
 
   it("revokes a pending root approval when the native session is replaced", async () => {
-    const { adapter, session, ofType, ask } = setup("ask");
+    const { adapter, session, ofType, ask } = setup("partial");
     adapter.host.onEngineSessionId("old-root");
     const decision = ask("Bash", { command: "git status" });
     const approvalId = ofType("tool-request")[0].request.id;
@@ -85,11 +85,10 @@ describe("وضع الموافقات في الخادم", () => {
     expect(ofType("approval-resolved")).toEqual([expect.objectContaining({ id: approvalId, approved: false, cancelled: true })]);
   });
   const table: Record<ApprovalMode, Record<keyof ReturnType<typeof requests>, Outcome>> = {
-    ask: { read: "waits", editInside: "waits", editOutside: "rejected", safeShell: "waits", dangerShell: "waits" },
-    partial: { read: "auto", editInside: "auto", editOutside: "rejected", safeShell: "waits", dangerShell: "waits" },
+    partial: { read: "auto", editInside: "waits", editOutside: "rejected", safeShell: "waits", dangerShell: "waits" },
     full: { read: "auto", editInside: "auto", editOutside: "auto", safeShell: "auto", dangerShell: "auto" },
   };
-  for (const mode of ["ask", "partial", "full"] as const) {
+  for (const mode of ["partial", "full"] as const) {
     for (const [key, expected] of Object.entries(table[mode])) {
       it(`${mode}: ${key} → ${expected}`, async () => {
         expect(await outcome(mode, key as keyof ReturnType<typeof requests>)).toBe(expected);
@@ -131,7 +130,7 @@ describe("وضع الموافقات في الخادم", () => {
   });
 
   it("reevaluates pending approvals when the mode changes", async () => {
-    const { session, ofType, ask } = setup("ask");
+    const { session, ofType, ask } = setup("partial");
     const safe = ask("Grep", { pattern: "x" });
     const push = ask("Bash", { command: "git push origin main" });
     expect(ofType("tool-request")).toHaveLength(2);
@@ -158,7 +157,7 @@ describe("وضع الموافقات في الخادم", () => {
     const cwd = tmp();
     const s = new Session(cwd, () => {}, "claude-code", new FakeAdapter(), { store });
     const meta = store.listMeta()[0];
-    expect(meta.approvalMode ?? "ask").toBe("ask");
+    expect(meta.approvalMode).toBe("partial");
     const again = new Session(cwd, () => {}, "claude-code", new FakeAdapter(), { store, restore: { ...meta, approvalMode: "partial" } });
     expect(again.info().approvalMode).toBe("partial");
     await s.setApprovalMode("partial");
@@ -166,8 +165,37 @@ describe("وضع الموافقات في الخادم", () => {
     expect(selected.info().approvalMode).toBe("partial");
   });
 
+  it.each([["نسخة مستقلة", "worktree", "auto"], ["مجلد مؤقت", "scratch", "auto"], ["مجلد المشروع", "direct", "waits"]] as const)("الجزئي في %s: التعديل %s → %s", async (_name, kind, expected) => {
+    const cwd = tmp();
+    const events: ServerEvent[] = [];
+    const adapter = new FakeAdapter();
+    const workspace = kind === "worktree" ? { mode: "worktree", originalDir: tmp(), git: true, worktreePath: cwd, branch: "b", baseCommit: "c", state: "active" } : { mode: "direct", originalDir: cwd, git: false, ...(kind === "scratch" ? { scratch: true } : {}) };
+    const session = new Session(cwd, (e) => events.push(e), "claude-code", adapter, { approvalMode: "partial", workspace: workspace as never });
+    const ask = (tool: string, input: Record<string, unknown>) => void adapter.host.requestApproval({ kind: "tool", tool, input, signal: new AbortController().signal });
+    ask("Write", { file_path: path.join(cwd, "a.txt"), content: "hi" });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(events.filter((e) => e.type === "approval-resolved")).toHaveLength(expected === "auto" ? 1 : 0);
+    // ملف يقرر وش ينشغّل لاحقاً، والأوامر: تسأل في كل مكان
+    ask("Write", { file_path: path.join(cwd, "package.json"), content: "{}" });
+    ask("Bash", { command: "ls" });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(events.filter((e) => e.type === "approval-resolved")).toHaveLength(expected === "auto" ? 1 : 0);
+    await session.close();
+  });
+
+  it("«يسأل دائماً» القديم يصير جزئي: محادثة محفوظة به أو بدون وضع، وطلب من جوال أقدم", async () => {
+    const store = new SessionStore(tmp());
+    const cwd = tmp();
+    const s = new Session(cwd, () => {}, "claude-code", new FakeAdapter(), { store });
+    const { approvalMode: _m, ...meta } = store.listMeta()[0];
+    for (const saved of [{ ...meta, approvalMode: "ask" }, meta]) expect(new Session(cwd, () => {}, "claude-code", new FakeAdapter(), { store, restore: saved as never }).info().approvalMode).toBe("partial");
+    await s.setApprovalMode("full");
+    await s.setApprovalMode("ask");
+    expect(s.info().approvalMode).toBe("partial");
+  });
+
   it("وضع غير معروف يُرفض", async () => {
-    const { session } = setup("ask");
+    const { session } = setup("partial");
     await expect(session.setApprovalMode("yolo")).rejects.toThrow("وضع الموافقات غير معروف");
   });
 });
@@ -205,8 +233,7 @@ describe("autoApprove (القواعد)", () => {
     expect(autoApprove("partial", { kind: "edit", files: [{ filePath: "src/a.ts", movePath: "../b.ts" }] }, cwd)).toBe(false);
   });
 
-  it("ask ما يوافق على شي", () => {
-    expect(autoApprove("ask", { kind: "tool", tool: "Read", input: { file_path: inside("a") } }, cwd)).toBe(false);
+  it("بدون وضع ما يوافق على شي", () => {
     expect(autoApprove(undefined, { kind: "edit", files: [{ filePath: "a" }] }, cwd)).toBe(false);
   });
 });

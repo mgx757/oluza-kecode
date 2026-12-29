@@ -234,7 +234,7 @@ describe("الاستيراد", () => {
     const r = await importChats(ctx, { type: "import-chats", chats: [{ engine: "claude-code", id: A }, { engine: "codex", id: B }] });
     expect(r).toMatchObject({ failed: 0, done: [{ title: "صفحة الدخول" }, { title: "اكتب README" }] });
     const [a, b] = r.done.map((d) => map.get(d.sessionId)!);
-    expect(a!.info()).toMatchObject({ engine: "claude-code", cwd: project, status: "idle", approvalMode: "ask", workspace: { mode: "direct", git: false } });
+    expect(a!.info()).toMatchObject({ engine: "claude-code", cwd: project, status: "idle", approvalMode: "partial", workspace: { mode: "direct", git: false } });
     expect(a!.info().createdAt).toBe(Date.parse(at(1)));
     expect(store.readEvents(a!.id).map((e) => e.type)).toEqual(["user-text", "assistant-text", "tool-use", "assistant-text"]);
     expect([a!.engineSessionId, a!.importedFrom, b!.engineSessionId, b!.importedFrom]).toEqual([A, A, B, B]);
