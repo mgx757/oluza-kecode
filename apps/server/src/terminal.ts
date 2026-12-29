@@ -76,7 +76,8 @@ export function terminalEnv(source: NodeJS.ProcessEnv, secrets: readonly string[
   for (const [k, v] of Object.entries(source)) {
     if (v === undefined) continue;
     if (/^(VITE_)?SEEWORK_/i.test(k)) continue;
-    if (/^(npm_|pnpm_|INIT_CWD$)/i.test(k)) continue;
+    // مكان الأدوات العامة يبقى: المستخدم مختاره، أو حطيناه احنا في نسخة المتجر (storeTools.ts). بدونه يتثبّت الوكيل في مكان ثاني
+    if (/^(npm_|pnpm_|INIT_CWD$)/i.test(k) && !/^npm_config_prefix$/i.test(k)) continue;
     if (secrets.some((s) => s && v.includes(s))) continue;
     env[k] = v;
   }

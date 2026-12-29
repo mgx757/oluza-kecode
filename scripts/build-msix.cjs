@@ -29,8 +29,8 @@ function storeVersion(version) {
 }
 
 /**
- * الصلاحيات مثل تطبيق Codex في المتجر: runFullTrust لأنه تطبيق سطح مكتب، وunvirtualizedResources عشان الملفات اللي
- * يكتبها الوكيل والأدوات اللي يثبّتها تكون حقيقية (مو نسخة خاصة بالتطبيق تنحذف معه)، وبياناته نفسها مع نسخة GitHub.
+ * الصلاحيات مثل تطبيق Codex في المتجر: runFullTrust لأنه تطبيق سطح مكتب، ومن غير unvirtualizedResources (المتجر رفضها): ويندوز
+ * يخفي ملفات AppData الجديدة ويحذفها مع التطبيق، فالبيانات والأدوات تروح لـ ~/.seework (apps/desktop/store.cjs وstoreTools.ts).
  */
 function manifest(version) {
   return `<?xml version="1.0" encoding="utf-8"?>
@@ -38,16 +38,13 @@ function manifest(version) {
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
-  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap5 desktop6 rescap">
+  IgnorableNamespaces="uap uap5 rescap">
   <Identity Name="${IDENTITY.name}" Publisher="${IDENTITY.publisher}" Version="${storeVersion(version)}" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>${IDENTITY.displayName}</DisplayName>
     <PublisherDisplayName>${IDENTITY.publisherDisplayName}</PublisherDisplayName>
     <Logo>assets\\StoreLogo.png</Logo>
-    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
-    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
   </Properties>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
@@ -69,7 +66,6 @@ function manifest(version) {
   <Capabilities>
     <Capability Name="internetClient" />
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="unvirtualizedResources" />
     <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>

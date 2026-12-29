@@ -10,6 +10,7 @@ const { createUpdater } = require("./updater.cjs");
 const { openVoiceTyping } = require("./voice.cjs");
 const { APP_ID, createReminders } = require("./reminders.cjs");
 const { useExistingData, legacySchemes, moveInterfaceSettings, dropOldLoginItem } = require("./legacy.cjs");
+const { useStoreData } = require("./store.cjs");
 const { createDesktopLog, createRecovery, trackRun, watchErrors, watchHelpers } = require("./crash.cjs");
 
 let window;
@@ -24,7 +25,8 @@ const ORIGIN = "seework://app";
 // نسخة المتجر لها معرّفها من الحزمة، والمتجر يحدّثها ويشغّلها مع ويندوز
 const fromStore = process.windowsStore === true;
 if (process.platform === "win32" && !fromStore) app.setAppUserModelId(APP_ID);
-useExistingData(app);
+if (fromStore) useStoreData(app);
+else useExistingData(app);
 /** سجل الانهيار (crash.cjs)؛ يتصل بسجل SeeWork أول ما تتحمّل حزمة الخادم */
 const log = createDesktopLog();
 watchErrors(process, log);

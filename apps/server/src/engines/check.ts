@@ -6,6 +6,7 @@ import { scope } from "../log.js";
 import { engineProvider, PROVIDERS, type EngineProvider } from "./providers.js";
 import { compareVersions } from "./versions.js";
 import { refreshSearchPath } from "../searchPath.js";
+import { useStoreNpm } from "../storeTools.js";
 import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
 import { acpProbe, probeAcpLogin, type AcpProbe } from "./acp-probe.js";
 import { allAcpAgents, customLaunch, type AcpAgentSpec } from "./acp-agents.js";
@@ -272,7 +273,10 @@ export const gitProblem = (s: GitStatus | null | undefined): string | undefined 
 /** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
 export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform, probe: AcpProbe = probeAcpLogin): Promise<EngineStatus[]> {
   log.debug("بدأ فحص المحرّكات");
-  if (run === realRunner) await refreshSearchPath(platform);
+  if (run === realRunner) {
+    await refreshSearchPath(platform);
+    await useStoreNpm();
+  }
   const custom = allAcpAgents().filter((a) => a.custom);
   const statuses = await Promise.all([...PROVIDERS.map((s) => checkOne(s, run, platform, probe)), ...custom.map((a) => checkCustom(a, platform, probe))]);
   statuses.forEach(logResult);
