@@ -48,9 +48,7 @@ SeeWork يحتاج وكيل ذكاء اصطناعي تثبّته وتسجّل د
 
 SeeWork is a packaged Electron desktop app. It starts developer tools the user has installed (Git, Node.js and command-line coding agents), hosts a terminal, and edits files in project folders the user picks. These need a full trust process.
 
-**unvirtualizedResources**
-
-SeeWork is a developer tool whose work must be visible outside the app. Coding agents and package managers it runs for the user write to the user's profile (for example global npm packages in AppData, and tool settings). With virtualization on, those files would exist only inside SeeWork: the tools wouldn't work in the user's own terminal or editor, and removing SeeWork would delete them. SeeWork's own data must also be shared with the version downloaded from GitHub, so that users who switch keep their chats. The app writes only to its data folder, to project folders the user picks, and where the tools the user runs write.
+`unvirtualizedResources` انرفضت في أول مراجعة (10.6.3) وانشالت. بدونها ويندوز يحذف ملفات AppData مع التطبيق، فنسخة المتجر تحفظ بياناتها وأدوات npm في `%USERPROFILE%\.seework`، ومحادثاتها منفصلة عن نسخة GitHub.
 
 ## Notes for certification
 

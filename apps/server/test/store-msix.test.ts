@@ -29,7 +29,8 @@ describe("نسخة متجر مايكروسوفت", () => {
   it("الحزمة بهوية الحساب وصلاحياتها المطلوبة بس، وشعاراتها موجودة", () => {
     const xml = manifest("0.4.0-beta.26");
     expect(xml).toContain(`Name="${IDENTITY.name}" Publisher="${IDENTITY.publisher}" Version="1.4.26.0"`);
-    expect([...xml.matchAll(/Capability Name="([^"]+)"/g)].map((m) => m[1])).toEqual(["internetClient", "runFullTrust", "unvirtualizedResources", "microphone"]);
+    expect([...xml.matchAll(/Capability Name="([^"]+)"/g)].map((m) => m[1])).toEqual(["internetClient", "runFullTrust", "microphone"]);
+    expect(xml).not.toMatch(/desktop6|Virtualization/);
     const files = readdirSync(path.join(root, "brand/msix"));
     const logos = [...xml.matchAll(/assets\\([\w.]+\.png)/g)].map((m) => m[1]!);
     expect(logos).toHaveLength(3);
