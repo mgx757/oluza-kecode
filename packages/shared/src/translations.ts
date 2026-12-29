@@ -67,6 +67,8 @@ const CATALOG: readonly Entry[] = [
   // ── git ──
   ["تجاوز أمر git المهلة ({0} ملي ثانية)", "The git command timed out ({0} ms)"],
   ["وسيط git غير صالح", "Invalid git argument"],
+  ["ما قدرت أجيب طلبات الدمج من {0}: {1}", "Couldn’t get the pull requests from {0}: {1}"],
+  ["رد gh على طلبات الدمج غير مفهوم.", "Couldn’t understand gh’s reply about the pull requests."],
   ["git غير مثبّت على هذا الجهاز أو غير موجود في PATH.", "git isn’t installed on this computer or isn’t on PATH."],
   ["فشل أمر git {0} (الكود {1}): {2}", "git {0} failed (code {1}): {2}"],
   ["فشل أمر git {0} (الكود {1})", "git {0} failed (code {1})"],
@@ -393,6 +395,9 @@ const CATALOG: readonly Entry[] = [
 
   // ── المهام والذاكرة وطلب الدمج ──
   ["عنوان المهمة فاضي.", "The task title is empty."],
+  ["شروط المهمة غير صالحة.", "The task’s conditions aren’t valid."],
+  ["أقصى {0} شرط للمهمة الوحدة.", "A task can have up to {0} conditions."],
+  ["المهمة لها شروط والوكيل ما بلّغ عنها، فطلبنا منه يتأكد.", "This task has conditions the agent didn’t report on, so SeeWork asked it to check them."],
   ["ما فيه مهام تنضاف.", "There are no tasks to add."],
   ["أقصى عدد {0} مهمة في اللوحة؛ احذف المهام اللي خلصت.", "The board holds at most {0} tasks; delete the finished ones."],
   ["المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).", "The task doesn’t exist (it may have been deleted in another window)."],

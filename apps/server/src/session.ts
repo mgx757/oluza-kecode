@@ -195,6 +195,8 @@ export class Session {
   fix: FixState | null = null;
   /** محاولة إصلاح تلقائي لطلب الدمج شغّالة (prAutoFix.ts) */
   prFix: PrFixRun | null = null;
+  /** نص تذكير شروط المهمة (taskCheck.ts): يكمّل نفس الشغل، فما يصفّر سقفه */
+  taskReminder: string | undefined;
   /** دور ساكت (sessionQuiet.ts) */
   quietTimer: ReturnType<typeof setTimeout> | null = null;
   quietSince: number | null = null;

@@ -229,6 +229,65 @@ describe("البدء التلقائي عبر الخادم", () => {
     await waitFor(() => !!tasks()[0]!.doneAt);
   }, 40_000);
 
+  /** مهمة لها شروط، بدأت جلستها */
+  async function withCriteria() {
+    const s = await start();
+    send({ type: "add-tasks", sessionId: s.anchor, tasks: [{ title: "D", criteria: ["- tests pass", "page opens"] }] });
+    await waitFor(() => tasks().length === 4);
+    const id = tasks()[3]!.id;
+    send({ type: "start-session", cwd: projectDir, task: { id, lang: "en" } });
+    await waitFor(() => !!tasks()[3]?.sessionId && adapters[2]?.sent.length === 1);
+    const tools = () => adapters[2]!.options.seeworkTools!()!;
+    const report = (...met: boolean[]) => tools().call("task_check", { results: met.map((m, i) => ({ number: i + 1, met: m, how: `saw ${i + 1}` })) }, new AbortController().signal);
+    return { ...s, id, chat: tasks()[3]!.sessionId!, adapter: adapters[2]!, tools, report };
+  }
+
+  it("شروط المهمة: توصل للوكيل، وتكتمل لحالها بعد ما يبلّغ إنها تحققت كلها", async () => {
+    const { adapter, tools, report, chat } = await withCriteria();
+    expect(adapter.sent[0]).toContain("1. tests pass\n2. page opens");
+    expect(tools().tools.map((t) => t.name)).toContain("task_check");
+    // جلسة عادية ما لها مهمة: بدون الأداة
+    expect(adapters[0]!.options.seeworkTools!()!.tools.map((t) => t.name)).not.toContain("task_check");
+    expect(await report(true)).toMatchObject({ isError: true, text: expect.stringContaining("2. page opens") });
+    expect((await report(true, false)).text).toContain("1 of 2 met. Not met:\n- page opens");
+    expect((await report(true, true)).isError).toBe(false);
+    await waitFor(() => tasks()[3]!.reports?.[chat]?.results.length === 2);
+    adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => !!tasks()[3]!.doneAt);
+    expect(adapter.sent).toHaveLength(1);
+  }, 40_000);
+
+  it("ما بلّغ: تذكير واحد بس، وما تكتمل لين يبلّغ", async () => {
+    const { adapter, chat, report } = await withCriteria();
+    adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => adapter.sent.length === 2);
+    expect(adapter.sent[1]).toMatch(/Before this task is closed[\s\S]*1\. tests pass[\s\S]*task_check/);
+    await waitFor(() => !!tasks()[3]!.reports?.[chat]);
+    adapter.host.onTurnDone({ isError: false });
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(adapter.sent).toHaveLength(2);
+    expect(tasks()[3]!.doneAt).toBeUndefined();
+    // بلّغ متأخر في دور ثاني
+    send({ type: "prompt", sessionId: chat, text: "check them" });
+    await waitFor(() => adapter.sent.length === 3);
+    await report(true, true);
+    adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => !!tasks()[3]!.doneAt);
+  }, 40_000);
+
+  it("شرط ما تحقق: المهمة ما تكتمل، واللي تنتظر نجاحها ما تبدأ واللي تنتظر فشلها تبدأ", async () => {
+    const { anchor, id, b, c, adapter, report } = await withCriteria();
+    send({ type: "link-task", sessionId: anchor, id: b, after: after(id, { when: "passed" }) });
+    send({ type: "link-task", sessionId: anchor, id: c, after: after(id, { when: "failed" }) });
+    await waitFor(() => !!tasks()[2]?.after);
+    await report(true, false);
+    adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => !!tasks()[2]!.sessionId);
+    expect(tasks()[1]!.sessionId).toBeUndefined();
+    expect(tasks()[3]!.doneAt).toBeUndefined();
+    expect(adapter.sent).toHaveLength(1);
+  }, 40_000);
+
   it("إيقاف المستخدم ما يعتبر نجاح ولا فشل، والربط بعد ما خلصت يبدأ على طول", async () => {
     const { anchor, a, b, c, first } = await start();
     send({ type: "link-task", sessionId: anchor, id: c, after: after(a, { when: "failed" }) });

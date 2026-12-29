@@ -5,6 +5,7 @@ export * from "./chat.ts";
 export * from "./engines.ts";
 export * from "./toolkit.ts";
 export * from "./pr.ts";
+export * from "./gitView.ts";
 export * from "./project.ts";
 export * from "./updates.ts";
 export * from "./media.ts";

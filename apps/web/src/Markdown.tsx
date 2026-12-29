@@ -59,7 +59,7 @@ function Block({ block: b, base }: { block: MdBlock; base: Dir }): React.ReactNo
     }
     case "table": {
       const dir = textDir(blockText(b), base);
-      const cell = (text: string, i: number, H: "th" | "td") => <H key={i} style={b.align[i] && b.align[i] !== "start" ? { textAlign: b.align[i] } : undefined}><Run text={text} dir={dir} /></H>;
+      const cell = (text: string, i: number, H: "th" | "td") => <H key={i} className={cellSize(text)} style={b.align[i] && b.align[i] !== "start" ? { textAlign: b.align[i] } : undefined}><Run text={text} dir={dir} /></H>;
       return (
         <div className="md-table" dir={dir} role="region" aria-label={tx("جدول", "Table")} tabIndex={0}>
           <table>
@@ -70,6 +70,12 @@ function Block({ block: b, base }: { block: MdBlock; base: Dir }): React.ReactNo
       );
     }
   }
+}
+
+/** جدول عريض يتمرر: القيمة القصيرة تبقى سطراً، والكلام الطويل ما ينضغط كلمة كلمة */
+function cellSize(text: string): string | undefined {
+  const n = flat(parseInline(text)).length;
+  return n > 24 ? "md-long" : n > 16 ? "md-mid" : undefined;
 }
 
 function Inlines({ nodes }: { nodes: Inline[] }): React.ReactNode {

@@ -335,6 +335,9 @@ export function reducer(state: State, action: Action): State {
     case "browser-element":
     case "browser-source":
     case "issues":
+    case "git-overview":
+    case "git-files":
+    case "git-pulls":
     case "import-chats":
     case "terminal-opened":
     case "terminal-output":

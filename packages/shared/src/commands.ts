@@ -173,8 +173,8 @@ type ClientCommandBody =
   | { type: "plan-to-tasks"; sessionId: string; planId: string }
   /** «اسأل الحَكَم» عن محاولات المهمة (محرّكه من الإعدادات)؛ lang = لغة الرد */
   | { type: "judge-task"; sessionId: string; id: string; lang?: "ar" | "en" }
-  | { type: "add-tasks"; sessionId: string; general?: true; tasks: { title: string; detail?: string }[] }
-  | { type: "update-task"; sessionId: string; general?: true; id: string; title?: string; detail?: string; done?: boolean }
+  | { type: "add-tasks"; sessionId: string; general?: true; tasks: { title: string; detail?: string; criteria?: string[] }[] }
+  | { type: "update-task"; sessionId: string; general?: true; id: string; title?: string; detail?: string; criteria?: string[]; done?: boolean }
   /** الـ Issues المفتوحة في مستودع مشروع الجلسة، وتحويل المختار منها لمهام في لوحته */
   | { type: "list-issues"; sessionId: string; search?: string }
   /** محادثات Claude Code وCodex الموجودة على الجهاز، واستيراد المختار منها */
@@ -193,6 +193,10 @@ type ClientCommandBody =
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
   | { type: "get-changes"; sessionId: string }
+  /** تبويب Git لمشروع الجلسة: الفرع والتغييرات والسجل (fetch = يجلب من GitHub أول)، ومحتوى التغييرات، وطلبات الدمج. الرد بنفس الاسم */
+  | { type: "git-overview"; sessionId: string; skip?: number; fetch?: true }
+  | { type: "git-files"; sessionId: string; commit?: string }
+  | { type: "git-pulls"; sessionId: string; all?: true }
   /** جزء من صورة أو فيديو في مجلد الجلسة، من offset؛ الرد media-chunk */
   | { type: "read-media"; sessionId: string; path: string; offset: number }
   /** يفتح مجلد نسخة الجلسة في مستكشف الملفات */

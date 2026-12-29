@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ENGINES, type Engine } from "@seework/shared";
+import { ENGINES, MAX_CRITERIA, type Engine } from "@seework/shared";
 import type { SeeWorkToolResult, SeeWorkToolSpec } from "./engines/types.js";
 import { redactSecrets } from "./log.js";
 import { localDate, nextSlot, readSchedules, saveSchedule } from "./schedules.js";
@@ -52,6 +52,7 @@ export const taskToolSpecs = (s: Session): SeeWorkToolSpec[] => [
             properties: {
               title: { type: "string", description: `Short title in the user's language, up to ${MAX_TASK_TITLE} characters.` },
               detail: { type: "string", description: `Optional. ${DETAIL}` },
+              done_when: { type: "array", items: { type: "string", description: "One condition." }, description: `Optional: conditions that must all hold for the task to count as done (up to ${MAX_CRITERIA}), each one short and possible to check, such as "pnpm test passes". The agent that does the task checks them. Pass what the user asked for; don't invent requirements.` },
             },
             required: ["title"],
             additionalProperties: false,
@@ -139,11 +140,11 @@ export function addTasksTool(s: Session, args: Record<string, unknown>): SeeWork
   if (typeof board === "string") return fail(board);
   const { scope, dir } = board;
   const items = Array.isArray(args.tasks) ? args.tasks : [];
-  if (!items.length) return fail("tasks must be a non-empty array of { title, detail? }.");
+  if (!items.length) return fail("tasks must be a non-empty array of { title, detail?, done_when? }.");
   if (items.length > MAX_PER_CALL) return fail(`Add up to ${MAX_PER_CALL} tasks at a time.`);
   const wanted = items.map((raw) => {
     const it = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    return { title: text(it.title), detail: text(it.detail) };
+    return { title: text(it.title), detail: text(it.detail), ...(Array.isArray(it.done_when) ? { criteria: it.done_when.map(text) } : {}) };
   });
   if (wanted.some((t) => !t.title)) return fail("Every task needs a title.");
   // نفس العنوان مفتوح في اللوحة: غالباً إعادة محاولة من الوكيل، فما تتكرر

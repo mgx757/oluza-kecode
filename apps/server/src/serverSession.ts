@@ -17,6 +17,7 @@ import { resolveMemoryProposal } from "./seeworkTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrNeedsReview } from "./pr.js";
+import { gitFiles, gitOverview, gitPulls, GitViewError } from "./gitView.js";
 import { addIssues, closesLine, listIssues } from "./issues.js";
 import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
@@ -290,6 +291,22 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         log.warn("تعذّر حساب تغييرات النسخة", { sessionId: s.id, err });
         return reply({ type: "workspace-changes", sessionId: s.id, files: [], error: (err as Error).message });
       }
+    case "git-overview":
+    case "git-files":
+    case "git-pulls": {
+      const { scope, dir } = boardOf(s);
+      const base = cmd.type === "git-overview" ? { type: cmd.type, sessionId: s.id, skip: Number(cmd.skip) || 0 } : cmd.type === "git-files" ? { type: cmd.type, sessionId: s.id, ...(cmd.commit !== undefined ? { commit: String(cmd.commit) } : {}) } : { type: cmd.type, sessionId: s.id, all: cmd.all === true };
+      try {
+        if (isGeneral({ scope })) throw new GitViewError("هذي المحادثة ما لها مشروع.");
+        if (base.type === "git-files") return reply({ ...base, files: await gitFiles(dir, cmd.type === "git-files" ? cmd.commit : undefined) });
+        if (base.type === "git-pulls") return reply({ ...base, ...(await gitPulls(dir, base.all, gh)) });
+        const { fetchError, ...overview } = await gitOverview(dir, cmd.type === "git-overview" ? { skip: cmd.skip, fetch: cmd.fetch === true } : {});
+        return reply({ ...base, overview, ...(fetchError ? { fetchError } : {}) });
+      } catch (err) {
+        log.warn("تعذّرت قراءة Git للمشروع", { sessionId: s.id, data: { action: cmd.type }, err });
+        return reply({ ...base, error: (err as Error).message });
+      }
+    }
     case "read-media":
       return reply({ type: "media-chunk", sessionId: s.id, path: cmd.path, chunk: readMediaChunk(s, cmd.path, cmd.offset) });
     case "merge-workspace":
@@ -354,7 +371,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
           if (!items.length) throw new TasksError("ما لقيت خطوات في الخطة.");
           tasks = addTasks(scope, dir, items, plan.text);
         } else if (cmd.type === "add-tasks") tasks = addTasks(scope, dir, cmd.tasks);
-        else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, done: cmd.done });
+        else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, criteria: cmd.criteria, done: cmd.done });
         else if (cmd.type === "link-task")
           tasks = linkTask(scope, dir, cmd.id, cmd.after, { live: (id) => sessions.has(id), merged: (id) => isMerged(sessions.get(id)?.workspace) });
         else if (cmd.type === "limit-task") tasks = setTaskLimits(scope, dir, cmd.id, cmd.limits);

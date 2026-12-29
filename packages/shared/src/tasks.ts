@@ -72,6 +72,16 @@ export interface GithubIssue {
   updatedAt: string;
 }
 
+/** شروط «متى تعتبر خلصت؟» لكل مهمة، وطول الشرط */
+export const MAX_CRITERIA = 12;
+export const MAX_CRITERION = 300;
+
+/** بلاغ الوكيل عن شروط المهمة، بترتيبها. فاضي = ذكّرناه وما بلّغ */
+export interface TaskReport {
+  at: number;
+  results: { met: boolean; how: string }[];
+}
+
 /** الـ Issue اللي جات منه المهمة */
 export interface TaskIssue {
   /** owner/name */
@@ -85,6 +95,10 @@ export interface ProjectTask {
   id: string;
   title: string;
   detail?: string;
+  /** «متى تعتبر خلصت؟»: ما تكتمل لحالها إلا لو بلّغ الوكيل إنها تحققت كلها */
+  criteria?: string[];
+  /** بلاغ كل محادثة اشتغلت عليها، بمعرّفها */
+  reports?: Record<string, TaskReport>;
   /** جات من GitHub: تفاصيلها كتبها صاحب الـ Issue، مو المستخدم */
   issue?: TaskIssue;
   /** الخطة اللي انقسمت منها (سياق لجلسة المهمة) */

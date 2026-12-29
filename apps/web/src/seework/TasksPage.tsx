@@ -7,7 +7,7 @@
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
+import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectKey } from "../sidebarModel";
@@ -169,7 +169,7 @@ export function SwTasks(props: {
     unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: null }),
     limit: (r: Row, limits: WorkLimits) => props.send({ type: "limit-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, limits }),
     done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, done: !r.task.doneAt }),
-    edit: (r: Row, title: string, detail: string) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, title, detail }),
+    edit: (r: Row, title: string, detail: string, criteria: string[]) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, title, detail, criteria }),
     remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
     compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
@@ -338,7 +338,7 @@ type Actions = {
   unlink: (r: Row) => void;
   limit: (r: Row, limits: WorkLimits) => void;
   done: (r: Row) => void;
-  edit: (r: Row, title: string, detail: string) => boolean | void;
+  edit: (r: Row, title: string, detail: string, criteria: string[]) => boolean | void;
   remove: (r: Row) => void;
   open: (id: string) => void;
   compare: (r: Row) => void;
@@ -488,6 +488,53 @@ function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   );
 }
 
+const criteriaLines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
+
+/** «متى تعتبر خلصت؟»: شرط في كل سطر */
+function DoneWhen(props: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className={`block space-y-1 font-label text-label-sm ${TV}`}>
+      <span>{L.doneWhen}</span>
+      <textarea dir={props.value ? "auto" : undefined} placeholder={L.doneWhenHint} rows={3} maxLength={MAX_CRITERIA * MAX_CRITERION} value={props.value} onChange={(e) => props.onChange(e.target.value)} className={`${FIELD} resize-none`} />
+      <span className="block">{L.doneWhenHelp}</span>
+    </label>
+  );
+}
+
+/** شروط المهمة ونتيجتها من بلاغ الوكيل: عددها في سطر، وتفتحها تشوف كل شرط وكيف تأكد منه */
+export function CriteriaNote({ task, attempts }: { task: ProjectTask; attempts: readonly Pick<SessionInfo, "id" | "status">[] }) {
+  const { criteria } = task;
+  if (!criteria?.length) return null;
+  // محاولات متوازية: نعرض أفضل بلاغ
+  const score = (id: string) => task.reports?.[id]?.results.filter((r) => r.met).length ?? -1;
+  const best = [...attempts].sort((a, b) => score(b.id) - score(a.id))[0];
+  const report = best && task.reports?.[best.id];
+  const results = report?.results.length === criteria.length ? report.results : undefined;
+  const met = results?.filter((r) => r.met).length ?? 0;
+  const silent = !!report && !results && best.status !== "running";
+  const bad = silent || (!!results && met < criteria.length);
+  return (
+    <details className={`font-label text-label-sm ${TV}`}>
+      <summary className={`w-fit cursor-pointer ${bad ? "text-warning" : results ? "text-success" : ""}`}>
+        {results ? tx(`الشروط: تحقق ${met} من ${criteria.length}`, `Conditions: ${met} of ${criteria.length} met`)
+          : silent ? tx("الشروط: الوكيل ما بلّغ عنها، راجعها بنفسك", "Conditions: the agent didn’t report on them, so check them yourself")
+          : tx(`الشروط: ${criteria.length}`, `Conditions: ${criteria.length}`)}
+      </summary>
+      <ul className="m-0 mt-1 list-none space-y-1 p-0">
+        {criteria.map((c, i) => {
+          const r = results?.[i];
+          return (
+            <li key={i} className="flex items-start gap-gutter-xs">
+              <Ms n={r ? (r.met ? "check_circle" : "cancel") : "radio_button_unchecked"} title={r ? (r.met ? tx("تحقق", "Met") : tx("ما تحقق", "Not met")) : tx("ما انفحص", "Not checked")} className={`mt-0.5 shrink-0 text-[13px] ${r ? (r.met ? "text-success" : "text-light-error dark:text-dark-error") : ""}`} />
+              <span className="min-w-0 break-words"><bdi className={TS}>{c}</bdi>{r && <> · <bdi>{r.how}</bdi></>}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
 /** سطر «تبدأ بعد…» تحت المهمة المربوطة، أو سبب إنها ما بدأت */
 function LinkNote(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
@@ -511,11 +558,13 @@ function EditPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   const r = props.row;
   const [title, setTitle] = useState(r.task.title);
   const [detail, setDetail] = useState(r.task.detail ?? "");
+  const [done, setDone] = useState((r.task.criteria ?? []).join("\n"));
   const ready = !!title.trim();
   return (
-    <form role="dialog" aria-label={L.editTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (ready && props.actions.edit(r, title.trim(), detail.trim()) !== false) props.onClose(); }} className="absolute end-0 top-full z-20 mt-1 w-80 max-w-[80vw] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
-      <input autoFocus type="text" dir="auto" aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
-      <textarea dir="auto" aria-label={L.details} placeholder={L.detailsOptional} rows={5} maxLength={4000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+    <form role="dialog" aria-label={L.editTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (ready && props.actions.edit(r, title.trim(), detail.trim(), criteriaLines(done)) !== false) props.onClose(); }} className="absolute end-0 top-full z-20 mt-1 w-80 max-w-[80vw] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
+      <input autoFocus type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <textarea dir={detail ? "auto" : undefined} aria-label={L.details} placeholder={L.detailsOptional} rows={5} maxLength={4000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+      <DoneWhen value={done} onChange={setDone} />
       <div className="flex justify-end gap-gutter-xs">
         <button type="button" onClick={props.onClose} className={`h-7 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
         <button type="submit" disabled={!ready} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.saveTask}</button>
@@ -596,6 +645,7 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
         <StatusBadge row={r} />
       </div>
       {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
+      <CriteriaNote task={r.task} attempts={r.attempts} />
       <AttemptList row={r} actions={props.actions} />
       <LinkNote row={r} off={props.off} actions={props.actions} />
       <LimitNote row={r} />
@@ -648,6 +698,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
   const [project, setProject] = useState(props.projects[0]?.key ?? "");
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
+  const [done, setDone] = useState("");
   const ref = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -668,7 +719,8 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
     const t = title.trim();
     if (!t || !target) return;
     const d = detail.trim();
-    if (props.send({ type: "add-tasks", sessionId: target.sessionId, ...(target.general ? { general: true as const } : {}), tasks: [{ title: t, ...(d ? { detail: d } : {}) }] }) !== false) props.onClose();
+    const criteria = criteriaLines(done);
+    if (props.send({ type: "add-tasks", sessionId: target.sessionId, ...(target.general ? { general: true as const } : {}), tasks: [{ title: t, ...(d ? { detail: d } : {}), ...(criteria.length ? { criteria } : {}) }] }) !== false) props.onClose();
   };
   return (
     <form
@@ -686,8 +738,9 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
           {props.projects.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </select>
       )}
-      <input ref={input} type="text" dir="auto" aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
-      <textarea dir="auto" aria-label={L.details} placeholder={L.detailsOptional} rows={3} maxLength={2000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+      <input ref={input} type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <textarea dir={detail ? "auto" : undefined} aria-label={L.details} placeholder={L.detailsOptional} rows={3} maxLength={2000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+      <DoneWhen value={done} onChange={setDone} />
       <div className="flex items-center justify-between">
         <span className={`font-label text-label-sm ${TV} truncate`}>{props.projects.length === 1 ? target?.name : ""}</span>
         <div className="flex items-center gap-gutter-xs">
@@ -725,6 +778,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
             {badge}
           </div>
           {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}
+          <CriteriaNote task={r.task} attempts={r.attempts} />
           <AttemptList row={r} actions={props.actions} />
           <LinkNote row={r} off={props.off} actions={props.actions} />
           <LimitNote row={r} />

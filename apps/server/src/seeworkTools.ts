@@ -24,6 +24,7 @@ import { callCodeTool, CODE_TOOL_NAMES, codeToolSpecs, hasPackage } from "./seew
 import { listProjects, PROJECT_TOOL_NAME, projectToolSpec } from "./seeworkProjectTools.js";
 import { chatToolSpecs, MESSAGE_CHAT, messageChat, PROJECT_CHATS, projectChats } from "./agentChats.js";
 import { APP_TOOL, appTool, appToolSpec } from "./agentApp.js";
+import { TASK_CHECK, taskCheckSpec, taskCheckTool, taskOfChat } from "./taskCheck.js";
 import { ADD_TASKS, addTasksTool, SCHEDULE_TASK, scheduleTaskTool, SET_REMINDER, setReminderTool, taskToolSpecs } from "./seeworkTaskTools.js";
 import { capturePreview, DEVICES, findBrowser, previewUrlProblem, webUrlProblem } from "./agentPreview.js";
 import { siteOf } from "./sessionBrowser.js";
@@ -212,6 +213,7 @@ function specs(s: Session): SeeWorkToolSpec[] {
     },
   );
   out.push(...taskToolSpecs(s));
+  if (taskOfChat(s)) out.push(taskCheckSpec());
   if (deps?.app && deps.prefs().app) out.push(appToolSpec());
   if (deps?.prefs().listProjects) out.push(projectToolSpec());
   if (deps?.prefs().chats && !s.workspace.scratch) out.push(...chatToolSpecs());
@@ -309,6 +311,8 @@ export async function callSeeWorkTool(s: Session, name: string, args: unknown, s
         return await messageChat(s, obj(args), signal);
       case ADD_TASKS:
         return addTasksTool(s, obj(args));
+      case TASK_CHECK:
+        return taskCheckTool(s, obj(args));
       case SCHEDULE_TASK:
         return scheduleTaskTool(s, obj(args));
       case SET_REMINDER:

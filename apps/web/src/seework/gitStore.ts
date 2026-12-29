@@ -1,0 +1,57 @@
+import type { ChangedFile, ClientCommand, GitOverview, GitPull, ServerEvent } from "@seework/shared";
+
+type Loadable<T> = { data?: T; error?: string; busy?: boolean };
+export interface GitView {
+  overview?: Loadable<GitOverview> & { fetchError?: string };
+  /** «work» = اللي ما انحفظ، وغيره معرّف commit */
+  files: Record<string, Loadable<ChangedFile[]> | undefined>;
+  pulls: { open?: Loadable<GitPull[]>; all?: Loadable<GitPull[]> };
+}
+const EMPTY: GitView = { files: {}, pulls: {} };
+type GitCommand = Extract<ClientCommand, { type: "git-overview" | "git-files" | "git-pulls" }>;
+
+/** بيانات تبويب Git لكل محادثة سألنا منها، خارج الـ reducer: التبويب بس يحتاجها */
+class GitStore {
+  private views = new Map<string, GitView>();
+  private listeners = new Set<() => void>();
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
+  };
+  get = (sessionId: string) => this.views.get(sessionId) ?? EMPTY;
+  private set(sessionId: string, change: (v: GitView) => GitView) {
+    this.views.set(sessionId, change(this.get(sessionId)));
+    for (const l of this.listeners) l();
+  }
+
+  /** يرسل الطلب ويعلّم مكانه «جاري»؛ البيانات القديمة تبقى معروضة لين يوصل الرد */
+  ask(send: (cmd: ClientCommand) => boolean | void, cmd: GitCommand) {
+    if (send(cmd) === false) return;
+    this.set(cmd.sessionId, (v) => {
+      if (cmd.type === "git-overview") return { ...v, overview: { ...v.overview, busy: true } };
+      if (cmd.type === "git-files") return { ...v, files: { ...v.files, [cmd.commit ?? "work"]: { ...v.files[cmd.commit ?? "work"], busy: true } } };
+      const key = cmd.all ? "all" : "open";
+      return { ...v, pulls: { ...v.pulls, [key]: { ...v.pulls[key], busy: true } } };
+    });
+  }
+
+  handle(e: ServerEvent): boolean {
+    if (e.type === "git-files") this.set(e.sessionId, (v) => ({ ...v, files: { ...v.files, [e.commit ?? "work"]: e.error ? { error: e.error } : { data: e.files ?? [] } } }));
+    else if (e.type === "git-pulls") this.set(e.sessionId, (v) => ({ ...v, pulls: { ...v.pulls, [e.all ? "all" : "open"]: e.error ? { error: e.error } : { data: e.pulls ?? [] } } }));
+    else if (e.type === "git-overview") this.set(e.sessionId, (v) => ({ ...v, overview: e.overview ? { data: joinLog(v.overview?.data, e.overview, e.skip), ...(e.fetchError ? { fetchError: e.fetchError } : {}) } : { error: e.error ?? "" } }));
+    else return false;
+    return true;
+  }
+}
+
+/** «أقدم» يكمّل السجل المعروض، والتحديث ما يطوي الصفحات اللي فتحها المستخدم إلا لو تغيّر التاريخ نفسه */
+export function joinLog(old: GitOverview | undefined, now: GitOverview, skip: number): GitOverview {
+  if (!old) return now;
+  if (skip) return old.commits.length === skip ? { ...now, commits: [...old.commits, ...now.commits] } : old;
+  const last = now.commits.at(-1)?.sha;
+  const at = old.commits.findIndex((c) => c.sha === last);
+  if (at < 0 || at === old.commits.length - 1) return now;
+  return { ...now, commits: [...now.commits, ...old.commits.slice(at + 1)], more: old.more };
+}
+
+export const gitStore = new GitStore();

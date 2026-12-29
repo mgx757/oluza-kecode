@@ -3,7 +3,8 @@ import { clip, scope as logScope } from "./log.js";
 import type { ServerCtx } from "./serverContext.js";
 import type { Session } from "./session.js";
 import { handleStartSession } from "./serverSession.js";
-import { endsWithQuestion, hasUnmerged, outcomeText, sessionActive, sessionOutcome } from "./sessionOutcome.js";
+import { endsWithQuestion, hasUnmerged, outcomeText, sessionActive } from "./sessionOutcome.js";
+import { needsReminder, remind, taskOutcome } from "./taskCheck.js";
 import { boardAnchor, boardOf } from "./taskBoards.js";
 import { dropFailureLinks, failFollower, followersOf, readTasks, taskSessions, updateTask } from "./tasks.js";
 
@@ -61,7 +62,7 @@ async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId
 function previous(ctx: ServerCtx, scope: string, taskId: string) {
   const task = readTasks(scope).find((t) => t.id === taskId);
   const list = (task ? taskSessions(task) : []).flatMap((id) => ctx.sessions.get(id) ?? []);
-  const session = list.find((s) => sessionOutcome(s) === "passed") ?? list.at(-1);
+  const session = list.find((s) => taskOutcome(s, task!) === "passed") ?? list.at(-1);
   return task && session ? { title: task.title, session } : null;
 }
 
@@ -89,7 +90,21 @@ export class TaskOutcomes {
     this.watching.add(sessionId);
     void this.run(sessionId)
       .catch((err) => log.error("تعذّر بدء المهام المربوطة", { sessionId, err }))
-      .finally(() => this.watching.delete(sessionId));
+      .finally(() => this.watching.delete(sessionId))
+      .then(() => this.remind(sessionId))
+      .catch((err) => log.error("تعذّر تذكير الوكيل بشروط المهمة", { sessionId, err }));
+  }
+
+  /** بعد ما يفك المراقبة: دور التذكير ممكن يخلص بسرعة، ونهايته لازم تنشاف */
+  private async remind(sessionId: string) {
+    const s = this.ctx.sessions.get(sessionId);
+    if (this.stopped || !s || s.closed) return;
+    const { scope, dir } = boardOf(s);
+    const task = this.task(scope, sessionId);
+    if (!task || !needsReminder(s, task)) return;
+    log.info("نذكّر الوكيل بشروط المهمة", { sessionId, data: { criteria: task.criteria!.length } });
+    await remind(s, task);
+    announce(this.ctx, scope, dir, readTasks(scope));
   }
 
   /** انربطت مهمة بمهمة ممكن تكون خلصت شغلها قبل الربط */
@@ -123,7 +138,7 @@ export class TaskOutcomes {
     if (!task) return;
     // محاولات متوازية: وحدة تنجح تكفي، والفشل لما تفشل كلها
     const sessions = taskSessions(task).flatMap((id) => this.ctx.sessions.get(id) ?? []);
-    const all = sessions.map(sessionOutcome);
+    const all = sessions.map((s) => taskOutcome(s, task));
     const outcome = all.includes("passed") ? "passed" : all.every((x) => x === "failed") ? "failed" : null;
     if (outcome) await startFollowers(this.ctx, scope, dir, task.id, followersOf(scope, task.id).filter((t) => t.after!.when === outcome && !t.after!.failed), false);
     if (outcome === "passed") await this.complete(scope, dir, task.id, sessions);

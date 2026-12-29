@@ -560,6 +560,9 @@ export const L = catalog({
   taskTitle: ["عنوان المهمة", "Task title"],
   details: ["التفاصيل", "Details"],
   detailsOptional: ["التفاصيل (اختياري)", "Details (optional)"],
+  doneWhen: ["متى تعتبر خلصت؟ (اختياري)", "When is it done? (optional)"],
+  doneWhenHint: ["شرط في كل سطر، مثل:\nالاختبارات تنجح\nالصفحة تفتح على الجوال", "One condition per line, such as:\nThe tests pass\nThe page opens on a phone"],
+  doneWhenHelp: ["الوكيل يتأكد منها كلها قبل ما تنقفل المهمة.", "The agent checks them all before the task is closed."],
   add: ["إضافة", "Add"],
 
   /* مساحة العمل */

@@ -2,6 +2,7 @@ import type { AskQuestion, PendingEdit, PendingTool, UsageTotals } from "./chat.
 import type { ClaudeAuthInfo, ClaudeKeyTest, CodexAuthInfo, CustomAcpAgentInfo, Engine, EngineCommand, EngineLoginState, EnginePlan, EngineState, EngineStats, EngineStatus, LoginEngine, ModelChoice, PlanLimit, ProjectUsage, UsageWindow } from "./engines.ts";
 import type { AppConnectorState, ToolkitFile, ToolkitItem, VoiceState } from "./toolkit.ts";
 import type { PrFailure } from "./pr.ts";
+import type { GitOverview, GitPull } from "./gitView.ts";
 import type { AuditEntry, FolderInfo, MemoryEntry, MemoryProposalKind, TrustEntry } from "./project.ts";
 import type { GitStatus, UpdateInfo } from "./updates.ts";
 import type { MediaChunk } from "./media.ts";
@@ -105,6 +106,10 @@ export type ServerEvent =
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
   /** رد list-import-chats (chats) أو import-chats (done = الجلسات الجديدة، failed = كم ما نفع)، للنافذة اللي طلبت */
   | { type: "import-chats"; chats?: ImportableChat[]; done?: { sessionId: string; title: string }[]; failed?: number; error?: string }
+  /** تبويب Git، للنافذة اللي طلبت. fetchError = البيانات صحيحة بس الجلب من GitHub فشل */
+  | { type: "git-overview"; sessionId: string; skip: number; overview?: GitOverview; fetchError?: string; error?: string }
+  | { type: "git-files"; sessionId: string; commit?: string; files?: ChangedFile[]; error?: string }
+  | { type: "git-pulls"; sessionId: string; all: boolean; pulls?: GitPull[]; error?: string }
   /** رد list-issues (issues) أو add-issues (added = كم مهمة انضافت)، للنافذة اللي طلبت */
   | { type: "issues"; sessionId: string; repo?: string; issues?: GithubIssue[]; added?: number; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */

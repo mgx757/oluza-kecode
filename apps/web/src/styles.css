@@ -202,6 +202,19 @@ button:disabled { opacity: 0.45; cursor: default; }
 .eng-ico[data-engine="codex"] img { transform: scale(1.96); }
 .eng-ico[data-engine="opencode"] img { transform: scale(.92); }
 .eng-ico .eng-on-light { display: none; }
+/* ألوان الكود في الردود (codeHighlight.ts) */
+:root { --code-com: #969088; --code-str: #a5c98a; --code-num: #e5ab72; --code-kw: #cf9cec; --code-fn: #82b6f2; --code-typ: #6fc9c2; --code-var: #e39a93; }
+:root[data-theme="light"] { --code-com: #6d675f; --code-str: #3d6b1c; --code-num: #96500a; --code-kw: #8433ad; --code-fn: #1f5fae; --code-typ: #0c6b69; --code-var: #a83a35; }
+::highlight(sw-com) { color: var(--code-com); }
+::highlight(sw-str) { color: var(--code-str); }
+::highlight(sw-num) { color: var(--code-num); }
+::highlight(sw-kw) { color: var(--code-kw); }
+::highlight(sw-fn) { color: var(--code-fn); }
+::highlight(sw-typ) { color: var(--code-typ); }
+::highlight(sw-var) { color: var(--code-var); }
+::highlight(sw-add) { color: var(--code-str); background-color: var(--add-bg); }
+::highlight(sw-del) { color: var(--code-var); background-color: var(--del-bg); }
+
 :root[data-theme="light"] .eng-ico .eng-on-dark { display: none; }
 :root[data-theme="light"] .eng-ico .eng-on-light { display: block; }
 .eng-dot { position: absolute; inset-block-end: -2px; inset-inline-end: -2px; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--raised); background: var(--muted); }
@@ -359,6 +372,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .md table { inline-size: 100%; border-collapse: collapse; font-size: 0.93em; line-height: 1.55; }
 .md :is(th, td) { padding: 6px 12px; text-align: start; vertical-align: top; border-block-end: 1px solid var(--line); overflow-wrap: normal; }
 .md th { background: var(--raised); color: var(--ink); font-weight: 600; white-space: nowrap; }
+.md td:not([class]) { white-space: nowrap; }
+.md .md-mid { min-inline-size: 120px; }
+.md .md-long { min-inline-size: 200px; }
 .md tbody tr:last-child td { border-block-end: 0; }
 .md a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 .md a:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 2px; }
