@@ -136,7 +136,11 @@ export function rearmHandoff(s: Session) {
   if (!sent || s.handoffPending) return;
   const events = s.allEvents();
   const last = events.map((e) => e.type).lastIndexOf("user-text");
-  if (events.slice(last + 1).some((e) => !QUIET.has(e.type))) return;
+  if (events.slice(last + 1).some((e) => !QUIET.has(e.type))) {
+    // وصله: فشل رسالة بعدها ما يرجّعه
+    s.handoffSent = null;
+    return;
+  }
   s.handoffPending = sent;
   s.handoffSent = null;
   s.handoffReplacesSent = true;

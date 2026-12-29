@@ -1,6 +1,6 @@
 /** القائمة اليسار في ARTK1: تبويبات فوق (الرئيسية، والصفحات المفتوحة، و+)، والرئيسية فيها كل الصفحات */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { viewType, type ChangedFile, type ClientCommand, type SessionInfo } from "@seework/shared";
+import { viewType, type ChangedFile, type ClientCommand, type PrFailure, type SessionInfo } from "@seework/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import { DiffStats, DiffView } from "./DiffView";
 import { diffCounts } from "./diffModel";
@@ -12,6 +12,7 @@ import { gitStore } from "./seework/gitStore";
 import { Ms } from "./seework/Ms";
 import { PullRow } from "./seework/ProjectGit";
 import { fileTree, filesStore, PANEL_PAGES, sidePanelStore, type PanelPage, type TreeNode } from "./sidePanelStore";
+import { projectDir, projectKey } from "./sidebarModel";
 import { useDismiss } from "./useDismiss";
 import type { ChangesInfo } from "./useServer";
 import { statusLetter, statusName } from "./Workspace";
@@ -35,8 +36,9 @@ export function pagesFor(session: Pick<SessionInfo, "workspace">, remote: boolea
 
 export const useSidePanel = () => useSyncExternalStore(sidePanelStore.subscribe, sidePanelStore.get, sidePanelStore.get);
 
-export function PanelTabs({ pages, onClose }: { pages: PanelPage[]; onClose: () => void }) {
-  const { tabs, active } = useSidePanel();
+/** page = المعروضة فعلاً: المحفوظة ممكن ما تنفع لهذي المحادثة، فتنعرض الرئيسية */
+export function PanelTabs({ page: active, pages, onClose }: { page: "home" | PanelPage; pages: PanelPage[]; onClose: () => void }) {
+  const { tabs } = useSidePanel();
   const [adding, setAdding] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
   useDismiss(menu, adding, () => setAdding(false));
@@ -192,7 +194,7 @@ export function DiffPage({ session, changes, loading, send, connected, stamp, on
 }
 
 /** طلب الدمج حق هذي المحادثة: رابطه وفحوصه، ولو ما له طلب زر يفتحه */
-export function PrPage({ session, send, disabled, busy, block, onOpenPr }: { session: SessionInfo; send: Send; disabled: string | null; busy: boolean; /** سبب إن الفتح مقفول الحين */ block?: string | undefined; onOpenPr?: (() => void) | undefined }) {
+export function PrPage({ session, send, disabled, busy, block, failures, onOpenPr }: { session: SessionInfo; send: Send; /** رد «وش اللي فشل؟» */ failures?: PrFailure[] | undefined; disabled: string | null; busy: boolean; /** سبب إن الفتح مقفول الحين */ block?: string | undefined; onOpenPr?: (() => void) | undefined }) {
   const pr = session.workspace?.pr;
   const href = externalHref(pr?.url);
   if (!pr || !href) {
@@ -207,13 +209,14 @@ export function PrPage({ session, send, disabled, busy, block, onOpenPr }: { ses
   return (
     <div className="sp-page sp-pad">
       <a className="sp-pr" href={externalHref(pr.url)} target="_blank" rel={EXTERNAL_REL}><IconPullRequest size={16} /><bdi dir="ltr">{href.replace(/^https?:\/\/[^/]+\//, "")}</bdi></a>
-      <PrChecks sessionId={session.id} {...(pr.status ? { status: pr.status } : {})} {...(pr.auto ? { auto: pr.auto } : {})} disabled={disabled} busy={busy} send={send} />
+      <PrChecks sessionId={session.id} {...(pr.status ? { status: pr.status } : {})} {...(pr.auto ? { auto: pr.auto } : {})} {...(failures ? { failures } : {})} disabled={disabled} busy={busy} send={send} />
     </div>
   );
 }
 
 /** طلبات المشروع على GitHub: اللي بدأت من محادثات SeeWork أول */
-export function LinkedPrsPage({ sessionId, chats, send, connected, onOpenChat }: { sessionId: string; chats: SessionInfo[]; send: Send; connected: boolean; onOpenChat: (id: string) => void }) {
+export function LinkedPrsPage({ session, chats, send, connected, onOpenChat }: { session: SessionInfo; chats: SessionInfo[]; send: Send; connected: boolean; onOpenChat: (id: string) => void }) {
+  const sessionId = session.id;
   const read = () => gitStore.get(sessionId);
   const { pulls } = useSyncExternalStore(gitStore.subscribe, read, read);
   useEffect(() => {
@@ -223,6 +226,8 @@ export function LinkedPrsPage({ sessionId, chats, send, connected, onOpenChat }:
   if (list?.error !== undefined) return <Note>{serverText(list.error)}</Note>;
   if (!list?.data) return <Note>{tx("نجيبها من GitHub…", "Loading from GitHub…")}</Note>;
   if (!list.data.length) return <Note>{tx("ما فيه طلبات دمج في هذا المشروع.", "This project has no pull requests.")}</Note>;
-  const rows = list.data.map((p) => ({ p, chat: chats.find((s) => s.workspace.branch === p.head) })).sort((a, b) => Number(!!b.chat) - Number(!!a.chat));
+  // مشروع ثاني ممكن عنده فرع بنفس الاسم
+  const mine = chats.filter((s) => projectKey(projectDir(s)) === projectKey(projectDir(session)));
+  const rows = list.data.map((p) => ({ p, chat: mine.find((s) => s.workspace.branch === p.head) })).sort((a, b) => Number(!!b.chat) - Number(!!a.chat));
   return <div className="sp-page"><div className="sp-scroll sp-pulls">{rows.map(({ p, chat }) => <PullRow key={p.number} pull={p} chat={chat} onOpenChat={onOpenChat} />)}</div></div>;
 }

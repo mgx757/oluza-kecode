@@ -113,8 +113,32 @@ function useSessionFile(path: string) {
   return { url: now?.state === "ready" ? now.url : null, note };
 }
 
-/** ملف في صفحة «الملفات»: نص أو كود أو صورة أو PDF أو صوت وفيديو */
+/** ملف ما ينعرض (zip أو Word): ما نقراه إلا لما يطلبه المستخدم */
+function DownloadOnly({ path }: { path: string }) {
+  const [want, setWant] = useState(false);
+  return (
+    <div className="sp-empty">
+      <p className="sp-note">{tx("هذا النوع ما ينعرض هنا. نزّله وافتحه في برنامجه.", "This type can’t be shown here. Download it and open it in its own app.")}</p>
+      {want ? <Fetched path={path} onDone={() => setWant(false)} /> : <button type="button" className="btn small" onClick={() => setWant(true)}>{tx("نزّل الملف", "Download the file")}</button>}
+    </div>
+  );
+}
+function Fetched({ path, onDone }: { path: string; onDone: () => void }) {
+  const { url, note } = useSessionFile(path);
+  useEffect(() => {
+    if (!url) return;
+    saveFile(url, mediaName(path));
+    onDone();
+  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
+  return <p className="sp-note" role="status">{note}</p>;
+}
+
+/** ملف في صفحة «الملفات»: نص أو كود أو صورة أو PDF أو صوت وفيديو، والباقي للتنزيل */
 export function FileContent({ path }: { path: string }) {
+  return viewType(path)?.kind === "file" ? <DownloadOnly path={path} /> : <ShownFile path={path} />;
+}
+
+function ShownFile({ path }: { path: string }) {
   const { url, note } = useSessionFile(path);
   const kind = viewType(path)?.kind;
   if (!url) return <p className="sp-note" role="status">{note}</p>;

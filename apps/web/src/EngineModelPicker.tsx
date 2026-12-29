@@ -102,7 +102,8 @@ export function EngineModelPicker(props: {
     const state = !status ? tx("جاري الفحص…", "Checking…") : ready ? tx("شغّال", "Ready") : stateLabel(status.state);
     const supported = on ? props.modelSupported : !!ENGINES.find((e) => e.id === id)?.models;
     const known = supported ? (on ? props.models : props.modelsOf?.(id) ?? []) : [];
-    const all = known.length ? known : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }];
+    // نموذج محفوظ برا القائمة ينلقى بالبحث مثل غيره
+    const all = known.length ? (on && !known.some((m) => m.value === model) ? [{ value: model, label: selected }, ...known] : known) : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }];
     const found = named ? all : all.filter((m) => `${m.label} ${m.value}`.toLowerCase().includes(q));
     if (!found.length || (!selectable && !named)) return [];
     // الحالي يبقى ظاهر حتى لو ترتيبه بعد الحد
@@ -142,7 +143,7 @@ export function EngineModelPicker(props: {
                 </span>
                 {r.selectable ? (
                   <div className="em-side">
-                    <ModelColumn label={r.name} models={r.models} current={r.on ? model : ""} disabled={!r.on && props.engineDisabled ? tx("انتظر الوكيل يخلص، وبعدها بدّل المحرّك.", "Wait for the agent to finish, then switch engines.") : undefined} onPick={(m) => {
+                    <ModelColumn label={r.name} models={r.models} current={r.on && r.models.some((m) => m.value === model) ? model : ""} disabled={!r.on && props.engineDisabled ? tx("انتظر الوكيل يخلص، وبعدها بدّل المحرّك.", "Wait for the agent to finish, then switch engines.") : undefined} onPick={(m) => {
                       close();
                       if (r.on) props.onPickModel(m);
                       else props.onPickEngine(r.id, m);

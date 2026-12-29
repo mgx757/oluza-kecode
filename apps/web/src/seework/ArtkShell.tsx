@@ -109,10 +109,11 @@ export function ArtkShell(props: ShellProps) {
   // طلب يفتح المتصفح (رابط في المحادثة، أو الوكيل بدأ يستخدمه): صفحته في القائمة اليسار
   const wantsBrowser = useBrowserView(active?.id).open;
   useEffect(() => {
-    if (!wantsBrowser || !active) return;
+    // في صفحة ثانية الطلب يبقى لين يرجع للمحادثة
+    if (!wantsBrowser || !active || !onChat) return;
     browserStore.patch(active.id, { open: false });
-    if (onChat && page !== "device") showPage("browser");
-  }, [wantsBrowser]); // eslint-disable-line react-hooks/exhaustive-deps
+    showPage(page === "device" ? "device" : "browser");
+  }, [wantsBrowser, onChat, active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const onBrowserPage = inspector && page === "browser";
   const chatTools = tools?.onBrowser ? { ...tools, browser: onBrowserPage, onBrowser: () => (onBrowserPage ? tools.onChanges() : showPage("browser")) } : tools;
 
@@ -131,7 +132,8 @@ export function ArtkShell(props: ShellProps) {
           </main>
           {inspector && onChat && active && (
             <>
-              <DragBar name={`panel-${WIDE_PAGES.includes(page) ? "wide" : "size"}`} axis="x" of="next" min={260} rest={680} label={tx("اسحب لتغيير العرض، وضغطتين ترجّعه", "Drag to change the width, double-click to reset")} />
+              {/* key: كل مقاس له عرضه المحفوظ، وDragBar يقراه أول ما ينرسم */}
+              <DragBar key={WIDE_PAGES.includes(page) ? "wide" : "size"} name={`panel-${WIDE_PAGES.includes(page) ? "wide" : "size"}`} axis="x" of="next" min={260} rest={680} label={tx("اسحب لتغيير العرض، وضغطتين ترجّعه", "Drag to change the width, double-click to reset")} />
               <ArtkInspector page={page} pages={pages} onClose={props.chatTools!.onChanges} slotRef={setSlot} />
             </>
           )}
@@ -475,8 +477,8 @@ const WIDE_PAGES: readonly string[] = ["browser", "device", "files", "diff"];
 export function ArtkInspector(props: { page: "home" | PanelPage; pages: PanelPage[]; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
   const wide = WIDE_PAGES.includes(props.page);
   return (
-    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`shrink-0 min-w-0 ${PANEL}`} style={{ inlineSize: wide ? "var(--panel-wide, 460px)" : "var(--panel-size, 300px)" }}>
-      <PanelTabs pages={props.pages} onClose={props.onClose} />
+    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`min-w-[260px] ${PANEL}`} style={{ flex: wide ? "var(--panel-wide, 0 1 460px)" : "var(--panel-size, 0 1 300px)" }}>
+      <PanelTabs page={props.page} pages={props.pages} onClose={props.onClose} />
       {props.page === "home" ? <div className="flex-1 min-h-0 overflow-y-auto"><PanelHome pages={props.pages} /></div>
         : <div key={props.page} ref={props.slotRef} data-panel-page={props.page} className={props.page === "env" ? "env-live flex-1 min-h-0 overflow-y-auto p-gutter-sm" : "flex-1 min-h-0 flex flex-col"} />}
     </aside>

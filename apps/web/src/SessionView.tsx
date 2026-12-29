@@ -291,6 +291,7 @@ export function SessionView(props: {
     send,
     connected: props.connected,
     chatText: () => JSON.stringify(feed.slice(-150)),
+    chatSize: feed.length,
     ...(props.onDraftChange ? { onReport: (text: string) => props.onDraftChange!((d) => ({ ...d, text: d.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text })) } : {}),
   };
   const chatTools = (
@@ -437,10 +438,10 @@ export function SessionView(props: {
             {inspectorSlot && panelPage && panelPage !== "env" && createPortal(
               <MediaScope.Provider value={panelScope}>
                 {(panelPage === "browser" || panelPage === "device") && <BrowserPanel key={`${session.id}:${panelPage}`} page={panelPage} {...browserProps} onClose={() => sidePanelStore.close(panelPage)} />}
-                {panelPage === "files" && <FilesPage key={session.id} sessionId={session.id} send={send} connected={props.connected} stamp={String(turns)} />}
+                {panelPage === "files" && <FilesPage key={`${session.id}:${session.cwd}`} sessionId={session.id} send={send} connected={props.connected} stamp={`${turns}:${session.cwd}`} />}
                 {panelPage === "diff" && <DiffPage key={session.id} session={session} changes={props.changes} loading={loadingChanges} send={send} connected={props.connected} stamp={String(turns)} onOpenFull={props.onReviewChanges} />}
-                {panelPage === "pr" && <PrPage session={session} send={send} disabled={lock} busy={busy} block={mergeBlock ?? undefined} onOpenPr={worktree ? props.onOpenPr : undefined} />}
-                {panelPage === "linked" && <LinkedPrsPage sessionId={session.id} chats={props.sessions ?? []} send={send} connected={props.connected} onOpenChat={(id) => props.onSelectSession?.(id)} />}
+                {panelPage === "pr" && <PrPage session={session} send={send} disabled={lock} busy={busy} block={mergeBlock ?? undefined} failures={props.prFailures} onOpenPr={worktree ? props.onOpenPr : undefined} />}
+                {panelPage === "linked" && <LinkedPrsPage session={session} chats={props.sessions ?? []} send={send} connected={props.connected} onOpenChat={(id) => props.onSelectSession?.(id)} />}
               </MediaScope.Provider>,
               inspectorSlot,
             )}
