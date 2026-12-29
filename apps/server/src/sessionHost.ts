@@ -1,3 +1,4 @@
+import { rearmHandoff } from "./sessionEngineSwitch.js";
 import { randomUUID } from "node:crypto";
 import { MAX_PLAN_CHARS } from "@seework/shared";
 import { noteOutput } from "./problems.js";
@@ -125,6 +126,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       const errorMessage = result.errorMessage ?? (isError ? connectionError : undefined);
       connectionError = undefined;
       if (!isError) s.handoffSent = null;
+      else rearmHandoff(s);
       if (s.planning && s.busy && !s.planInterrupted && !isError && plan?.trim()) {
         if (plan.length <= MAX_PLAN_CHARS) s.pendingPlan = { id: randomUUID(), text: plan.trim() };
         else s.publish({ type: "error", sessionId: s.id, message: "الخطة طويلة جداً. اطلب خطة أقصر." });

@@ -1318,3 +1318,85 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .sensitive-badge { display: inline-block; flex: none; align-self: start; margin-inline: 4px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 18px; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 /* الحقل الفاضي: النص المؤقت باتجاه الصفحة، مو dir=auto */
 :root[dir="rtl"] .memory-dialog :is(input, textarea):placeholder-shown { direction: rtl; }
+
+/* المحرّك والنموذج في زر واحد: شعار المحرّك في عمود ونماذجه جنبه */
+.em-sep { inline-size: 1px; block-size: 14px; background: currentColor; opacity: .3; flex: none; }
+.composer-selector .em-model { color: var(--muted); }
+.composer-popover.em-popover { inline-size: min(400px, calc(100vw - 24px)); max-inline-size: none; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.em-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-block-end: 1px solid var(--line); }
+.em-title { flex: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.em-title small { font-weight: 400; margin-inline-start: 4px; }
+.em-search { flex: 1; min-inline-size: 0; block-size: 30px; padding-inline: 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 13px; }
+.em-list { flex: 1; min-block-size: 0; max-block-size: min(420px, 52vh); overflow-y: auto; overscroll-behavior: contain; }
+.em-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); border-block-end: 1px solid var(--line); }
+.em-row:last-child { border-block-end: 0; }
+.em-logo { position: relative; display: flex; justify-content: center; padding-block: 12px; border-inline-end: 1px solid var(--line); }
+.em-logo .engine-dot { position: absolute; inset-block-start: 26px; inset-inline-start: 28px; }
+.em-row.off .em-logo { opacity: .5; }
+.em-side { min-inline-size: 0; padding: 4px; }
+.em-models { display: grid; gap: 1px; }
+.em-models .composer-menu-item { min-block-size: 34px;justify-content: space-between; text-align: start; }
+.em-models .composer-menu-text { flex: 1; text-align: start; }
+.em-more, .em-off { inline-size: 100%; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.em-more { padding: 6px 10px; border-radius: 8px; font-size: 12px; color: var(--muted); }
+.em-off { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 14px; font-size: 13px; }
+.em-off:disabled { cursor: default; }
+.em-more:hover, .em-off:hover:not(:disabled) { background: color-mix(in srgb, currentColor 7%, transparent); }
+.em-setup { flex: none; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.em-none { margin: 0; padding: 18px; text-align: center; }
+
+/* القائمة اليسار في ARTK1: تبويباتها والرئيسية وصفحاتها */
+.sp-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px; border-block-end: 1px solid var(--line); }
+.sp-tabs { flex: 1; min-inline-size: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+.sp-tab-wrap { position: relative; flex: none; display: flex; align-items: center; }
+.sp-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; block-size: 30px; padding-inline: 10px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.sp-tab-wrap .sp-tab { padding-inline-end: 26px; }
+.sp-label { max-inline-size: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-tab[aria-selected="true"] { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--ink); }
+.sp-tab:hover { color: var(--ink); }
+.sp-x { position: absolute; inset-inline-end: 4px; display: inline-flex; padding: 4px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.sp-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; inline-size: 28px; block-size: 28px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+:is(.sp-x, .sp-btn):hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); color: var(--ink); }
+.sp-btn:disabled { opacity: .4; cursor: default; }
+.sp-add { position: relative; flex: none; }
+.sp-menu { position: absolute; z-index: 30; inset-block-start: calc(100% + 6px); inset-inline-end: 0; inline-size: 210px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 12px 32px rgb(0 0 0 / .28); }
+.sp-menu button, .sp-home button { inline-size: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.sp-menu button { block-size: 34px; padding-inline: 10px; border-radius: 8px; font-size: 13px; }
+.sp-icon { flex: none; display: inline-flex; font-size: 18px; color: var(--muted); }
+.sp-home { display: grid; gap: 2px; margin: 0; padding: 8px; list-style: none; }
+.sp-home button { padding: 10px; border-radius: 10px; }
+:is(.sp-menu, .sp-home) button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.sp-home strong { display: block; font-size: 14px; font-weight: 500; }
+.sp-home small { display: block; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.sp-page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+.sp-scroll { flex: 1; min-block-size: 0; overflow: auto; padding: 6px; }
+.sp-note { margin: 0; padding: 18px; text-align: center; font-size: 13px; color: var(--muted); }
+.sp-pad { gap: 12px; padding: 12px; overflow-y: auto; }
+.sp-empty { align-items: center; padding: 20px; }
+.sp-foot { margin: 8px; }
+.sp-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px; border-block-end: 1px solid var(--line); }
+.sp-path { min-inline-size: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.sp-search { flex: none; margin: 8px 8px 2px; }
+.sp-file { inline-size: 100%; display: flex; align-items: center; gap: 7px; min-block-size: 28px; padding: 2px 8px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.sp-file > span:last-child { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-file:hover:not(:disabled) { background: color-mix(in srgb, currentColor 8%, transparent); }
+.sp-file:disabled { opacity: .5; cursor: default; }
+.sp-kids { margin-left: 14px; border-left: 1px solid var(--line); padding-left: 2px; }
+.sp-change { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-block-end: 6px; }
+.sp-change > button { inline-size: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.sp-pr { display: inline-flex; align-items: center; gap: 8px; color: inherit; font-size: 14px; }
+.sp-pulls { padding: 0; }
+.doc-image { max-inline-size: 100%; border-radius: 8px; }
+[data-panel-page] .browser-panel { flex: 1; inline-size: auto; min-inline-size: 0; max-inline-size: none; border: 0; }
+
+/* الإعدادات: مفتاح تشغيل بدل علامة الصح، والنص قبله والمفتاح في آخر السطر. نفس حقل checkbox، فلوحة المفاتيح وقارئ الشاشة مثل قبل */
+:is([data-sw-settings], .settings-panel) input[type="checkbox"] { appearance: none; position: relative; flex: none; inline-size: 36px; block-size: 20px; margin: 0; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 24%, transparent); cursor: pointer; transition: background .15s; }
+:is([data-sw-settings], .settings-panel) input[type="checkbox"]::before { content: ""; position: absolute; inset-block-start: 2px; inset-inline-start: 2px; inline-size: 16px; block-size: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: inset-inline-start .15s; }
+:is([data-sw-settings], .settings-panel) input[type="checkbox"]:checked { background: var(--switch-on, #2f7cf6); }
+:is([data-sw-settings], .settings-panel) input[type="checkbox"]:checked::before { inset-inline-start: 18px; }
+:is([data-sw-settings], .settings-panel) input[type="checkbox"]:focus-visible { outline: 2px solid var(--switch-on, #2f7cf6); outline-offset: 2px; }
+:is([data-sw-settings], .settings-panel) input[type="checkbox"]:disabled { opacity: .45; cursor: default; }
+:is([data-sw-settings], .settings-panel) .check-row:has(> [type="checkbox"]) { align-items: center; justify-content: space-between; gap: 16px; }
+:is([data-sw-settings], .settings-panel) .check-row > [type="checkbox"] { order: 1; }
+@media (prefers-reduced-motion: reduce) { :is([data-sw-settings], .settings-panel) input[type="checkbox"], :is([data-sw-settings], .settings-panel) input[type="checkbox"]::before { transition: none; } }
+@media (forced-colors: active) { :is([data-sw-settings], .settings-panel) input[type="checkbox"] { appearance: auto; } }

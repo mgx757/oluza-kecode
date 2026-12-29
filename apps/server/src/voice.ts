@@ -85,6 +85,7 @@ export class Voice {
   private readonly models: Record<VoiceModel, Download>;
   private target: VoiceModel = "fast";
   private writing: AbortController | null = null;
+  private writingId = "";
 
   constructor(private readonly deps: VoiceDeps) {
     this.program = deps.program ?? PROGRAM;
@@ -199,8 +200,9 @@ export class Voice {
     this.deps.changed(this.state());
   }
 
-  cancelTranscribe(): void {
-    this.writing?.abort();
+  /** id = التسجيل نفسه: نافذة ثانية ما توقف تسجيل غيرها */
+  cancelTranscribe(id: unknown): void {
+    if (this.writingId === id) this.writing?.abort();
   }
 
   private async download(d: Download, to: string, signal: AbortSignal, progress: (n: number) => void): Promise<void> {
@@ -235,7 +237,7 @@ export class Voice {
     }
   }
 
-  async transcribe(wav: Buffer): Promise<string> {
+  async transcribe(wav: Buffer, id = ""): Promise<string> {
     if (this.state().state !== "ready") throw new Error("تحويل الصوت لنص مو جاهز.");
     checkWav(wav);
     if (this.busy) throw new Error("فيه تسجيل ثاني يتحوّل الحين. انتظر لحظات.");
@@ -243,6 +245,7 @@ export class Voice {
     // المستخدم ممكن يبدّل النموذج والتسجيل يتحوّل: ما ينحذف اللي نستخدمه
     const model = (this.using = this.current());
     const job = (this.writing = new AbortController());
+    this.writingId = id;
     const file = path.join(this.dir, `${randomUUID()}.wav`);
     try {
       await writeFile(file, wav, { mode: 0o600 });

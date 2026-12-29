@@ -1,3 +1,4 @@
+import { rearmHandoff } from "./sessionEngineSwitch.js";
 import { randomUUID } from "node:crypto";
 import {
   DEFAULT_MODEL,
@@ -174,6 +175,7 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
     s.adapter.send(from ? agentMessage(text, from) : text, saved);
   } catch (err) {
     s.turnStartedAt = null;
+    rearmHandoff(s);
     s.setStatus("error");
     throw markEngineFailure(err);
   }

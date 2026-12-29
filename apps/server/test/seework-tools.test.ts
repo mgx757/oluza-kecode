@@ -6,7 +6,7 @@ import type { ServerEvent } from "@seework/shared";
 import { tailLines } from "../src/agentProcs.js";
 import { writeChecks } from "../src/checks.js";
 import { callSeeWorkTool, seeworkToolsFor, MAX_OPEN_PROPOSALS, resolveMemoryProposal } from "../src/seeworkTools.js";
-import { addMemory, readMemory, saveSummary, updateMemory } from "../src/projectMemory.js";
+import { addMemory, deleteMemory, readMemory, saveSummary, updateMemory } from "../src/projectMemory.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { Session } from "../src/session.js";
@@ -260,6 +260,15 @@ describe("ذاكرة المشروع", () => {
     expect(() => resolveMemoryProposal(s, stale.id, true)).toThrow("تغيّر هذا المدخل");
     expect(readMemory(scope)).toHaveLength(2);
     expect(resolveMemoryProposal(s, stale.id, false)).toBeNull();
+    // السر ينخفي في البطاقة، فالنص المعروض نفسه بعد التعديل، والبصمة تعرف الفرق
+    addMemory(scope, projectDir, "note", "api_key=abcdefghijklmnop1234");
+    await call("memory_propose", { action: "delete", id: id("api_key=abcdefghijklmnop1234") });
+    const hidden = last();
+    updateMemory(scope, projectDir, hidden.entry!, { text: "api_key=zyxwvutsrqponmlk9876" });
+    expect(hidden.before).not.toContain("abcdefgh");
+    expect(() => resolveMemoryProposal(s, hidden.id, true)).toThrow("تغيّر هذا المدخل");
+    resolveMemoryProposal(s, hidden.id, false);
+    deleteMemory(scope, projectDir, hidden.entry!);
     await call("memory_propose", { action: "delete", id: id("Port is 4000") });
     expect(resolveMemoryProposal(s, last().id, true)!.entries.map((e) => e.text)).toEqual(["Use pnpm, not npm"]);
 

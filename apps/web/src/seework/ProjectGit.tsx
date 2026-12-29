@@ -192,7 +192,7 @@ const REVIEW = {
   waiting: { cls: "warn", label: () => tx("ينتظر مراجعة", "Awaiting review") },
 };
 
-function PullRow({ pull: p, chat, onOpenChat }: { pull: GitPull; chat: SessionInfo | undefined; onOpenChat: (id: string) => void }) {
+export function PullRow({ pull: p, chat, onOpenChat }: { pull: GitPull; chat: SessionInfo | undefined; onOpenChat: (id: string) => void }) {
   const chip = (c: { cls: string; label: () => string }) => <span className={`pg-chip ${c.cls}`}>{c.label()}</span>;
   const live = p.state === "open" || p.state === "draft";
   const at = Date.parse(p.updatedAt);

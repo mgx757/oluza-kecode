@@ -143,7 +143,8 @@ function SourceEditor(props: { sessionId: string; source: SourceView; connected:
             const file = e.target.value;
             leave(() => {
               const req = nextRequest();
-              browserStore.patch(sessionId, { source: { ...source, draft: undefined, leaving: undefined, saving: undefined, req } });
+              // الحالة الحين: ممكن انحفظ الملف وسؤال «عندك تعديل» مفتوح
+              browserStore.patch(sessionId, { source: { ...(browserStore.get(sessionId).source ?? source), draft: undefined, leaving: undefined, saving: undefined, req } });
               send({ type: "browser-source", sessionId, file, req });
             });
           }}>

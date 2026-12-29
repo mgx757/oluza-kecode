@@ -18,6 +18,7 @@ import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrNeedsReview } from "./pr.js";
 import { gitFiles, gitOverview, gitPulls, GitViewError } from "./gitView.js";
+import { sessionFiles } from "./fileList.js";
 import { addIssues, closesLine, listIssues } from "./issues.js";
 import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
@@ -291,6 +292,13 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       } catch (err) {
         log.warn("تعذّر حساب تغييرات النسخة", { sessionId: s.id, err });
         return reply({ type: "workspace-changes", sessionId: s.id, files: [], error: (err as Error).message });
+      }
+    case "session-files":
+      try {
+        return reply({ type: "session-files", sessionId: s.id, ...(await sessionFiles(s.cwd)) });
+      } catch (err) {
+        log.warn("تعذّرت قراءة ملفات المحادثة", { sessionId: s.id, err });
+        return reply({ type: "session-files", sessionId: s.id, error: "ما قدرنا نقرأ ملفات هذا المجلد." });
       }
     case "git-overview":
     case "git-files":

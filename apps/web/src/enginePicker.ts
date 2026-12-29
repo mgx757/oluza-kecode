@@ -43,9 +43,8 @@ export function stepIndex(index: number, count: number, dir: -1 | 1): number {
   return Math.min(count - 1, Math.max(0, index + dir));
 }
 
-/** الاختيار من العمودين: نفس المحرّك = لا شي، غيره = تبديل محرّك (جلسة جديدة بذاك المحرّك) */
-export type PickerAction = { kind: "engine"; engine: Engine } | { kind: "model"; model: string } | null;
-export const engineAction = (current: Engine, picked: Engine): PickerAction => (picked === current ? null : { kind: "engine", engine: picked });
+/** نفس النموذج = لا شي */
+export type PickerAction = { kind: "model"; model: string } | null;
 export const modelAction = (currentModel: string, picked: string): PickerAction => (picked === currentModel ? null : { kind: "model", model: picked });
 
 /**

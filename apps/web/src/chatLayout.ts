@@ -58,8 +58,9 @@ const TOP_GAP = 16;
 /**
  * بعد ما ترسل، رسالتك تطلع لأعلى الشاشة والرد تحتها: مساحة فاضية آخر المحادثة تكمّل طول الشاشة، وتنقص مع طول الرد لين تختفي.
  * المحادثة اللي تنفتح من جديد بدون مساحة.
+ * ترجّع دالة تضبط المساحة الحين: اللي ينزل لآخر المحادثة يناديها قبل، وإلا ينزل بطول الرد الجديد ورسالتك تتحرك.
  */
-export function useFreshTurn(spacer: RefObject<HTMLElement | null>, mine: { count: number; key: string | undefined }) {
+export function useFreshTurn(spacer: RefObject<HTMLElement | null>, mine: { count: number; key: string | undefined }): () => void {
   const seen = useRef<number | null>(null);
   const anchor = useRef<string | null>(null);
   const fit = useCallback(() => {
@@ -72,10 +73,10 @@ export function useFreshTurn(spacer: RefObject<HTMLElement | null>, mine: { coun
     if (msg) {
       const box = el.getBoundingClientRect();
       const below = column.getBoundingClientRect().bottom - box.bottom + (parseFloat(getComputedStyle(view).paddingBottom) || 0);
-      height = Math.max(0, Math.floor(view.clientHeight - TOP_GAP - below - (box.top - msg.getBoundingClientRect().top)));
+      height = Math.max(0, view.clientHeight - TOP_GAP - below - (box.top - msg.getBoundingClientRect().top));
     }
-    const next = `${height}px`;
-    if (el.style.height !== next) el.style.height = next;
+    // بدون تقريب: بكسل زيادة أو ناقص مع كل سطر يبان رجفة
+    if (Math.abs(height - (parseFloat(el.style.height) || 0)) > 0.01) el.style.height = `${height}px`;
   }, [spacer]);
   useIsoLayoutEffect(() => {
     const before = seen.current;
@@ -94,4 +95,5 @@ export function useFreshTurn(spacer: RefObject<HTMLElement | null>, mine: { coun
     watch.observe(view);
     return () => watch.disconnect();
   }, [spacer, fit]);
+  return fit;
 }

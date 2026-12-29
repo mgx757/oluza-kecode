@@ -127,9 +127,12 @@ describe("تحويل الصوت لنص على الجهاز", () => {
     const { voice, run } = setup();
     await voice.install();
     run.mockImplementationOnce(((_f: string, _a: string[], signal: AbortSignal) => new Promise((_, no) => signal.addEventListener("abort", () => no(new Error("aborted"))))) as never);
-    const text = voice.transcribe(wav());
+    const text = voice.transcribe(wav(), "a");
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
-    voice.cancelTranscribe();
+    // إلغاء من نافذة ثانية ما يلمس هذا التسجيل
+    voice.cancelTranscribe("b");
+    expect((run.mock.calls[1] as unknown as [string, string[], AbortSignal])[2].aborted).toBe(false);
+    voice.cancelTranscribe("a");
     expect(await text).toBe("");
     expect(await voice.transcribe(wav())).toBe("أضف زر الحفظ");
   });

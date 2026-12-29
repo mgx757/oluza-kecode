@@ -134,6 +134,21 @@ describe("حد المهام على الوكيل الواحد", () => {
   });
 });
 
+it("مهمة فُك ربطها وهي تنتظر: ما تبدأ لحالها", async () => {
+  const { q, run, started, scope, ids, sessions } = setup(1);
+  await run(0);
+  const dropped = vi.fn();
+  let linked = true;
+  await q.run({ type: "start-session", cwd: dir, engine: "codex", task: { id: ids[1]! } }, undefined, { valid: () => linked, dropped });
+  linked = false;
+  [...sessions.values()][0]!.status = "idle";
+  q.wake();
+  await settle();
+  expect([started().length, dropped.mock.calls.length, q.list().length]).toEqual([1, 1, 0]);
+  expect(readTasks(scope).some((t) => t.id === ids[1])).toBe(true);
+  q.stop();
+});
+
 describe("مهمة مجدولة تنتظر دورها", () => {
   const due = (scope: string, once = true) => saveSchedule(scope, dir, { title: "Nightly", engine: "codex", approvalMode: "partial", lang: "en", time: "10:00", days: once ? [] : [1], ...(once ? { date: "2030-01-01" } : {}) }, 0).at(-1)!.id;
   async function queued(once?: boolean) {
@@ -157,6 +172,14 @@ describe("مهمة مجدولة تنتظر دورها", () => {
     await t.free();
     expect(t.started().at(-1)).toMatch(/:codex$/);
     expect(t.schedule()).toBeUndefined();
+    t.q.stop();
+  });
+
+  it("المستخدم خلاها متكررة وهي تنتظر: ما تنحذف لما تبدأ", async () => {
+    const t = await queued();
+    saveSchedule(t.scope, dir, { id: t.id, title: "Nightly", engine: "codex", approvalMode: "partial", lang: "en", time: "10:00", days: [1] }, 0);
+    await t.free();
+    expect(t.schedule()).toMatchObject({ days: [1], last: { result: "started" } });
     t.q.stop();
   });
 

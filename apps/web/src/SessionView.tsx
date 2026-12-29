@@ -42,6 +42,9 @@ import { TurnSummaryCard, latestSummary } from "./TurnSummary";
 import { isPendingApproval, pendingCardKeys } from "./chatModel";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import { BrowserPanel, useBrowserView } from "./BrowserPanel";
+import { DiffPage, FilesPage, LinkedPrsPage, PrPage } from "./SidePanel";
+import { PanelPageContext, sidePanelStore } from "./sidePanelStore";
+import { MediaScope } from "./mediaScope";
 import { browserStore } from "./browserStore";
 import { isRemoteMode } from "./deviceAuth";
 import { TerminalPanel } from "./TerminalPanel";
@@ -105,7 +108,7 @@ export function SessionView(props: {
   draft?: ComposerDraft;
   /** المحرّك اختاره SeeWork لهذي الجلسة: نعرض السبب لين ثاني رسالة أو تغيير المحرّك */
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
-  onPickEngine: (e: Engine) => void;
+  onPickEngine: (e: Engine, model?: string) => void;
   /** كل الجلسات (نافذة /usage تجمع منها المشروع) */
   sessions: SessionInfo[];
   /** أوامر المحرّك وSkills حقته لهذي الجلسة (undefined = ما انجابت) */
@@ -165,6 +168,9 @@ export function SessionView(props: {
   const { showChanges, onShowChanges: setShowChanges } = props;
   // ARTK1: صندوق «تعديلات الوكيل» داخل لوحة البيئة يسار المحادثة بدل ما يطفو فوقها
   const inspectorSlot = useContext(InspectorSlot);
+  /** ARTK1: الصفحة المفتوحة في القائمة اليسار. null = تصميم ثاني */
+  const panelPage = useContext(PanelPageContext);
+  const panelScope = useMemo(() => ({ sessionId: session.id, send }), [session.id, send]);
   // ARTK1: الطلب المعلّق فوق مربع الكتابة، واحد واحد (ApprovalFrame يرسم فيه أول طلب)
   const artk = useContext(ArtkUi) && !!props.seework;
   /** ملخص الدور في لوحة «البيئة»، لما تكون مفتوحة */
@@ -245,15 +251,15 @@ export function SessionView(props: {
   };
   const turns = feed.filter((f) => f.kind === "turn" || f.kind === "shell").length;
 
-  // رسالة المستخدم نفسه تنزّله لآخر المحادثة دائماً؛ غيرها بس لو كان عند آخرها
-  const { away, toEnd, follow } = useStickToEnd(endRef);
   // بمفتاحها مو بآخر عنصر: الدور السريع يوصل أول خطوة مع الرسالة نفسها
   const lastMine = useMemo(() => [...feed].reverse().find((f) => f.kind === "user")?.key, [feed]);
   const spacerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const railItems = useMemo(() => feed.flatMap((f) => (f.kind === "user" ? [{ key: f.key, text: f.text, steered: !!f.steered }] : [])), [feed]);
   const ownTurns = railItems.filter((m) => !m.steered);
-  useFreshTurn(spacerRef, { count: ownTurns.length, key: ownTurns.at(-1)?.key });
+  const settle = useFreshTurn(spacerRef, { count: ownTurns.length, key: ownTurns.at(-1)?.key });
+  // رسالة المستخدم نفسه تنزّله لآخر المحادثة دائماً؛ غيرها بس لو كان عند آخرها
+  const { away, toEnd, follow } = useStickToEnd(endRef, settle);
   /** رسالة أقدم من المعروض: Feed يعرضها وينزل لها */
   const [reveal, setReveal] = useState<{ key: string } | null>(null);
   const jumpTo = (key: string) => {
@@ -280,6 +286,13 @@ export function SessionView(props: {
   }, [showChanges, turns, ws?.baseCommit, ws?.mergedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // أدوات الجلسة (الطرفية، الذاكرة، المهام…): على الجوال تنعرض في الشريط العلوي بدل ما تغطي المحادثة
+  const browserProps = {
+    sessionId: session.id,
+    send,
+    connected: props.connected,
+    chatText: () => JSON.stringify(feed.slice(-150)),
+    ...(props.onDraftChange ? { onReport: (text: string) => props.onDraftChange!((d) => ({ ...d, text: d.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text })) } : {}),
+  };
   const chatTools = (
     <div className="chat-tools">
       <button
@@ -421,7 +434,17 @@ export function SessionView(props: {
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll" ref={viewRef}>
             {props.seework && <MessageRail items={railItems} view={viewRef} onJump={jumpTo} />}
-            {inspectorSlot && createPortal(
+            {inspectorSlot && panelPage && panelPage !== "env" && createPortal(
+              <MediaScope.Provider value={panelScope}>
+                {(panelPage === "browser" || panelPage === "device") && <BrowserPanel key={`${session.id}:${panelPage}`} page={panelPage} {...browserProps} onClose={() => sidePanelStore.close(panelPage)} />}
+                {panelPage === "files" && <FilesPage key={session.id} sessionId={session.id} send={send} connected={props.connected} stamp={String(turns)} />}
+                {panelPage === "diff" && <DiffPage key={session.id} session={session} changes={props.changes} loading={loadingChanges} send={send} connected={props.connected} stamp={String(turns)} onOpenFull={props.onReviewChanges} />}
+                {panelPage === "pr" && <PrPage session={session} send={send} disabled={lock} busy={busy} block={mergeBlock ?? undefined} onOpenPr={worktree ? props.onOpenPr : undefined} />}
+                {panelPage === "linked" && <LinkedPrsPage sessionId={session.id} chats={props.sessions ?? []} send={send} connected={props.connected} onOpenChat={(id) => props.onSelectSession?.(id)} />}
+              </MediaScope.Provider>,
+              inspectorSlot,
+            )}
+            {inspectorSlot && (!panelPage || panelPage === "env") && createPortal(
               <>
                 <ContextCard session={session} preferences={props.preferences} onCompact={onCompact} disabled={busy || offline || !!props.lost || !!workspaceOp || !!unusable || !!session.planMode} />
                 {turns > 0 && turnTools && <ActionLock.Provider value={lock}>{turnTools}</ActionLock.Provider>}
@@ -512,6 +535,7 @@ export function SessionView(props: {
               draft={props.draft}
               onDraftChange={props.onDraftChange}
               onPickEngine={props.onPickEngine}
+              modelsOf={props.modelsOf}
               engines={props.engines}
               model={session.model}
               models={props.models}
@@ -535,11 +559,11 @@ export function SessionView(props: {
           )}
         </section>
 
-        {showBrowser && !isRemoteMode() && (
+        {showBrowser && !panelPage && !isRemoteMode() && (
           <DragBar name="browser-size" axis="x" of="next" min={280} rest={330} label={tx("اسحب لتغيير العرض، وضغطتين ترجّعه", "Drag to change the width, double-click to reset")} />
         )}
-        {showBrowser && !isRemoteMode() && (
-          <BrowserPanel key={session.id} sessionId={session.id} send={send} connected={props.connected} chatText={() => JSON.stringify(feed.slice(-150))} onReport={props.onDraftChange && ((text) => props.onDraftChange!((d) => ({ ...d, text: d.text.trim() ? `${d.text.trimEnd()}\n\n${text}` : text })))} onClose={() => browserStore.patch(session.id, { open: false })} />
+        {showBrowser && !panelPage && !isRemoteMode() && (
+          <BrowserPanel key={session.id} {...browserProps} onClose={() => browserStore.patch(session.id, { open: false })} />
         )}
         {showTasks && canTasks && (
           <TasksPanel

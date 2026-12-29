@@ -72,7 +72,7 @@ type ClientCommandBody =
   | { type: "voice-install-cancel" }
   /** wav = ملف WAV ‏base64؛ الرد voice-text بنفس id */
   | { type: "voice-transcribe"; id: string; wav: string }
-  | { type: "voice-transcribe-cancel" }
+  | { type: "voice-transcribe-cancel"; id: string }
   | { type: "list-apps" }
   /** clientId وclientSecret من حساب المستخدم عند الخدمة (Google إلزامي أول مرة) */
   | { type: "connect-app"; id: AppConnectorId; clientId?: string; clientSecret?: string }
@@ -203,6 +203,8 @@ type ClientCommandBody =
   | { type: "get-changes"; sessionId: string }
   /** تبويب Git لمشروع الجلسة: الفرع والتغييرات والسجل (fetch = يجلب من GitHub أول)، ومحتوى التغييرات، وطلبات الدمج. الرد بنفس الاسم */
   | { type: "git-overview"; sessionId: string; skip?: number; fetch?: true }
+  /** أسماء ملفات مجلد المحادثة، لصفحة «الملفات» */
+  | { type: "session-files"; sessionId: string }
   | { type: "git-files"; sessionId: string; commit?: string }
   | { type: "git-pulls"; sessionId: string; all?: true }
   /** جزء من صورة أو فيديو في مجلد الجلسة، من offset؛ الرد media-chunk */

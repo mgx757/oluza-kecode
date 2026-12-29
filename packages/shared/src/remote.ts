@@ -207,6 +207,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "inspect-folder": "remote",
   "get-changes": "remote",
   "git-overview": "remote",
+  "session-files": "remote",
   "git-files": "remote",
   "git-pulls": "remote",
   "read-media": "remote",

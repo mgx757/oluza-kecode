@@ -15,6 +15,8 @@ const VERSION = "2025-11-25";
 const CONNECT_MS = 60_000;
 const CALL_MS = 10 * 60_000;
 const MAX_TOOLS = 500;
+/** أقصى حجم لقائمة أدوات خادم واحد (حروف) */
+const MAX_CATALOG = 4_000_000;
 const MAX_REPLY = 20 * 1024 * 1024;
 
 export interface McpTool {
@@ -66,9 +68,12 @@ export class McpClient {
       if (!init?.capabilities?.tools) return [];
       const tools: McpTool[] = [];
       let cursor: string | undefined;
+      let size = 0;
       do {
         const page = (await this.request("tools/list", cursor ? { cursor } : {}, CONNECT_MS)) as { tools?: unknown; nextCursor?: unknown };
         for (const t of Array.isArray(page?.tools) ? (page.tools as McpTool[]) : []) if (t && typeof t.name === "string" && t.inputSchema && typeof t.inputSchema === "object") tools.push(t);
+        // كل صفحة تحت حدها، بس مجموعها يبقى في الذاكرة
+        if ((size += JSON.stringify(page?.tools ?? []).length) > MAX_CATALOG) throw new Error("The MCP server's tool list is too large.");
         const next = typeof page?.nextCursor === "string" && page.nextCursor !== cursor ? page.nextCursor : undefined;
         cursor = next;
       } while (cursor && tools.length < MAX_TOOLS);
@@ -143,7 +148,8 @@ export class McpClient {
     else w.resolve(msg.result);
   }
 
-  private send(msg: Message, reply?: AbortSignal): Promise<void> {
+  /** بدون reply (إشعار أو رد على الخادم): ما ننتظر خادم معلّق أكثر من مهلة الاتصال */
+  private send(msg: Message, reply: AbortSignal = AbortSignal.timeout(CONNECT_MS)): Promise<void> {
     if (this.stopped.signal.aborted) return Promise.reject(new Error("The MCP server connection was closed."));
     const body = JSON.stringify({ jsonrpc: "2.0", ...msg });
     if ("url" in this.launch) return this.post(this.launch.url, body, msg.method === "initialize", reply);
@@ -210,9 +216,9 @@ export class McpClient {
     }
   }
 
-  private async post(url: string, body: string, first: boolean, reply?: AbortSignal): Promise<void> {
+  private async post(url: string, body: string, first: boolean, reply: AbortSignal): Promise<void> {
     let res: Response;
-    const signal = reply ? AbortSignal.any([this.stopped.signal, reply]) : this.stopped.signal;
+    const signal = AbortSignal.any([this.stopped.signal, reply]);
     try {
       res = await this.open(url, { method: "POST", headers: { ...this.headers(), "content-type": "application/json", accept: "application/json, text/event-stream" }, body, signal });
     } catch (err) {

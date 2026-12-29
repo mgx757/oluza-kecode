@@ -340,6 +340,7 @@ export function reducer(state: State, action: Action): State {
     case "issues":
     case "git-overview":
     case "git-files":
+    case "session-files":
     case "git-pulls":
     case "import-chats":
     case "terminal-opened":

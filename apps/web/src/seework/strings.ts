@@ -373,7 +373,7 @@ export const L = catalog({
 
   /* الإعدادات */
   generalAndTheme: ["عام والمظهر", "General & appearance"],
-  agentsAndModels: ["الوكلاء والنماذج", "Agents & models"],
+  agentBehavior: ["سلوك الوكلاء", "Agent behavior"],
   remoteAccess: ["الوصول البعيد", "Remote access"],
   securityAndPermissions: ["الأمان والصلاحيات", "Security & permissions"],
   githubAccount: ["حساب GitHub", "GitHub account"],
@@ -646,7 +646,6 @@ export const L = catalog({
   envActive: ["نشطة", "active"],
   envChanges: ["التعديلات", "Changes"],
   envFiles: (n: number) => tx(`الملفات: ${n}`, en(n, "file")),
-  recentProjects: ["آخر المشاريع", "Recent projects"],
   envBoard: ["اللوحة", "Board"],
   envTotal: ["المجموع", "Total"],
   envStatus: ["الحالة", "Status"],

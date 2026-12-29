@@ -103,7 +103,7 @@ export async function moveSession(ctx: ServerCtx, s: Session, target: unknown): 
       workspace: place.workspace,
       otherEngines: others,
       ...(full || !approvalMode ? {} : { approvalMode, approvalModeSelected }),
-      ...(events ? { handoffPending: { from: s.engine, to: s.engine, until: events }, movedAt: events } : {}),
+      ...(events ? { handoffPending: { from: s.engine, to: s.engine, until: events, ...(_h?.required ? { required: true as const } : {}) }, movedAt: events } : {}),
     };
     const moved = new Session(place.cwd, ctx.sessionEmit, s.engine, adapter, { store: ctx.store, restore: meta, siblings: ctx.siblings, ...ctx.projectOpts(s.engine) });
     ctx.addSession(moved);

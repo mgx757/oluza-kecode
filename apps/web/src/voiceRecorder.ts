@@ -108,7 +108,8 @@ class VoiceRecorder {
   cancelWriting = () => {
     if (this.phase !== "writing") return;
     this.cancelled = true;
-    this.send?.({ type: "voice-transcribe-cancel" });
+    // قبل ما ينرسل التسجيل ما فيه شي نوقفه عند الخادم
+    if (this.pending) this.send?.({ type: "voice-transcribe-cancel", id: this.pending.id });
     this.pending?.done({ error: "" });
   };
   cancelInstall = () => void this.send?.({ type: "voice-install-cancel" });
