@@ -30,8 +30,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm build
-      - run: pnpm test
+      # اختبارات الخادم في server-tests تحت، مقسومة على أجهزة تشتغل مع بعض
+      - run: pnpm -r --if-present --filter '!@seework/server' test
       - run: pnpm desktop:build:unsigned
+
+  # الاسم لازم يبدأ بـ«Build, test»: النشر في seework-releases يتأكد من الفحوص بهذي البداية
+  server-tests:
+    name: Build, test server part ${{ matrix.part }} of 4
+    runs-on: windows-2022
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.1'
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            apps/desktop/runtime/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter '@seework/server' exec vitest run --shard=${{ matrix.part }}/4
 
   audit:
     name: Audit workspace and desktop dependencies
@@ -54,7 +80,7 @@ jobs:
   sign:
     name: Build and verify signed installer
     if: ${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') }}
-    needs: [verify, audit]
+    needs: [verify, server-tests, audit]
     runs-on: windows-2022
     timeout-minutes: 20
     environment: windows-signing
