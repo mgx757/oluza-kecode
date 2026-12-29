@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toEnglish, type ToolkitDraft } from "@seework/shared";
 import { listToolkit } from "../src/toolkit.js";
-import { readToolkitFile, saveToolkitFile, setHead } from "../src/toolkitEdit.js";
+import { readInstructions, readToolkitFile, saveInstructions, saveToolkitFile, setHead } from "../src/toolkitEdit.js";
 
 let root: string;
 const at = (...p: string[]) => path.join(root, ...p);
@@ -81,5 +81,32 @@ describe("إنشاء وتعديل التخصيصات", () => {
   it("ملف بدون رأس: ينضاف الرأس لو احتجناه بس", () => {
     expect(setHead("hi", {}, "hi")).toBe("hi");
     expect(setHead("hi", { description: "a: b" }, "hi")).toBe('---\ndescription: "a: b"\n---\nhi');
+  });
+});
+
+describe("تعليمات المشروع", () => {
+  it("تنقرا وتنحفظ من جذر المشروع، بنهايات أسطرها، وترفض لو تغيّرت من برا", () => {
+    const dir = at("proj");
+    expect(readInstructions(dir)).toEqual([{ name: "CLAUDE.md", text: "" }, { name: "AGENTS.md", text: "" }]);
+    saveInstructions(dir, "AGENTS.md", "شغّل pnpm test\n\n", undefined);
+    expect(readFileSync(path.join(dir, "AGENTS.md"), "utf8")).toBe("شغّل pnpm test\n");
+    writeFileSync(path.join(dir, "CLAUDE.md"), "one\r\ntwo\r\n");
+    const claude = readInstructions(dir)[0]!;
+    expect(claude.text).toBe("one\ntwo\n");
+    saveInstructions(dir, "CLAUDE.md", "one\nthree", claude.hash);
+    expect(readFileSync(path.join(dir, "CLAUDE.md"), "utf8")).toBe("one\r\nthree\r\n");
+    expect(() => saveInstructions(dir, "CLAUDE.md", "x", claude.hash)).toThrow(/تغيّر من برا/);
+    expect(() => saveInstructions(dir, "AGENTS.md", "x", undefined)).toThrow(/تغيّر من برا/);
+    // الحد على اللي ينكتب بنهايات أسطره، فاللي انحفظ ينفتح دايماً
+    expect(() => saveInstructions(dir, "CLAUDE.md", "a\n".repeat(200_000), readInstructions(dir)[0]!.hash)).toThrow(/طويلة/);
+    expect(readInstructions(dir)[0]!.text).toBe("one\nthree\n");
+  });
+
+  it("ملفين بس، وداخل مشروع موجود بس", () => {
+    const dir = at("proj");
+    for (const name of ["../x.md", "package.json", ""]) expect(() => saveInstructions(dir, name, "x", undefined)).toThrow(/ما ينحفظ/);
+    expect(() => saveInstructions(dir, "CLAUDE.md", "  ", undefined)).toThrow(/اكتب التعليمات/);
+    expect(() => readInstructions("relative")).toThrow(/اختر مشروع/);
+    expect(() => readInstructions(at("missing"))).toThrow(/اختر مشروع/);
   });
 });

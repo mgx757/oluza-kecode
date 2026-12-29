@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ENGINES, type Engine } from "@seework/shared";
+import { ENGINES, MAX_CRITERIA, type Engine } from "@seework/shared";
 import type { SeeWorkToolResult, SeeWorkToolSpec } from "./engines/types.js";
 import { redactSecrets } from "./log.js";
 import { localDate, nextSlot, readSchedules, saveSchedule } from "./schedules.js";
@@ -52,6 +52,7 @@ export const taskToolSpecs = (s: Session): SeeWorkToolSpec[] => [
             properties: {
               title: { type: "string", description: `Short title in the user's language, up to ${MAX_TASK_TITLE} characters.` },
               detail: { type: "string", description: `Optional. ${DETAIL}` },
+              done_when: { type: "array", items: { type: "string", description: "One condition." }, description: `Optional: conditions that must all hold for the task to count as done (up to ${MAX_CRITERIA}), each one short and possible to check, such as "pnpm test passes". The agent that does the task checks them. Pass what the user asked for; don't invent requirements.` },
             },
             required: ["title"],
             additionalProperties: false,
@@ -139,11 +140,11 @@ export function addTasksTool(s: Session, args: Record<string, unknown>): SeeWork
   if (typeof board === "string") return fail(board);
   const { scope, dir } = board;
   const items = Array.isArray(args.tasks) ? args.tasks : [];
-  if (!items.length) return fail("tasks must be a non-empty array of { title, detail? }.");
+  if (!items.length) return fail("tasks must be a non-empty array of { title, detail?, done_when? }.");
   if (items.length > MAX_PER_CALL) return fail(`Add up to ${MAX_PER_CALL} tasks at a time.`);
   const wanted = items.map((raw) => {
     const it = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-    return { title: text(it.title), detail: text(it.detail) };
+    return { title: text(it.title), detail: text(it.detail), ...(Array.isArray(it.done_when) ? { criteria: it.done_when.map(text) } : {}) };
   });
   if (wanted.some((t) => !t.title)) return fail("Every task needs a title.");
   // نفس العنوان مفتوح في اللوحة: غالباً إعادة محاولة من الوكيل، فما تتكرر
@@ -208,7 +209,7 @@ export function setReminderTool(s: Session, args: Record<string, unknown>, now =
   try {
     const lang = /[\u0600-\u06FF]/.test(title) ? "ar" : "en";
     // catchUp: لو التطبيق كان مقفول وقتها، يطلع أول ما ينفتح
-    const saved = saveSchedule(scope, dir, { title, detail: text(args.detail), remind: true, engine: s.engine, approvalMode: "ask", lang, time, days, ...(date ? { date } : {}), catchUp: true }, now).at(-1)!;
+    const saved = saveSchedule(scope, dir, { title, detail: text(args.detail), remind: true, engine: s.engine, approvalMode: "partial", lang, time, days, ...(date ? { date } : {}), catchUp: true }, now).at(-1)!;
     const next = nextSlot(saved, now);
     s.log.info("أضاف الوكيل تذكير من المحادثة", { data: { once: !!date } });
     s.publish({ type: "tasks-added", sessionId: s.id, id: randomUUID(), tasks: [], schedule: { id: saved.id, title: saved.title, time, days, ...(date ? { date } : {}), remind: true, engine: saved.engine, approvalMode: saved.approvalMode } });
@@ -253,7 +254,7 @@ export function scheduleTaskTool(s: Session, args: Record<string, unknown>, now 
       detail: text(args.detail),
       engine,
       ...(engine === s.engine && s.model ? { model: s.model } : {}),
-      approvalMode: s.approvalMode === "ask" ? "ask" : "partial",
+      approvalMode: "partial",
       lang: /[\u0600-\u06FF]/.test(title) ? "ar" : "en",
       time,
       days,
@@ -267,7 +268,7 @@ export function scheduleTaskTool(s: Session, args: Record<string, unknown>, now 
     return ok([
       `Scheduled "${saved.title}": ${whenText({ days, date })} at ${time} (this computer's time), with ${ENGINES.find((e) => e.id === engine)?.label ?? engine}.`,
       ...(next ? [`Next run: ${localTime(next)}. It is ${localTime(now)} now.`] : []),
-      saved.approvalMode === "ask" ? "Approvals: asks before every edit and command, so each run waits for the user." : "Approvals: partial access, like the user's own choice in this chat; risky commands still ask.",
+      "Approvals: partial access. It edits its own copy of a git project without asking; edits in the project folder itself and commands wait for the user.",
       "SeeWork must be open and the computer awake at that time. The user sees a card with this and can edit, pause or delete it on the Tasks page. Confirm briefly with the days, time and approvals.",
     ].join("\n"));
   } catch (err) {

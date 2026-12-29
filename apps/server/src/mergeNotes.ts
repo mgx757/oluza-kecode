@@ -46,7 +46,7 @@ export function writeMergeNotes(dir: string, on: unknown): boolean {
 // ------------------------------------------------------------------ الرسالة والرد
 
 /** طلبات المستخدم وردود الوكيل بالترتيب؛ لو طالت نبقي البداية والنهاية */
-function talk(events: readonly HistoryEvent[]): string {
+export function talk(events: readonly HistoryEvent[], max = MAX_TALK_CHARS): string {
   const lines: string[] = [];
   for (const e of events) {
     if ("sub" in e && e.sub) continue;
@@ -54,8 +54,8 @@ function talk(events: readonly HistoryEvent[]): string {
     else if (e.type === "assistant-text") lines.push(`Agent: ${clip(e.text.trim(), 700)}`);
   }
   const text = lines.join("\n");
-  if (text.length <= MAX_TALK_CHARS) return text;
-  const half = MAX_TALK_CHARS / 2;
+  if (text.length <= max) return text;
+  const half = max / 2;
   return `${text.slice(0, half)}\n[…]\n${text.slice(-half)}`;
 }
 

@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import WebSocket from "ws";
@@ -22,25 +22,54 @@ const MAX_MESSAGES = 20;
 export const DEVICES = {
   desktop: { width: 1280, height: 800, mobile: false },
   mobile: { width: 390, height: 844, mobile: true },
+  tablet: { width: 820, height: 1180, mobile: true },
 } as const;
 
-/** متصفح Chromium مثبّت (Chrome ثم Edge)، أو SEEWORK_BROWSER؛ null = ما فيه */
-export function findBrowser(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
-  if (env.SEEWORK_BROWSER) return existsSync(env.SEEWORK_BROWSER) ? env.SEEWORK_BROWSER : null;
-  const candidates: string[] = [];
+export type BrowserKind = "Chrome" | "Brave" | "Edge" | "Chromium";
+export interface InstalledBrowser {
+  kind: BrowserKind;
+  file: string;
+}
+
+/** متصفحات Chromium المثبّتة: Chrome ثم Brave ثم Edge؛ أو SEEWORK_BROWSER بس */
+export function installedBrowsers(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): InstalledBrowser[] {
+  if (env.SEEWORK_BROWSER) return existsSync(env.SEEWORK_BROWSER) ? [{ kind: "Chromium", file: env.SEEWORK_BROWSER }] : [];
+  const candidates: InstalledBrowser[] = [];
   if (platform === "win32") {
     const roots = [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((x): x is string => !!x);
-    for (const r of roots) candidates.push(path.join(r, "Google", "Chrome", "Application", "chrome.exe"));
-    for (const r of roots) candidates.push(path.join(r, "Microsoft", "Edge", "Application", "msedge.exe"));
+    const add = (kind: BrowserKind, ...parts: string[]) => candidates.push(...roots.map((r) => ({ kind, file: path.join(r, ...parts) })));
+    add("Chrome", "Google", "Chrome", "Application", "chrome.exe");
+    add("Brave", "BraveSoftware", "Brave-Browser", "Application", "brave.exe");
+    add("Edge", "Microsoft", "Edge", "Application", "msedge.exe");
   } else if (platform === "darwin") {
-    candidates.push("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Chromium.app/Contents/MacOS/Chromium");
+    for (const [kind, name] of [["Chrome", "Google Chrome"], ["Brave", "Brave Browser"], ["Edge", "Microsoft Edge"], ["Chromium", "Chromium"]] as const) candidates.push({ kind, file: `/Applications/${name}.app/Contents/MacOS/${name}` });
   } else {
-    for (const name of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"]) {
+    for (const [kind, name] of [["Chrome", "google-chrome"], ["Chrome", "google-chrome-stable"], ["Brave", "brave-browser"], ["Chromium", "chromium"], ["Chromium", "chromium-browser"], ["Edge", "microsoft-edge"]] as const) {
       const p = resolveCommand(name, platform);
-      if (p) candidates.push(p);
+      if (p) candidates.push({ kind, file: p });
     }
   }
-  return candidates.find((p) => existsSync(p)) ?? null;
+  return candidates.filter((b, i) => existsSync(b.file) && candidates.findIndex((x) => x.kind === b.kind && existsSync(x.file)) === i);
+}
+
+/** المتصفح اللي يشتغل في الخلفية؛ null = ما فيه */
+export const findBrowser = (env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null => installedBrowsers(env, platform)[0]?.file ?? null;
+
+/** المتصفح الافتراضي في ويندوز، لو هو واحد من المدعومين */
+function defaultKind(): Promise<BrowserKind | undefined> {
+  if (process.platform !== "win32") return Promise.resolve(undefined);
+  const reg = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "reg.exe");
+  const key = "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice";
+  return new Promise((resolve) => {
+    execFile(reg, ["query", key, "/v", "ProgId"], { windowsHide: true, timeout: 5000 }, (err, out) => resolve(err ? undefined : /ChromeHTML/i.test(out) ? "Chrome" : /BraveHTML/i.test(out) ? "Brave" : /MSEdgeHTM/i.test(out) ? "Edge" : undefined));
+  });
+}
+
+/** متصفح النافذة الحقيقية: اللي يستخدمه المستخدم لو مدعوم، وإلا أول واحد مثبّت */
+export async function windowBrowser(): Promise<InstalledBrowser | null> {
+  const all = installedBrowsers();
+  const kind = all.length > 1 ? await defaultKind() : undefined;
+  return all.find((b) => b.kind === kind) ?? all[0] ?? null;
 }
 
 /** أي موقع http/https بدون اسم وكلمة مرور في العنوان؛ يرجع سبب الرفض أو null */
@@ -176,28 +205,47 @@ export interface RunningBrowser {
   stop(): Promise<void>;
 }
 
-/** يشغّل المتصفح في الخلفية بملف تعريف مؤقت ويتصل فيه؛ يرمي بعد ما ينظّف */
-export async function startBrowser(browser: string, signal?: AbortSignal, flags: string[] = []): Promise<RunningBrowser> {
+/** مدة ينقفل فيها المتصفح لحاله (ويحفظ تسجيلات الدخول) قبل ما نقتله. القتل المفاجئ كان يفلت منه فرع أحياناً */
+const QUIT_MS = 3000;
+
+/**
+ * يشغّل المتصفح ويتصل فيه؛ يرمي بعد ما ينظّف. بدون keep: في الخلفية بملف تعريف مؤقت.
+ * keep = مجلد ملف تعريف يبقى: نافذة حقيقية قدام المستخدم، بصوتها وتسجيلات دخولها
+ */
+export async function startBrowser(browser: string, signal?: AbortSignal, flags: string[] = [], keep?: string): Promise<RunningBrowser> {
   const tmpRoot = path.join(userDataDir(), "tmp");
-  mkdirSync(tmpRoot, { recursive: true });
-  const profile = mkdtempSync(path.join(tmpRoot, "preview-"));
+  mkdirSync(keep ?? tmpRoot, { recursive: true });
+  const profile = keep ?? mkdtempSync(path.join(tmpRoot, "preview-"));
+  // منفذ تشغيل سابق
+  if (keep) rmSync(path.join(keep, "DevToolsActivePort"), { force: true });
   const child = spawn(browser, [
-    "--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", `--user-data-dir=${profile}`,
-    "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking",
-    "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars", "--disable-gpu", ...flags, "about:blank",
-  ], { stdio: "ignore", windowsHide: true, detached: process.platform !== "win32" });
+    "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", `--user-data-dir=${profile}`, "--no-first-run", "--no-default-browser-check", "--disable-sync",
+    ...(keep
+      // الوكيل يشتغل على النافذة حتى وهي ورا نافذة ثانية
+      ? ["--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding"]
+      : ["--headless=new", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars", "--disable-gpu"]),
+    ...flags, "about:blank",
+  ], { stdio: "ignore", windowsHide: !keep, detached: process.platform !== "win32" });
   trackProcess(child, browser);
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  let cdp: Cdp | null = null;
   let ws: WebSocket | null = null;
   let stopping: Promise<void> | undefined;
   const stop = () =>
     (stopping ??= (async () => {
+      if (cdp && ws?.readyState === WebSocket.OPEN && child.exitCode === null) {
+        cdp.send("Browser.close").catch(() => {});
+        let timer: NodeJS.Timeout | undefined;
+        await Promise.race([exited, new Promise((r) => (timer = setTimeout(r, QUIT_MS)))]);
+        clearTimeout(timer);
+      }
       try {
         ws?.close();
       } catch {
         /* انقفل */
       }
-      if (child.pid) await killProcessTree(child.pid).catch(() => {});
-      removeProfile(profile);
+      if (child.pid && child.exitCode === null) await killProcessTree(child.pid).catch(() => {});
+      if (!keep) removeProfile(profile);
     })());
   try {
     // المتصفح يكتب المنفذ في DevToolsActivePort
@@ -224,7 +272,7 @@ export async function startBrowser(browser: string, signal?: AbortSignal, flags:
     const live = ws;
     const closed = new Promise<void>((resolve) => live.once("close", () => resolve()));
     live.on("error", () => {});
-    return { cdp: new Cdp(live), closed, disconnect: () => live.terminate(), stop };
+    return { cdp: (cdp = new Cdp(live)), closed, disconnect: () => live.terminate(), stop };
   } catch (err) {
     await stop();
     throw err;

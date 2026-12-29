@@ -1,18 +1,19 @@
 import type { AskQuestion, PendingEdit, PendingTool, UsageTotals } from "./chat.ts";
 import type { ClaudeAuthInfo, ClaudeKeyTest, CodexAuthInfo, CustomAcpAgentInfo, Engine, EngineCommand, EngineLoginState, EnginePlan, EngineState, EngineStats, EngineStatus, LoginEngine, ModelChoice, PlanLimit, ProjectUsage, UsageWindow } from "./engines.ts";
-import type { AppConnectorState, ToolkitFile, ToolkitItem, VoiceState } from "./toolkit.ts";
+import type { AppConnectorState, InstructionFile, ToolkitFile, ToolkitItem, VoiceState } from "./toolkit.ts";
 import type { PrFailure } from "./pr.ts";
-import type { AuditEntry, FolderInfo, MemoryEntry, MemoryProposalKind, TrustEntry } from "./project.ts";
+import type { GitOverview, GitPull } from "./gitView.ts";
+import type { AuditEntry, FolderInfo, MemoryAction, MemoryEntry, MemoryProposalKind, TrustEntry } from "./project.ts";
 import type { GitStatus, UpdateInfo } from "./updates.ts";
 import type { MediaChunk } from "./media.ts";
 import type { AgentSender, ChangedFile, DirEntry, FileRef, ImportableChat, LineEndingsOnly, ReportKind, ReportLang, SessionInfo } from "./session.ts";
 import type { CodeFinding, MergeReview, PackageFinding, SecretFinding } from "./merge.ts";
 import type { AgentPlanStep, CheckRun } from "./checks.ts";
-import type { GithubIssue, ProjectTask, Reminder, TaskSchedule } from "./tasks.ts";
+import type { GithubIssue, ProjectTask, QueuedTask, Reminder, TaskSchedule } from "./tasks.ts";
 import type { DelegationMode, DelegationSource, ReviewScope } from "./delegation.ts";
 import type { AppControlAction, Preferences } from "./app.ts";
 import type { EngineSetupAction } from "./commands.ts";
-import type { BrowserConsoleEntry, BrowserElement, BrowserRequest, BrowserShot, BrowserState } from "./browser.ts";
+import type { BrowserConsoleEntry, BrowserElement, BrowserRequest, BrowserShot, BrowserState, SourceMatch } from "./browser.ts";
 import type { RemoteEvent } from "./remote.ts";
 import type { TaskKind } from "./taskKind.ts";
 
@@ -86,7 +87,7 @@ export type ServerEvent =
   /** أضاف الوكيل مهام (add_tasks) أو مهمة مجدولة (schedule_task) بطلب المستخدم في المحادثة */
   | { type: "tasks-added"; sessionId: string; id: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "date" | "remind" | "engine" | "approvalMode"> }
   /** الوكيل يقترح ملاحظة لذاكرة المشروع (أداة memory_propose): ما تنحفظ إلا بموافقة المستخدم */
-  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string }
+  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string; /** للذاكرة العامة */ general?: true; /** محادثة بدون مشروع: لذاكرة هذي المحادثة بس */ chat?: true; /** بدونه: إضافة */ action?: Exclude<MemoryAction, "add">; /** نوع المدخل وقت الاقتراح */ was?: MemoryProposalKind; /** المدخل اللي يتعدّل أو ينحذف، ونصه وقت الاقتراح */ entry?: string; before?: string }
   /** قرار المستخدم على الاقتراح (accepted = انحفظ في الذاكرة) */
   | { type: "memory-proposal-resolved"; sessionId: string; id: string; accepted: boolean }
   /** نقطة رجوع للوكيل (أداة checkpoint) أو رجوعه لها (restore_checkpoint، files = عدد الملفات)؛ tree = لقطة git بدون مرجع */
@@ -105,12 +106,20 @@ export type ServerEvent =
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
   /** رد list-import-chats (chats) أو import-chats (done = الجلسات الجديدة، failed = كم ما نفع)، للنافذة اللي طلبت */
   | { type: "import-chats"; chats?: ImportableChat[]; done?: { sessionId: string; title: string }[]; failed?: number; error?: string }
+  /** تبويب Git، للنافذة اللي طلبت. fetchError = البيانات صحيحة بس الجلب من GitHub فشل */
+  | { type: "git-overview"; sessionId: string; skip: number; overview?: GitOverview; fetchError?: string; error?: string }
+  | { type: "git-files"; sessionId: string; commit?: string; files?: ChangedFile[]; error?: string }
+  | { type: "git-pulls"; sessionId: string; all: boolean; pulls?: GitPull[]; error?: string }
   /** رد list-issues (issues) أو add-issues (added = كم مهمة انضافت)، للنافذة اللي طلبت */
   | { type: "issues"; sessionId: string; repo?: string; issues?: GithubIssue[]; added?: number; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
+  /** كل المهام اللي تنتظر دورها (عند الاتصال، ومع كل تغيير) */
+  | { type: "task-queue"; waiting: QueuedTask[] }
   /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
   | { type: "judge"; scope: string; taskId: string; running: boolean; error?: string }
+  /** الوكيل بدأ يكتب ملخص المحادثة أو خلص؛ الملخص يوصل مع memory */
+  | { type: "summary-run"; sessionId: string; running: boolean; error?: string }
   | { type: "pr-comment-result"; sessionId: string; id: string; ok: boolean; url?: string; error?: string }
   | { type: "pr-failures"; sessionId: string; failures: PrFailure[] }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[]; error?: string }
@@ -229,6 +238,8 @@ export type ServerEvent =
   | { type: "toolkit-file"; file: string; content?: ToolkitFile; error?: string }
   /** رد save-toolkit؛ file = وين انحفظ */
   | { type: "toolkit-saved"; file?: string; error?: string }
+  /** ملفات تعليمات المشروع؛ saved = انحفظ هذا الحين */
+  | { type: "instructions"; dir: string; files?: InstructionFile[]; saved?: InstructionFile["name"]; error?: string }
   | { type: "apps"; apps: AppConnectorState[] }
   | { type: "voice-state"; voice: VoiceState }
   | { type: "voice-text"; id: string; text?: string; error?: string }
@@ -237,7 +248,7 @@ export type ServerEvent =
   /** جزء من صورة أو فيديو (رد read-media)، للاتصال اللي طلبه بس */
   | { type: "media-chunk"; sessionId: string; path: string; chunk: MediaChunk }
   /**
-   * ذاكرة مشروع الجلسة (ردّاً على get-memory، وتُبث لكل النوافذ بعد أي تغيير). scope = مفتاح المشروع
+   * ذاكرة مشروع الجلسة (ردّاً على get-memory، وتُبث لكل النوافذ بعد أي تغيير). scope = مفتاح المشروع، أو GENERAL_MEMORY
    * (الجلسات على نفس المشروع تشترك فيه)، dir = المجلد الأصلي أو null للمحادثات السريعة
    */
   | { type: "memory"; sessionId: string; scope: string; dir: string | null; entries: MemoryEntry[]; error?: string }
@@ -261,6 +272,8 @@ export type ServerEvent =
   | { type: "browser-compare"; sessionId: string; before: BrowserShot; after: BrowserShot | null }
   /** العنصر تحت الماوس في وضع التحديد؛ null = ما فيه عنصر */
   | { type: "browser-element"; sessionId: string; element: BrowserElement | null; picked: boolean }
+  /** ملف العنصر المختار: matches فاضية = ما لقيناه. saved = انحفظ، وhash بصمته الجديدة */
+  | { type: "browser-source"; sessionId: string; req?: number; matches?: SourceMatch[]; open?: SourceMatch & { text: string; hash: string }; saved?: { file: string; hash: string }; error?: string }
   /** رسائل الصفحة وطلباتها: الجديد والمتغيّر (بنفس المعرّف)؛ reset = امسح اللي قبل */
   | { type: "browser-log"; sessionId: string; reset?: boolean; console: BrowserConsoleEntry[]; requests: BrowserRequest[] }
   /** صورة الصفحة (JPEG بـ base64)؛ للنوافذ المحلية بس، وما تنحفظ */

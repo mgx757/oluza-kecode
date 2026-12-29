@@ -1,4 +1,4 @@
-import { MAX_VOICE_SECONDS, type ClientCommand, type ServerEvent, type VoiceState } from "@seework/shared";
+import { MAX_VOICE_SECONDS, type ClientCommand, type ServerEvent, type VoiceModel, type VoiceState } from "@seework/shared";
 
 /**
  * المايك: يسجّل في النافذة، ويرسل الصوت لخادم SeeWork على نفس الجهاز يحوّله لنص (voice.ts). ما يطلع لأي خدمة.
@@ -101,7 +101,16 @@ class VoiceRecorder {
     return true;
   }
 
-  install = () => void this.send?.({ type: "voice-install" });
+  /** ينزّل النموذج لو ناقص ويستخدمه */
+  install = (model: VoiceModel) => void this.send?.({ type: "voice-install", model });
+  remove = (model: VoiceModel) => void this.send?.({ type: "voice-remove", model });
+  /** يوقف كتابة الكلام: التسجيل ينرمي */
+  cancelWriting = () => {
+    if (this.phase !== "writing") return;
+    this.cancelled = true;
+    this.send?.({ type: "voice-transcribe-cancel" });
+    this.pending?.done({ error: "" });
+  };
   cancelInstall = () => void this.send?.({ type: "voice-install-cancel" });
 
   async start(owner: string, onText: (text: string) => void, onProblem: (p: VoiceProblem) => void): Promise<void> {
@@ -130,9 +139,9 @@ class VoiceRecorder {
       this.media = null;
       release();
       if (this.cancelled) return idle();
-      this.change({ phase: "writing" });
+      this.change({ phase: "writing", startedAt: Date.now() });
       void this.write(new Blob(parts, { type: media.mimeType }))
-        .then((r) => (typeof r === "string" ? onText(r) : onProblem(r)), () => onProblem("failed"))
+        .then((r) => (this.cancelled ? undefined : typeof r === "string" ? onText(r) : onProblem(r)), () => (this.cancelled ? undefined : onProblem("failed")))
         .finally(idle);
     };
     media.start(1000);
@@ -143,7 +152,8 @@ class VoiceRecorder {
   private async write(blob: Blob): Promise<string | VoiceProblem> {
     const samples = await samplesOf(blob);
     if (samples.length < RATE / 4 || peak(samples) < SILENCE) return "silent";
-    if (!this.send) return "failed";
+    // ألغى وإحنا نجهّز الصوت
+    if (!this.send || this.cancelled) return "failed";
     const id = crypto.randomUUID();
     const answer = new Promise<{ text?: string; error?: string }>((done) => (this.pending = { id, done }));
     this.send({ type: "voice-transcribe", id, wav: base64(wavOf(samples)) });

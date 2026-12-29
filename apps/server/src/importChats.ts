@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { emptyUsage, MAX_IMPORT_CHATS, type ClientCommand } from "@seework/shared";
-import { readImportable } from "./chatImport.js";
+import { IMPORT_ENGINES, readImportable } from "./chatImport.js";
 import { locateRepo } from "./snapshot.js";
 import { scope } from "./log.js";
 import { scratchDir } from "./datadir.js";
@@ -16,7 +16,7 @@ type Ctx = Pick<ServerCtx, "sessions" | "store" | "restore" | "broadcast">;
 export const knownChats = (ctx: Pick<Ctx, "sessions">): Set<string> =>
   new Set([...ctx.sessions.values()].flatMap((s) => [s.importedFrom, s.engineSessionId, ...Object.values(s.otherEngines).map((o) => o?.engineSessionId)].filter((x): x is string => !!x)));
 
-/** يحفظ المحادثات كجلسات عادية على مجلداتها (أو سريعة لو مجلدها مو موجود)، بوضع «يدوي». الأصل ما ينكتب فيه */
+/** يحفظ المحادثات كجلسات عادية على مجلداتها (أو سريعة لو مجلدها مو موجود)، بوضع «جزئي». الأصل ما ينكتب فيه */
 export async function importChats(ctx: Ctx, cmd: Extract<ClientCommand, { type: "import-chats" }>): Promise<{ done: { sessionId: string; title: string }[]; failed: number; error?: string }> {
   const list: unknown = cmd.chats;
   if (!Array.isArray(list) || !list.length || list.length > MAX_IMPORT_CHATS) throw new Error(`اختر من محادثة إلى ${MAX_IMPORT_CHATS}.`);
@@ -25,7 +25,7 @@ export async function importChats(ctx: Ctx, cmd: Extract<ClientCommand, { type: 
   let error: string | undefined;
   for (const c of cmd.chats) {
     try {
-      if (c?.engine !== "claude-code" && c?.engine !== "codex") throw new Error("نستورد من Claude وCodex بس.");
+      if (!IMPORT_ENGINES.includes(c?.engine)) throw new Error("نستورد من Claude وCodex وOpenCode بس.");
       if (knownChats(ctx).has(c.id)) throw new Error("المحادثة موجودة في SeeWork من قبل.");
       const chat = await readImportable(c.engine, c.id);
       const id = randomUUID();
@@ -34,12 +34,14 @@ export async function importChats(ctx: Ctx, cmd: Extract<ClientCommand, { type: 
       let meta: SessionMeta;
       if (existsSync(chat.cwd)) {
         const git = !!(await locateRepo(chat.cwd).catch(() => null));
-        meta = { ...base, cwd: chat.cwd, engineSessionId: c.id, workspace: { mode: "direct", originalDir: chat.cwd, git } };
+        // OpenCode يكمّل على محادثته الأصلية نفسها لو عطيناه معرّفها: نبدأ جديدة وسياق القديمة يوصل مع أول رسالة
+        const resume = c.engine === "opencode" ? { handoffPending: { from: c.engine, to: c.engine, until: events.length, required: true as const } } : { engineSessionId: c.id };
+        meta = { ...base, cwd: chat.cwd, ...resume, workspace: { mode: "direct", originalDir: chat.cwd, git } };
       } else {
         // مجلدها انتقل أو انحذف: محادثة سريعة، والمحرّك ياخذ سياقها مع أول رسالة (مثل نقل محادثة لمشروع ثاني)
         const dir = path.join(scratchDir(), id.slice(0, 8));
         mkdirSync(dir, { recursive: true });
-        meta = { ...base, cwd: dir, workspace: { mode: "direct", originalDir: dir, git: false, scratch: true }, handoffPending: { from: c.engine, to: c.engine, until: events.length }, movedAt: events.length };
+        meta = { ...base, cwd: dir, workspace: { mode: "direct", originalDir: dir, git: false, scratch: true }, handoffPending: { from: c.engine, to: c.engine, until: events.length, required: true as const }, movedAt: events.length };
       }
       const w = ctx.store.writer(id);
       for (const e of events) w.append(e.event, e.ts);

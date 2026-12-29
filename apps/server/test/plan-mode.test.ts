@@ -7,7 +7,7 @@ import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
-function setup(approvalMode: ApprovalMode = "ask") {
+function setup(approvalMode: ApprovalMode = "partial") {
   const cwd = mkdtempSync(path.join(os.tmpdir(), "seework-plan-"));
   const store = new SessionStore(path.join(cwd, "store"));
   const adapter = new FakeAdapter();
@@ -17,7 +17,7 @@ function setup(approvalMode: ApprovalMode = "ask") {
 }
 
 describe("Plan Mode", () => {
-  it.each(["ask", "partial", "full"] as const)("denies writes, commands, MCP and unknown tools before %s approvals", async (mode) => {
+  it.each(["partial", "full"] as const)("denies writes, commands, MCP and unknown tools before %s approvals", async (mode) => {
     const { adapter, events, session } = setup(mode);
     const signal = new AbortController().signal;
     for (const tool of ["Write", "Edit", "Bash", "PowerShell", "Shell", "Agent", "Skill", "ExitPlanMode", "mcp__docs__read", "future"]) {
@@ -52,7 +52,7 @@ describe("Plan Mode", () => {
     await expect(restored.executePlan(revised.id)).rejects.toThrow();
     await execute;
     expect(engine.sent).toEqual(["نفّذ الخطة التالية:\n\nrevised"]);
-    expect(restored.info()).toMatchObject({ planMode: false, approvalMode: "ask" });
+    expect(restored.info()).toMatchObject({ planMode: false, approvalMode: "partial" });
     expect(store.listMeta()[0].pendingPlan).toBeUndefined();
     const decision = engine.host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "echo ok" }, signal: new AbortController().signal });
     expect(restored.info().status).toBe("awaiting-approval");

@@ -28,6 +28,8 @@ const paths = {
   compare: "M12 3v18M4 6h5v12H4zM15 6h5v12h-5z",
   pick: "M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M4 15v4a1 1 0 0 0 1 1h4M11 11l9 3.5-4 1.5-1.5 4z",
   globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18z", phone: "M7 2h10v20H7zM11 18.5h2",
+  tablet: "M4 2.5h16v19H4zM10.5 18.5h3", desktop: "M2.5 4h19v12.5h-19zM12 16.5V20m-4 0h8", fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  popOut: "M10 5H4v15h15v-6M14 4h6v6M20 4l-9 9",
   turnBack: "M19 12H5m6-6-6 6 6 6", turnForward: "M5 12h14m-6-6 6 6-6 6",
   search: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5", slash: "M5 19 19 5M7 5h.01M17 19h.01",
   compress: "M12 3v6m-3-3 3 3 3-3M4 12h16M12 21v-6m-3 3 3-3 3 3",
@@ -44,7 +46,7 @@ const paths = {
   copy: "M8 8h12v13H8zM4 16H3V3h13v2", retry: "M20 7v5h-5M4 17v-5h5m10-2a7 7 0 0 0-12-3L4 12m0 0a7 7 0 0 0 12 3l2-3",
   warn: "M12 3 2 21h20L12 3zm0 6v5m0 3h.01", pin: "m8 4 8 0-1 6 3 3H6l3-3-1-6zm4 9v8", unpin: "m8 4 8 0-1 6 3 3H6l3-3-1-6zm4 9v8M4 4l16 16",
   rename: "M4 20h4l12-12-4-4L4 16zM13 7l4 4M4 4h6M4 8h3", gauge: "M4 18a9 9 0 1 1 16 0M12 13l5-5m-5 5-2 4M7 18h10",
-  clone: "M5 8H3v13h13v-2M8 3h13v13H8zM12 9v5m-2.5-2.5h5", modeAsk: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-2 6a2 2 0 1 1 3 1.7c-.7.4-1 1-1 1.8m0 3h.01",
+  clone: "M5 8H3v13h13v-2M8 3h13v13H8zM12 9v5m-2.5-2.5h5",
   pullRequest: "M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 0v12m12-4a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 0V9a3 3 0 0 0-3-3h-4m2-2-2 2 2 2",
   tasks: "M10 6h10M10 12h10M10 18h10M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5L7.5 11M3.5 18l1.5 1.5L7.5 17",
   modePartial: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-4 9 3 3 6-7", modeFull: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-4 9 3 3 6-7m-2-5v4m-2-2h4",
@@ -91,6 +93,10 @@ export const IconGlobe = icon("globe");
 export const IconCompare = icon("compare");
 export const IconPick = icon("pick");
 export const IconPhone = icon("phone");
+export const IconTablet = icon("tablet");
+export const IconDesktop = icon("desktop");
+export const IconFit = icon("fit");
+export const IconPopOut = icon("popOut");
 /** سهما المتصفح: شريط العنوان ltr دايماً، فما ينقلبون */
 export const IconTurnBack = icon("turnBack");
 export const IconTurnForward = icon("turnForward");
@@ -186,8 +192,7 @@ export function SeeWorkIcon({ size = 56, label = "SeeWork", className }: { size?
   );
 }
 
-/** وضع الموافقات: سؤال (يسأل دائماً)، تحقق (جزئي)، مهام (وصول كامل) */
-export const IconModeAsk = icon("modeAsk");
+/** وضع الموافقات: تحقق (جزئي)، مهام (وصول كامل) */
 export const IconModePartial = icon("modePartial");
 export const IconModeFull = icon("modeFull");
 

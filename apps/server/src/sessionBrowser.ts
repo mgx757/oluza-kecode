@@ -1,16 +1,21 @@
-import type { BrowserAct, BrowserShot, BrowserState, ServerEvent } from "@seework/shared";
-import { findBrowser, previewUrlProblem, startBrowser, webUrlProblem, type RunningBrowser } from "./agentPreview.js";
+import path from "node:path";
+import { DEFAULT_SEARCH, SEARCH_ENGINES, type BrowserAct, type BrowserElement, type BrowserShot, type BrowserState, type SearchEngine, type ServerEvent } from "@seework/shared";
+import { findBrowser, previewUrlProblem, startBrowser, webUrlProblem, windowBrowser, type InstalledBrowser, type RunningBrowser } from "./agentPreview.js";
 import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 import { PageLog } from "./browserLog.js";
 import { cleanElement, inspectScript } from "./browserPick.js";
+import { userDataDir } from "./datadir.js";
 import { redactSecrets, scope } from "./log.js";
 
 /**
  * المتصفح المدمج: Chrome أو Edge المثبّت يشتغل في الخلفية بملف تعريف مؤقت، ونبث صورة الصفحة للواجهة
  * ونمرر لها الضغط والكتابة (بروتوكول DevTools). الصفحة ما تدخل نافذة SeeWork أبداً، فما توصل لرمز الاتصال.
  *
- * متصفح واحد لكل محادثة. الصفحة الرئيسية عناوين محلية بس (خادم التطوير)؛ أي انتقال لموقع خارجي يوقف
- * وينعرض رابطه، ويقدر المستخدم يفتحه في متصفحه. الصورة تنبث والواجهة تعرضها بس (view).
+ * متصفح واحد لكل محادثة. المستخدم يفتح أي موقع، والوكيل ما يطلع من المحلي إلا لموقع انوافق عليه.
+ * الصورة تنبث والواجهة تعرضها بس (view).
+ *
+ * «في نافذة»: بدل الصورة، صفحة المحادثة تبويب في نافذة Chrome أو Brave أو Edge حقيقية، بملف تعريف خاص بـ SeeWork يبقى
+ * (تسجيلات الدخول)، بعيد عن متصفح المستخدم. نافذة وحدة لكل المحادثات، والوكيل يستخدمها بنفس الموافقات.
  */
 
 const log = scope("server");
@@ -55,6 +60,10 @@ interface Entry {
   hold?: boolean;
   idle?: NodeJS.Timeout;
   gone?: boolean;
+  /** يوقف الاستماع: اتصال النافذة مشترك ويبقى بعد التبويب */
+  off?: () => void;
+  /** آخر عنصر اختاره المستخدم، ورابط صفحته */
+  picked?: { element: BrowserElement; url: string };
 }
 
 export interface BrowserOpen {
@@ -63,6 +72,9 @@ export interface BrowserOpen {
   height: number;
   scale: number;
   mobile: boolean;
+  search?: SearchEngine;
+  /** بدونها: مثل ما هي مفتوحة الحين */
+  window?: boolean;
 }
 
 /** أداة الوكيل كلها، ومع خطوات */
@@ -103,14 +115,32 @@ export function normalizeAddress(raw: string): string {
   return /^(?!\d+(?:\.\d+){3}(?:[:/]|$))[^/:\s]+\.[a-z]{2,}(?:[:/?#]|$)/i.test(t) && previewUrlProblem(`http://${t}`) ? `https://${t}` : `http://${t}`;
 }
 
+const NO_BROWSER = "ما لقينا Chrome أو Brave أو Edge على هذا الجهاز.";
+
+/** امتدادات ملفات تشبه أسماء المواقع: «node.js» و«index.html» بحث، مو موقع */
+const FILE_NAME = /^[^/:?#]+\.(?:[cm]?[jt]sx?|json|html?|css|scss|xml|ya?ml|toml|vue|svelte|php|exe|dll|txt|csv|env|lock|log)$/i;
+
+/** اللي كتبه المستخدم عنوان؟ غيره ينبحث عنه. كلمة وحدة بدون منفذ («react») بحث، مثل المتصفحات */
+export function looksLikeAddress(raw: string): boolean {
+  const t = raw.trim();
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(t) || /^\d{2,5}(\/|$)/.test(t)) return true;
+  if (/\s/.test(t) || FILE_NAME.test(t)) return false;
+  return /^(?:localhost|\[[0-9a-f:]+\]|\d{1,3}(?:\.\d{1,3}){3}|(?:[^\s/:?#@.]+\.)+[a-z][a-z0-9-]*[a-z])(?::\d{1,5})?(?:[/?#]|$)/i.test(t) || /^[a-z][a-z0-9-]*:\d{2,5}(?:[/?#]|$)/i.test(t);
+}
+
+export const searchUrl = (text: string, engine: SearchEngine = DEFAULT_SEARCH) => SEARCH_ENGINES[engine].url + encodeURIComponent(text.trim());
+
 export class BrowserManager {
+  /** النافذة الحقيقية المشتركة، وتبويباتها المستخدمة */
+  private shared: Promise<RunningBrowser & { kind: string }> | null = null;
+  private readonly tabs = new Set<string>();
   private readonly entries = new Map<string, Entry>();
   /** محادثات متصفحها قاعد يشتغل */
   private readonly starting = new Set<string>();
   /** الموقع الخارجي اللي وافق عليه المستخدم لنداء الوكيل الحالي */
   private readonly agentSite = new Map<string, string>();
 
-  constructor(private readonly opts: { emit: (e: ServerEvent) => void; browser?: () => string | null; idleMs?: number }) {}
+  constructor(private readonly opts: { emit: (e: ServerEvent) => void; browser?: () => string | null; windowBrowser?: () => Promise<InstalledBrowser | null>; windowFlags?: string[]; idleMs?: number }) {}
 
   private publish(e: Entry) {
     // قبل ما يجهز حالته ناقصة
@@ -124,6 +154,59 @@ export class BrowserManager {
   /** عنوان الصفحة المفتوحة؛ null = المتصفح مقفول */
   address(sessionId: string): string | null {
     return this.entries.get(sessionId)?.state.url ?? null;
+  }
+
+  /** العنصر اللي اختاره المستخدم، لو الصفحة هي نفسها */
+  picked(sessionId: string): { element: BrowserElement; url: string } | null {
+    const e = this.entries.get(sessionId);
+    return e?.picked && e.picked.url === e.state.url ? e.picked : null;
+  }
+
+  private window(): Promise<RunningBrowser & { kind: string }> {
+    return (this.shared ??= (async () => {
+      const found = await (this.opts.windowBrowser ?? windowBrowser)();
+      if (!found) throw new Error(NO_BROWSER);
+      // ملف تعريف لكل متصفح: ملف Chrome ما ينفتح صح في Brave
+      const run = await startBrowser(found.file, undefined, this.opts.windowFlags ?? [], path.join(userDataDir(), "browser-profile", found.kind.toLowerCase()));
+      const forget = () => {
+        this.shared = null;
+        this.tabs.clear();
+        for (const e of [...this.entries.values()]) if (e.state.window) this.drop(e);
+        void run.stop();
+      };
+      run.closed.then(forget, forget);
+      log.info("انفتحت نافذة المتصفح", { data: { browser: found.kind } });
+      return { ...run, kind: found.kind };
+    })().catch((err) => {
+      this.shared = null;
+      log.warn("ما انفتحت نافذة المتصفح", { err });
+      throw (err as Error).message === NO_BROWSER ? err : new Error("ما انفتحت نافذة المتصفح. جرّب مرة ثانية.");
+    }));
+  }
+
+  /** تبويب في النافذة المشتركة: إيقافه يقفل التبويب بس */
+  private async tab(): Promise<{ run: RunningBrowser; targetId: string; kind: string }> {
+    const win = await this.window();
+    const { targetInfos } = (await win.cdp.send("Target.getTargets")) as { targetInfos: { targetId: string; type: string; url: string }[] };
+    // النافذة تبدأ بتبويب فاضي: نستخدمه بدل ما يبقى
+    let targetId = targetInfos.find((t) => t.type === "page" && t.url === "about:blank" && !this.tabs.has(t.targetId))?.targetId;
+    if (targetId) this.tabs.add(targetId);
+    else {
+      targetId = ((await win.cdp.send("Target.createTarget", { url: "about:blank" })) as { targetId: string }).targetId;
+      this.tabs.add(targetId);
+    }
+    const id = targetId;
+    const stop = async () => {
+      if (this.tabs.delete(id)) await win.cdp.send("Target.closeTarget", { targetId: id }).catch(() => {});
+    };
+    return { run: { cdp: win.cdp, closed: win.closed, disconnect: () => {}, stop }, targetId: id, kind: win.kind };
+  }
+
+  /** نافذة مصغّرة ما تنرسم، ومقاسها يغيّره المستخدم */
+  private async showWindow(e: Entry) {
+    const { windowId, bounds } = (await this.send(e, "Browser.getWindowForTarget").catch(() => e.run.cdp.send("Browser.getWindowForTarget", { targetId: e.target }))) as { windowId: number; bounds: { windowState?: string } };
+    if (bounds.windowState === "minimized") await e.run.cdp.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "normal" } });
+    await this.send(e, "Page.bringToFront");
   }
 
   /** الوكيل يستخدم نفس الصفحة اللي قدام المستخدم. الموافقة على الخطوات قبل ما نوصل هنا؛ يرمي برسالة إنجليزية */
@@ -177,7 +260,7 @@ export class BrowserManager {
   /** بداية دور الوكيل: نصوّر الصفحة المفتوحة عشان نقارنها بعد ما يعدّل. صورة ثبّتها المستخدم تبقى */
   turnStart(sessionId: string) {
     const e = this.entries.get(sessionId);
-    if (!e || e.before?.by === "user" || e.state.error || e.state.dialog || e.state.loading) return;
+    if (!e || e.state.window || e.before?.by === "user" || e.state.error || e.state.dialog || e.state.loading) return;
     this.shoot(e, "turn").then((shot) => {
       if (e.before?.by !== "user") e.before = shot;
     }, () => {});
@@ -214,6 +297,7 @@ export class BrowserManager {
   }
 
   private async compare(e: Entry, how: "before" | "compare", reload = false) {
+    if (e.state.window) return;
     if (e.agent) throw new Error("الوكيل يستخدم الصفحة الحين. انتظره يخلص ثم قارن.");
     // رسالة الصفحة توقفها، فالتصوير يعلّق
     const waiting = () => {
@@ -258,12 +342,18 @@ export class BrowserManager {
       const end = Date.now() + Math.min(20_000, Math.max(0, left() - 5000));
       while (Date.now() < end && !aborted() && !e.state.error && (e.state.loading || (await evaluate<string>("document.readyState").catch(() => "")) !== "complete")) await sleep(100);
     };
+    if (e.state.window) await this.showWindow(e);
     await loaded();
+    if (e.state.window) {
+      const v = await evaluate<{ width: number; height: number; scale: number }>("({ width: innerWidth, height: innerHeight, scale: devicePixelRatio })");
+      Object.assign(e.state, { width: v.width, height: v.height });
+      e.scale = v.scale;
+    }
     if (e.state.error) throw new Error(`Could not open ${e.state.url}: ${e.state.error}. Is the server running?`);
     if (o.url) await sleep(400);
     delete e.state.blocked;
     let before: AgentPage["before"];
-    if (o.saveBefore) {
+    if (o.saveBefore && !e.state.window) {
       before = e.before?.by === "user" ? "kept" : "saved";
       if (before === "saved") e.before = await this.shoot(e, "agent");
     }
@@ -291,24 +381,30 @@ export class BrowserManager {
   }
 
   async open(sessionId: string, o: BrowserOpen, byAgent = false): Promise<void> {
-    const url = normalizeAddress(o.url);
+    const url = byAgent || looksLikeAddress(o.url) ? normalizeAddress(o.url) : searchUrl(o.url, o.search);
     if (webUrlProblem(url)) throw new Error("العنوان غير صحيح. اكتب موقع مثل google.com أو عنوان محلي مثل localhost:3000.");
     const known = this.entries.get(sessionId);
-    if (known) {
-      await this.resize(known, o);
+    const inWindow = o.window ?? !!known?.state.window;
+    if (known && inWindow !== !!known.state.window) {
+      if (known.agent) throw new Error("الوكيل يستخدم الصفحة الحين. انتظره يخلص.");
+      await this.close(sessionId);
+    } else if (known) {
+      if (known.state.window) await this.showWindow(known);
+      else await this.resize(known, o);
       return this.navigate(known, url);
     }
     if (this.starting.has(sessionId)) throw new Error("المتصفح قاعد يفتح، انتظر لحظة.");
-    if (this.entries.size + this.starting.size >= MAX_BROWSERS) throw new Error(`وصلت للحد الأقصى: ${MAX_BROWSERS} متصفحات مفتوحة. اقفل واحد في محادثة ثانية.`);
-    const file = this.opts.browser ? this.opts.browser() : findBrowser();
-    if (!file) throw new Error("ما لقينا Chrome أو Edge على هذا الجهاز.");
+    if (!inWindow && [...this.entries.values()].filter((e) => !e.state.window).length + this.starting.size >= MAX_BROWSERS) throw new Error(`وصلت للحد الأقصى: ${MAX_BROWSERS} متصفحات مفتوحة. اقفل واحد في محادثة ثانية.`);
+    const file = inWindow ? "" : this.opts.browser ? this.opts.browser() : findBrowser();
+    if (file === null) throw new Error(NO_BROWSER);
     this.starting.add(sessionId);
     let run: RunningBrowser | undefined;
     try {
       // بث الصورة ياخذ كثافته من المتصفح نفسه، مو من محاكاة الشاشة
-      run = await startBrowser(file, undefined, [`--force-device-scale-factor=${density(o.scale)}`]);
+      const tab = inWindow ? await this.tab() : null;
+      run = tab?.run ?? (await startBrowser(file, undefined, [`--force-device-scale-factor=${density(o.scale)}`]));
       const { cdp } = run;
-      const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
+      const { targetId } = tab ?? ((await cdp.send("Target.createTarget", { url: "about:blank" })) as { targetId: string });
       const { sessionId: page } = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
       const pageLog = new PageLog({
         frame: targetId,
@@ -323,28 +419,30 @@ export class BrowserManager {
       });
       const e: Entry = {
         log: pageLog, sessionId, run, page, target: targetId, viewing: !byAgent, scale: 1, casting: false, castQueue: Promise.resolve(), shots: Promise.resolve(), lastFrame: 0,
-        state: { url, title: "", loading: true, canBack: false, canForward: false, width: 0, height: 0, mobile: false },
+        state: { url, title: "", loading: true, canBack: false, canForward: false, width: 0, height: 0, mobile: false, ...(tab ? { window: tab.kind } : {}) },
       };
-      cdp.on((method, p, sid) => {
+      e.off = cdp.on((method, p, sid) => {
         if (sid === page) {
           e.log.handle(method, p);
           this.onEvent(e, method, p);
         }
         else if (!sid) this.onTarget(e, method, p);
       });
-      run.closed.then(() => this.drop(e), () => this.drop(e));
-      await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
+      // تبويبات النافذة تنقفل معها (window)؛ ربط كل تبويب بها يخليه في الذاكرة لين تنقفل
+      if (!tab) run.closed.then(() => this.drop(e), () => this.drop(e));
+      if (!tab) await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
       await cdp.send("Target.setDiscoverTargets", { discover: true });
       await Promise.all([this.send(e, "Page.enable"), this.send(e, "Runtime.enable"), this.send(e, "Log.enable"), this.send(e, "Network.enable")]);
       await this.send(e, "Runtime.addBinding", { name: TITLE_BINDING, executionContextName: WORLD });
       await this.send(e, "Page.addScriptToEvaluateOnNewDocument", { source: WATCH_TITLE, worldName: WORLD });
       await Promise.all([this.send(e, "Fetch.enable", { patterns: [{ resourceType: "Document", requestStage: "Request" }] })]);
-      await this.resize(e, o);
+      if (!tab) await this.resize(e, o);
       // انقفلت المحادثة أو التطبيق وهو يشتغل
       if (!this.starting.has(sessionId)) return void (await run.stop());
       this.entries.set(sessionId, e);
       if (byAgent) this.startAgent(e);
       else this.publish(e);
+      if (tab) await this.showWindow(e);
       await this.cast(e);
       log.info("فُتح المتصفح المدمج", { data: { sessionId } });
       await this.navigate(e, url);
@@ -386,6 +484,7 @@ export class BrowserManager {
   }
 
   private cast(e: Entry, restart = false): Promise<void> {
+    if (e.state.window) return Promise.resolve();
     const run = e.castQueue.then(() => this.castNow(e, restart));
     e.castQueue = run.catch(() => {});
     return run;
@@ -415,20 +514,26 @@ export class BrowserManager {
     this.publish(e);
   }
 
-  /** ما أحد يستخدمه: ينقفل بعد مدة */
+  /** ما أحد يستخدمه: ينقفل بعد مدة. النافذة يقفلها المستخدم */
   private rest(e: Entry) {
     clearTimeout(e.idle);
+    if (e.state.window) return;
     e.idle = setTimeout(() => void this.close(e.sessionId), this.opts.idleMs ?? IDLE_MS).unref();
   }
 
   async act(sessionId: string, act: BrowserAct) {
     const e = this.entries.get(sessionId);
     if (!e) throw new Error("المتصفح مقفول.");
+    // النافذة يستخدمها المستخدم مباشرة
+    if (e.state.window && !["reload", "back", "forward", "show", "dialog"].includes(act.kind)) return;
     switch (act.kind) {
       case "reload":
         // صفحة ما فتحت أصلاً: نرجع نطلب عنوانها
         if (e.state.error || e.state.blocked) return this.navigate(e, e.state.url);
         return void (await this.send(e, "Page.reload", { ignoreCache: true }));
+      case "show":
+        if (e.state.window) await this.showWindow(e);
+        return;
       case "back":
       case "forward": {
         const h = (await this.send(e, "Page.getNavigationHistory")) as { currentIndex: number; entries: { id: number }[] };
@@ -438,8 +543,10 @@ export class BrowserManager {
       }
       case "inspect": {
         // رسالة الصفحة توقفها، وصفحة معلّقة ما ترد: نرجع بدون عنصر بدل ما ننتظر
-        const r = e.state.dialog ? null : await this.send(e, "Runtime.evaluate", { expression: inspectScript(act.x, act.y), returnByValue: true, timeout: 1000 }).catch(() => null);
-        return void this.opts.emit({ type: "browser-element", sessionId, element: cleanElement((r?.result as { value?: unknown } | undefined)?.value), picked: act.pick });
+        const r = e.state.dialog ? null : await this.send(e, "Runtime.evaluate", { expression: inspectScript(act.x, act.y, act.pick), returnByValue: true, timeout: 1000 }).catch(() => null);
+        const element = cleanElement((r?.result as { value?: unknown } | undefined)?.value);
+        if (act.pick) e.picked = element ? { element, url: e.state.url } : undefined;
+        return void this.opts.emit({ type: "browser-element", sessionId, element, picked: act.pick });
       }
       case "compare":
         return this.compare(e, "compare", act.reload);
@@ -471,11 +578,12 @@ export class BrowserManager {
     }
   }
 
-  /** النوافذ الجديدة تنقفل: صفحة وحدة لكل محادثة */
+  /** النوافذ الجديدة تنقفل: صفحة وحدة لكل محادثة. في النافذة الحقيقية تبويبات المستخدم له، ونقفل اللي فتحه الوكيل بس */
   private onTarget(e: Entry, method: string, p: Record<string, unknown>) {
+    if (method === "Target.targetDestroyed" && e.state.window && p.targetId === e.target) return this.drop(e);
     if (method !== "Target.targetCreated") return;
-    const t = p.targetInfo as { targetId: string; type: string };
-    if (t.type === "page" && t.targetId !== e.target) e.run.cdp.send("Target.closeTarget", { targetId: t.targetId }).catch(() => {});
+    const t = p.targetInfo as { targetId: string; type: string; openerId?: string };
+    if (t.type === "page" && t.targetId !== e.target && (!e.state.window || (e.agent && t.openerId === e.target))) e.run.cdp.send("Target.closeTarget", { targetId: t.targetId }).catch(() => {});
   }
 
   private onEvent(e: Entry, method: string, p: Record<string, unknown>) {
@@ -498,6 +606,7 @@ export class BrowserManager {
       quiet(this.send(e, "Fetch.failRequest", { requestId: p.requestId, errorReason: "Aborted" }));
       this.block(e, url);
     } else if (method === "Page.windowOpen") {
+      if (e.state.window && !e.agent) return;
       // رابط يفتح نافذة جديدة: نفتحه في نفس الصفحة، والنافذة الجديدة يقفلها onTarget
       const url = String(p.url ?? "");
       if (this.outside(e, url)) this.block(e, url);
@@ -556,6 +665,7 @@ export class BrowserManager {
   private drop(e: Entry) {
     if (e.gone) return;
     clearTimeout(e.idle);
+    e.off?.();
     e.log.stop();
     if (this.entries.get(e.sessionId) === e) this.entries.delete(e.sessionId);
     e.gone = true;
@@ -573,6 +683,9 @@ export class BrowserManager {
 
   async closeAll() {
     this.starting.clear();
+    const win = await this.shared?.catch(() => null);
+    // النافذة تنقفل كلها مرة وحدة، وتحفظ تسجيلات الدخول
+    if (win) await win.stop();
     await Promise.all([...this.entries.keys()].map((id) => this.close(id)));
   }
 }

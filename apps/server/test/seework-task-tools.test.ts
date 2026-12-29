@@ -35,7 +35,7 @@ afterEach(async () => {
 function open(o: { mode?: ApprovalMode; scratch?: boolean; ready?: Engine[]; model?: string } = {}) {
   const s = new Session(dir, (e) => events.push(e), "claude-code", new FakeAdapter(), {
     store: new SessionStore(path.join(root, "data", "sessions")),
-    approvalMode: o.mode ?? "ask",
+    approvalMode: o.mode ?? "partial",
     ...(o.model ? { model: o.model } : {}),
     workspace: { mode: "direct", originalDir: dir, git: false, ...(o.scratch ? { scratch: true } : {}) },
     delegation: {
@@ -136,13 +136,13 @@ describe("schedule_task", () => {
     const r = await call(s, "schedule_task", { title: "حدّث المكتبات", detail: "pnpm update", time: "9:05" });
     expect(r.isError).toBe(false);
     expect(r.text).toMatch(/every day at 09:05.*\n.*Next run: \w+ \d{4}-\d\d-\d\d 09:05/);
-    expect(readSchedules(scope())).toMatchObject([{ title: "حدّث المكتبات", detail: "pnpm update", time: "09:05", days: [0, 1, 2, 3, 4, 5, 6], engine: "claude-code", model: "claude-haiku-5-5", lang: "ar", approvalMode: "ask" }]);
-    expect(cards()).toMatchObject([{ tasks: [], schedule: { title: "حدّث المكتبات", time: "09:05", engine: "claude-code", approvalMode: "ask" } }]);
+    expect(readSchedules(scope())).toMatchObject([{ title: "حدّث المكتبات", detail: "pnpm update", time: "09:05", days: [0, 1, 2, 3, 4, 5, 6], engine: "claude-code", model: "claude-haiku-5-5", lang: "ar", approvalMode: "partial" }]);
+    expect(cards()).toMatchObject([{ tasks: [], schedule: { title: "حدّث المكتبات", time: "09:05", engine: "claude-code", approvalMode: "partial" } }]);
     expect(changed).toBe(1);
   });
 
   it("الموافقات ما تتعدّى موافقات المحادثة، وأقصاها «وصول جزئي»", async () => {
-    for (const [mode, want] of [["ask", "ask"], ["partial", "partial"], ["full", "partial"]] as const) await call(open({ mode }), "schedule_task", { title: `t-${mode}`, time: "10:00", approvalMode: "full" }).then(() => expect(readSchedules(scope()).at(-1)).toMatchObject({ title: `t-${mode}`, approvalMode: want }));
+    for (const [mode, want] of [["partial", "partial"], ["full", "partial"]] as const) await call(open({ mode }), "schedule_task", { title: `t-${mode}`, time: "10:00", approvalMode: "full" }).then(() => expect(readSchedules(scope()).at(-1)).toMatchObject({ title: `t-${mode}`, approvalMode: want }));
   });
 
   it("أيام ومحرّك محددين، والمحرّك غير الجاهز يترفض", async () => {

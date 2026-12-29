@@ -74,13 +74,32 @@ export const APP_CONNECTORS = [
 ] as const satisfies readonly { id: string; label: string; setup?: "google" | "slack" | "token" }[];
 /** صلاحيات تطبيق Slack الداخلي: البحث والقراءة والإرسال باسم المستخدم. الواجهة تكتبها في تعريف التطبيق الجاهز */
 export const SLACK_SCOPES = ["search:read.public", "search:read.private", "search:read.files", "search:read.users", "channels:history", "groups:history", "im:history", "chat:write", "canvases:read", "canvases:write", "users:read"] as const;
+/** تعليمات المشروع اللي يقراها الوكيل مع كل محادثة: ملف لـ Claude، وملف لباقي الوكلاء */
+export const INSTRUCTION_FILES = ["CLAUDE.md", "AGENTS.md"] as const;
+export interface InstructionFile {
+  name: (typeof INSTRUCTION_FILES)[number];
+  text: string;
+  /** بصمته وقت القراءة؛ بدونها = الملف مو موجود */
+  hash?: string;
+}
+
 /** أطول تسجيل من المايك */
 export const MAX_VOICE_SECONDS = 180;
 /** تحويل الصوت لنص على الجهاز (voice.ts) */
+export const VOICE_MODELS = ["fast", "accurate"] as const;
+export type VoiceModel = (typeof VOICE_MODELS)[number];
 export type VoiceState =
   | { state: "unsupported" }
-  | { state: "missing" | "ready"; bytes?: number; error?: string }
-  | { state: "installing"; percent: number };
+  | {
+      /** ready = فيه نموذج جاهز، حتى لو الثاني قاعد ينزل */
+      state: "missing" | "ready" | "installing";
+      /** اللي يحوّل الكلام الحين */
+      model: VoiceModel;
+      /** bytes = كم باقي ينزل عشان يشتغل (مع البرنامج لو ما نزل) */
+      models: Record<VoiceModel, { installed: boolean; bytes: number }>;
+      download?: { model: VoiceModel; percent: number };
+      error?: string;
+    };
 
 export type AppConnectorId = (typeof APP_CONNECTORS)[number]["id"];
 export interface AppConnectorState {
@@ -100,7 +119,7 @@ export const SEEWORK_COMMANDS: readonly { name: SeeWorkCommandName; description:
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
   { name: "model", description: "اختيار النموذج للرسائل الجاية", descriptionEn: "Choose the model for the next messages" },
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
-  { name: "memory", description: "ذاكرة المشروع: القرارات والقواعد والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
+  { name: "memory", description: "ذاكرة المشروع والذاكرة العامة: القرارات والقواعد والملاحظات", descriptionEn: "Project and general memory: decisions, conventions and notes", aliases: ["remember"] },
   { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
   { name: "pr", description: "مراجعة أي طلب دمج (PR) على GitHub برابطه", descriptionEn: "Review any GitHub pull request by its link" },
   { name: "export", description: "تصدير المحادثة: ملخص أو كاملة، كملف Markdown أو HTML", descriptionEn: "Export the chat: a summary or all of it, as a Markdown or HTML file" },

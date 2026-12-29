@@ -117,7 +117,7 @@ export async function moveSession(ctx: ServerCtx, s: Session, target: unknown): 
     else if (moved.handoffEnabledFn()) say(`انتقلت المحادثة إلى مشروع ${name}. سياقها ينتقل للوكيل مع أول رسالة.`);
     else say(`انتقلت المحادثة إلى مشروع ${name}. نقل السياق مطفّي في الإعدادات، فالوكيل يبدأ بدون الكلام السابق.`);
     if (left) say(`ملفات المحادثة السابقة باقية في: ${left}`);
-    if (full) say("رجع وضع الموافقات إلى «يدوي»، لأن الوصول الكامل كان لمجلد المحادثة السابق.");
+    if (full) say("رجع وضع الموافقات إلى «جزئي»، لأن الوصول الكامل كان لمجلد المحادثة السابق.");
     if (place.notice) say(place.notice);
     moved.saveMeta();
     ctx.broadcast({ type: "session", session: moved.info() });

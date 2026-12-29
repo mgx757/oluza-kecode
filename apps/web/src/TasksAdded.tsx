@@ -1,5 +1,6 @@
-import { APPROVAL_MODES, ENGINES } from "@seework/shared";
+import { ENGINES } from "@seework/shared";
 import { modeText } from "./ApprovalModeUi";
+import { modeInfo } from "./approvalMode";
 import { plural } from "./chatModel";
 import { composerText as tx } from "./composerLocale";
 import { repeatText } from "./seework/SchedulesPanel";
@@ -23,7 +24,7 @@ export function TasksAddedCard({ item }: { item: Extract<FeedItem, { kind: "task
             <bdi>{s.title}</bdi>
             <span className="muted small-text tasks-added-when">
               {repeatText(s)} · <bdi className="mono" dir="ltr">{s.time}</bdi>
-              {!s.remind && <> · <bdi>{ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine}</bdi> · {tx(APPROVAL_MODES.find((m) => m.id === s.approvalMode)?.label ?? "", modeText(s.approvalMode).label)}</>}
+              {!s.remind && <> · <bdi>{ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine}</bdi> · {tx(modeInfo("partial").label, modeText("partial").label)}</>}
             </span>
           </li>
         )}

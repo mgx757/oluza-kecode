@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MAX_PLAN_CHARS, isApprovalMode } from "@seework/shared";
+import { MAX_PLAN_CHARS, toApprovalMode } from "@seework/shared";
 import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
 import { canAutoApprove, insideProject } from "./approvalScope.js";
 import { projectVerdict } from "./projectPolicy.js";
@@ -84,8 +84,9 @@ export async function executePlan(s: Session, id: unknown, model?: unknown) {
   }
 }
 
-export async function setApprovalMode(s: Session, mode: unknown) {
-  if (!isApprovalMode(mode)) throw new Error("وضع الموافقات غير معروف.");
+export async function setApprovalMode(s: Session, wanted: unknown) {
+  const mode = toApprovalMode(wanted);
+  if (!mode) throw new Error("وضع الموافقات غير معروف.");
   if (s.closed || mode === s.approvalMode) return;
   s.approvalMode = mode;
   s.log.info("تغيّر وضع الموافقات", { data: { mode } });
@@ -97,7 +98,7 @@ export async function setApprovalMode(s: Session, mode: unknown) {
 }
 
 export function canAutoApproveWaiter(s: Session, w: Waiter): boolean {
-  if (s.approvalMode === "ask" || !w.auto || w.questions || w.signal.aborted ||
+  if (!w.auto || w.questions || w.signal.aborted ||
       s.closed || w.planning() || s.restarting || s.unusable || s.workspaceOpBlock) return false;
   // OpenCode handles ordinary reads in its native workspace policy. An explicit
   // approval request for a non-shell tool may cover multiple native resources.
@@ -106,5 +107,5 @@ export function canAutoApproveWaiter(s: Session, w: Waiter): boolean {
   if (verdict && verdict.action !== "allow") return false;
   // مدخلات لطرفية شغّالة مو أمر جديد، فالقاعدة ما تسمح لها
   if (verdict && !w.stdin && insideProject(w.auto, s.cwd)) return true;
-  return canAutoApprove(s.approvalMode, w.auto, s.cwd);
+  return canAutoApprove(s.approvalMode, w.auto, s.cwd, s.ownFolder);
 }

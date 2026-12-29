@@ -24,7 +24,7 @@ describe("قواعد بدء المحادثة", () => {
     const quick = startCommand("claude-code", { cwd: "", scratch: true });
     expect(quick).toMatchObject({ type: "start-session", engine: "claude-code", cwd: "", scratch: true, approvalMode: "partial" });
     expect(quick.model).toBeTruthy();
-    expect(startCommand("claude-code", { cwd: "D:\\shop", model: "opus", approvalMode: "ask", planMode: true })).toMatchObject({ model: "opus", approvalMode: "ask", planMode: true });
+    expect(startCommand("claude-code", { cwd: "D:\\shop", model: "opus", approvalMode: "partial", planMode: true })).toMatchObject({ model: "opus", approvalMode: "partial", planMode: true });
   });
 
   it("نافذة الثقة: محرّك بدون قرار ثقة ما تطلع له، والمستنسخ للتو تطلع له دائماً لين يقرر", () => {

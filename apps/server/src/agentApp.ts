@@ -210,7 +210,7 @@ export async function appTool(s: Session, a: Record<string, unknown>, signal: Ab
   const changed = (b: Board) => deps.tasksChanged?.(b, s);
   const inWindow = (act: AppControlAction, done: string) => (app.window(act) ? ok(done) : fail("SeeWork's window is not open, so this could not be applied. Ask the user to open it."));
   // صلاحيات اللي يبدأ من هنا ما تتعدّى هذي المحادثة، وما تكون وصول كامل
-  const approvalMode: ApprovalMode = s.approvalMode === "ask" ? "ask" : "partial";
+  const approvalMode: ApprovalMode = "partial";
   const engine = (str(a.engine) || s.engine) as Engine;
   if ((action === "start_task" || action === "new_chat") && engine !== s.engine && !deps.readyEngines().includes(engine)) return fail(`That engine isn't ready on this computer. Ready: ${[...new Set([s.engine, ...deps.readyEngines()])].join(", ")}.`);
   try {
@@ -244,7 +244,7 @@ export async function appTool(s: Session, a: Record<string, unknown>, signal: Ab
           return ok(`Deleted the task "${title}".`);
         }
         const id = await app.startTask(board, item.id, { engine, approvalMode, lang: /[\u0600-\u06FF]/.test(title) ? "ar" : "en" });
-        return ok(`Started "${title}" in a new chat${id ? ` (id ${shortId(id)})` : ""}. It works on its own; the user sees it in the chats list.`);
+        return ok(id ? `Started "${title}" in a new chat (id ${shortId(id)}). It works on its own; the user sees it in the chats list.` : `"${title}" is waiting its turn: ${engine} is already running as many tasks as the user allows. It starts by itself when one finishes.`);
       }
       case "pause_schedule":
       case "resume_schedule":

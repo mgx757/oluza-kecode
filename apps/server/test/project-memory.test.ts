@@ -6,6 +6,8 @@ import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type MemoryEntry, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import {
+  GENERAL_PROMPT_CHARS,
+  generalMemory,
   MAX_SUMMARIES,
   MemoryError,
   QUICK_CHATS_SCOPE,
@@ -141,6 +143,14 @@ describe("ذاكرة المشروع: الملخص والتعليمات", () => {
     expect(summarizeHistory([ev({ type: "notice", text: "x" })])).toBeNull();
   });
 
+  it("مدخل أطول من المكان ينقص، وما يمنع اللي بعده", () => {
+    const at = (n: number, text: string) => ({ id: `e${n}`, kind: "note" as const, text, at: n });
+    const out = memoryPrompt([at(1, "short note"), at(2, "x".repeat(4000))], { general: true });
+    expect(out).toContain("short note");
+    expect(out).toMatch(/x{200,}…/);
+    expect(out.length).toBeLessThanOrEqual(3000);
+  });
+
   it("نص التعليمات: ملاحظات المستخدم أولاً ثم الملخصات، الأحدث أولاً، بدون ملخص الجلسة نفسها وضمن الحد", () => {
     const at = Date.now();
     const entries: MemoryEntry[] = [
@@ -196,6 +206,30 @@ describe("ذاكرة المشروع في الجلسة", () => {
     // ملف الذاكرة في مجلد البيانات فقط
     expect(existsSync(path.join(dataDir, "memory", `${scope}.json`))).toBe(true);
     expect(readFileSync(path.join(dataDir, "memory", `${scope}.json`), "utf8")).toContain("pnpm");
+  });
+
+  it("الذاكرة العامة توصل لأي مشروع وللمحادثة السريعة قبل ذاكرتهم، وما تتسرب لها ذاكرة مشروع، ولها حدها", async () => {
+    const g = generalMemory();
+    addMemory(g.scope, "", "convention", "جاوبني باختصار");
+    addMemory(memoryScope(projectDir), projectDir, "decision", "نستخدم pnpm فقط");
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    const text = (scratch: boolean) => {
+      const a = new FakeAdapter();
+      new Session(projectDir, () => {}, "claude-code", a, { store, workspace: { mode: "direct", originalDir: projectDir, git: false, ...(scratch ? { scratch: true } : {}) } });
+      return a.options.memory?.() ?? "";
+    };
+    expect(text(false)).toMatch(/^# About the user[\s\S]*جاوبني باختصار[\s\S]*# SeeWork project memory[\s\S]*نستخدم pnpm فقط/);
+    expect(text(true)).toContain("جاوبني باختصار");
+    expect(text(true)).not.toContain("pnpm");
+    // ملخصات الجلسات ما تدخلها
+    const s = new Session(projectDir, () => {}, "claude-code", new FakeAdapter(), { store, workspace: { mode: "direct", originalDir: projectDir, git: false } });
+    await s.send("سؤال");
+    s.saveSummary(true);
+    expect(readMemory(g.scope).map((e) => e.kind)).toEqual(["convention"]);
+    for (let i = 0; i < 20; i++) addMemory(g.scope, "", "note", `${i} ${"x".repeat(400)}`);
+    const p = memoryPrompt(readMemory(g.scope), { general: true });
+    expect(p.length).toBeLessThanOrEqual(GENERAL_PROMPT_CHARS);
+    expect(p).toContain("19 x");
   });
 
   it("المحادثة خارج المشاريع ذاكرتها لها لحالها، وتاخذ ملاحظاتها من الملف المشترك القديم", () => {
@@ -259,6 +293,15 @@ describe("أوامر الذاكرة عبر الخادم", () => {
       a.send({ type: "delete-memory", sessionId: id, id: entry.id });
       await waitFor(() => b.memory().length === 3);
       expect(b.memory()[2]!.entries).toEqual([]);
+
+      // العامة: نفس الأوامر بملفها، وذاكرة المشروع ما تتأثر
+      a.send({ type: "add-memory", sessionId: id, general: true, kind: "note", text: "عني" });
+      await waitFor(() => b.memory().length === 4);
+      expect(b.memory()[3]).toMatchObject({ scope: "general", dir: null, entries: [{ text: "عني" }] });
+      expect(readMemory(memoryScope(projectDir)).filter((e) => e.kind !== "summary")).toEqual([]);
+      a.send({ type: "delete-memory", sessionId: id, general: true, id: b.memory()[3]!.entries[0]!.id });
+      await waitFor(() => b.memory().length === 5);
+      expect(b.memory()[4]!.entries).toEqual([]);
       a.ws.close();
       b.ws.close();
     } finally {

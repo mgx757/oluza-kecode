@@ -57,7 +57,7 @@ export interface SessionMeta {
   /** leftAt = عدد أحداث السجل لحظة ما ترك المحرّك المحادثة (نقل الفرق بس لو رجعنا له) */
   otherEngines?: Partial<Record<Engine, { engineSessionId?: string; model?: string; effort?: ReasoningEffort | null; leftAt?: number }>>;
   /** نقل سياق ينتظر أول رسالة للمحرّك بعد التبديل (Session.handoffPending) */
-  handoffPending?: { from: Engine; to: Engine; until: number; since?: number };
+  handoffPending?: { from: Engine; to: Engine; until: number; since?: number; /** مستوردة: السياق ما له مكان ثاني، فينتقل حتى لو نقل السياق مطفّي */ required?: true };
   /** النموذج المختار (بدونه = الافتراضي) */
   model?: string;
   /** حجم السياق بعد آخر دور */

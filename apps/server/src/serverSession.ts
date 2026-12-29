@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@seework/shared";
+import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, toApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@seework/shared";
 import { chatReport } from "./chatReport.js";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -12,11 +12,12 @@ import { sendAfterPackages } from "./sessionTurns.js";
 import { reopenMerged } from "./sessionWorkspace.js";
 import { describeCopy, ProjectConfigError, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
-import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
+import { MemoryError, addMemory, deleteMemory, generalMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
 import { resolveMemoryProposal } from "./seeworkTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrNeedsReview } from "./pr.js";
+import { gitFiles, gitOverview, gitPulls, GitViewError } from "./gitView.js";
 import { addIssues, closesLine, listIssues } from "./issues.js";
 import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
@@ -27,6 +28,7 @@ import { linkTask, TasksError, addTasks, deleteTask, readTasks, setTaskLimits, s
 import { moveSession } from "./sessionMove.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
 import { suggestMergeNotes } from "./mergeNotes.js";
+import { writeSummary } from "./sessionSummary.js";
 import { judgeAttempts } from "./judge.js";
 import { requireSafeEndpoint } from "./serverEngineChecks.js";
 import { normalizeModel, Session } from "./session.js";
@@ -87,7 +89,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
     // محاولة متوازية: الحد قبل ما تنشأ النسخة (المحاولات المحذوفة ما تنحسب)
     const attempt = !!task && cmd.task?.attempt === true;
     if (attempt && taskSessions(task!).filter((x) => sessions.has(x)).length >= MAX_TASK_ATTEMPTS) throw new Error(`أقصى ${MAX_TASK_ATTEMPTS} محاولات للمهمة الوحدة.`);
-    if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
+    if (cmd.approvalMode !== undefined && !toApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
     if (cmd.planMode !== undefined && typeof cmd.planMode !== "boolean") throw new Error("وضع التخطيط غير معروف.");
     // أول رسالة: نتحقق من شكلها قبل ما تنشأ الجلسة (محتواها يتحقق منه الإرسال نفسه، مثل أي رسالة)
     const first = firstPrompt(cmd);
@@ -290,6 +292,22 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         log.warn("تعذّر حساب تغييرات النسخة", { sessionId: s.id, err });
         return reply({ type: "workspace-changes", sessionId: s.id, files: [], error: (err as Error).message });
       }
+    case "git-overview":
+    case "git-files":
+    case "git-pulls": {
+      const { scope, dir } = boardOf(s);
+      const base = cmd.type === "git-overview" ? { type: cmd.type, sessionId: s.id, skip: Number(cmd.skip) || 0 } : cmd.type === "git-files" ? { type: cmd.type, sessionId: s.id, ...(cmd.commit !== undefined ? { commit: String(cmd.commit) } : {}) } : { type: cmd.type, sessionId: s.id, all: cmd.all === true };
+      try {
+        if (isGeneral({ scope })) throw new GitViewError("هذي المحادثة ما لها مشروع.");
+        if (base.type === "git-files") return reply({ ...base, files: await gitFiles(dir, cmd.type === "git-files" ? cmd.commit : undefined) });
+        if (base.type === "git-pulls") return reply({ ...base, ...(await gitPulls(dir, base.all, gh)) });
+        const { fetchError, ...overview } = await gitOverview(dir, cmd.type === "git-overview" ? { skip: cmd.skip, fetch: cmd.fetch === true } : {});
+        return reply({ ...base, overview, ...(fetchError ? { fetchError } : {}) });
+      } catch (err) {
+        log.warn("تعذّرت قراءة Git للمشروع", { sessionId: s.id, data: { action: cmd.type }, err });
+        return reply({ ...base, error: (err as Error).message });
+      }
+    }
     case "read-media":
       return reply({ type: "media-chunk", sessionId: s.id, path: cmd.path, chunk: readMediaChunk(s, cmd.path, cmd.offset) });
     case "merge-workspace":
@@ -354,7 +372,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
           if (!items.length) throw new TasksError("ما لقيت خطوات في الخطة.");
           tasks = addTasks(scope, dir, items, plan.text);
         } else if (cmd.type === "add-tasks") tasks = addTasks(scope, dir, cmd.tasks);
-        else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, done: cmd.done });
+        else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, criteria: cmd.criteria, done: cmd.done });
         else if (cmd.type === "link-task")
           tasks = linkTask(scope, dir, cmd.id, cmd.after, { live: (id) => sessions.has(id), merged: (id) => isMerged(sessions.get(id)?.workspace) });
         else if (cmd.type === "limit-task") tasks = setTaskLimits(scope, dir, cmd.id, cmd.limits);
@@ -494,7 +512,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "update-memory":
     case "delete-memory":
     case "save-summary": {
-      const { scope, dir } = s.memory;
+      const { scope, dir } = cmd.type !== "save-summary" && cmd.general === true ? generalMemory() : s.memory;
       const send = (entries: MemoryEntry[]) => ({ type: "memory" as const, sessionId: s.id, scope, dir, entries });
       try {
         if (cmd.type === "get-memory") return reply(send(readMemory(scope)));
@@ -514,12 +532,13 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ ...send(readMemory(scope)), error: err.message });
       }
     }
+    case "write-summary":
+      return writeSummary(ctx, s);
     case "resolve-memory-proposal": {
-      const { scope, dir } = s.memory;
       try {
-        const entries = resolveMemoryProposal(s, cmd.id, cmd.accept);
-        // انحفظ: كل النوافذ اللي فاتحة نفس المشروع تتحدّث
-        if (entries) broadcast({ type: "memory", sessionId: s.id, scope, dir, entries });
+        const changed = resolveMemoryProposal(s, cmd.id, cmd.accept);
+        // انحفظ: كل النوافذ اللي فاتحة نفس الذاكرة تتحدّث
+        if (changed) broadcast({ type: "memory", sessionId: s.id, ...changed });
         return;
       } catch (err) {
         if (!(err instanceof MemoryError)) throw err;

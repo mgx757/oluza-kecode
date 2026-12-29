@@ -287,13 +287,12 @@ export type AutoApprovalRequest =
 
 /**
  * هل يوافق الخادم تلقائياً على الطلب في هذا الوضع؟ (false = يسأل المستخدم كالعادة)
- * - ask: لا شي.
- * - partial: القراءة والبحث داخل المجلد، وتعديل ملفات داخل المجلد. الأوامر والشبكة وما برا المجلد وأي خطر = يسأل.
+ * - partial: القراءة والبحث داخل المجلد، وتعديل ملفات داخل المجلد (والخادم يقصره على نسخة المحادثة: approvalScope.ts). الأوامر والشبكة وما برا المجلد وأي خطر = يسأل.
  * - full: كل شي بدون سؤال (مثل وضع تجاوز الصلاحيات في Claude Code والوصول الكامل في Codex).
  * أسئلة الوكيل (AskUserQuestion) تنتظر المستخدم دائماً، والتغيير اللي ما قدرنا نحسبه (raw) يسأل في الوصول الجزئي.
  */
 export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalRequest, cwd: string): boolean {
-  if (!mode || mode === "ask" || !cwd) return false;
+  if (!mode || !cwd) return false;
   // الوصول الكامل مثل Claude Code (bypassPermissions) وCodex (Full access): كل شي بدون سؤال إلا أسئلة الوكيل لك
   if (mode === "full") return req.kind === "edit" ? req.files.length > 0 : req.tool !== ASK_TOOL;
   if (req.kind === "edit") {

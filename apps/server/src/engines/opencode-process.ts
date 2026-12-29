@@ -81,14 +81,16 @@ export function safeEnv(opts: { password: string; rules: PermissionRule[]; sourc
 }
 
 /**
- * أدوات SeeWork لـ OpenCode: خادم MCP المحلي (seework-mcp.mjs) باسم seework، والسياسة تسمح بـ mcp.use له هو بس
+ * أدوات SeeWork لـ OpenCode: خادم MCP المحلي (seework-mcp.mjs) باسم seework، وخوادم المستخدم عبر وسيطنا
+ * باسم seework_<الاسم> (فأدواتها seework_* مثله: موافقتها من SeeWork). السياسة تسمح بـ mcp.use لهم بس
  * (بعد الرفض العام في openCodeConfig: آخر قاعدة مطابقة تحكم). أي خادم MCP ثاني يبقى مرفوض.
  */
 export function seeworkMcpConfig(d: DelegateStdio | null): { mcp?: object; policies?: object[] } {
   if (!d) return {};
+  const servers = { seework: d.env, ...Object.fromEntries((d.gates ?? []).map((g) => [`seework_${g}`, { ...d.env, SEEWORK_MCP_SERVER: g }])) };
   return {
-    mcp: { servers: { seework: { type: "local", command: [d.command, ...d.args], environment: d.env } } },
-    policies: [...openCodeConfig.policies, { action: "mcp.use", resource: "seework", effect: "allow" }],
+    mcp: { servers: Object.fromEntries(Object.entries(servers).map(([name, environment]) => [name, { type: "local", command: [d.command, ...d.args], environment }])) },
+    policies: [...openCodeConfig.policies, ...Object.keys(servers).map((resource) => ({ action: "mcp.use", resource, effect: "allow" }))],
   };
 }
 

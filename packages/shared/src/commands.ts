@@ -1,5 +1,5 @@
 import type { ClaudeAuthMode, CodexAuthMode, Engine, LoginEngine, ReasoningEffort } from "./engines.ts";
-import type { AppConnectorId, McpDraft, ToolkitDraft } from "./toolkit.ts";
+import type { AppConnectorId, McpDraft, ToolkitDraft, VoiceModel, InstructionFile } from "./toolkit.ts";
 import type { MemoryKind, PackagesChoice, ProjectPolicy, TrustDecision, TrustEngine, WorkLimits } from "./project.ts";
 import type { Attachment } from "./media.ts";
 import type { ApprovalMode, ImportableChat, Isolation, ReportKind, ReportLang } from "./session.ts";
@@ -7,7 +7,7 @@ import type { MergeGuardSettings } from "./merge.ts";
 import type { ScheduleInput, TaskAfter } from "./tasks.ts";
 import type { DelegationMode, ReviewScope } from "./delegation.ts";
 import type { Preferences } from "./app.ts";
-import type { BrowserAct, BrowserSize } from "./browser.ts";
+import type { BrowserAct, BrowserSize, SearchEngine } from "./browser.ts";
 import type { PushCommand, RemoteCommand } from "./remote.ts";
 
 /**
@@ -43,7 +43,7 @@ type ClientCommandBody =
        * تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة.
        * attempt = محاولة إضافية جنب اللي قبلها (تنضاف لـ attempts بدل ما تحل محل الجلسة المربوطة)، بحد MAX_TASK_ATTEMPTS
        */
-      task?: { id: string; lang?: "ar" | "en"; attempt?: boolean };
+      task?: { id: string; lang?: "ar" | "en"; attempt?: boolean; /** بدأت بالخلفية: تنتظر دورها لو المحرّك عنده العدد كامل */ wait?: boolean };
       /**
        * أول رسالة للجلسة (مربع الكتابة في صفحة المشروع): تنرسل أول ما تنشأ الجلسة، بنفس قيود رسائل prompt.
        * ما تجتمع مع task. clientId: الخادم يرد prompt-ack بعد ما تنرسل، أو error بنفس المعرّف لو فشل البدء أو الإرسال
@@ -57,16 +57,22 @@ type ClientCommandBody =
   | { type: "list-toolkit"; dir?: string }
   | { type: "read-toolkit"; file: string; dir?: string }
   | { type: "save-toolkit"; draft: ToolkitDraft }
+  /** ملفات تعليمات المشروع في جذره؛ الرد instructions */
+  | { type: "read-instructions"; dir: string }
+  | { type: "save-instructions"; dir: string; name: InstructionFile["name"]; text: string; hash?: string }
   /** الثلاثة ردهم toolkit-saved */
   | { type: "add-mcp"; draft: McpDraft }
   | { type: "set-mcp"; name: string; on: boolean }
   | { type: "remove-mcp"; name: string }
   | { type: "voice-state" }
-  /** بعد موافقة المستخدم: ينزّل البرنامج والنموذج */
-  | { type: "voice-install" }
+  /** بعد موافقة المستخدم: ينزّل البرنامج والنموذج ويستخدمه. نموذج نازل من قبل: يتبدّل له على طول */
+  | { type: "voice-install"; model?: VoiceModel }
+  /** يحذف نموذج مو مستخدم الحين */
+  | { type: "voice-remove"; model: VoiceModel }
   | { type: "voice-install-cancel" }
   /** wav = ملف WAV ‏base64؛ الرد voice-text بنفس id */
   | { type: "voice-transcribe"; id: string; wav: string }
+  | { type: "voice-transcribe-cancel" }
   | { type: "list-apps" }
   /** clientId وclientSecret من حساب المستخدم عند الخدمة (Google إلزامي أول مرة) */
   | { type: "connect-app"; id: AppConnectorId; clientId?: string; clientSecret?: string }
@@ -173,8 +179,8 @@ type ClientCommandBody =
   | { type: "plan-to-tasks"; sessionId: string; planId: string }
   /** «اسأل الحَكَم» عن محاولات المهمة (محرّكه من الإعدادات)؛ lang = لغة الرد */
   | { type: "judge-task"; sessionId: string; id: string; lang?: "ar" | "en" }
-  | { type: "add-tasks"; sessionId: string; general?: true; tasks: { title: string; detail?: string }[] }
-  | { type: "update-task"; sessionId: string; general?: true; id: string; title?: string; detail?: string; done?: boolean }
+  | { type: "add-tasks"; sessionId: string; general?: true; tasks: { title: string; detail?: string; criteria?: string[] }[] }
+  | { type: "update-task"; sessionId: string; general?: true; id: string; title?: string; detail?: string; criteria?: string[]; done?: boolean }
   /** الـ Issues المفتوحة في مستودع مشروع الجلسة، وتحويل المختار منها لمهام في لوحته */
   | { type: "list-issues"; sessionId: string; search?: string }
   /** محادثات Claude Code وCodex الموجودة على الجهاز، واستيراد المختار منها */
@@ -184,6 +190,8 @@ type ClientCommandBody =
   /** سقف المهمة؛ بدون قيم = يرجع سقف المشروع */
   | { type: "limit-task"; sessionId: string; general?: true; id: string; limits: WorkLimits }
   | { type: "delete-task"; sessionId: string; general?: true; id: string }
+  /** مهمة تنتظر دورها: تبدأ الحين، أو تطلع من الانتظار */
+  | { type: "task-queue"; action: "start" | "cancel"; scope: string; id: string }
   /** يربط مهمة تبدأ لحالها بعد مهمة ثانية؛ after = null يلغي الربط */
   | { type: "link-task"; sessionId: string; general?: true; id: string; after: Omit<TaskAfter, "failed"> | null }
   /** المهام المجدولة: إضافة أو تعديل، وحذف، و«شغّلها الحين»؛ الرد schedules */
@@ -193,6 +201,10 @@ type ClientCommandBody =
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
   | { type: "get-changes"; sessionId: string }
+  /** تبويب Git لمشروع الجلسة: الفرع والتغييرات والسجل (fetch = يجلب من GitHub أول)، ومحتوى التغييرات، وطلبات الدمج. الرد بنفس الاسم */
+  | { type: "git-overview"; sessionId: string; skip?: number; fetch?: true }
+  | { type: "git-files"; sessionId: string; commit?: string }
+  | { type: "git-pulls"; sessionId: string; all?: true }
   /** جزء من صورة أو فيديو في مجلد الجلسة، من offset؛ الرد media-chunk */
   | { type: "read-media"; sessionId: string; path: string; offset: number }
   /** يفتح مجلد نسخة الجلسة في مستكشف الملفات */
@@ -218,13 +230,16 @@ type ClientCommandBody =
    */
   | { type: "rewind-files"; sessionId: string; checkpoint: string; files?: string[] }
   /** ذاكرة المشروع: عرض، إضافة («تذكّر هذا»)، تعديل، حذف، وحفظ ملخص الجلسة الحين */
-  | { type: "get-memory"; sessionId: string }
-  | { type: "add-memory"; sessionId: string; kind: MemoryKind; text: string }
-  | { type: "update-memory"; sessionId: string; id: string; text?: string; kind?: MemoryKind }
-  | { type: "delete-memory"; sessionId: string; id: string }
-  /** بطاقة «الوكيل يقترح ملاحظة للذاكرة» (أداة memory_propose): accept = تنحفظ بنصها، وإلا تنتجاهل */
+  /** general = الذاكرة العامة بدل ذاكرة مشروع الجلسة */
+  | { type: "get-memory"; sessionId: string; general?: true }
+  | { type: "add-memory"; sessionId: string; general?: true; kind: MemoryKind; text: string }
+  | { type: "update-memory"; sessionId: string; general?: true; id: string; text?: string; kind?: MemoryKind }
+  | { type: "delete-memory"; sessionId: string; general?: true; id: string }
+  /** بطاقة «الوكيل يقترح ملاحظة للذاكرة» (أداة memory_propose): accept = يتنفذ (إضافة أو تعديل أو حذف)، وإلا ينتجاهل */
   | { type: "resolve-memory-proposal"; sessionId: string; id: string; accept: boolean }
   | { type: "save-summary"; sessionId: string }
+  /** الوكيل يقرأ المحادثة ويكتب ملخصها. الحالة summary-run، والملخص مع memory */
+  | { type: "write-summary"; sessionId: string }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
   /** later = تنتظر دورها في القائمة بمرفقاتها. steer = وجّه الدور الشغّال الحين (المحرّك عنده caps.steer)؛ لو ما وصل ترجع الرسالة لقائمة الانتظار */
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string; steer?: boolean; later?: true }
@@ -287,7 +302,19 @@ type ClientCommandBody =
   /** يغيّر إعداداً عاماً (Preferences)؛ الخادم يبث preferences للجميع */
   | { type: "set-preference"; key: keyof Preferences; value: boolean | number | string }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
-  | ({ type: "browser-open"; sessionId: string; url: string } & BrowserSize)
+  | ({
+      type: "browser-open";
+      sessionId: string;
+      /** عنوان، أو كلام ينبحث عنه */
+      url: string;
+      search?: SearchEngine;
+      /** true = نافذة متصفح حقيقية، false = اللوحة، بدونها = مثل ما هي مفتوحة */
+      window?: boolean;
+    } & BrowserSize)
+  /** ملف العنصر المختار من مشروع المحادثة؛ file = واحد من النتائج اللي وصلت. الرد browser-source */
+  | { type: "browser-source"; sessionId: string; file?: string; /** يرجع مع الرد، عشان رد طلب قديم ما ينعرض */ req?: number }
+  /** hash = بصمة الملف وقت ما انفتح: لو تغيّر بعدها ما نكتب فوقه */
+  | { type: "browser-source-save"; sessionId: string; file: string; hash: string; text: string; req?: number }
   | { type: "browser-act"; sessionId: string; act: BrowserAct }
   /** الواجهة تعرض المتصفح (نبث صورته) أو أخفته */
   | { type: "browser-view"; sessionId: string; on: boolean }

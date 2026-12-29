@@ -28,7 +28,8 @@ import { applyPackagesChoice, packagesPrompt } from "./packages.js";
 import { acceptCheckFiles, autoChecksBlocked } from "./checkGuard.js";
 import { moveBase } from "./sessionUpdate.js";
 import { LARGE_READS_PROMPT } from "./fileReads.js";
-import { memoryPrompt, readMemory, removeChatMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
+import { generalMemory, memoryPrompt, readMemory, removeChatMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
+import { sinceText } from "./sessionSummary.js";
 import type { Session } from "./session.js";
 
 /**
@@ -208,9 +209,10 @@ export async function createPr(s: Session, draftId: unknown, title: unknown, bod
 /** نص الذاكرة لتعليمات المحرّك عند تشغيله؛ ملخص الجلسة نفسها ما ينضاف (عندها سياقها) */
 export function memoryText(s: Session): string {
   try {
+    const general = memoryPrompt(readMemory(generalMemory().scope), { general: true });
     const text = memoryPrompt(readMemory(s.memory.scope), { exclude: s.id });
-    if (text) s.log.info("أُضيفت ذاكرة المشروع لتعليمات المحرّك", { data: { chars: text.length } });
-    return [text, packagesPrompt(s), s.nodeNote && `# Node version\n${s.nodeNote}`, s.largeReadsFn() && LARGE_READS_PROMPT].filter(Boolean).join("\n\n");
+    if (general || text) s.log.info("أُضيفت الذاكرة لتعليمات المحرّك", { data: { chars: text.length, general: general.length } });
+    return [general, text, packagesPrompt(s), s.nodeNote && `# Node version\n${s.nodeNote}`, s.largeReadsFn() && LARGE_READS_PROMPT].filter(Boolean).join("\n\n");
   } catch (err) {
     s.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
     return "";
@@ -229,7 +231,11 @@ export function saveSessionSummary(s: Session, force = false) {
   });
   if (!summary) return null;
   const { scope, dir } = s.memory;
-  const entries = saveSummary(scope, dir ?? "", s.id, summary, { force });
+  // كتبه الوكيل: نضيف تحته اللي صار بعده بدل ما نمسحه. «احفظ ملخص الجلسة» بيد المستخدم يرجّعه للتلقائي
+  const agent = force ? undefined : readMemory(scope).find((e) => e.kind === "summary" && e.sessionId === s.id)?.agent;
+  const text = agent ? sinceText(agent, s.allEvents()) : summary;
+  if (!text) return null;
+  const entries = saveSummary(scope, dir ?? "", s.id, text, { force, ...(agent ? { agent } : {}) });
   if (entries) {
     s.log.info("تحدّث ملخص الجلسة في ذاكرة المشروع", { data: { chars: summary.length } });
     s.emitLive({ type: "memory", sessionId: s.id, scope, dir, entries });

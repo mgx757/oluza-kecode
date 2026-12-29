@@ -6,16 +6,16 @@
  * - «شغّلها في الخلفية»: الجلسة تبدأ بنسختها المستقلة وتبقى في اللوحة (تقدر تشغّل كذا مهمة ورا بعض).
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ENGINES, GENERAL_BOARD, isMerged, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectKey } from "../sidebarModel";
 import { linkTargets, taskSessions, taskStatus } from "../Tasks";
-import { modeText } from "../ApprovalModeUi";
 import { isRemoteMode } from "../deviceAuth";
 import { composerText as tx, isEnglish, serverText } from "../composerLocale";
 import { EXTERNAL_REL, externalHref } from "../safeUrl";
+import { taskQueueStore } from "../taskQueueStore";
 import { AttemptCompare } from "./AttemptCompare";
 import { GithubMark } from "../icons";
 import { IssuesPicker } from "./IssuesPicker";
@@ -38,7 +38,7 @@ const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.la
 type Filter = "all" | "todo" | "progress" | "approval" | "done";
 type Column = "todo" | "progress" | "done";
 /** dir = مجلد اللوحة؛ general = لوحة «عام» اللي ما لها مشروع */
-type Row = { task: ProjectTask; scope: string; dir: string; general?: true; project: string; sessionId: string; session?: SessionInfo; attempts: SessionInfo[]; column: Column; approval: boolean; running: boolean };
+type Row = { task: ProjectTask; scope: string; dir: string; general?: true; project: string; sessionId: string; session?: SessionInfo; attempts: SessionInfo[]; column: Column; approval: boolean; running: boolean; /** تنتظر دورها على هذي المحرّكات */ queued: Engine[] };
 export type StartTaskOptions = { background?: boolean; attempt?: boolean };
 const waitingOnUser = (s: SessionInfo) => s.status === "awaiting-approval" || s.status === "awaiting-answer";
 
@@ -90,6 +90,7 @@ export function SwTasks(props: {
     for (const b of boards) props.send({ type: "get-tasks", sessionId: b.sessionId, ...("general" in b ? { general: true } : {}) });
   }, [anchorIds, props.connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const queue = useSyncExternalStore(taskQueueStore.subscribe, taskQueueStore.get, taskQueueStore.get);
   const byId = useMemo(() => Object.fromEntries(props.sessions.map((s) => [s.id, s])), [props.sessions]);
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
@@ -105,11 +106,11 @@ export function SwTasks(props: {
         const attempts = taskSessions(task, byId);
         const session = (task.sessionId ? byId[task.sessionId] : undefined) ?? attempts[0];
         const approval = status !== "done" && attempts.some(waitingOnUser);
-        out.push({ task, scope, dir: info.dir, ...(isGeneral ? { general: true as const } : {}), project, sessionId: anchor.id, ...(session ? { session } : {}), attempts, column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running" });
+        out.push({ task, scope, dir: info.dir, ...(isGeneral ? { general: true as const } : {}), project, sessionId: anchor.id, ...(session ? { session } : {}), attempts, column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running", queued: queue.filter((q) => q.scope === scope && q.id === task.id).map((q) => q.engine) });
       }
     }
     return out.sort((a, b) => a.task.createdAt - b.task.createdAt);
-  }, [props.tasks, anchors, general, projects, byId]);
+  }, [props.tasks, anchors, general, projects, byId, queue]);
 
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<"board" | "list">(() => {
@@ -164,14 +165,15 @@ export function SwTasks(props: {
     readyEngines: props.readyEngines ?? [],
     linkTargets: (r: Row) => linkTargets(r.task, rows.filter((x) => x.scope === r.scope).map((x) => x.task), byId),
     before: (r: Row) => rows.find((x) => x.scope === r.scope && x.task.id === r.task.after?.task),
-    link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "ask" | "partial" }) =>
+    link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "partial" }) =>
       props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: { ...after, lang: isEnglish() ? "en" : "ar", ...(props.modelFor?.(after.engine) ? { model: props.modelFor(after.engine) } : {}) } }),
     unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: null }),
     limit: (r: Row, limits: WorkLimits) => props.send({ type: "limit-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, limits }),
     done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, done: !r.task.doneAt }),
-    edit: (r: Row, title: string, detail: string) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, title, detail }),
+    edit: (r: Row, title: string, detail: string, criteria: string[]) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, title, detail, criteria }),
     remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
+    queue: (r: Row, action: "start" | "cancel") => props.send({ type: "task-queue", action, scope: r.scope, id: r.task.id }),
     compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
   };
   const only = props.only === undefined ? null : projectKey(props.only);
@@ -310,6 +312,7 @@ export function SwTasks(props: {
                 <div className="min-w-0 flex-1">
                   <p className={`font-label text-label-lg ${TS} truncate`} dir="auto">{r.task.title}</p>
                   {r.task.detail && <p className={`font-body text-body-sm ${TV} truncate`} dir="auto">{r.task.detail}</p>}
+                  <QueueNote row={r} off={off} actions={actions} />
                 </div>
                 {r.task.issue && <IssueLink issue={r.task.issue} />}
                 <span className={`font-label text-label-sm ${TV} shrink-0`}>{r.project}</span>
@@ -334,13 +337,14 @@ type Actions = {
   readyEngines: Engine[];
   linkTargets: (r: Row) => ProjectTask[];
   before: (r: Row) => Row | undefined;
-  link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "ask" | "partial" }) => void;
+  link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "partial" }) => void;
   unlink: (r: Row) => void;
   limit: (r: Row, limits: WorkLimits) => void;
   done: (r: Row) => void;
-  edit: (r: Row, title: string, detail: string) => boolean | void;
+  edit: (r: Row, title: string, detail: string, criteria: string[]) => boolean | void;
   remove: (r: Row) => void;
   open: (id: string) => void;
+  queue: (r: Row, action: "start" | "cancel") => void;
   compare: (r: Row) => void;
 };
 
@@ -438,7 +442,7 @@ function TaskGo(props: { row: Row; off: boolean; actions: Actions }) {
       <Ms n="open_in_new" className="text-[19px]" />
     </button>
   );
-  if (r.column === "done") return null;
+  if (r.column === "done" || r.queued.length) return null;
   return (
     <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="shrink-0 inline-flex size-9 items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
       <Ms n="play_arrow" className="text-[22px]" />
@@ -455,7 +459,6 @@ function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   // الافتراضي: أقرب مهمة قبلها في اللوحة
   const [task, setTask] = useState((targets.filter((t) => t.createdAt < r.task.createdAt).at(-1) ?? targets[0])?.id ?? "");
   const [engine, setEngine] = useState<Engine | "">(engines[0] ?? "");
-  const [mode, setMode] = useState<"ask" | "partial">("partial");
   const [when, setWhen] = useState<"" | TaskCondition>("");
   const problem = !targets.length ? L.linkNone : !engines.length ? L.noReadyEngines : null;
   // التركيز يدخل النافذة: أزرار البطاقة تختفي بدون مرور أو تركيز، والنافذة داخلها
@@ -469,21 +472,83 @@ function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   );
   return (
     <div role="dialog" aria-label={L.linkTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} className="absolute end-0 top-full z-20 mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
-      <p className={`font-body text-body-sm ${TV}`}>{problem ?? (when === "passed" ? L.linkPassedHint : when === "failed" ? L.linkFailedHint : L.linkTaskHint)}</p>
+      <p className={`font-body text-body-sm ${TV}`}>{problem ?? (when === "passed" ? L.linkPassedHint : when === "failed" ? L.linkFailedHint : L.linkTaskHint)}{!problem && <> {L.startsPartial}</>}</p>
       {!problem && (
         <>
           {field(L.linkAfter, task, setTask, targets.map((t) => [t.id, t.title]), true)}
           {field(L.linkWhen, when, (v) => setWhen(v as "" | TaskCondition), [["", L.whenMerged], ["passed", L.whenPassed], ["failed", L.whenFailed]])}
           {field(L.linkEngine, engine, (v) => setEngine(v as Engine), engines.map((e) => [e, engineLabel(e)]))}
-          {field(L.linkApproval, mode, (v) => setMode(v as "ask" | "partial"), APPROVAL_MODES.filter((m) => m.id !== "full").map((m) => [m.id, tx(m.label, modeText(m.id).label)]))}
         </>
       )}
       <div className="flex justify-end gap-gutter-xs">
         <button type="button" autoFocus={!!problem} onClick={props.onClose} className={`h-7 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
         {!problem && (
-          <button type="button" disabled={!task || !engine} onClick={() => { if (engine) props.actions.link(r, { task, ...(when ? { when } : {}), engine, approvalMode: mode }); props.onClose(); }} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.linkSave}</button>
+          <button type="button" disabled={!task || !engine} onClick={() => { if (engine) props.actions.link(r, { task, ...(when ? { when } : {}), engine, approvalMode: "partial" }); props.onClose(); }} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.linkSave}</button>
         )}
       </div>
+    </div>
+  );
+}
+
+const criteriaLines = (text: string) => [...new Set(text.split("\n").map((l) => l.trim()).filter(Boolean))];
+export const tooMany = (text: string) => criteriaLines(text).length > MAX_CRITERIA;
+
+/** «متى تعتبر خلصت؟»: شرط في كل سطر */
+function DoneWhen(props: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className={`block space-y-1 font-label text-label-sm ${TV}`}>
+      <span>{L.doneWhen}</span>
+      <textarea dir={props.value ? "auto" : undefined} placeholder={L.doneWhenHint} rows={3} maxLength={MAX_CRITERIA * MAX_CRITERION} value={props.value} onChange={(e) => props.onChange(e.target.value)} className={`${FIELD} resize-none`} />
+      {tooMany(props.value) ? <span role="alert" className="block text-light-error dark:text-dark-error">{L.doneWhenMany(MAX_CRITERIA)}</span> : <span className="block">{L.doneWhenHelp}</span>}
+    </label>
+  );
+}
+
+/** شروط المهمة ونتيجتها من بلاغ الوكيل: عددها في سطر، وتفتحها تشوف كل شرط وكيف تأكد منه */
+export function CriteriaNote({ task, attempts }: { task: ProjectTask; attempts: readonly Pick<SessionInfo, "id" | "status">[] }) {
+  const { criteria } = task;
+  if (!criteria?.length) return null;
+  // محاولات متوازية: نعرض أفضل بلاغ
+  const score = (id: string) => task.reports?.[id]?.results.filter((r) => r.met).length ?? -1;
+  const best = [...attempts].sort((a, b) => score(b.id) - score(a.id))[0];
+  const report = best && task.reports?.[best.id];
+  const results = report?.results.length === criteria.length ? report.results : undefined;
+  const met = results?.filter((r) => r.met).length ?? 0;
+  const silent = !!report && !results && best.status !== "running";
+  const bad = silent || (!!results && met < criteria.length);
+  return (
+    <details className={`font-label text-label-sm ${TV}`}>
+      <summary className={`w-fit cursor-pointer ${bad ? "text-warning" : results ? "text-success" : ""}`}>
+        {results ? tx(`الشروط: تحقق ${met} من ${criteria.length}`, `Conditions: ${met} of ${criteria.length} met`)
+          : silent ? tx("الشروط: الوكيل ما بلّغ عنها، راجعها بنفسك", "Conditions: the agent didn’t report on them, so check them yourself")
+          : tx(`الشروط: ${criteria.length}`, `Conditions: ${criteria.length}`)}
+      </summary>
+      <ul className="m-0 mt-1 list-none space-y-1 p-0">
+        {criteria.map((c, i) => {
+          const r = results?.[i];
+          return (
+            <li key={i} className="flex items-start gap-gutter-xs">
+              <Ms n={r ? (r.met ? "check_circle" : "cancel") : "radio_button_unchecked"} title={r ? (r.met ? tx("تحقق", "Met") : tx("ما تحقق", "Not met")) : tx("ما انفحص", "Not checked")} className={`mt-0.5 shrink-0 text-[13px] ${r ? (r.met ? "text-success" : "text-light-error dark:text-dark-error") : ""}`} />
+              <span className="min-w-0 break-words"><bdi className={TS}>{c}</bdi>{r && <> · <bdi>{r.how}</bdi></>}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
+  );
+}
+
+/** «تنتظر دورها»: محرّكها عنده أقصى عدد من المهام */
+function QueueNote(props: { row: Row; off: boolean; actions: Actions }) {
+  const { queued } = props.row;
+  if (!queued.length) return null;
+  const names = queued.map(engineLabel).join(tx("، ", ", "));
+  return (
+    <div className={`flex flex-wrap items-center gap-gutter-xs font-label text-label-sm ${TV}`} role="status">
+      <Ms n="hourglass_empty" className="text-[13px] shrink-0" />
+      <span className="min-w-0 break-words">{tx("تنتظر دورها على ", "Waiting its turn on ")}<bdi>{names}</bdi></span>
+      <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "start")}>{tx("ابدأ الحين", "Start now")}</button>
+      <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "cancel")}>{tx("إلغاء", "Cancel")}</button>
     </div>
   );
 }
@@ -511,11 +576,13 @@ function EditPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   const r = props.row;
   const [title, setTitle] = useState(r.task.title);
   const [detail, setDetail] = useState(r.task.detail ?? "");
-  const ready = !!title.trim();
+  const [done, setDone] = useState((r.task.criteria ?? []).join("\n"));
+  const ready = !!title.trim() && !tooMany(done);
   return (
-    <form role="dialog" aria-label={L.editTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (ready && props.actions.edit(r, title.trim(), detail.trim()) !== false) props.onClose(); }} className="absolute end-0 top-full z-20 mt-1 w-80 max-w-[80vw] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
-      <input autoFocus type="text" dir="auto" aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
-      <textarea dir="auto" aria-label={L.details} placeholder={L.detailsOptional} rows={5} maxLength={4000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+    <form role="dialog" aria-label={L.editTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (ready && props.actions.edit(r, title.trim(), detail.trim(), criteriaLines(done)) !== false) props.onClose(); }} className="absolute end-0 top-full z-20 mt-1 w-80 max-w-[80vw] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
+      <input autoFocus type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <textarea dir={detail ? "auto" : undefined} aria-label={L.details} placeholder={L.detailsOptional} rows={5} maxLength={4000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+      <DoneWhen value={done} onChange={setDone} />
       <div className="flex justify-end gap-gutter-xs">
         <button type="button" onClick={props.onClose} className={`h-7 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
         <button type="submit" disabled={!ready} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.saveTask}</button>
@@ -596,7 +663,9 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
         <StatusBadge row={r} />
       </div>
       {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
+      <CriteriaNote task={r.task} attempts={r.attempts} />
       <AttemptList row={r} actions={props.actions} />
+      <QueueNote row={r} off={props.off} actions={props.actions} />
       <LinkNote row={r} off={props.off} actions={props.actions} />
       <LimitNote row={r} />
       <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-xs font-label text-label-sm ${TV}`}>
@@ -648,6 +717,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
   const [project, setProject] = useState(props.projects[0]?.key ?? "");
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
+  const [done, setDone] = useState("");
   const ref = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -666,9 +736,10 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
   const target = props.projects.find((p) => p.key === project);
   const submit = () => {
     const t = title.trim();
-    if (!t || !target) return;
+    if (!t || !target || tooMany(done)) return;
     const d = detail.trim();
-    if (props.send({ type: "add-tasks", sessionId: target.sessionId, ...(target.general ? { general: true as const } : {}), tasks: [{ title: t, ...(d ? { detail: d } : {}) }] }) !== false) props.onClose();
+    const criteria = criteriaLines(done);
+    if (props.send({ type: "add-tasks", sessionId: target.sessionId, ...(target.general ? { general: true as const } : {}), tasks: [{ title: t, ...(d ? { detail: d } : {}), ...(criteria.length ? { criteria } : {}) }] }) !== false) props.onClose();
   };
   return (
     <form
@@ -686,13 +757,14 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
           {props.projects.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </select>
       )}
-      <input ref={input} type="text" dir="auto" aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
-      <textarea dir="auto" aria-label={L.details} placeholder={L.detailsOptional} rows={3} maxLength={2000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+      <input ref={input} type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <textarea dir={detail ? "auto" : undefined} aria-label={L.details} placeholder={L.detailsOptional} rows={3} maxLength={2000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+      <DoneWhen value={done} onChange={setDone} />
       <div className="flex items-center justify-between">
         <span className={`font-label text-label-sm ${TV} truncate`}>{props.projects.length === 1 ? target?.name : ""}</span>
         <div className="flex items-center gap-gutter-xs">
           <button type="button" onClick={props.onClose} className={`rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
-          <button type="submit" disabled={!title.trim()} className="rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.add}</button>
+          <button type="submit" disabled={!title.trim() || tooMany(done)} className="rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.add}</button>
         </div>
       </div>
     </form>
@@ -725,7 +797,9 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
             {badge}
           </div>
           {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}
+          <CriteriaNote task={r.task} attempts={r.attempts} />
           <AttemptList row={r} actions={props.actions} />
+          <QueueNote row={r} off={props.off} actions={props.actions} />
           <LinkNote row={r} off={props.off} actions={props.actions} />
           <LimitNote row={r} />
         </div>

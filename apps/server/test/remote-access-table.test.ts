@@ -40,7 +40,7 @@ describe("COMMAND_ACCESS", () => {
   });
 
   it("set-approval-mode: التخفيض مسموح، والوصول الكامل لا", () => {
-    expect(remoteAllowed({ type: "set-approval-mode", sessionId: "s", mode: "ask" })).toBe(true);
+    expect(remoteAllowed({ type: "set-approval-mode", sessionId: "s", mode: "partial" })).toBe(true);
     expect(remoteAllowed({ type: "set-approval-mode", sessionId: "s", mode: "partial" })).toBe(true);
     expect(remoteAllowed({ type: "set-approval-mode", sessionId: "s", mode: "full" })).toBe(false);
     expect(remoteAllowed({ type: "set-approval-mode", sessionId: "s", mode: "FULL" })).toBe(false);

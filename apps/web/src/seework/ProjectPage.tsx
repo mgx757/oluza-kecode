@@ -50,6 +50,8 @@ export function SwProjectPage(props: {
   tasks?: ReactNode;
   taskCount?: number | undefined;
   loadTasks?: (sessionId: string) => void;
+  /** تبويب Git: يقرأ مستودع المشروع عن طريق محادثة فيه */
+  git?: (sessionId: string) => ReactNode;
   /** مربع الكتابة (Composer المحادثة) */
   composer: ReactNode;
   onPinChat: (s: SessionInfo) => void;
@@ -68,13 +70,18 @@ export function SwProjectPage(props: {
   const headBtn = phone ? "size-11" : "size-10";
   const key = projectKey(props.dir);
   const chats = useMemo(() => groupProjects(props.sessions).find((p) => p.key === key)?.sessions ?? [], [props.sessions, key]);
-  const [tab, setTab] = useState<"chats" | "tasks">("chats");
+  const [tab, setTab] = useState<"chats" | "tasks" | "git">("chats");
   const { loadTasks } = props;
   const anchor = chats.find((s) => !props.lost[s.id])?.id;
+  // محادثة وحدة تكفي لقراءة المستودع: ما نبدّلها مع كل رسالة جديدة، وإلا التبويب يعيد التحميل
+  const [gitChat, setGitChat] = useState(anchor);
+  const gitId = chats.some((s) => s.id === gitChat && !props.lost[s.id]) ? gitChat : anchor;
+  if (gitId !== gitChat) setGitChat(gitId);
+  const git = props.git && gitId ? props.git : undefined;
   useEffect(() => {
     if (anchor) loadTasks?.(anchor);
   }, [anchor, loadTasks]);
-  const tabButton = (id: "chats" | "tasks", label: string, count: number | undefined) => (
+  const tabButton = (id: "chats" | "tasks" | "git", label: string, count: number | undefined) => (
     <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`${phone ? "h-11" : "h-8"} ${round} px-gutter-md font-label text-label-lg ${tab === id ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : `${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}`}>
       {label}{count !== undefined && ` (${count})`}
     </button>
@@ -85,14 +92,15 @@ export function SwProjectPage(props: {
   const width = "max-w-[1160px]";
 
   return (
-    <main className="flex-1 min-w-0 flex flex-col bg-light-surface dark:bg-dark-surface">
+    <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-light-surface dark:bg-dark-surface">
       <div className={`flex-1 min-h-0 overflow-y-auto ${phone ? "px-gutter-md py-gutter-md" : "px-gutter-xl py-gutter-lg"}`}>
         <div className={`mx-auto ${width} space-y-gutter-lg`}>
           <header className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
-            {props.tasks ? (
+            {props.tasks || git ? (
               <div role="tablist" aria-label={name} className="sw-ring-tabs flex w-fit max-w-full items-center gap-gutter-xs">
                 {tabButton("chats", L.projectChats, chats.length)}
-                {tabButton("tasks", L.projectTasks, props.taskCount)}
+                {props.tasks && tabButton("tasks", L.projectTasks, props.taskCount)}
+                {git && tabButton("git", "Git", undefined)}
               </div>
             ) : <h2 className={`m-0 font-label text-label-lg ${TV}`}>{L.projectChats} ({chats.length})</h2>}
             <div className={`flex min-w-0 items-center gap-gutter-xs${phone ? " w-full" : ""}`}>
@@ -109,8 +117,8 @@ export function SwProjectPage(props: {
             </div>
           </header>
 
-          <section aria-label={tab === "tasks" ? L.projectTasks : L.projectChats} className="space-y-gutter-sm">
-            {tab === "tasks" ? props.tasks : chats.length === 0 ? (
+          <section aria-label={tab === "tasks" ? L.projectTasks : tab === "git" && git ? "Git" : L.projectChats} className="space-y-gutter-sm">
+            {tab === "git" && git ? git(gitId!) : tab === "tasks" ? props.tasks : chats.length === 0 ? (
               <div className={`${card} border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg text-center`}>
                 <p className={`font-body text-body-md ${TV}`}>{L.noProjectChats}</p>
               </div>

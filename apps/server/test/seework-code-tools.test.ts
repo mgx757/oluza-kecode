@@ -47,7 +47,7 @@ const link = (tool: string, at = "") => {
 };
 const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...a], { cwd: dir, stdio: "ignore" });
 
-function setup(approvalMode: "ask" | "full" = "full") {
+function setup(approvalMode: "partial" | "full" = "full") {
   const events: ServerEvent[] = [];
   const s = new Session(dir, (e) => events.push(e), "claude-code", new FakeAdapter(), {
     store: new SessionStore(path.join(dataDir, "sessions")),
@@ -110,7 +110,7 @@ describe("diagnostics", () => {
 
   it("بدون فحص معتمد تطلع بطاقة أمر، والرفض ما يشغّل شي، ومع فحص من نفس النوع تشتغل مباشرة", async () => {
     write({ "package.json": "{}", "eslint.config.js": "", "a.js": "1\n", "node_modules/eslint/bin/eslint.js": "require('fs').writeFileSync('ran', '1');\n" });
-    const { s, call, cards } = setup("ask");
+    const { s, call, cards } = setup("partial");
     const first = call("diagnostics", { files: ["a.js"] });
     await until(() => cards().length === 1);
     expect(cards()[0]!.request).toMatchObject({ tool: "Bash", input: { command: "node node_modules/eslint/bin/eslint.js ./a.js" } });

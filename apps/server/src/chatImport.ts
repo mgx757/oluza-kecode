@@ -5,14 +5,19 @@ import { createInterface } from "node:readline";
 import * as zlib from "node:zlib";
 import type { Engine, HistoryEvent, ImportableChat } from "@seework/shared";
 import { sharedClaudeDir } from "./claudeConfig.js";
+import { scope } from "./log.js";
 import { codexDir } from "./codexDir.js";
+import { openCodeChats, openCodeLines, type OpenCodeChat } from "./openCodeChats.js";
 
 /**
- * محادثات Claude Code (~/.claude/projects) وCodex (~/.codex/sessions) من خارج SeeWork: قائمة، وقراءة رسائلها. قراءة بس.
+ * محادثات Claude Code (~/.claude/projects) وCodex (~/.codex/sessions) وOpenCode (openCodeChats.ts) من خارج SeeWork: قائمة، وقراءة رسائلها. قراءة بس.
  * الاستكمال بعد الاستيراد: Claude على نسخة في مجلدنا (importTranscript)، وCodex على تفريعة منها (thread/fork)، فالأصل ما يتغيّر.
+ * وOpenCode يبدأ محادثة جديدة عنده ويستلم سياق القديمة مع أول رسالة.
  */
 
-export type ImportEngine = Extract<Engine, "claude-code" | "codex">;
+export type ImportEngine = Extract<Engine, "claude-code" | "codex" | "opencode">;
+type FileEngine = Exclude<ImportEngine, "opencode">;
+export const IMPORT_ENGINES: readonly ImportEngine[] = ["claude-code", "codex", "opencode"];
 const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 /** يكفي لعنوان المحادثة ومجلدها بدون قراءة ملفات بمئات الميجات */
 const HEAD_BYTES = 512 * 1024;
@@ -20,6 +25,7 @@ const TAIL_BYTES = 128 * 1024;
 const MAX_TEXT = 100_000;
 const TITLE = 90;
 
+const log = scope("server");
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 export type ImportedEvent = { ts: number; event: HistoryEvent };
 /** يوزّع الأحداث على جلسة معيّنة لاحقاً */
@@ -180,7 +186,7 @@ const titleOf = (drafts: Draft[]) => {
 };
 
 /** وصف محادثة وحدة، أو null لو ما فيها كلام من المستخدم أو من SeeWork نفسه */
-async function describe(engine: ImportEngine, { id, file }: Found): Promise<Omit<ImportableChat, "imported"> | null> {
+async function describe(engine: FileEngine, { id, file }: Found): Promise<Omit<ImportableChat, "imported"> | null> {
   const st = await stat(file);
   const all = await ends(file, st.size);
   let cwd = "";
@@ -205,9 +211,19 @@ async function describe(engine: ImportEngine, { id, file }: Found): Promise<Omit
   return { engine, id, title: oneLine(title || titleOf(drafts), TITLE), cwd, folder: existsSync(cwd), at: said || Math.round(st.mtimeMs), bytes: st.size };
 }
 
-const files = (engine: ImportEngine) => (engine === "codex" ? codexFiles() : claudeFiles());
+function openCodeDrafts(id: string, first = false): Draft[] {
+  return openCodeLines(id, first).flatMap((l): Draft[] => {
+    if ("tool" in l) return [{ ts: l.ts, event: { type: "tool-use", tool: l.tool.slice(0, 80), summary: toolLine(l.input) } }];
+    const text = l.who === "user" ? userWords(l.text) : l.text.trim();
+    return text ? [{ ts: l.ts, event: { type: l.who === "user" ? "user-text" : "assistant-text", text: clip(text) } }] : [];
+  });
+}
 
-/** كل محادثات Claude Code وCodex، الأحدث أول. known = معرّفات محادثات موجودة في SeeWork */
+const describeOpenCode = (c: OpenCodeChat): Omit<ImportableChat, "imported"> => ({ engine: "opencode", id: c.id, title: oneLine(c.title || titleOf(openCodeDrafts(c.id, true)) || path.basename(c.cwd), TITLE), cwd: c.cwd, folder: existsSync(c.cwd), at: c.at, bytes: c.bytes });
+
+const files = (engine: FileEngine) => (engine === "codex" ? codexFiles() : claudeFiles());
+
+/** كل محادثات Claude Code وCodex وOpenCode، الأحدث أول. known = معرّفات محادثات موجودة في SeeWork */
 export async function listImportable(known: ReadonlySet<string>): Promise<ImportableChat[]> {
   const out: ImportableChat[] = [];
   for (const engine of ["claude-code", "codex"] as const)
@@ -215,6 +231,12 @@ export async function listImportable(known: ReadonlySet<string>): Promise<Import
       const d = await describe(engine, f).catch(() => null);
       if (d) out.push({ ...d, ...(known.has(f.id) ? { imported: true as const } : {}) });
     }
+  // قاعدة تالفة أو مقفولة ما تمنع الباقي
+  try {
+    for (const c of openCodeChats()) out.push({ ...describeOpenCode(c), ...(known.has(c.id) ? { imported: true as const } : {}) });
+  } catch (err) {
+    log.warn("تعذّرت قراءة محادثات OpenCode", { err });
+  }
   return out.sort((a, b) => b.at - a.at);
 }
 
@@ -250,6 +272,11 @@ function lastBranch(all: Line[]): Draft[] {
 
 /** يقرا المحادثة كاملة. يرمي برسالة للمستخدم */
 export async function readImportable(engine: ImportEngine, id: string): Promise<ReadChat> {
+  if (engine === "opencode") {
+    const chat = openCodeChats().find((c) => c.id === id);
+    if (!chat) throw new Error("ما لقينا هذي المحادثة على الجهاز.");
+    return readChat(describeOpenCode(chat), openCodeDrafts(id));
+  }
   const found = ID.test(id) ? (await files(engine)).find((f) => f.id === id) : undefined;
   const info = found && (await describe(engine, found));
   if (!found || !info) throw new Error("ما لقينا هذي المحادثة على الجهاز.");
@@ -269,7 +296,11 @@ export async function readImportable(engine: ImportEngine, id: string): Promise<
     }
     drafts = by[SHAPES.find((s) => seen.has(s)) ?? "raw"];
   }
-  if (!drafts.length) throw new Error("المحادثة ما فيها رسائل نقدر نقراها.");
+  return readChat(info, drafts);
+}
+
+function readChat(info: Omit<ImportableChat, "imported">, drafts: Draft[]): ReadChat {
+  if (!drafts.some((d) => d.event.type === "user-text")) throw new Error("المحادثة ما فيها رسائل نقدر نقراها.");
   const times = drafts.map((d) => d.ts).filter((t) => t > 0);
   const createdAt = times[0] ?? info.at;
   return {

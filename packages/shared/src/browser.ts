@@ -19,6 +19,32 @@ export interface BrowserSize {
   mobile: boolean;
 }
 
+/** مقاسات تجربة الصفحة. بدونها الصفحة تملا اللوحة */
+export const BROWSER_DEVICES = {
+  phone: { width: 390, height: 844, mobile: true },
+  tablet: { width: 820, height: 1180, mobile: true },
+  desktop: { width: 1440, height: 900, mobile: false },
+} as const;
+export type BrowserDevice = keyof typeof BROWSER_DEVICES;
+
+/** محرّكات البحث من خانة العنوان. checks = يطلب من المستخدم تحققاً لأن المتصفح يتحكم فيه برنامج، فما يصير الافتراضي */
+export const SEARCH_ENGINES = {
+  bing: { label: "Bing", url: "https://www.bing.com/search?q=", checks: false },
+  google: { label: "Google", url: "https://www.google.com/search?q=", checks: true },
+  duckduckgo: { label: "DuckDuckGo", url: "https://duckduckgo.com/?q=", checks: true },
+} as const;
+export type SearchEngine = keyof typeof SEARCH_ENGINES;
+export const DEFAULT_SEARCH: SearchEngine = "bing";
+
+/** ملف من المشروع يطابق عنصر الصفحة: مسار داخل مجلد المحادثة، ورقم السطر (يبدأ من 1) */
+export interface SourceMatch {
+  file: string;
+  line: number;
+}
+
+/** أكبر ملف ينفتح في محرر اللوحة */
+export const MAX_SOURCE_CHARS = 400_000;
+
 export interface BrowserState {
   url: string;
   title: string;
@@ -34,6 +60,8 @@ export interface BrowserState {
   blocked?: string;
   /** الوكيل يستخدم الصفحة الحين */
   agent?: true;
+  /** مفتوحة في نافذة متصفح حقيقية (اسمه)، مو في اللوحة */
+  window?: string;
   /** رسالة من الصفحة توقفها لين ينردّ عليها */
   dialog?: { kind: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; value?: string };
 }
@@ -87,6 +115,8 @@ export interface BrowserElement {
   tag: string;
   /** وسم الفتح بخصائصه، بدون المحتوى ولا قيمة الخانة */
   html: string;
+  /** كود العنصر مرتب بدون قيم الخانات؛ للمختار بس */
+  code?: string;
   text: string;
   selector: string;
   /** أسماء المكوّنات من الأقرب للأبعد (React أو Vue في وضع التطوير) */
@@ -103,6 +133,8 @@ export type BrowserAct =
   /** العنصر تحت النقطة؛ pick = المستخدم اختاره (بدون ما تنضغط الصفحة) */
   | { kind: "inspect"; x: number; y: number; pick: boolean }
   | { kind: "reload" | "back" | "forward" }
+  /** يقدّم النافذة الحقيقية */
+  | { kind: "show" }
   /** يصوّر الصفحة ويقارنها بـ«قبل»؛ لو ما فيه «قبل» تصير هي */
   | { kind: "compare"; reload: boolean }
   /** شكل الصفحة الحين يصير هو «قبل» */
@@ -125,13 +157,17 @@ export function checkBrowserCommand(cmd: { type: string } & Record<string, unkno
   const str = (v: unknown, max = 100) => typeof v === "string" && v.length <= max;
   const size = (o: Record<string, unknown>) => num(o.width, o.height, o.scale) && typeof o.mobile === "boolean";
   if (!isId(cmd.sessionId)) return bad;
-  if (cmd.type === "browser-open") return str(cmd.url, 2000) && !!String(cmd.url).trim() && size(cmd) ? null : "اكتب عنوان الصفحة.";
+  if (cmd.type === "browser-open")
+    return !str(cmd.url, 2000) || !String(cmd.url).trim() || !size(cmd) ? "اكتب عنوان الصفحة."
+      : (cmd.search === undefined || Object.hasOwn(SEARCH_ENGINES, cmd.search as string)) && (cmd.window === undefined || typeof cmd.window === "boolean") ? null : bad;
+  if (cmd.type === "browser-source") return cmd.file === undefined || str(cmd.file, 1000) ? null : bad;
+  if (cmd.type === "browser-source-save") return str(cmd.file, 1000) && str(cmd.hash) && str(cmd.text, MAX_SOURCE_CHARS) ? null : bad;
   if (cmd.type === "browser-view") return typeof cmd.on === "boolean" ? null : bad;
   if (cmd.type === "browser-close") return null;
   const a = cmd.act as Record<string, unknown> | null;
   if (cmd.type !== "browser-act" || !a || typeof a !== "object") return bad;
   const ok =
-    a.kind === "reload" || a.kind === "back" || a.kind === "forward" || a.kind === "before" ? true
+    a.kind === "reload" || a.kind === "back" || a.kind === "forward" || a.kind === "before" || a.kind === "show" ? true
     : a.kind === "compare" ? typeof a.reload === "boolean"
     : a.kind === "resize" ? size(a)
     : a.kind === "dialog" ? typeof a.accept === "boolean" && (a.text === undefined || str(a.text, 2000))

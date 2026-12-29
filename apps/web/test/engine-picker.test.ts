@@ -64,7 +64,7 @@ describe("منتقي المحرّك والنموذج", () => {
     expect(engineCaps("claude-code")).toMatchObject({ trust: "claude", fallbackModels: true, effort: "static" });
     expect(engineCaps("opencode").trust).toBe("project");
     expect(engineCaps("codex").preloadModels).toBe(true);
-    expect(engineCaps("grok")).toEqual({ planMode: true, effort: "dynamic" });
+    expect(engineCaps("grok")).toEqual({ planMode: true, effort: "dynamic", delegateTool: true });
     expect(engineCaps("unknown")).toEqual({ planMode: false });
   });
 });

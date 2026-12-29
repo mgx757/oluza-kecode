@@ -32,6 +32,17 @@ contextBridge.exposeInMainWorld("seework", {
     ipcRenderer.on("seework:open-tasks", handler);
     return () => ipcRenderer.removeListener("seework:open-tasks", handler);
   },
+  /** يبقى شغّال بالخلفية، ويبدأ مع ويندوز */
+  background: {
+    state: () => ipcRenderer.invoke("seework:background-state"),
+    set: (name, value) => ipcRenderer.invoke("seework:background-set", String(name), value === true),
+    openStartupSettings: () => ipcRenderer.invoke("seework:startup-settings"),
+    onChange: (listener) => {
+      const handler = (_event, state) => listener(state);
+      ipcRenderer.on("seework:background-changed", handler);
+      return () => ipcRenderer.removeListener("seework:background-changed", handler);
+    },
+  },
   windowControl: (action) => ipcRenderer.invoke("seework:window-control", String(action)),
   /** "native" أو "seework": يحفظ الشكل ويعيد فتح النافذة لو تغيّر */
   setWindowStyle: (style) => ipcRenderer.invoke("seework:set-window-style", String(style)),

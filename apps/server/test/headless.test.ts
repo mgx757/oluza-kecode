@@ -77,7 +77,7 @@ describe("تشغيل بدون واجهة", () => {
     const r = await run(async (a) => {
       answer = await a.host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "npm publish" }, signal: new AbortController().signal } as never);
       end(a);
-    }, { mode: "ask" });
+    }, { mode: "partial" });
     expect(answer).toMatchObject({ approved: false, reason: expect.stringContaining("started from the command line") });
     expect(r).toMatchObject({ status: "refused", refused: ["Bash: npm publish"] });
   });

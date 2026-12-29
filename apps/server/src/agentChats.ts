@@ -189,7 +189,7 @@ export async function messageChat(s: Session, args: Record<string, unknown>, sig
   const decision = await askApproval(s, {
     kind: "tool",
     tool: "MessageChat",
-    input: { chat: title, engine: engineName(o), access: o.approvalMode ?? "ask", message: text },
+    input: { chat: title, engine: engineName(o), access: o.approvalMode, message: text },
     signal,
   }, { engine: s.engine, planning: () => s.planning, active: () => !s.closed, engineSessionId: () => s.engineSessionId });
   if (!decision.approved) return fail(decision.reason ? `The user did not approve the message: ${decision.reason}` : "The user did not approve the message.");

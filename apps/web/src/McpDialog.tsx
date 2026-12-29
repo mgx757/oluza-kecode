@@ -48,7 +48,7 @@ export function McpDialog(props: { figma: boolean; saved: ToolkitSaved; connecte
               <li>{tx("ارجع هنا واضغط «أضف»، وخل Figma مفتوح وأنت تشتغل.", "Come back here and press Add. Keep Figma open while you work.")}</li>
             </ol>
           ) : (
-            <p className="muted">{tx("يشتغل مع Claude وCodex في المحادثات الجديدة. أضف خوادم تثق فيها بس، لأن الأمر يشتغل على جهازك.", "Works with Claude and Codex in new chats. Add only servers you trust, because a command runs on your computer.")}</p>
+            <p className="muted">{tx("يشتغل مع كل الوكلاء في المحادثات الجديدة. أضف خوادم تثق فيها بس، لأن الأمر يشتغل على جهازك.", "Works with every agent in new chats. Add only servers you trust, because a command runs on your computer.")}</p>
           )}
           {figma && <p className="muted">{tx("يحتاج مقعد Dev أو Full في خطة Figma مدفوعة.", "Needs a Dev or Full seat on a paid Figma plan.")}</p>}
           {!figma && (

@@ -1,19 +1,16 @@
-import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE, isApprovalMode, type ApprovalMode, type Engine, type SessionInfo } from "@seework/shared";
+import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE, toApprovalMode, type ApprovalMode, type Engine, type SessionInfo } from "@seework/shared";
 import { agentDefaults } from "./agentDefaults";
 import { lsGet, lsSet } from "./sessionUi";
 
 const ACK_KEY = "seework.fullAccessAck";
 
-/** المحادثات الجديدة بس. المحفوظة بدون وضع كانت «يسأل دائماً»، وتبقى عليه (DEFAULT_APPROVAL_MODE) */
-export const NEW_CHAT_MODE: ApprovalMode = "partial";
-
 /** الوضع الافتراضي للجلسات الجديدة (من إعدادات الوكيل) */
 export function defaultApprovalMode(engine?: Engine): ApprovalMode {
-  return (engine && agentDefaults(engine).mode) ?? NEW_CHAT_MODE;
+  return (engine && agentDefaults(engine).mode) ?? DEFAULT_APPROVAL_MODE;
 }
 
 export const sessionMode = (s: Pick<SessionInfo, "approvalMode">): ApprovalMode =>
-  isApprovalMode(s.approvalMode) ? s.approvalMode : DEFAULT_APPROVAL_MODE;
+  toApprovalMode(s.approvalMode) ?? DEFAULT_APPROVAL_MODE;
 
 export const modeInfo = (mode: ApprovalMode) => APPROVAL_MODES.find((m) => m.id === mode) ?? APPROVAL_MODES[0];
 

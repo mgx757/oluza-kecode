@@ -5,7 +5,7 @@ import {
   MAX_QUEUE,
   PLAN_READ_ONLY,
   emptyUsage,
-  isApprovalMode,
+  toApprovalMode,
   isReasoningEffort,
   type ApprovalMode,
   type Attachment,
@@ -123,7 +123,7 @@ export class Session {
   importedFrom: string | undefined;
   otherEngines: NonNullable<SessionMeta["otherEngines"]> = {};
   /** نقل سياق ينتظر أول رسالة للمحرّك الجديد: until = عدد أحداث السجل لحظة التبديل، since = بداية الفرق (رجوع لمحرّك سابق) */
-  handoffPending: { from: Engine; to: Engine; until: number; since?: number } | null = null;
+  handoffPending: { from: Engine; to: Engine; until: number; since?: number; required?: true } | null = null;
   /** آخر نقل انرسل وما خلص بعده دور: لو فشل استئناف المحرّك نرجع ننقل السياق كامل */
   handoffSent: { from: Engine; to: Engine; until: number; since?: number } | null = null;
   /** فشل الاستئناف بعد ما انرسل سطر «الفرق»: سطر النقل الكامل الجاي يعلّم إنه حلّ محله */
@@ -155,7 +155,9 @@ export class Session {
   model: string | undefined;
   effort: ReasoningEffort | null | undefined;
   /** وضع الموافقات: الخادم يطبّقه حتى والواجهة مقفلة */
-  approvalMode: ApprovalMode = "ask";
+  approvalMode: ApprovalMode = "partial";
+  /** المستخدم أذن بالتعديل في المجلد نفسه بدون سؤال (seework run: ما فيه أحد يجاوب) */
+  folderEdits = false;
   interruptRevision = 0;
   planning: boolean;
   pendingPlan?: PendingPlan;
@@ -195,6 +197,8 @@ export class Session {
   fix: FixState | null = null;
   /** محاولة إصلاح تلقائي لطلب الدمج شغّالة (prAutoFix.ts) */
   prFix: PrFixRun | null = null;
+  /** نص تذكير شروط المهمة (taskCheck.ts): يكمّل نفس الشغل، فما يصفّر سقفه */
+  taskReminder: string | undefined;
   /** دور ساكت (sessionQuiet.ts) */
   quietTimer: ReturnType<typeof setTimeout> | null = null;
   quietSince: number | null = null;
@@ -275,6 +279,8 @@ export class Session {
   mergeNotesRun: { abort: AbortController; done: Promise<unknown> } | null = null;
   /** سؤال الحَكَم اللي انطلب من هذي الجلسة (judge.ts) وهو يشتغل */
   readonly judgeRuns = new Set<{ abort: AbortController; done: Promise<unknown> }>();
+  /** الوكيل يكتب ملخص المحادثة (sessionSummary.ts) */
+  summaryRun: { abort: AbortController; done: Promise<unknown> } | null = null;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   releasers: (() => Promise<void>)[] = [];
   projectLaunchFn: ProjectLaunchFn | undefined;
@@ -331,8 +337,9 @@ export class Session {
     this.onRelease(async () => {
       this.mergeNotesRun?.abort.abort();
       for (const r of this.judgeRuns) r.abort.abort();
+      this.summaryRun?.abort.abort();
       await this.mergeNotesRun?.done;
-      await Promise.all([...this.judgeRuns].map((r) => r.done));
+      await Promise.all([...this.judgeRuns, ...(this.summaryRun ? [this.summaryRun] : [])].map((r) => r.done));
     });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
@@ -367,8 +374,7 @@ export class Session {
     this.model = saved ? saved.model : normalizeModel(options.model);
     const effort = saved ? saved.effort : options.effort;
     if (adapter.setEffort && (effort === null || isReasoningEffort(effort))) this.effort = effort;
-    const mode = saved ? saved.approvalMode : options.approvalMode;
-    if (isApprovalMode(mode)) this.approvalMode = mode;
+    this.approvalMode = toApprovalMode(saved ? saved.approvalMode : options.approvalMode) ?? this.approvalMode;
     this.planning = (saved ? saved.planMode : options.planMode) === true;
     if (this.planning && !adapter.setPlanMode) throw new Error("المحرّك ما يدعم التخطيط الآمن.");
     if (Array.isArray(saved?.queue)) this.queue = saved.queue.filter(isQueuedPrompt).slice(0, MAX_QUEUE);
@@ -444,6 +450,11 @@ export class Session {
   installInfo(): InstallInfo | undefined { return st.installInfo(this); }
 
   info(): SessionInfo { return st.info(this); }
+
+  /** المجلد حق المحادثة نفسها، فالتعديل فيه ما يلمس مشروع المستخدم */
+  get ownFolder() {
+    return this.hasActiveWorktree || !!this.workspace.scratch || this.folderEdits;
+  }
 
   /** نسخة الجلسة موجودة وشغّالة (مو محذوفة ولا مفقودة) */
   get hasActiveWorktree() {

@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ProjectTask, type ServerEvent, type SessionInfo, type TaskAfter } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
-import { addTasks, deleteTask, dropFailureLinks, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
+import { addTasks, criteriaId, deleteTask, dropFailureLinks, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeLater } from "./removeLater.js";
 
@@ -28,7 +28,7 @@ afterEach(async () => {
 });
 
 const none: TaskSessionState = { live: () => false, merged: () => false };
-const after = (task: string, patch: Record<string, unknown> = {}) => ({ task, engine: "codex", approvalMode: "ask", lang: "en", ...patch }) as Omit<TaskAfter, "failed">;
+const after = (task: string, patch: Record<string, unknown> = {}) => ({ task, engine: "codex", approvalMode: "partial", lang: "en", ...patch }) as Omit<TaskAfter, "failed">;
 
 describe("ربط المهام", () => {
   const S = "scope1";
@@ -42,7 +42,7 @@ describe("ربط المهام", () => {
     const [a, b, c] = board();
     link(b, after(a, { model: "gpt-x" }));
     link(c, after(a));
-    expect(readTasks(S)[1]!.after).toEqual({ task: a, engine: "codex", approvalMode: "ask", lang: "en", model: "gpt-x" });
+    expect(readTasks(S)[1]!.after).toEqual({ task: a, engine: "codex", approvalMode: "partial", lang: "en", model: "gpt-x" });
     expect(followersOf(S, a).map((t) => t.id)).toEqual([b, c]);
     link(c, null);
     expect(followersOf(S, a).map((t) => t.id)).toEqual([b]);
@@ -164,7 +164,7 @@ describe("البدء التلقائي عبر الخادم", () => {
     send({ type: "merge-workspace", sessionId: first.id, message: "A" });
     await waitFor(() => !!tasks()[1]?.sessionId);
     const second = sessions().find((s) => s.id === tasks()[1]!.sessionId)!;
-    expect(second).toMatchObject({ engine: "codex", approvalMode: "ask", workspace: { mode: "worktree" } });
+    expect(second).toMatchObject({ engine: "codex", approvalMode: "partial", workspace: { mode: "worktree" } });
     expect(readFileSync(path.join(second.cwd, "a.txt"), "utf8")).toBe("2\n");
     expect(tasks()[1]!.after).toBeUndefined();
     await waitFor(() => adapters[2]?.sent.length === 1);
@@ -227,6 +227,87 @@ describe("البدء التلقائي عبر الخادم", () => {
     adapters[1]!.host.onText("Reverted.");
     adapters[1]!.host.onTurnDone({ isError: false });
     await waitFor(() => !!tasks()[0]!.doneAt);
+  }, 40_000);
+
+  /** مهمة لها شروط، بدأت جلستها */
+  async function withCriteria() {
+    const s = await start();
+    send({ type: "add-tasks", sessionId: s.anchor, tasks: [{ title: "D", criteria: ["- tests pass", "page opens"] }] });
+    await waitFor(() => tasks().length === 4);
+    const id = tasks()[3]!.id;
+    send({ type: "start-session", cwd: projectDir, task: { id, lang: "en" } });
+    await waitFor(() => !!tasks()[3]?.sessionId && adapters[2]?.sent.length === 1);
+    const tools = () => adapters[2]!.options.seeworkTools!()!;
+    const conditions = () => criteriaId(tasks()[3]!.criteria!);
+    const report = (...met: boolean[]) => tools().call("task_check", { conditions_id: conditions(), results: met.map((m, i) => ({ number: i + 1, met: m, how: `saw ${i + 1}` })) }, new AbortController().signal);
+    return { ...s, id, chat: tasks()[3]!.sessionId!, adapter: adapters[2]!, tools, report };
+  }
+
+  it("شروط المهمة: توصل للوكيل، وتكتمل لحالها بعد ما يبلّغ إنها تحققت كلها", async () => {
+    const { adapter, tools, report, chat } = await withCriteria();
+    expect(adapter.sent[0]).toContain("1. tests pass\n2. page opens");
+    expect(tools().tools.map((t) => t.name)).toContain("task_check");
+    // جلسة عادية ما لها مهمة: بدون الأداة
+    expect(adapters[0]!.options.seeworkTools!()!.tools.map((t) => t.name)).not.toContain("task_check");
+    expect(await report(true)).toMatchObject({ isError: true, text: expect.stringContaining("2. page opens") });
+    expect((await report(true, false)).text).toContain("1 of 2 met. Not met:\n- page opens");
+    expect((await report(true, true)).isError).toBe(false);
+    await waitFor(() => tasks()[3]!.reports?.[chat]?.results.length === 2);
+    adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => !!tasks()[3]!.doneAt);
+    expect(adapter.sent).toHaveLength(1);
+  }, 40_000);
+
+  it("بلاغ عن شروط قديمة ينرفض، وبلاغ قبل رسالة جديدة ما يقفل المهمة", async () => {
+    const { adapter, tools, report, chat, id, anchor } = await withCriteria();
+    const old = criteriaId(tasks()[3]!.criteria!);
+    send({ type: "update-task", sessionId: anchor, id, criteria: ["integration tests pass", "page opens"] });
+    await waitFor(() => tasks()[3]!.criteria![0] === "integration tests pass");
+    const stale = await tools().call("task_check", { conditions_id: old, results: [1, 2].map((number) => ({ number, met: true, how: "x" })) }, new AbortController().signal);
+    expect(stale).toMatchObject({ isError: true, text: expect.stringContaining("1. integration tests pass") });
+    expect(tasks()[3]!.reports).toBeUndefined();
+    // بلّغ إنها كلها تحققت بس خلص بسؤال، وبعدها جاه شغل جديد بدون بلاغ
+    await report(true, true);
+    adapter.host.onText("Shall I also rename it?");
+    adapter.host.onTurnDone({ isError: false });
+    await new Promise((r) => setTimeout(r, 2200));
+    send({ type: "prompt", sessionId: chat, text: "yes" });
+    await waitFor(() => adapter.sent.length === 2);
+    adapter.host.onText("Renamed.");
+    adapter.host.onTurnDone({ isError: false });
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(tasks()[3]!.doneAt).toBeUndefined();
+  }, 40_000);
+
+  it("ما بلّغ: تذكير واحد بس، وما تكتمل لين يبلّغ", async () => {
+    const { adapter, chat, report } = await withCriteria();
+    adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => adapter.sent.length === 2);
+    expect(adapter.sent[1]).toMatch(/Before this task is closed[\s\S]*1\. tests pass[\s\S]*task_check/);
+    await waitFor(() => !!tasks()[3]!.reports?.[chat]);
+    adapter.host.onTurnDone({ isError: false });
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(adapter.sent).toHaveLength(2);
+    expect(tasks()[3]!.doneAt).toBeUndefined();
+    // بلّغ متأخر في دور ثاني
+    send({ type: "prompt", sessionId: chat, text: "check them" });
+    await waitFor(() => adapter.sent.length === 3);
+    await report(true, true);
+    adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => !!tasks()[3]!.doneAt);
+  }, 40_000);
+
+  it("شرط ما تحقق: المهمة ما تكتمل، واللي تنتظر نجاحها ما تبدأ واللي تنتظر فشلها تبدأ", async () => {
+    const { anchor, id, b, c, adapter, report } = await withCriteria();
+    send({ type: "link-task", sessionId: anchor, id: b, after: after(id, { when: "passed" }) });
+    send({ type: "link-task", sessionId: anchor, id: c, after: after(id, { when: "failed" }) });
+    await waitFor(() => !!tasks()[2]?.after);
+    await report(true, false);
+    adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => !!tasks()[2]!.sessionId);
+    expect(tasks()[1]!.sessionId).toBeUndefined();
+    expect(tasks()[3]!.doneAt).toBeUndefined();
+    expect(adapter.sent).toHaveLength(1);
   }, 40_000);
 
   it("إيقاف المستخدم ما يعتبر نجاح ولا فشل، والربط بعد ما خلصت يبدأ على طول", async () => {

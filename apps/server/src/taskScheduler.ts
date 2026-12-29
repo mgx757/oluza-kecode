@@ -2,7 +2,7 @@ import type { ScheduleRun } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import { allSchedules, deleteSchedule, lastSlot, localDate, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
 import type { ServerCtx } from "./serverContext.js";
-import { handleStartSession, removeSession } from "./serverSession.js";
+import { removeSession } from "./serverSession.js";
 import { boardAnchor } from "./taskBoards.js";
 import { hasUnmerged } from "./sessionOutcome.js";
 import { addTasks, deleteTask, readTasks, setTaskLimits, TasksError, taskSessions, updateTask } from "./tasks.js";
@@ -106,17 +106,9 @@ export class TaskScheduler {
     this.starting.add(key);
     const at = this.now();
     let added: string | undefined;
-    try {
-      const earlier = readTasks(scope).filter((t) => t.schedule === s.id);
-      const waiting = await this.unfinished(earlier.flatMap((t) => taskSessions(t)));
-      if (waiting) return this.finish(scope, dir, s, { at, result: "skipped", sessionId: waiting });
-      // مهمة وحدة لكل جدولة في اللوحة: السابقة خلصت أو ما غيّرت شي، ومحادثتها باقية في القائمة
-      for (const t of earlier) deleteTask(scope, dir, t.id);
-      added = addTasks(scope, dir, [{ title: s.date ? s.title : `${s.title} · ${localDate(at)}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
-      if (s.limits) setTaskLimits(scope, dir, added, s.limits);
-      log.info("بدأت مهمة مجدولة", { data: { engine: s.engine } });
-      await handleStartSession(this.ctx, { type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } });
-      const sessionId = readTasks(scope).find((t) => t.id === added)?.sessionId;
+    const session = () => readTasks(scope).find((t) => t.id === added)?.sessionId;
+    const started = async () => {
+      const sessionId = session();
       const last: ScheduleRun = { at, result: "started", ...(sessionId ? { sessionId } : {}) };
       this.finish(scope, dir, s, last);
       // مرة وحدة وبدأت: مهمتها في اللوحة، والجدولة خلص دورها
@@ -126,14 +118,45 @@ export class TaskScheduler {
       }
       const cleaned = await this.clean(scope, s.id);
       if (cleaned) this.finish(scope, dir, s, { ...last, cleaned });
-    } catch (err) {
+    };
+    const failed = (err: unknown) => {
       log.warn("ما بدأت المهمة المجدولة", { data: { engine: s.engine }, err });
       // الجلسة ممكن تكون بدأت وفشلت رسالتها: مهمتها تبقى، والخطأ في محادثتها
-      const sessionId = readTasks(scope).find((t) => t.id === added)?.sessionId;
+      const sessionId = session();
       if (added && !sessionId) deleteTask(scope, dir, added);
       this.finish(scope, dir, s, { at, result: "failed", message: clip((err as Error).message, 300), ...(sessionId ? { sessionId } : {}) });
+    };
+    // تنتظر دورها: الموعد يبقى محجوز لين تبدأ أو تفشل، وما ينكتب «بدأت» قبلها
+    let queued = false;
+    const settle = (then: () => unknown) => async () => {
+      try { await then(); } finally { this.starting.delete(key); }
+    };
+    try {
+      const earlier = readTasks(scope).filter((t) => t.schedule === s.id);
+      const waiting = await this.unfinished(earlier.flatMap((t) => taskSessions(t)));
+      if (waiting) return this.finish(scope, dir, s, { at, result: "skipped", sessionId: waiting });
+      // مهمة وحدة لكل جدولة في اللوحة: السابقة خلصت أو ما غيّرت شي، ومحادثتها باقية في القائمة
+      for (const t of earlier) deleteTask(scope, dir, t.id);
+      added = addTasks(scope, dir, [{ title: s.date ? s.title : `${s.title} · ${localDate(at)}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
+      if (s.limits) setTaskLimits(scope, dir, added, s.limits);
+      log.info("بدأت مهمة مجدولة", { data: { engine: s.engine } });
+      await this.ctx.taskQueue.run({ type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } }, undefined, {
+        started: settle(started),
+        failed: (err) => settle(() => failed(err))(),
+        // مهمتها رجعت مهمة عادية في اللوحة، أو بدأها المستخدم بيده
+        dropped: settle(() => {
+          if (session()) return started();
+          if (s.date) deleteSchedule(scope, dir, s.id);
+          this.finish(scope, dir, s, { at, result: "failed", message: "انشالت من الدور قبل ما تبدأ." });
+        }),
+      });
+      queued = this.ctx.taskQueue.list().some((x) => x.scope === scope && x.id === added);
+      if (!queued) await started();
+    } catch (err) {
+      queued = false;
+      failed(err);
     } finally {
-      this.starting.delete(key);
+      if (!queued) this.starting.delete(key);
     }
   }
 

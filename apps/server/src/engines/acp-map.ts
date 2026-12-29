@@ -4,6 +4,7 @@ import { createTwoFilesPatch } from "diff";
 import { isReasoningEffort, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type ReasoningEffort } from "@seework/shared";
 import type * as acp from "@agentclientprotocol/sdk";
 import { clip } from "../log.js";
+import { GATE_PREFIX, mcpCall } from "./acp-mcp.js";
 import { commandName, commandText } from "./command-metadata.js";
 import type { ApprovalRequest, EditProposal, SavedAttachment } from "./types.js";
 
@@ -24,14 +25,12 @@ export function mergeToolCall(prev: KnownToolCall | undefined, update: acp.ToolC
 }
 
 /**
- * أداة MCP: «خادم/أداة» من مدخلاتها (Cursor عنوانه «MCP: tool» بدون اسم)، بالصيغتين اللي نعرفها:
- * Antigravity { ServerName, ToolName } وCursor { providerIdentifier, toolName }. null = مو أداة MCP معروفة
+ * أداة MCP: «خادم/أداة» من طلبها (Cursor عنوانه «MCP: tool» بدون اسم). خادم المستخدم باسمه هو، بدون بادئة وسيطنا.
+ * null = مو أداة MCP معروفة
  */
 export function mcpTarget(call: KnownToolCall): string | null {
-  const raw = call.rawInput as Record<string, unknown> | null | undefined;
-  if (!raw || typeof raw !== "object") return null;
-  const [server, tool] = raw.ServerName !== undefined ? [raw.ServerName, raw.ToolName] : [raw.providerIdentifier, raw.toolName];
-  return typeof server === "string" && typeof tool === "string" && server && tool ? clip(`${server}/${tool}`, 80) : null;
+  const m = mcpCall(call);
+  return m ? clip(`${m.server.startsWith(GATE_PREFIX) ? m.server.slice(GATE_PREFIX.length) : m.server}/${m.tool}`, 80) : null;
 }
 
 /** أداة بدون أي معلومة تنعرض (Cursor: «MCP: tool» ومدخلات فاضية)؛ تفاصيلها تجي في تحديث لاحق */
@@ -128,6 +127,9 @@ export async function toApproval(
     for (const d of diffs) files.push(editProposal(d, await ctx.read(path.resolve(ctx.cwd, d.path))));
     return { kind: "edit", files, ...base };
   }
+  // خادم MCP من إعدادات الوكيل نفسه: بطاقة باسمه وأداته ومدخلاته (Antigravity يرسلها كأنها أمر طرفية)
+  const mcp = mcpCall(call);
+  if (mcp) return tool(clip(`mcp__${mcp.server}__${mcp.tool}`, 200), mcp.args && typeof mcp.args === "object" && !Array.isArray(mcp.args) ? (mcp.args as Record<string, unknown>) : { description: clip(call.title ?? mcp.tool, 300) });
   const raw = (call.rawInput ?? {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
   switch (call.kind) {

@@ -194,7 +194,7 @@ describe("chatReport", () => {
     const host = engine(s).host;
     const signal = new AbortController().signal;
     await host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "npm  test" }, signal, callId: "c1" });
-    s.approvalMode = "ask";
+    s.approvalMode = "partial";
     const refused = host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "rm x" }, signal, callId: "c2" });
     await until(() => s.waiters.size === 1);
     s.reject([...s.waiters.keys()][0]!, "no");

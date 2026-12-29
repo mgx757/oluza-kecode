@@ -16,8 +16,7 @@ Usage: seework run "<task>" [options]
   --engine <id>         ${ENGINES.map((e) => e.id).join(", ")} (default: claude-code)
   --model <name>        Model to use (default: the engine's default)
   --cwd <folder>        Project folder (default: the current folder)
-  --mode <mode>         ask, partial or full (default: partial)
-                          ask      every edit and command needs approval, so it can only read
+  --mode <mode>         partial or full (default: partial)
                           partial  edits inside the project are allowed, other commands are refused
                           full     everything is allowed, also outside the project folder
   --direct              Work in the folder itself. Without it, a git project gets a separate copy
@@ -57,7 +56,9 @@ export function parseCli(argv: string[], readFile: (file: string) => string = (f
   // الوكلاء المضافين (acp-…) ينفحصون وقت البدء
   if (!ENGINES.some((e) => e.id === engine) && !engine.startsWith("acp-")) throw new Error(`Unknown engine: ${engine}`);
   const mode = v.mode ?? "partial";
-  if (mode !== "ask" && mode !== "partial" && mode !== "full") throw new Error(`Unknown mode: ${mode}`);
+  // يوقف بدل ما يتحوّل جزئي: سكربت كان يعتمد إنه يقرأ بس ما لازم يبدأ يعدّل
+  if (mode === "ask") throw new Error("--mode ask was removed. Use partial (edits inside the project) or full.");
+  if (mode !== "partial" && mode !== "full") throw new Error(`Unknown mode: ${mode}`);
   const limits: Record<string, number> = {};
   for (const [flag, key] of [["max-cost", "costUsd"], ["max-minutes", "minutes"]] as const) {
     const raw = v[flag];

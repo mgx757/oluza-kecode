@@ -1,9 +1,9 @@
-/** صفحة «المكونات الإضافية»: قسم للتطبيقات المربوطة، وقسم للمهارات والوكلاء والأوامر وخوادم MCP والإضافات المركّبة للمحرّكات، للمستخدم وللمشروع المختار */
+/** صفحة «المكونات الإضافية»: تبويب لكل نوع (التطبيقات، المهارات، الوكلاء، الأوامر، خوادم MCP، الإضافات)، وحق المشروع المختار مفصول عن حق كل المشاريع */
 import { useCallback, useEffect, useState } from "react";
 import type { AppConnectorState, ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@seework/shared";
 import { isRemoteMode } from "../deviceAuth";
 import { FIGMA_MCP, McpDialog } from "../McpDialog";
-import { serverText } from "../composerLocale";
+import { composerText as tx, serverText } from "../composerLocale";
 import { ToolkitDialog, type ToolkitOpened, type ToolkitSaved } from "../ToolkitDialog";
 import { EngineIcon } from "../icons";
 import { ConnectedApps } from "./ConnectedApps";
@@ -18,6 +18,15 @@ const CHIP = `shrink-0 rounded-sm border ${BOV} px-gutter-sm font-label text-lab
 
 const KINDS: ToolkitKind[] = ["skill", "agent", "command", "mcp", "plugin"];
 const kindLabel = (k: ToolkitKind) => ({ skill: L.toolkitSkills, agent: L.toolkitAgents, command: L.toolkitCommands, mcp: L.toolkitMcp, plugin: L.toolkitPlugins })[k];
+
+/** وش هذا النوع ومتى يفيد، سطر واحد */
+const kindHint = (k: ToolkitKind) => ({
+  skill: tx("خبرة جاهزة يستخدمها الوكيل من نفسه لما تناسب الطلب، مثل طريقة كتابة ملاحظات الإصدار.", "Know-how the agent uses by itself when it fits the request, such as how you write release notes."),
+  agent: tx("مساعد له تعليماته ونموذجه، يسلّمه وكيل المحادثة جزء من الشغل، مثل مراجع كود.", "A helper with its own instructions and model that the chat's agent hands part of the work to, such as a code reviewer."),
+  command: tx("رسالة جاهزة تشغّلها بيدك من مربع الكتابة باسمها، مثل /release-notes.", "A ready message you run yourself from the message box by name, such as /release-notes."),
+  mcp: tx("خدمة خارجية تعطي الوكيل أدوات زيادة. كل أداة تمر على موافقتك.", "An outside service that gives the agent more tools. Each tool needs your approval."),
+  plugin: tx("حزمة مركّبة في Claude ممكن فيها مهارات وأوامر ووكلاء.", "A package set up in Claude that can hold skills, commands and agents."),
+})[k];
 
 const editable = (k: ToolkitKind): k is ToolkitEditable => k === "skill" || k === "agent" || k === "command";
 const BTN = `shrink-0 rounded border ${BOV} px-gutter-sm py-gutter-xs font-label text-label-md ${TS} disabled:opacity-50`;
@@ -52,7 +61,7 @@ export function SwToolkit(props: {
   const [mcp, setMcp] = useState<"new" | "figma" | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const canEdit = !isRemoteMode();
-  const [section, setSection] = useState(canEdit ? props.start ?? "apps" : "skills");
+  const [apps, setApps] = useState(canEdit && (props.start ?? "apps") === "apps");
   const onSaved = useCallback(() => {
     setDialog(null);
     setMcp(null);
@@ -70,21 +79,26 @@ export function SwToolkit(props: {
   // رد لمشروع ثاني (اخترنا غيره قبل ما يوصل) ما ينعرض
   const items = props.data && (props.data.dir ?? "") === dir ? props.data.items : null;
   const rows = items ? toolkitRows(items, kind, query) : [];
-  const project = !!items?.some((i) => i.scope === "project");
+  const project = rows.some((i) => i.scope === "project");
+  const groups = [
+    { title: L.toolkitThis, rows: rows.filter((i) => i.scope === "project") },
+    { title: tx("كل المشاريع", "All projects"), rows: rows.filter((i) => i.scope !== "project") },
+  ].filter((g) => g.rows.length);
+  const tab = (id: string, label: string, on: boolean, pick: () => void, count?: number) => (
+    <button key={id} type="button" role="tab" aria-selected={on} onClick={pick} className={`px-gutter-md py-gutter-xs font-label text-label-sm ${on ? TS : TV}`}>{label}{count !== undefined && <> <bdi>({count})</bdi></>}</button>
+  );
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-[1160px] mx-auto space-y-gutter-md">
         <h1 className="sr-only">{L.toolkit}</h1>
-        {canEdit && (
-          <div className={`flex border-b ${BOV} pb-gutter-sm`}><div role="tablist" aria-label={L.toolkit} className="sw-ring-tabs flex flex-wrap items-center gap-gutter-xs">
-            {(["apps", "skills"] as const).map((s) => (
-              <button key={s} type="button" role="tab" aria-selected={section === s} onClick={() => setSection(s)} className={`px-gutter-md py-gutter-xs font-label text-label-sm ${section === s ? TS : TV}`}>{s === "apps" ? L.toolkitApps : L.toolkitSkills}</button>
-            ))}
-          </div></div>
-        )}
-        {section === "apps" ? (
+        <div className={`flex border-b ${BOV} pb-gutter-sm`}><div role="tablist" aria-label={L.toolkit} className="sw-ring-tabs flex flex-wrap items-center gap-gutter-xs">
+          {canEdit && tab("apps", L.toolkitApps, apps, () => setApps(true))}
+          {KINDS.map((k) => tab(k, kindLabel(k), !apps && kind === k, () => { setApps(false); setKind(k); }, items ? toolkitRows(items, k, query).length : undefined))}
+        </div></div>
+        {apps ? (
           <ConnectedApps apps={props.apps ?? null} connected={connected} send={send} figma={{ on: !!items?.some((i) => i.own && i.name === FIGMA_MCP.name), add: () => setMcp("figma") }} />
         ) : (<>
+        <p className={`m-0 font-body text-body-md ${TV}`}>{kindHint(kind)}</p>
         <div className="flex flex-wrap gap-gutter-sm">
           <input type="search" dir="auto" aria-label={L.toolkitSearch} placeholder={L.toolkitSearch} value={query} onChange={(e) => setQuery(e.target.value)} className={`${FIELD} flex-1 min-w-40`} />
           <select aria-label={L.toolkitProject} value={dir} onChange={(e) => setDir(e.target.value)} className={`${FIELD} max-w-full`}>
@@ -96,28 +110,20 @@ export function SwToolkit(props: {
               {{ skill: L.toolkitNewSkill, agent: L.toolkitNewAgent, command: L.toolkitNewCommand }[kind]}
             </button>
           )}
+          {canEdit && kind === "mcp" && <button type="button" className={BTN} disabled={!connected} onClick={() => setMcp("new")}>{L.toolkitNewMcp}</button>}
+          {canEdit && kind === "mcp" && items && !items.some((i) => i.own && i.name === FIGMA_MCP.name) && <button type="button" className={BTN} disabled={!connected} onClick={() => setMcp("figma")}>{L.toolkitFigma}</button>}
         </div>
-        <div className={`flex flex-wrap gap-gutter-xs border-b ${BOV} pb-gutter-sm`} role="group" aria-label={L.toolkitKinds}>
-          {KINDS.map((k) => (
-            <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={`rounded-sm px-gutter-sm py-gutter-xs font-label text-label-md ${kind === k ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : TV}`}>
-              {kindLabel(k)} {items && <bdi>{toolkitRows(items, k, query).length}</bdi>}
-            </button>
-          ))}
-        </div>
-        {canEdit && kind === "mcp" && (
-          <div className="flex flex-wrap gap-gutter-sm">
-            <button type="button" className={BTN} disabled={!connected} onClick={() => setMcp("new")}>{L.toolkitNewMcp}</button>
-            {items && !items.some((i) => i.own && i.name === FIGMA_MCP.name) && <button type="button" className={BTN} disabled={!connected} onClick={() => setMcp("figma")}>{L.toolkitFigma}</button>}
-          </div>
-        )}
         {kind === "mcp" && !mcp && saved?.error && <p className="error-text" role="alert">{serverText(saved.error)}</p>}
         {rows.some((i) => i.outside) && <p className={`font-body text-body-sm ${TV}`}>{L.toolkitOutsideNote}</p>}
         {project && <p className={`font-body text-body-sm ${TV}`}>{L.toolkitTrust}</p>}
         {!rows.length ? (
           <p role="status" className={`font-body text-body-md ${TV}`}>{items ? L.toolkitEmpty : L.toolkitLoading}</p>
-        ) : (
+        ) : groups.map((g) => (
+          <section key={g.title} aria-label={g.title}>
+          {/* عنوان واحد لحاله ما يفيد: كل المشاريع هو الافتراضي */}
+          {project && <h2 className={`m-0 pt-gutter-sm font-label text-label-md ${TV}`}>{g.title}</h2>}
           <ul className={`divide-y divide-light-outline-variant dark:divide-dark-outline-variant border-b ${BOV}`}>
-            {rows.map((i) => (
+            {g.rows.map((i) => (
               <li key={`${i.engine}|${i.file}|${i.name}`} className="flex flex-wrap items-start gap-gutter-sm py-gutter-sm" title={i.file}>
                 <span className="mt-0.5 shrink-0 flex gap-gutter-xs"><EngineIcon engine={i.engine} size={16} />{i.own && <EngineIcon engine="codex" size={16} />}</span>
                 <div className="min-w-40 flex-1">
@@ -126,7 +132,7 @@ export function SwToolkit(props: {
                 </div>
                 {i.model && <span className={CHIP}><bdi>{i.model}</bdi></span>}
                 {i.off && <span className={CHIP}>{L.toolkitOff}</span>}
-                {(i.outside || i.scope === "project") && <span className={CHIP}>{i.outside ? L.toolkitOutside : L.toolkitThis}</span>}
+                {i.outside && <span className={CHIP}>{L.toolkitOutside}</span>}
                 {canEdit && i.own && (removing === i.name ? (
                   <>
                     <button type="button" className={BTN} disabled={!connected} onClick={() => send({ type: "remove-mcp", name: i.name })}>{L.toolkitRemoveSure}</button>
@@ -144,7 +150,8 @@ export function SwToolkit(props: {
               </li>
             ))}
           </ul>
-        )}
+          </section>
+        ))}
         </>)}
       </div>
       {mcp && <McpDialog key={mcp} figma={mcp === "figma"} saved={saved ?? null} connected={connected} send={send} onClose={() => setMcp(null)} onSaved={onSaved} />}

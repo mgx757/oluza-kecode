@@ -17,6 +17,7 @@ import { recordDelegation } from "./engineStats.js";
 import { DelegationCancelled, type DelegationLock } from "./delegationLock.js";
 import { EXECUTE_PLAN_PREFIX, HANDOFF_MAX_CHARS, buildHandoff, clipText, commandLines, fileLines, labelOf, subOf } from "./handoff.js";
 import type { GhRunner } from "./pr.js";
+import { briefMap } from "./projectMap.js";
 import { prReviewInput } from "./prReview.js";
 import { clip, engineSource, redactSecrets, scope } from "./log.js";
 import { REVIEW_READ_ONLY, buildDiff, changesFromHistory, changesFromWorkspace, readInside, reviewPrompt } from "./review.js";
@@ -98,6 +99,9 @@ export interface DelegateRequest {
 export const DELEGATION_RUNNING = "فيه تفويض شغّال الحين. انتظر لين يخلص أو ألغه.";
 export const DELEGATE_TOOL_NAME = "delegate";
 export const DELEGATE_SERVER_NAME = "seework";
+/** عنوان الشروط في آخر نص المهمة: يطلع للمستخدم في بطاقة الموافقة مثل ما يوصل للوكيل الفرعي */
+const DONE_WHEN = "Done when:";
+const MAX_CONDITIONS = 10;
 
 /** اسم الجلسة في الرسائل: أول رسالة فيها (مقطوعة) ومحرّكها */
 export function sessionLabel(s: Session): string {
@@ -133,8 +137,8 @@ export function checkCanDelegate(s: Session, engine: Engine, fromTool: boolean, 
 /** الأحداث اللي تنتقل للوكيل الفرعي: بدون أحداث الوكلاء الفرعيين الخام (ملخص delegation-result يبقى) */
 const parentEvents = (s: Session) => s.allEvents().filter((e) => !subOf(e));
 
-/** رسالة التنفيذ للوكيل الفرعي: السياق (handoff) + الخطة المعتمدة + المهمة */
-function executePrompt(s: Session, req: DelegateRequest, task: string): string {
+/** رسالة التنفيذ للوكيل الفرعي: السياق (handoff) + خريطة المشروع (ما عنده أداة repo_map) + الخطة المعتمدة + المهمة */
+async function executePrompt(s: Session, req: DelegateRequest, task: string): Promise<string> {
   const by = labelOf(s.engine);
   const lang = req.lang === "en" ? "English" : req.lang === "ar" ? "Arabic" : "the language the task is written in";
   const handoff = buildHandoff({ events: parentEvents(s), pendingPlan: s.pendingPlan?.text }, { from: s.engine, to: req.engine });
@@ -144,7 +148,10 @@ function executePrompt(s: Session, req: DelegateRequest, task: string): string {
     "Do the task now. Do not delegate it to other agents. When you finish, reply with a short summary: what you changed and in which files, the commands you ran and their results, and anything left undone.",
     `Write the summary in ${lang}.`,
   ];
+  if (task.includes(DONE_WHEN)) lines.push(`The task ends with conditions under "${DONE_WHEN}". Check each one yourself, and list each in your summary as met or not met, with how you checked.`);
   if (handoff) lines.push("", handoff.text);
+  const map = await briefMap(s.cwd);
+  if (map) lines.push("", "## Project map (from git; read the files you need)", map);
   if (plan) lines.push("", "## Approved plan (carry it out)", plan);
   else lines.push("", "## Your task", task);
   return lines.join("\n");
@@ -243,7 +250,9 @@ export async function runDelegation(s: Session, req: DelegateRequest): Promise<D
     abort.abort();
   }, timeoutMin * 60_000);
   try {
-    const prompt = review ? review.prompt : executePrompt(s, req, task);
+    const prompt = review ? review.prompt : await executePrompt(s, req, task);
+    // «إيقاف» وهو يجهّز الرسالة
+    if (abort.signal.aborted) throw new DelegationCancelled();
     text = await driveSub(s, run, req, prompt, planning, log);
     if (!text) error = req.mode === "review" ? "المراجِع ما رجّع رد." : undefined;
   } catch (err) {
@@ -397,10 +406,14 @@ export function parseToolArgs(args: unknown): { engine: Engine; mode: Delegation
   const a = (args ?? {}) as Record<string, unknown>;
   const engine = a.engine;
   const mode = a.mode ?? "execute";
-  const task = typeof a.task === "string" ? a.task.trim() : "";
+  let task = typeof a.task === "string" ? a.task.trim() : "";
+  const done = a.done_when ?? [];
+  if (!Array.isArray(done) || done.length > MAX_CONDITIONS || done.some((d) => typeof d !== "string")) throw new Error(`done_when must be a list of up to ${MAX_CONDITIONS} strings.`);
+  const conditions = (done as string[]).map((d) => d.replace(/\s+/g, " ").trim()).filter(Boolean);
   if (typeof engine !== "string" || !isKnownEngine(engine)) throw new Error("Unknown engine. Use one of the engines listed in the tool description.");
   if (mode !== "execute" && mode !== "review") throw new Error('mode must be "execute" or "review".');
   if (!task) throw new Error("task is required.");
+  if (conditions.length) task += `\n\n${DONE_WHEN}\n${conditions.map((c) => `- ${c}`).join("\n")}`;
   if (task.length > MAX_DELEGATION_TASK) throw new Error(`task is longer than ${MAX_DELEGATION_TASK} characters.`);
   return { engine, mode, task };
 }
@@ -421,7 +434,8 @@ export const DELEGATE_TOOL_SCHEMA: SeeWorkToolSchema = {
   type: "object",
   properties: {
     engine: { type: "string", description: "Engine id to delegate to, from the list in the description." },
-    task: { type: "string", description: "The full task for the other agent. It also gets a summary of this conversation." },
+    task: { type: "string", description: "The full task for the other agent. It also gets a summary of this conversation and a map of the project." },
+    done_when: { type: "array", items: { type: "string", description: "One condition." }, description: "Optional: up to 10 short conditions that show the task is finished. The other agent checks each one and reports on it." },
     mode: { type: "string", enum: ["execute", "review"], description: "execute (default) or review." },
   },
   required: ["engine", "task"],

@@ -4,6 +4,8 @@ import type { SkillSource } from "./toolkit.ts";
 // وما يحوّل استيراد "./x.js" إلى "./x.ts".
 const ENGINE_ERROR_PATTERNS = [
   ["subagent_blocked", /أوقف طلب الوكيل الفرعي/i],
+  // قبل الباقي: يوصل برمز «يحتاج دخول»
+  ["gemini_retired", /أوقفت Gemini CLI للحسابات الشخصية|no longer supported for Gemini Code Assist/i],
   // الدخول انلغى من حساب المستخدم أو انتهى. قبل الباقي: الرسالة تجي أحياناً داخل «تعذّر تشغيل…» أو مع رقم 401
   ["invalid_credentials", /انسجّل خروج|\brefresh token (?:was|has been|is) (?:already )?(?:revoked|expired|invalid(?:ated)?|used)|\baccess token could not be refreshed|\binvalidated oauth token|\boauth (?:access )?token (?:has |is |was )?(?:been )?(?:expired|revoked|invalid)|\b(?:log|sign) out and (?:log|sign) (?:back )?in\b/i],
   ["plan_policy_blocked", /تعذّر تقييد أدوات .*لوضع التخطيط|تعذّر التحقق.*وضع التخطيط|تعذّر تفعيل التخطيط الآمن/i],
@@ -144,13 +146,14 @@ export const ENGINES: EngineInfo[] = [
   { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { delegateTool: true, planMode: true, effort: "static", trust: "project", steer: true, subscriptionKey: true } },
   // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
   { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { delegateTool: true, planMode: true, effort: "dynamic" } },
-  { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
-  { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
-  // أداة التفويض لوكلاء ACP بعد تحقق مباشر بس (scripts/delegate-live-probe.mts): Antigravity نجح؛ Gemini وGrok ما انفحصوا (يحتاجون دخول على جهاز التحقق)
+  { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
+  { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
+  // أدوات SeeWork وصلت كل وكلاء ACP: الموافقة من SeeWork نفسه، فوكيل ما جربناه أسوأ ما فيه بطاقتين لنفس الأداة (acp-mcp.ts).
+  // انجرّبت مباشرة على Cursor وAntigravity
   { id: "antigravity", label: "Antigravity", toolLabel: "Antigravity CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
-  // ما انفحصوا بحساب حقيقي بعد، فبدون أداة التفويض
-  { id: "copilot", label: "Copilot", toolLabel: "GitHub Copilot CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
-  { id: "kiro", label: "Kiro", toolLabel: "Kiro CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
+  // مبنيين على توثيقهم، وما انجربوا بحساب حقيقي بعد
+  { id: "copilot", label: "Copilot", toolLabel: "GitHub Copilot CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
+  { id: "kiro", label: "Kiro", toolLabel: "Kiro CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
 ];
 
 /** وصف وكيل ACP مضاف في قائمة المحرّكات: نفس قدرات وكلاء ACP المعروفين */
@@ -161,7 +164,7 @@ export const customAcpEngineInfo = (a: Pick<CustomAcpAgentInfo, "id" | "label">)
   reportsCost: false,
   requiresReady: true,
   models: true,
-  caps: { planMode: true, effort: "dynamic" },
+  caps: { planMode: true, effort: "dynamic", delegateTool: true },
 });
 
 /**

@@ -3,7 +3,8 @@ import { mediaType } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { blockText, leadParts, parseInline, parseMarkdown, replyDir, textDir, type Dir, type Inline, type MdBlock } from "./markdownModel";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
-import { inlineImage, localMedia } from "./media";
+import { FileLink } from "./DocView";
+import { codeFile, inlineImage, localMedia } from "./media";
 import { ReplyBlock } from "./ReplyBlock";
 import { MediaRev, MediaScope, MediaView } from "./MediaView";
 
@@ -59,7 +60,7 @@ function Block({ block: b, base }: { block: MdBlock; base: Dir }): React.ReactNo
     }
     case "table": {
       const dir = textDir(blockText(b), base);
-      const cell = (text: string, i: number, H: "th" | "td") => <H key={i} style={b.align[i] && b.align[i] !== "start" ? { textAlign: b.align[i] } : undefined}><Run text={text} dir={dir} /></H>;
+      const cell = (text: string, i: number, H: "th" | "td") => <H key={i} className={cellSize(text)} style={b.align[i] && b.align[i] !== "start" ? { textAlign: b.align[i] } : undefined}><Run text={text} dir={dir} /></H>;
       return (
         <div className="md-table" dir={dir} role="region" aria-label={tx("جدول", "Table")} tabIndex={0}>
           <table>
@@ -70,6 +71,12 @@ function Block({ block: b, base }: { block: MdBlock; base: Dir }): React.ReactNo
       );
     }
   }
+}
+
+/** جدول عريض يتمرر: القيمة القصيرة تبقى سطراً، والكلام الطويل ما ينضغط كلمة كلمة */
+function cellSize(text: string): string | undefined {
+  const n = flat(parseInline(text)).length;
+  return n > 24 ? "md-long" : n > 16 ? "md-mid" : undefined;
 }
 
 function Inlines({ nodes }: { nodes: Inline[] }): React.ReactNode {
@@ -107,7 +114,10 @@ function Inlines({ nodes }: { nodes: Inline[] }): React.ReactNode {
 
 const flat = (nodes: Inline[]): string => nodes.map((n) => (n.t === "br" ? " " : "kids" in n ? flat(n.kids) : n.text)).join("");
 
-/** الكود معزول ومن اليسار، إلا لو كله عربي (نص زر مثلاً) */
+/** الكود معزول ومن اليسار، إلا لو كله عربي (نص زر مثلاً). ومسار ملف في المحادثة ينفتح بضغطة */
 function Code({ text, title }: { text: string; title?: string }) {
+  const scope = useContext(MediaScope);
+  const file = scope && codeFile(title ?? text);
+  if (file) return <bdi><FileLink text={text} path={file.path} line={file.line} /></bdi>;
   return <bdi><code className="inline-code" dir={textDir(text, "ltr")} title={title}>{text}</code></bdi>;
 }

@@ -97,6 +97,7 @@ export type CommandAccess<C> = "remote" | "local-only" | { conditional: (cmd: C)
 
 const isBool = (v: unknown): v is boolean => typeof v === "boolean";
 /** وضع موافقة أقل من «الوصول الكامل» */
+/** «ask» من جوال واجهته أقدم: الخادم يحوّلها جزئي */
 const safeMode = (v: unknown) => v === "ask" || v === "partial";
 
 /**
@@ -112,6 +113,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   // محتوى ملفات تشتغل عليها كل الجلسات: قراءتها وكتابتها من الكمبيوتر بس
   "read-toolkit": "local-only",
   "save-toolkit": "local-only",
+  "read-instructions": "local-only",
+  "save-instructions": "local-only",
   // خادم MCP برنامج يشتغل على الجهاز
   "add-mcp": "local-only",
   "set-mcp": "local-only",
@@ -120,6 +123,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "voice-install": "local-only",
   "voice-install-cancel": "local-only",
   "voice-transcribe": "local-only",
+  "voice-remove": "local-only",
+  "voice-transcribe-cancel": "local-only",
   "list-apps": "local-only",
   "connect-app": "local-only",
   "disconnect-app": "local-only",
@@ -194,12 +199,16 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "limit-task": "local-only",
   // الخادم يرفض «الوصول الكامل» في الربط من أي جهاز
   "link-task": "remote",
+  "task-queue": "remote",
   // سقف الجدولة مثل سقف المهمة: من الكمبيوتر بس
   "save-schedule": { conditional: (c) => c.schedule?.limits === undefined },
   "delete-schedule": "remote",
   "run-schedule": "remote",
   "inspect-folder": "remote",
   "get-changes": "remote",
+  "git-overview": "remote",
+  "git-files": "remote",
+  "git-pulls": "remote",
   "read-media": "remote",
   "open-folder": "local-only",
   "merge-workspace": "remote",
@@ -212,6 +221,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "delete-memory": "remote",
   "resolve-memory-proposal": "remote",
   "save-summary": "remote",
+  "write-summary": "remote",
   prompt: "remote",
   "list-dir": "remote",
   // نافذة أصلية تنفتح على شاشة الكمبيوتر
@@ -242,6 +252,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   // يفتح برنامجاً على الجهاز ويوصل لخدماته المحلية
   "browser-open": "local-only",
   "browser-act": "local-only",
+  "browser-source": "local-only",
+  "browser-source-save": "local-only",
   "browser-view": "local-only",
   "browser-close": "local-only",
   "terminal-open": "local-only",

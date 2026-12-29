@@ -73,7 +73,7 @@ function setup(opts: { mode?: ApprovalMode; timeoutMin?: number; allow?: boolean
   };
   const cwd = opts.cwd ?? projectDir;
   const s = new Session(cwd, (e) => events.push(e), "claude-code", adapter, {
-    store, approvalMode: opts.mode ?? "ask", workspace: { mode: "direct", originalDir: cwd, git: false }, delegation: deps,
+    store, approvalMode: opts.mode ?? "partial", workspace: { mode: "direct", originalDir: cwd, git: false }, delegation: deps,
   });
   sessions.push(s);
   const history = () => s.history();
@@ -223,14 +223,14 @@ describe("التفويض: خطة بمحرّك، تنفيذ بثاني، مراج
 
 describe("التفويض: الموافقات", () => {
   it("الفرعي يرث وضع موافقات الأصلي لحظة الطلب، والرفض يرجع للفرعي بسببه", async () => {
-    const { s, of } = setup({ mode: "partial" });
+    const { s, of } = setup({ mode: "full" });
     const decisions: unknown[] = [];
     let host!: EngineHost;
     const grok = new SubAdapter(async (h) => {
       host = h;
-      // partial: تعديل داخل المجلد ينقبل تلقائياً
+      // الكامل ينقبل تلقائياً، والجزئي يسأل لأن الجلسة تشتغل في مجلد المشروع نفسه
       decisions.push(await write(s, h, "auto.txt", "a", "none"));
-      await s.setApprovalMode("ask");
+      await s.setApprovalMode("partial");
       decisions.push(await write(s, h, "manual.txt", "b", "reject", "لا تلمس هذا الملف"));
       h.onTurnDone({ isError: false });
     });

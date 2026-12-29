@@ -2,10 +2,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientCommand } from "@seework/shared";
-import { VoiceButton, VoiceStatus } from "../src/VoiceButton";
+import { VoiceButton, VoiceSection, VoiceStatus } from "../src/VoiceButton";
 import { micProblem, peak, SILENCE, voiceRecorder, wavOf } from "../src/voiceRecorder";
 
 const button = () => renderToStaticMarkup(createElement(VoiceButton, { owner: "a", sw: false, disabled: false, onText: () => {}, onNotice: () => {} }));
+const none = { fast: { installed: false, bytes: 199_000_000 }, accurate: { installed: false, bytes: 583_000_000 } };
+const section = () => renderToStaticMarkup(createElement(VoiceSection));
 afterEach(() => {
   voiceRecorder.connect(null);
   voiceRecorder.handle({ type: "voice-state", voice: { state: "unsupported" } });
@@ -29,15 +31,31 @@ describe("المايك", () => {
   it("يسأل عن الحالة لما يتصل، وما ينزّل شي من نفسه", () => {
     const sent: ClientCommand[] = [];
     voiceRecorder.connect((c) => sent.push(c));
-    voiceRecorder.handle({ type: "voice-state", voice: { state: "missing", bytes: 199_000_000 } });
+    voiceRecorder.handle({ type: "voice-state", voice: { state: "missing", model: "fast", models: none } });
     expect(button()).toContain('aria-label="الإملاء الصوتي"');
     expect(sent).toEqual([{ type: "voice-state" }]);
   });
 
   it("وقت التنزيل الزر مطفّي والنسبة تبان", () => {
-    voiceRecorder.handle({ type: "voice-state", voice: { state: "installing", percent: 42 } });
+    voiceRecorder.handle({ type: "voice-state", voice: { state: "installing", model: "fast", models: none, download: { model: "fast", percent: 42 } } });
     expect(button()).toContain("disabled");
     expect(renderToStaticMarkup(createElement(VoiceStatus, { owner: "a" }))).toContain("42%");
+  });
+
+  it("الإعدادات: النموذجين، وتنزيل الأدق ما يعطّل السريع، وحذف اللي مو مستخدم", () => {
+    expect(section()).toBe("");
+    const one = { fast: { installed: true, bytes: 0 }, accurate: { installed: false, bytes: 574_000_000 } };
+    voiceRecorder.handle({ type: "voice-state", voice: { state: "ready", model: "fast", models: one } });
+    expect(section()).toContain("تنزيل 574 ميجا");
+    expect(section()).not.toContain("احذف");
+    voiceRecorder.handle({ type: "voice-state", voice: { state: "ready", model: "fast", models: one, download: { model: "accurate", percent: 7 } } });
+    expect(section()).toMatch(/7%[\s\S]*إلغاء/);
+    expect(button()).not.toContain("disabled");
+    voiceRecorder.handle({ type: "voice-state", voice: { state: "ready", model: "accurate", models: { fast: one.fast, accurate: { installed: true, bytes: 0 } } } });
+    expect(section()).toContain("احذف السريع");
+    voiceRecorder.handle({ type: "voice-state", voice: { state: "missing", model: "fast", models: none, error: "ما كمل التنزيل." } });
+    expect(section()).toContain("نزّل السريع (199 ميجا)");
+    expect(section()).toContain("ما كمل التنزيل");
   });
 
   it("مايك محجوب: السبب يوصل والحالة ترجع", async () => {

@@ -1,4 +1,4 @@
-import { type SessionInfo } from "@seework/shared";
+import { GENERAL_MEMORY, type SessionInfo } from "@seework/shared";
 import { MemoryDialog } from "./MemoryDialog";
 import { ChecksDialog, checksBlock } from "./Checks";
 import { ReviewDialog, reviewEngines } from "./Review";
@@ -99,7 +99,7 @@ export function SessionDialogs({ server, dialogs, titleOf, setActiveId }: { serv
         />
       )}
 
-      {projectSettingsFor && <ProjectSettingsDialog dir={projectSettingsFor} info={folderInfo} connected={connected} send={send} onClose={() => setProjectSettingsFor(null)} />}
+      {projectSettingsFor && <ProjectSettingsDialog {...projectSettingsFor} info={folderInfo} connected={connected} send={send} onClose={() => setProjectSettingsFor(null)} />}
 
       {reviewOpen && sessions[reviewOpen] && (
         <ReviewDialog
@@ -170,6 +170,7 @@ export function SessionDialogs({ server, dialogs, titleOf, setActiveId }: { serv
           sessionId={memoryOpen.sessionId}
           scratch={!!sessions[memoryOpen.sessionId]!.workspace?.scratch}
           memory={server.memoryScopes[memoryOpen.sessionId] ? server.memory[server.memoryScopes[memoryOpen.sessionId]!] : undefined}
+          general={server.memory[GENERAL_MEMORY]}
           connected={connected}
           draft={memoryOpen.draft}
           send={send}

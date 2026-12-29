@@ -47,7 +47,8 @@ export async function switchEngine(s: Session, engine: Engine, adapter: EngineAd
     const back = next.engineSessionId && typeof next.leftAt === "number" && next.leftAt <= leftAt ? next.leftAt : undefined;
     // تبديل ثاني قبل أي رسالة: النقل يبقى من المحرّك اللي اشتغل فعلاً
     const from = s.handoffPending && s.handoffPending.since === undefined ? s.handoffPending.from : outgoing;
-    s.handoffPending = from === engine ? null : { from, to: engine, until: leftAt, ...(back !== undefined && from === outgoing ? { since: back } : {}) };
+    const required = s.handoffPending?.required && { required: true as const };
+    s.handoffPending = from === engine && !required ? null : { ...required, from, to: engine, until: leftAt, ...(back !== undefined && from === outgoing ? { since: back } : {}) };
     s.handoffSent = null;
     s.currentEngine = engine;
     s.adapter = adapter;
@@ -72,7 +73,7 @@ export async function switchEngine(s: Session, engine: Engine, adapter: EngineAd
     s.saveMeta();
     s.emitLive({ type: "commands", sessionId: s.id, commands: [] });
     const label = ENGINES.find((entry) => entry.id === engine)?.label ?? engine;
-    const handoff = !!s.handoffPending && s.handoffEnabledFn();
+    const handoff = !!s.handoffPending && (!!s.handoffPending.required || s.handoffEnabledFn());
     s.publish({ type: "notice", sessionId: s.id, text: next.engineSessionId
       ? handoff
         ? `تم تبديل المحرّك إلى ${label}. سيستأنف سياقه السابق، وينتقل له اللي صار بعده مع أول رسالة.`
@@ -110,7 +111,7 @@ function takeSwitchHandoff(s: Session): string {
   const replaces = s.handoffReplacesSent;
   s.handoffReplacesSent = false;
   s.saveMeta();
-  if (!s.handoffEnabledFn()) return "";
+  if (!p.required && !s.handoffEnabledFn()) return "";
   let events: HistoryEvent[];
   try {
     events = s.allEvents().slice(p.since ?? 0, p.until);

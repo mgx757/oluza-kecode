@@ -124,7 +124,7 @@ describe("محاولات متوازية والتشغيل في الخلفية", (
 
   it("مهمة تنتظر ثانية: مين تقدر تنتظر، ووش يبان عليها", () => {
     stubLang("en");
-    const after = (id: string, failed?: string) => ({ task: id, engine: "codex" as const, approvalMode: "ask" as const, lang: "en" as const, ...(failed ? { failed } : {}) });
+    const after = (id: string, failed?: string) => ({ task: id, engine: "codex" as const, approvalMode: "partial" as const, lang: "en" as const, ...(failed ? { failed } : {}) });
     const a = task("a", { title: "First" });
     const b = task("b", { title: "Second", after: after("a") });
     const c = task("c", { title: "Third", after: after("b") });

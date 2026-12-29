@@ -210,11 +210,11 @@ describe("نقل المحادثة لمشروع ثاني", () => {
     t.ws.send(JSON.stringify({ type: "set-approval-mode", sessionId: id, mode: "full" }));
     await waitFor(() => t.info(id).approvalMode === "full", "الوصول الكامل");
     expect((await t.move(id, store)).ok).toBe(true);
-    expect(t.info(id).approvalMode).toBe("ask");
+    expect(t.info(id).approvalMode).toBe("partial");
     expect(existsSync(path.join(folder, "فكرة.txt"))).toBe(true);
     const texts = t.notices(id);
     expect(texts.some((x) => x.includes(folder))).toBe(true);
-    expect(texts.some((x) => x.includes("يدوي"))).toBe(true);
+    expect(texts.some((x) => x.includes("«جزئي»"))).toBe(true);
     for (const x of texts.filter((n) => /انتقلت|باقية|رجع وضع/.test(n))) expect(toEnglish(x)).not.toMatch(/انتقلت|باقية|رجع/);
   });
 

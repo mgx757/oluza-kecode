@@ -21,6 +21,10 @@ const messages = {
     "تعذّرت المصادقة. سجّل الدخول مجددًا أو تحقّق من مفتاح API، حسب طريقة الاتصال.",
     "Authentication failed. Sign in again or check your API key, depending on your connection method.",
   ],
+  gemini_retired: [
+    "Google أوقفت Gemini CLI للحسابات الشخصية. استخدم Antigravity بنفس حسابك، أو شغّل Gemini بمفتاح API.",
+    "Google no longer supports Gemini CLI for personal accounts. Use Antigravity with the same account, or run Gemini with an API key.",
+  ],
   subscription_access_disabled: [
     "حساب Claude المسجّل تابع لمنظمة عطّلت استخدام الاشتراك في Claude. افتح الإعدادات واضغط «تسجيل الدخول بحساب آخر»، أو استخدم مفتاح API.",
     "The signed-in Claude account belongs to an organization that disabled subscription access for Claude. Open Settings and choose “Sign in with another account”, or use an API key.",

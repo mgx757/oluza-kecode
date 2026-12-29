@@ -1,16 +1,15 @@
 /** إعدادات وكيل واحد: النموذج ومستوى التفكير والصلاحيات اللي تبدأ بها كل محادثة جديدة معه */
 import { useState, type ReactNode } from "react";
-import { DEFAULT_MODEL, engineCaps, modelLabel, type ApprovalMode, type Engine, type ModelChoice, type ReasoningEffort } from "@seework/shared";
+import { DEFAULT_APPROVAL_MODE, DEFAULT_MODEL, engineCaps, modelLabel, type ApprovalMode, type Engine, type ModelChoice, type ReasoningEffort } from "@seework/shared";
 import { agentDefaults, saveAgentDefaults, type AgentDefaults } from "../agentDefaults";
 import { FullAccessDialog, ModeIcon, swModeLabel } from "../ApprovalModeUi";
 import { composerText as tx } from "../composerLocale";
 import { effortLabel } from "../EffortSelector";
 import { localModel } from "../models";
 import { Modal } from "../Modal";
-import { NEW_CHAT_MODE } from "../approvalMode";
 import { L } from "./strings";
 
-const MODES: ApprovalMode[] = ["ask", "partial", "full"];
+const MODES: ApprovalMode[] = ["partial", "full"];
 
 export function AgentSettings(props: {
   engine: Engine;
@@ -34,7 +33,7 @@ export function AgentSettings(props: {
   const models = d.model && d.model !== DEFAULT_MODEL && !known.some((m) => m.value === d.model) ? [{ value: d.model, label: modelLabel(d.model, props.models) }, ...known] : known;
   const picked: ModelChoice | undefined = models.find((m) => m.value === d.model);
   const levels = picked?.supportedEfforts ?? props.efforts;
-  const mode = d.mode ?? NEW_CHAT_MODE;
+  const mode = d.mode ?? DEFAULT_APPROVAL_MODE;
   if (askFull) return <FullAccessDialog direct={false} folder="" onClose={() => setAskFull(false)} onConfirm={() => { change({ ...d, mode: "full" }); setAskFull(false); }} />;
   return (
     <Modal title={L.settingsFor(props.label)} onClose={props.onClose} className="agent-settings">
@@ -80,4 +79,4 @@ export function AgentSettings(props: {
   );
 }
 
-const modeHint = (m: ApprovalMode) => (m === "ask" ? L.modeAskHint : m === "partial" ? L.modePartialHint : L.modeFullHint);
+const modeHint = (m: ApprovalMode) => (m === "partial" ? L.modePartialHint : L.modeFullHint);

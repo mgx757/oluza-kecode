@@ -119,7 +119,7 @@ describe("الحفظ والقراءة", () => {
 });
 
 describe("في الجلسة", () => {
-  async function setup(approvalMode: "ask" | "partial" | "full", policy: Partial<ProjectPolicy>) {
+  async function setup(approvalMode: "partial" | "full", policy: Partial<ProjectPolicy>) {
     writePolicy(projectDir, policy);
     const events: ServerEvent[] = [];
     const adapter = new FakeAdapter();
@@ -152,11 +152,6 @@ describe("في الجلسة", () => {
     expect(await waiting(ask("Shell", { command: "npm run build", cwd: projectDir }, { stdin: true }))).toBe("card");
   });
 
-  it("«يسأل دائماً» ما يتأثر بالمسموح", async () => {
-    const { ask, waiting } = await setup("ask", { allow: ["npm test"] });
-    expect(await waiting(ask("Bash", { command: "npm test" }))).toBe("card");
-  });
-
   it("الوصول الكامل: الممنوع يترفض بسببه، و«تسأل دائماً» والملف المحمي يسألون", async () => {
     mkdirSync(path.join(projectDir, "db"));
     writeFileSync(path.join(projectDir, "db", "a.sql"), "1");
@@ -174,7 +169,7 @@ describe("في الجلسة", () => {
   });
 
   it("طلب معلّق ما ينحل بالتحويل للوصول الكامل لو السياسة تسأل", async () => {
-    const { s, ask } = await setup("ask", { ask: ["git push"] });
+    const { s, ask } = await setup("partial", { ask: ["git push"] });
     const pending = ask("Bash", { command: "git push" });
     await new Promise((r) => setTimeout(r, 100));
     await s.setApprovalMode("full");

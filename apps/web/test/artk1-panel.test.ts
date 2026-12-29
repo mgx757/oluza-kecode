@@ -19,7 +19,7 @@ afterEach(() => vi.unstubAllGlobals());
 const noop = () => {};
 const session = (n: number, over: Partial<SessionInfo> = {}) =>
   ({
-    id: `s${n}`, cwd: `D:\\p${n}`, engine: "codex", status: "idle", createdAt: n, lastActivity: n, approvalMode: "ask",
+    id: `s${n}`, cwd: `D:\\p${n}`, engine: "codex", status: "idle", createdAt: n, lastActivity: n, approvalMode: "partial",
     usage: { inputTokens: 1200, outputTokens: 30, cacheReadTokens: 500, costUsd: 0 },
     workspace: { mode: "worktree", originalDir: `D:\\p${n}`, state: "active", branch: `seework/b${n}`, worktreePath: `D:\\w${n}` }, ...over,
   }) as unknown as SessionInfo;
@@ -101,7 +101,7 @@ describe("تنظيف المهام المجدولة", () => {
     const p = { key: "p", name: "p", sessionId: "s" };
     const html = renderToStaticMarkup(createElement(SchedulesPanel, { projects: [p], engines: [], creating: true, off: false, send: noop, onOpenSession: noop, onCloseForm: noop }));
     for (const t of [L.reminderHint, 'type="time"', 'type="date"', L.scheduleKindAgent, L.scheduleRepeats]) expect(html).toContain(t);
-    for (const t of [L.linkEngine, L.linkApproval, L.scheduleKeepHint, L.scheduleLimitHint, L.scheduleDays]) expect(html).not.toContain(t);
+    for (const t of [L.linkEngine, L.startsPartial, L.scheduleKeepHint, L.scheduleLimitHint, L.scheduleDays]) expect(html).not.toContain(t);
     const rows = renderToStaticMarkup(createElement(SchedulesPanel, { projects: [{ ...p, info: { dir: "C:/p", schedules: [{ ...schedule, remind: true, days: [], date: "2026-12-27" }] } }], engines: [], creating: false, off: false, send: noop, onOpenSession: noop, onCloseForm: noop }));
     expect(rows).toContain("Sun, Dec 27");
     expect(rows).toContain(L.scheduleKindRemind);

@@ -3,15 +3,14 @@ import { Ms } from "./seework/Ms";
 import { useRef, useState } from "react";
 import { APPROVAL_MODES, type ApprovalMode } from "@seework/shared";
 import { modeInfo } from "./approvalMode";
-import { IconCheck, IconChevron, IconModeAsk, IconModeFull, IconModePartial } from "./icons";
+import { IconCheck, IconChevron, IconModeFull, IconModePartial } from "./icons";
 import { Modal } from "./Modal";
 import { useDismiss } from "./useDismiss";
 import { ComposerPopover } from "./ComposerPopover";
 import { composerText as tx } from "./composerLocale";
 
 const englishModes: Record<ApprovalMode, { label: string; hint: string }> = {
-  ask: { label: "Always ask", hint: "Every edit and command requires approval." },
-  partial: { label: "Partial access", hint: "Approve workspace reads, searches, and safe edits automatically. Commands and sensitive requests require approval." },
+  partial: { label: "Partial access", hint: "Reads on its own and edits this chat’s own copy on its own. When it works in your project folder itself, every edit asks first. Commands and sensitive files need your approval." },
   full: { label: "Full access", hint: "Every edit, command and network request runs without asking, even outside the folder. Like full access in Claude and Codex." },
 };
 
@@ -22,8 +21,7 @@ export function modeText(mode: ApprovalMode): { label: string; hint: string } {
 
 export function ModeIcon({ mode, size = 16 }: { mode: ApprovalMode; size?: number }) {
   if (mode === "full") return <IconModeFull size={size} />;
-  if (mode === "partial") return <IconModePartial size={size} />;
-  return <IconModeAsk size={size} />;
+  return <IconModePartial size={size} />;
 }
 
 /** خيارات الوضع كعناصر قائمة (في حبة مربع الكتابة وفي قائمة ⋯ للجلسة) */
@@ -53,7 +51,7 @@ export function ModeOptions(props: { current: ApprovalMode; onPick: (mode: Appro
   );
 }
 
-/** حبة صغيرة في شريط مربع الكتابة بجانب زر المحرّك والنموذج: أيقونة لكل وضع، وقائمة الأوضاع الثلاثة */
+/** حبة صغيرة في شريط مربع الكتابة بجانب زر المحرّك والنموذج: أيقونة لكل وضع، وقائمة الوضعين */
 export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean; onPick: (mode: ApprovalMode) => void }) {
   const sw = useSeework();
   const [open, setOpen] = useState(false);
@@ -73,7 +71,7 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
         disabled={props.disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        {sw ? <Ms n="verified_user" className={`text-[15px] ${props.mode === "full" ? "text-light-error dark:text-dark-error" : props.mode === "partial" ? "text-success" : "text-warning"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
+        {sw ? <Ms n="verified_user" className={`text-[15px] ${props.mode === "full" ? "text-light-error dark:text-dark-error" : "text-success"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
         <span className="composer-selector-label">{sw ? swModeLabel(props.mode) : label}</span>
         {!sw && <IconChevron size={14} />}
       </button>
@@ -100,7 +98,7 @@ export function FullAccessDialog(props: { direct: boolean; folder: string; onCon
   return (
     <Modal title={tx("تفعيل الوصول الكامل؟", "Enable full access?")} onClose={props.onClose} className="full-access-dialog">
       <div className="modal-body">
-        <p>{tx("كل التعديلات والأوامر وطلبات الشبكة تُقبل بدون سؤال، حتى الحذف وgit push وما برا المجلد. تظهر الموافقات التلقائية في المحادثة.", "Every edit, command and network request is approved without asking, including deletes, git push and paths outside the folder. Automatic approvals appear in the conversation.")}</p>
+        <p>{tx("كل التعديلات والأوامر وطلبات الشبكة تُقبل بدون سؤال، حتى الحذف وgit push وما برا المجلد، والمواقع اللي سجّلت دخولك فيها في متصفح SeeWork. تظهر الموافقات التلقائية في المحادثة.", "Every edit, command and network request is approved without asking, including deletes, git push, paths outside the folder, and sites you signed in to in the SeeWork browser. Automatic approvals appear in the conversation.")}</p>
         <p className="muted">{tx("أسئلة الوكيل لك تبقى تنتظر جوابك.", "Questions from the agent still wait for your answer.")}</p>
         {props.direct && (
           <p className="note" role="alert">
@@ -123,6 +121,6 @@ export function FullAccessDialog(props: { direct: boolean; folder: string; onCon
   );
 }
 
-/** أسماء أوضاع الموافقة في تصميم SeeWork (يدوي = يسأل دائماً) */
-const SW_MODE_NAMES: Record<string, [string, string]> = { ask: ["يدوي", "Manual"], partial: ["جزئي", "Partial"], full: ["كامل", "Full"] };
-export const swModeLabel = (mode: string) => tx(...SW_MODE_NAMES[mode]);
+/** أسماء أوضاع الموافقة في تصميم SeeWork */
+const SW_MODE_NAMES: Record<ApprovalMode, [string, string]> = { partial: ["جزئي", "Partial"], full: ["كامل", "Full"] };
+export const swModeLabel = (mode: ApprovalMode) => tx(...SW_MODE_NAMES[mode]);

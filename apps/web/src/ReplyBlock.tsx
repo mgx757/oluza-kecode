@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { composerText as tx } from "./composerLocale";
 import { editedBlock, saveBlockEdit } from "./blockEdits";
+import { highlightCode } from "./codeHighlight";
 import { isDraftBlock } from "./markdownModel";
 import { Ms } from "./seework/Ms";
 
@@ -22,6 +23,8 @@ export function ReplyBlock({ lang, text }: { lang: string; text: string }) {
   useIsoLayoutEffect(() => {
     if (box.current && box.current.textContent !== now) box.current.textContent = now;
   }, [now]);
+  // بعد ما يتحدّث النص فوق: الألوان على مواضع في النص نفسه
+  useIsoLayoutEffect(() => (box.current && !draft ? highlightCode(box.current, lang) : undefined), [now, lang, draft]);
   const keep = (next: string | null) => {
     clearTimeout(timer.current);
     timer.current = undefined;

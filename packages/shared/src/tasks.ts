@@ -40,7 +40,7 @@ export interface TaskSchedule {
   engine: Engine;
   model?: string;
   /** بدون «الوصول الكامل»: المهمة تبدأ وما فيه أحد يتابعها */
-  approvalMode: "ask" | "partial";
+  approvalMode: "partial";
   lang: "ar" | "en";
   /** HH:MM */
   time: string;
@@ -72,6 +72,26 @@ export interface GithubIssue {
   updatedAt: string;
 }
 
+/** شروط «متى تعتبر خلصت؟» لكل مهمة، وطول الشرط */
+export const MAX_CRITERIA = 12;
+export const MAX_CRITERION = 300;
+
+/** بلاغ الوكيل عن شروط المهمة، بترتيبها. فاضي = ذكّرناه وما بلّغ */
+export interface TaskReport {
+  at: number;
+  /** كم رسالة في المحادثة وقت البلاغ: رسالة بعده يعني شغل جديد ما تأكد منه الوكيل */
+  turn?: number;
+  results: { met: boolean; how: string }[];
+}
+
+/** مهمة تنتظر دورها: محرّكها عنده أقصى عدد مهام شغّالة (maxParallelTasks) */
+export interface QueuedTask {
+  scope: string;
+  id: string;
+  engine: Engine;
+  at: number;
+}
+
 /** الـ Issue اللي جات منه المهمة */
 export interface TaskIssue {
   /** owner/name */
@@ -85,6 +105,10 @@ export interface ProjectTask {
   id: string;
   title: string;
   detail?: string;
+  /** «متى تعتبر خلصت؟»: ما تكتمل لحالها إلا لو بلّغ الوكيل إنها تحققت كلها */
+  criteria?: string[];
+  /** بلاغ كل محادثة اشتغلت عليها، بمعرّفها */
+  reports?: Record<string, TaskReport>;
   /** جات من GitHub: تفاصيلها كتبها صاحب الـ Issue، مو المستخدم */
   issue?: TaskIssue;
   /** الخطة اللي انقسمت منها (سياق لجلسة المهمة) */
@@ -131,7 +155,7 @@ export interface TaskAfter {
   engine: Engine;
   model?: string;
   /** بدون «الوصول الكامل»: المهمة تبدأ والمستخدم ممكن يكون مو موجود */
-  approvalMode: "ask" | "partial";
+  approvalMode: "partial";
   lang: "ar" | "en";
   /** سبب فشل البدء التلقائي (المهمة تبقى تنتظر بدء يدوي) */
   failed?: string;

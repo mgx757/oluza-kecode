@@ -20,7 +20,7 @@
 | Codex | `npm install -g @openai/codex` | `codex login` | 0.162.1 |
 | OpenCode | `npm install -g @opencode/cli@2.4.4` | ما يحتاج دخول للنماذج المجانية. لاشتراك OpenCode Go احفظ مفتاحه من الإعدادات | 2.4.4 |
 | Cursor | `irm 'https://cursor.com/install?win32=true' \| iex` | `cursor-agent login` | — |
-| Gemini | `npm install -g @google/gemini-cli` | شغّل `gemini` مرة وسجّل دخولك | — |
+| Gemini | `npm install -g @google/gemini-cli` | مفتاح API أو حساب مؤسسة. Google أوقفته للحسابات الشخصية، فاستخدم Antigravity بداله | — |
 | Grok Build | `irm https://x.ai/cli/install.ps1 \| iex` | `grok login` | — |
 | Antigravity | `irm https://antigravity.google/cli/install.ps1 \| iex` | `agy acp --login` | — |
 | Copilot | `npm install -g @github/copilot` | `copilot login` | — |

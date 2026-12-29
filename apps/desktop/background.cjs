@@ -64,7 +64,8 @@ const STRINGS = {
 const stringsFor = (locale) => (String(locale ?? "").toLowerCase().startsWith("ar") ? STRINGS.ar : STRINGS.en);
 
 /**
- * deps: { app, Tray, Menu, settingsFile, iconPath, showWindow, platform?, execPath? }
+ * deps: { app, Tray, Menu, settingsFile, iconPath, showWindow, onChange?, platform?, execPath? }
+ * onChange: تغيّر إعداد (من القائمة أو من الواجهة)، والحالة مثل state()
  * showWindow: يفتح النافذة (أو ينشئها) ويقدّمها
  */
 function createBackground(deps) {
@@ -81,10 +82,44 @@ function createBackground(deps) {
 
   const save = () => writeSettings(settingsFile, settings);
 
-  function applyLoginItem() {
+  const loginItem = { path: execPath, args: [HIDDEN_ARG] };
+
+  /** مسجّل عندنا، بس المستخدم وقّفه من إدارة المهام أو إعدادات ويندوز */
+  function blockedByWindows() {
+    if (!canStartAtLogin || !settings.openAtLogin) return false;
+    try {
+      return (app.getLoginItemSettings?.(loginItem).launchItems ?? []).some((i) => i.enabled === false);
+    } catch {
+      return false;
+    }
+  }
+
+  function applyLoginItem({ keepBlocked = false } = {}) {
     if (!canStartAtLogin) return;
+    // التسجيل يرجّع التفعيل في ويندوز: عند كل تشغيل نحترم إيقاف المستخدم من هناك
+    const blocked = keepBlocked && blockedByWindows();
     // يمسح التسجيل لما يكون مطفّي، فإطفاؤه من هنا يشيله من بدء التشغيل
-    app.setLoginItemSettings({ openAtLogin: settings.openAtLogin, path: execPath, args: [HIDDEN_ARG] });
+    app.setLoginItemSettings({ openAtLogin: settings.openAtLogin, ...loginItem, ...(blocked ? { enabled: false } : {}) });
+  }
+
+  /** للواجهة. startAtLogin: store = من إعدادات ويندوز بس، وunavailable = نسخة التطوير */
+  const state = () => ({
+    keepRunning: settings.keepRunning,
+    openAtLogin: canStartAtLogin && settings.openAtLogin,
+    startAtLogin: canStartAtLogin ? "available" : platform === "win32" && deps.fromStore ? "store" : "unavailable",
+    blocked: blockedByWindows(),
+  });
+
+  /** تغيير من القائمة أو الواجهة. يرجّع الحالة بعده */
+  function change(name, value) {
+    if (name === "openAtLogin" ? !canStartAtLogin : name !== "keepRunning") return state();
+    settings = { ...settings, [name]: !!value };
+    save();
+    if (name === "openAtLogin") applyLoginItem();
+    rebuildMenu();
+    const now = state();
+    deps.onChange?.(now);
+    return now;
   }
 
   function quit() {
@@ -101,11 +136,7 @@ function createBackground(deps) {
         label: t.keepRunning,
         type: "checkbox",
         checked: settings.keepRunning,
-        click: (item) => {
-          settings = { ...settings, keepRunning: !!item.checked };
-          save();
-          rebuildMenu();
-        },
+        click: (item) => void change("keepRunning", item.checked),
       },
       {
         id: "start-at-login",
@@ -113,12 +144,7 @@ function createBackground(deps) {
         type: "checkbox",
         checked: canStartAtLogin && settings.openAtLogin,
         enabled: canStartAtLogin,
-        click: (item) => {
-          settings = { ...settings, openAtLogin: !!item.checked };
-          save();
-          applyLoginItem();
-          rebuildMenu();
-        },
+        click: (item) => void change("openAtLogin", item.checked),
       },
       { type: "separator" },
       { id: "quit", label: t.quit, click: quit },
@@ -135,7 +161,7 @@ function createBackground(deps) {
       tray.setToolTip(t.tooltip);
       tray.on("click", () => showWindow());
       rebuildMenu();
-      applyLoginItem();
+      applyLoginItem({ keepBlocked: true });
     },
     /** before-quit (خروج من أي مكان: القائمة، التحديث، إطفاء ويندوز): الإقفال بعدها ما ينخفي */
     markQuitting() {
@@ -162,6 +188,8 @@ function createBackground(deps) {
       return !!tray && settings.keepRunning && !quitting;
     },
     settings: () => ({ ...settings }),
+    state,
+    change,
     menuTemplate,
   };
 }

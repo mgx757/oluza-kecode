@@ -54,8 +54,11 @@ export async function converse(o: { engine: Engine; launch: LaunchSpec; cwd: str
   const session: Session = new Session(o.cwd, (e) => {
     events.push(e);
     const id = e.type === "edit-request" ? e.edit.id : e.type === "tool-request" ? e.request.id : undefined;
-    if (id) setTimeout(() => void (o.approve ? session.approve(id) : session.reject(id)), 0);
-  }, o.engine, replayAdapter(o.engine, o.launch), { approvalMode: "ask" });
+    if (!id) return;
+    // الرفض بنفس اللحظة: لو تأخر توافق الجلسة على القراءة لحالها قبله
+    if (o.approve) setTimeout(() => void session.approve(id), 0);
+    else session.reject(id);
+  }, o.engine, replayAdapter(o.engine, o.launch), { approvalMode: "partial" });
   const done = () => events.filter((e) => e.type === "turn-done" || e.type === "error").length;
   try {
     for (const [i, prompt] of o.prompts.entries()) {

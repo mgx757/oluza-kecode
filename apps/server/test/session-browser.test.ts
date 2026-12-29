@@ -1,9 +1,13 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { checkBrowserCommand, type BrowserAct, type BrowserConsoleEntry, type BrowserRequest, type BrowserState, type ServerEvent } from "@seework/shared";
 import { findBrowser } from "../src/agentPreview.js";
-import { BrowserManager, normalizeAddress, siteOf } from "../src/sessionBrowser.js";
+import { settleReaps } from "../src/procs.js";
+import { BrowserManager, looksLikeAddress, normalizeAddress, searchUrl, siteOf } from "../src/sessionBrowser.js";
 
 /** المتصفح المدمج بـ Chrome أو Edge الحقيقي على خادم محلي */
 
@@ -106,10 +110,18 @@ describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
       element: { tag: "button", text: "Save it", selector: "html > body > main > button:nth-of-type(1)", components: ["SaveButton", "Form"], source: "src/Form.tsx:42", box: { x: 0, y: 0, width: 200, height: 40 } },
     });
     expect(picked.at(-1)!.element!.html).toContain('class="save big"');
+    expect(picked.at(-1)!.element!.code).toContain(">Save it</button>");
+    expect(b.picked("s")).toMatchObject({ url: `${base}/pick`, element: { tag: "button" } });
     expect((await at(60, false))).toMatchObject({ picked: false, element: { selector: 'button[data-testid="cancel"]' } });
     const field = (await at(110)).element!;
     expect(field.tag).toBe("input");
     expect(JSON.stringify(field)).not.toContain("hunter2");
+    // العنصر الأب: كوده فيه اللي داخله مرتب، بدون قيمة الخانة ولا السكربت
+    await act({ kind: "inspect", x: 700, y: 500, pick: true });
+    const whole = picked.at(-1)!.element!.code!;
+    expect(whole).toContain('    <button data-testid="cancel" style="top:50px">No</button>\n');
+    expect(whole).toContain('<input type="password" style="top:100px">');
+    expect(whole).not.toMatch(/hunter2|SaveButton/);
     expect((await at(160)).element).toMatchObject({ tag: "b", text: "in" });
     expect((await at(5000)).element).toBeNull();
     expect(state!.title).toBe("Pick");
@@ -193,6 +205,70 @@ describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
     expect(state).toBeNull();
     await expect(act({ kind: "reload" })).rejects.toThrow("مقفول");
   });
+});
+
+describe.skipIf(!findBrowser())("نافذة حقيقية", () => {
+  // نفس مسار النافذة، بدون ما تطلع على شاشة اللي يشغّل الاختبار
+  it("دخولها يبقى، والرجوع للوحة يقفل تبويبها، وإقفال التبويب ينهيها", async () => {
+    const data = mkdtempSync(path.join(os.tmpdir(), "seework-window-"));
+    const old = process.env.SEEWORK_DATA_DIR;
+    process.env.SEEWORK_DATA_DIR = data;
+    const server = http.createServer((req, res) => {
+      const seen = /in=1/.test(req.headers.cookie ?? "");
+      res.writeHead(200, { "content-type": "text/html", "set-cookie": "in=1; Max-Age=9999" }).end(`<title>${seen ? "back" : "new"}</title><p>hello</p>`);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const url = `http://localhost:${(server.address() as AddressInfo).port}/`;
+    const states = new Map<string, BrowserState | null | undefined>();
+    let frames = 0;
+    const make = () => new BrowserManager({ emit: (e) => { if (e.type === "browser-state") states.set(e.sessionId, e.state); if (e.type === "browser-frame") frames++; }, windowBrowser: async () => ({ kind: "Chrome", file: findBrowser()! }), windowFlags: ["--headless=new"] });
+    const size = { width: 800, height: 600, scale: 1, mobile: false };
+    const until = (id: string, s: Partial<BrowserState>) => vi.waitFor(() => expect(states.get(id)).toMatchObject(s), { timeout: 10_000 });
+    let b = make();
+    try {
+      await Promise.all([b.open("a", { url, ...size, window: true }), b.open("b", { url: `${url}b`, ...size, window: true })]);
+      await until("a", { window: "Chrome", loading: false, url });
+      await until("b", { window: "Chrome", loading: false, url: `${url}b` });
+      expect(frames).toBe(0);
+      const page = await b.agent("a", { signal: new AbortController().signal });
+      expect(page.text).toBe("hello");
+      expect(page.width).toBeGreaterThan(100);
+      // بدون window: يبقى في النافذة. false يرجّعه للوحة، والتبويب الثاني ما يتأثر
+      await b.open("a", { url, ...size });
+      expect(states.get("a")?.window).toBe("Chrome");
+      await b.open("a", { url, ...size, window: false });
+      await until("a", { loading: false, title: "new" });
+      expect(states.get("a")?.window).toBeUndefined();
+      expect(states.get("b")?.window).toBe("Chrome");
+      await b.closeAll();
+      expect(states.get("b")).toBeNull();
+      // تشغيل ثاني لـ SeeWork: نفس الملف، فالدخول موجود
+      b = make();
+      await b.open("a", { url, ...size, window: true });
+      await until("a", { title: "back" });
+    } finally {
+      await b.closeAll();
+      server.closeAllConnections();
+      server.close();
+      if (old === undefined) delete process.env.SEEWORK_DATA_DIR;
+      else process.env.SEEWORK_DATA_DIR = old;
+      // أبناء المتصفح يمسكون ملف التعريف لحظات بعد ما يطلع، والجهاز المضغوط يطوّلها: بقايا مجلد مؤقت ما تفشّل الاختبار
+      await settleReaps();
+      try {
+        rmSync(data, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      } catch {
+        /* مؤقت */
+      }
+    }
+  }, 50_000);
+});
+
+it("العنوان ينفتح والكلام ينبحث عنه", () => {
+  for (const t of ["localhost", "localhost:3000/a", "3000", "google.com", "sub.site.co.uk/x?y=1", "127.0.0.1:80", "192.168.1.5", "[::1]:3000", "myserver:8080", "app.localhost:3000", "https://x", "file:///C:/x"]) expect(looksLikeAddress(t), t).toBe(true);
+  for (const t of ["react", "react hooks", "وش أفضل مكتبة", "node.js", "index.html", "what is 1.5?", "me@site.com", "1.5", "c++", "css/js", "12:30"]) expect(looksLikeAddress(t), t).toBe(false);
+  expect(searchUrl(" a&b ؟")).toBe("https://www.bing.com/search?q=a%26b%20%D8%9F");
+  expect(searchUrl("x", "google")).toBe("https://www.google.com/search?q=x");
+  expect(checkBrowserCommand({ type: "browser-open", sessionId: "s", url: "x", width: 1, height: 1, scale: 1, mobile: false, search: "toString" })).not.toBeNull();
 });
 
 it("العنوان المختصر والأوامر الغلط", () => {

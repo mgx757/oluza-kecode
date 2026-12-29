@@ -52,6 +52,11 @@ export type MemoryKind = (typeof MEMORY_KINDS)[number];
 /** الأنواع اللي يقدر الوكيل يقترحها (الملخص يكتبه SeeWork بنفسه) */
 export const MEMORY_PROPOSAL_KINDS = ["decision", "convention", "note"] as const;
 export type MemoryProposalKind = (typeof MEMORY_PROPOSAL_KINDS)[number];
+/** الذاكرة العامة: عن المستخدم نفسه (أسلوبه وتفضيلاته وقراراته)، توصل لكل المحادثات. ما فيها ملخصات جلسات */
+export const GENERAL_MEMORY = "general";
+/** وش يقترح الوكيل: إضافة، أو تعديل مدخل موجود، أو حذفه */
+export const MEMORY_ACTIONS = ["add", "edit", "delete"] as const;
+export type MemoryAction = (typeof MEMORY_ACTIONS)[number];
 export interface MemoryEntry {
   id: string;
   kind: MemoryKind;
@@ -62,6 +67,8 @@ export interface MemoryEntry {
   sessionId?: string;
   /** عدّله المستخدم بيده: الملخص التلقائي ما يكتب فوقه */
   edited?: boolean;
+  /** ملخص كتبه الوكيل بطلب المستخدم، وكم رسالة للمستخدم كانت وقتها: التلقائي يضيف تحته اللي بعدها */
+  agent?: { text: string; messages: number };
 }
 
 /** فحص مجلد قبل بدء جلسة فيه (رد على inspect-folder) */

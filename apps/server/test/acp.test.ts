@@ -60,7 +60,7 @@ function setup(opts: { flags?: string[]; resumeId?: string; approvalMode?: Appro
   const adapter = new AcpAdapter(CURSOR, { launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, ...(opts.flags ?? [])] }), extraEnv: { ANTHROPIC_API_KEY: "should-not-pass" } });
   const events: ServerEvent[] = [];
   const restore = opts.resumeId
-    ? { v: 1, id: randomUUID(), engine: "cursor" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const, approvalMode: opts.approvalMode ?? ("ask" as const) }
+    ? { v: 1, id: randomUUID(), engine: "cursor" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const, approvalMode: opts.approvalMode ?? ("partial" as const) }
     : undefined;
   const session = new Session(project, (e) => events.push(e), "cursor", adapter, { restore, approvalMode: opts.approvalMode, ...(opts.model ? { model: opts.model } : {}), ...(opts.planMode ? { planMode: true } : {}) });
   sessions.push(session);
@@ -571,7 +571,7 @@ describe("ACP: بدون توجيه", () => {
 describe("ACP: قراءة ملف حساس عن طريقنا (fs/read_text_file)", () => {
   const secret = () => writeFileSync(path.join(project, "server.pem"), "first\nFAKE-KEY\n");
 
-  it.each(["ask", "partial"] as const)("وضع %s: بطاقة قبل القراءة، والرفض ما يطلّع المحتوى", async (approvalMode) => {
+  it.each(["partial"] as const)("وضع %s: بطاقة قبل القراءة، والرفض ما يطلّع المحتوى", async (approvalMode) => {
     secret();
     const t = setup({ approvalMode });
     await t.session.send("read-secret");

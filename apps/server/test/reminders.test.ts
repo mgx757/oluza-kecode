@@ -34,7 +34,7 @@ afterEach(() => {
 
 const local = (y: number, m: number, d: number, h: number, min = 0) => new Date(y, m - 1, d, h, min).getTime();
 const now = local(2026, 12, 27, 10);
-const input = (patch: Record<string, unknown> = {}) => ({ title: "Call Ahmad", remind: true, engine: "codex", approvalMode: "ask", lang: "en", time: "12:35", days: [], date: "2026-12-27", catchUp: true, ...patch }) as ScheduleInput;
+const input = (patch: Record<string, unknown> = {}) => ({ title: "Call Ahmad", remind: true, engine: "codex", approvalMode: "partial", lang: "en", time: "12:35", days: [], date: "2026-12-27", catchUp: true, ...patch }) as ScheduleInput;
 const clock = (at: number) => `${String(new Date(at).getHours()).padStart(2, "0")}:${String(new Date(at).getMinutes()).padStart(2, "0")}`;
 const day = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 

@@ -4,9 +4,11 @@ import type { Cdp } from "./agentPreview.js";
  * خطوات preview_screenshot: يضغط ويكتب ويختار في الصفحة قبل اللقطة، مثل المستخدم.
  * الضغط والكتابة بأحداث متصفح حقيقية (مو el.click())، فالزر المغطى أو المعطّل يفشل مثل ما يفشل عند المستخدم.
  * العنصر ينعرف بنصه الظاهر أو اسمه (label وaria-label وplaceholder)، أو بمحدد CSS يبدأ بـ css=.
+ * والماوس يقدر يروح لنقطة بدل عنصر (رسم canvas أو خريطة): بكسلات من زاوية اللقطة العليا اليسار.
  */
 
-export const STEP_ACTIONS = ["click", "type", "select", "press", "wait_for"] as const;
+export const STEP_ACTIONS = ["click", "type", "select", "press", "wait_for", "hover", "drag", "scroll"] as const;
+export const SCROLL_DIRECTIONS = ["up", "down", "left", "right"] as const;
 export const STEP_KEYS = ["Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "Space"] as const;
 export const MAX_STEPS = 20;
 const MAX_TARGET = 300;
@@ -14,18 +16,43 @@ const MAX_TEXT = 2000;
 /** كم ننتظر العنصر يظهر، والنص في wait_for */
 const FIND_MS = 5_000;
 const WAIT_MS = 10_000;
+/** أكبر مقاس شاشة تقبله المعاينة */
+const MAX_POINT = 3840;
+export const MAX_SCROLL = 10_000;
+/** حركات السحب بين البداية والنهاية: مكتبات السحب تتجاهل القفزة الوحدة */
+const DRAG_MOVES = 12;
+
+export interface Point {
+  x: number;
+  y: number;
+}
 
 export interface PreviewStep {
   action: (typeof STEP_ACTIONS)[number];
   target?: string;
   text?: string;
   acceptDialog?: boolean;
+  /** بدل target */
+  point?: Point;
+  /** نهاية السحب: عنصر أو نقطة */
+  to?: string | Point;
+  direction?: (typeof SCROLL_DIRECTIONS)[number];
+  amount?: number;
 }
 
 export interface StepsResult {
   done: number;
   /** الخطوة اللي وقفنا عندها وسببها */
   failed?: string;
+  /** وش طلع تحت النقطة، والتمرير اللي ما حرّك شي: الوكيل ما يعرفها من اللقطة لحالها */
+  notes: string[];
+}
+
+/** نقطة من حقلين؛ نص = سبب الرفض */
+function parsePoint(x: unknown, y: unknown, names: string): Point | undefined | string {
+  if (x === undefined && y === undefined) return undefined;
+  const good = (n: unknown): n is number => typeof n === "number" && n >= 0 && n <= MAX_POINT;
+  return good(x) && good(y) ? { x, y } : `${names} must both be numbers from 0 to ${MAX_POINT}`;
 }
 
 /** يتحقق من الخطوات قبل أي تشغيل؛ نص = سبب الرفض */
@@ -40,32 +67,74 @@ export function parseSteps(raw: unknown): PreviewStep[] | string {
     if (!action) return `${at}action must be one of ${STEP_ACTIONS.join(", ")}.`;
     const target = typeof x.target === "string" ? x.target.trim() : "";
     const text = typeof x.text === "string" ? x.text : undefined;
-    if (target.length > MAX_TARGET || (text?.length ?? 0) > MAX_TEXT) return `${at}target or text is too long.`;
+    const to = typeof x.to === "string" ? x.to.trim() : "";
+    if (target.length > MAX_TARGET || to.length > MAX_TARGET || (text?.length ?? 0) > MAX_TEXT) return `${at}target or text is too long.`;
+    if (action === "click" || action === "hover" || action === "drag" || action === "scroll") {
+      const step = parseMouse(action, x, target, to);
+      if (typeof step === "string") return `${at}${step}.`;
+      out.push({ ...step, ...(x.accept_dialog === true ? { acceptDialog: true } : {}) });
+      continue;
+    }
     if (action !== "press" && action !== "wait_for" && !target) return `${at}${action} needs a target.`;
-    if (action !== "click" && text === undefined) return `${at}${action} needs text.`;
-    if (action === "wait_for" && !text!.trim()) return `${at}wait_for needs text.`;
+    if (text === undefined) return `${at}${action} needs text.`;
+    if (action === "wait_for" && !text.trim()) return `${at}wait_for needs text.`;
     if (action === "press" && !STEP_KEYS.some((k) => k === text)) return `${at}press supports ${STEP_KEYS.join(", ")}.`;
-    out.push({ action, ...(target ? { target } : {}), ...(text !== undefined && action !== "click" ? { text } : {}), ...(x.accept_dialog === true ? { acceptDialog: true } : {}) });
+    out.push({ action, ...(target ? { target } : {}), text, ...(x.accept_dialog === true ? { acceptDialog: true } : {}) });
   }
   return out;
 }
 
+function parseMouse(action: "click" | "hover" | "drag" | "scroll", x: Record<string, unknown>, target: string, to: string): PreviewStep | string {
+  const point = parsePoint(x.x, x.y, "x and y");
+  if (typeof point === "string") return point;
+  if (target && point) return "use either target or x and y, not both";
+  const on = target ? { target } : point ? { point } : {};
+  if (action === "scroll") {
+    const direction = SCROLL_DIRECTIONS.find((d) => d === x.direction);
+    if (x.direction !== undefined && !direction) return `direction must be one of ${SCROLL_DIRECTIONS.join(", ")}`;
+    if (!direction) return target ? { action, target } : "scroll needs a direction, or a target to bring into view";
+    const { amount } = x;
+    if (amount !== undefined && !(typeof amount === "number" && amount >= 1 && amount <= MAX_SCROLL)) return `amount must be a number from 1 to ${MAX_SCROLL}`;
+    return { action, ...on, direction, ...(amount !== undefined ? { amount } : {}) };
+  }
+  if (!target && !point) return `${action} needs a target, or x and y`;
+  if (action !== "drag") return { action, ...on };
+  const end = parsePoint(x.to_x, x.to_y, "to_x and to_y");
+  if (typeof end === "string") return end;
+  if (to && end) return "use either to or to_x and to_y, not both";
+  if (!to && !end) return "drag needs to, or to_x and to_y";
+  return { action, ...on, to: to || end! };
+}
+
 /** سطر لكل خطوة: في بطاقة الموافقة وفي رسالة الفشل */
 export function stepText(s: PreviewStep): string {
-  const on = s.target ? ` "${s.target}"` : "";
+  const place = (p: string | Point | undefined) => (p === undefined ? "" : typeof p === "string" ? ` "${p}"` : ` the point (${p.x}, ${p.y})`);
+  const on = place(s.target ?? s.point);
   const dialog = s.acceptDialog ? " (accept the dialog it opens)" : "";
   if (s.action === "type") return `type "${s.text}" into${on}${dialog}`;
   if (s.action === "select") return `select "${s.text}" in${on}${dialog}`;
   if (s.action === "press") return `press ${s.text}${s.target ? ` in${on}` : ""}${dialog}`;
   if (s.action === "wait_for") return `wait for "${s.text}"`;
+  if (s.action === "hover") return `hover over${on}`;
+  if (s.action === "drag") return `drag${on} to${place(s.to)}${dialog}`;
+  if (s.action === "scroll") return s.direction ? `scroll ${s.direction}${s.amount ? ` ${s.amount}px` : ""}${on ? ` over${on}` : ""}` : `scroll to${on}`;
   return `click${on}${dialog}`;
+}
+
+interface PageAsk {
+  action: string;
+  target?: string;
+  text?: string;
+  point?: Point;
+  /** center: نجيب العنصر لنص الشاشة. nearest: لو مو ظاهر بس. stay: ما نحرّك الصفحة، واللي برّا الشاشة يفشل */
+  view: "center" | "nearest" | "stay";
 }
 
 /**
  * يشتغل داخل الصفحة: يلقى العنصر ويجهّزه. نص الدالة ينرسل للمتصفح، فما تستخدم شي من برّاها.
  * المطابقة: الاسم كامل أول، وبعده جزء منه؛ وأكثر من عنصر بنفس الدرجة = غموض، والوكيل يحدد.
  */
-function pageStep(step: { action: string; target?: string; text?: string }) {
+function pageStep(step: PageAsk) {
   const norm = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim().toLowerCase();
   const visible = (el: Element) => {
     const r = el.getBoundingClientRect();
@@ -86,9 +155,10 @@ function pageStep(step: { action: string; target?: string; text?: string }) {
   const controls = () => [...new Set([...document.querySelectorAll(CONTROLS)].filter(visible).map((e) => names(e)[0] ?? "").filter(Boolean))].slice(0, 25).map((t) => t.slice(0, 60));
   const no = (error: string, retry = true) => ({ error, retry, controls: controls() });
 
+  const mouse = /^(click|hover|drag|scroll)$/.test(step.action);
   let el: Element | null = null;
   if (step.target) {
-    const pool = step.action === "click" ? CONTROLS : FIELDS;
+    const pool = mouse ? `${CONTROLS},[draggable=true]` : FIELDS;
     let found: Element[];
     if (step.target.startsWith("css=")) {
       try {
@@ -103,15 +173,16 @@ function pageStep(step: { action: string; target?: string; text?: string }) {
       found = all.filter((e) => names(e).includes(want));
       if (!found.length) found = all.filter((e) => names(e).some((n) => n.includes(want)));
       // نص عادي ينضغط (بطاقة بمستمع حدث): أصغر عنصر نصه مطابق
-      if (!found.length && step.action === "click") found = [...document.querySelectorAll("body *")].filter((e) => visible(e) && norm((e as HTMLElement).innerText) === want && !e.children.length);
+      if (!found.length && mouse) found = [...document.querySelectorAll("body *")].filter((e) => visible(e) && norm((e as HTMLElement).innerText) === want && !e.children.length);
       // label وحقله، وزر داخل رابط: هدف واحد. نترك الأدق (الحقل أو العنصر الداخلي)
       found = found.filter((e) => !found.some((o) => o !== e && (e.contains(o) || (e as HTMLLabelElement).control === o)));
       if (found.length > 1) return no(`${found.length} elements are named like this; use a longer name or a css= selector`, false);
     }
     el = found[0] ?? null;
     if (!el) return no("nothing visible on the page matches it");
-    if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") return no("it is disabled");
-    el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+    // المرور على زر معطّل يطلّع تلميحه، والتمرير فوقه عادي
+    if (step.action !== "hover" && step.action !== "scroll" && ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true")) return no("it is disabled");
+    if (step.view !== "stay") el.scrollIntoView({ block: step.view, inline: step.view, behavior: "instant" });
   }
   if (step.action === "select") {
     if (!(el instanceof HTMLSelectElement)) return no("it is not a <select>; click it and then click the option", false);
@@ -146,19 +217,55 @@ function pageStep(step: { action: string; target?: string; text?: string }) {
     (el as HTMLElement | null)?.focus();
     return { key: true };
   }
-  const r = el!.getBoundingClientRect();
-  // رابط على سطرين: منتصف المستطيل ممكن يكون فاضي، فنضغط أول سطر
-  const box = el!.getClientRects()[0] ?? r;
-  const x = Math.min(innerWidth - 1, Math.max(0, box.left + box.width / 2));
-  const y = Math.min(innerHeight - 1, Math.max(0, box.top + box.height / 2));
+  let x = step.point?.x ?? innerWidth / 2;
+  let y = step.point?.y ?? innerHeight / 2;
+  if (el) {
+    const r = el.getBoundingClientRect();
+    // رابط على سطرين: منتصف المستطيل ممكن يكون فاضي، فنضغط أول سطر
+    const box = el.getClientRects()[0] ?? r;
+    x = box.left + box.width / 2;
+    y = box.top + box.height / 2;
+    if (step.view === "center") {
+      x = Math.min(innerWidth - 1, Math.max(0, x));
+      y = Math.min(innerHeight - 1, Math.max(0, y));
+    }
+  }
+  if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return no(el ? "it is outside the visible part of the page; scroll first so both ends of the drag are visible" : `the point is outside the screen, which is ${innerWidth}x${innerHeight}`, false);
   let hit = document.elementFromPoint(x, y);
   while (hit?.shadowRoot?.elementFromPoint(x, y) && hit.shadowRoot.elementFromPoint(x, y) !== hit) hit = hit.shadowRoot.elementFromPoint(x, y);
-  const label = (hit?.closest("label") as HTMLLabelElement | null)?.control;
-  if (!hit || !(el!.contains(hit) || hit.contains(el!) || label === el)) return no(`it is covered by <${hit?.tagName.toLowerCase() ?? "nothing"}${hit?.id ? ` id="${hit.id}"` : ""}>`);
-  return { x, y };
+  const tag = (e: Element | null) => `<${e?.tagName.toLowerCase() ?? "nothing"}${e?.id ? ` id="${e.id}"` : ""}>`;
+  if (el) {
+    const label = (hit?.closest("label") as HTMLLabelElement | null)?.control;
+    if (!hit || !(el.contains(hit) || hit.contains(el) || label === el)) return no(`it is covered by ${tag(hit)}`);
+  }
+  // إطار من موقع ثاني (دفع أو دخول): الموافقة على عنوان الصفحة ما تشمله
+  if (step.action === "click" || step.action === "drag") {
+    let deep = hit;
+    let [dx, dy] = [x, y];
+    while (deep && /^I?FRAME$/.test(deep.tagName)) {
+      const inner = (deep as HTMLIFrameElement).contentDocument;
+      if (!inner) return no("it is inside a frame from another site, and the approval covers this page only", false);
+      const f = deep.getBoundingClientRect();
+      dx -= f.left + deep.clientLeft;
+      dy -= f.top + deep.clientTop;
+      deep = inner.elementFromPoint(dx, dy);
+    }
+  }
+  const control = hit?.closest(CONTROLS) ?? hit;
+  // مساحة فاضية: اسمها نص الصفحة كامل، فما نذكره
+  const name = control && (control.matches(CONTROLS) || !control.children.length) ? names(control)[0]?.slice(0, 60) : "";
+  const off = (control as HTMLButtonElement | null)?.disabled ? ", which is disabled" : "";
+  return { x, y, width: innerWidth, height: innerHeight, on: `${tag(control)}${name ? ` "${name}"` : ""}${off}` };
 }
 
-type PageReply = { error?: string; retry?: boolean; controls?: string[]; done?: true; insert?: true; key?: true; x?: number; y?: number };
+/** يشتغل داخل الصفحة: مجموع التمرير لكل اللي تحت النقطة، نعرف منه هل تحرّك شي */
+function pageScroll(x: number, y: number) {
+  let sum = scrollX + scrollY;
+  for (let e = document.elementFromPoint(x, y); e; e = e.parentElement ?? ((e.getRootNode() as ShadowRoot).host ?? null)) sum += e.scrollTop + e.scrollLeft;
+  return sum;
+}
+
+type PageReply = { error?: string; retry?: boolean; controls?: string[]; done?: true; insert?: true; key?: true; x?: number; y?: number; width?: number; height?: number; on?: string };
 
 const KEY_CODES: Record<string, number> = { Enter: 13, Tab: 9, Escape: 27, Backspace: 8, Delete: 46, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, Space: 32 };
 
@@ -194,8 +301,11 @@ export async function runSteps(c: StepsContext, steps: readonly PreviewStep[]): 
     const end = Date.now() + Math.min(10_000, Math.max(0, c.left() - 3000));
     while (Date.now() < end && !c.aborted() && (await ask<string>("document.readyState")) !== "complete") await sleep(100);
   };
+  const notes: string[] = [];
+  // __name: tsx وesbuild يضيفونها لأسماء الدوال الداخلية
+  const run = <T>(fn: string, args: string) => ask<T>(`(() => { const __name = (f) => f; return (${fn})(${args}); })()`);
   for (const [i, step] of steps.entries()) {
-    const failed = (why: string): StepsResult => ({ done: i, failed: `Step ${i + 1} of ${steps.length} (${stepText(step)}) failed: ${why}.` });
+    const failed = (why: string): StepsResult => ({ done: i, notes, failed: `Step ${i + 1} of ${steps.length} (${stepText(step)}) failed: ${why}.` });
     // الخطوة السابقة ممكن ودّت الصفحة لموقع أو خدمة محلية ثانية: الموافقة ما تشملها
     const url = (await ask<string>("location.href")) ?? "";
     if (!url.startsWith(`${c.origin}/`)) return failed(`the page left ${c.origin} and is now at ${url.slice(0, 200) || "an unknown address"}. If that address is local, call the tool again with it as url`);
@@ -211,28 +321,117 @@ export async function runSteps(c: StepsContext, steps: readonly PreviewStep[]): 
       if (!seen) return failed("the text did not appear");
       continue;
     }
-    const arg = JSON.stringify({ action: step.action, target: step.target, text: step.text });
-    let r: PageReply | null = null;
-    for (;;) {
-      // __name: tsx وesbuild يضيفونها لأسماء الدوال الداخلية
-      r = await ask<PageReply>(`(() => { const __name = (f) => f; return (${pageStep.toString()})(${arg}); })()`);
-      if ((r && (!r.error || r.retry === false)) || Date.now() >= end || c.aborted()) break;
-      await sleep(150);
+    /** يسأل الصفحة عن العنصر أو النقطة لين يجهز أو تنتهي المهلة؛ نص = سبب الفشل */
+    const find = async (q: Omit<PageAsk, "action">): Promise<PageReply | string> => {
+      let r: PageReply | null = null;
+      for (;;) {
+        r = await run<PageReply>(pageStep.toString(), JSON.stringify({ action: step.action, ...q }));
+        if ((r && (!r.error || r.retry === false)) || Date.now() >= end || c.aborted()) break;
+        await sleep(150);
+      }
+      if (!r) return "the page did not respond";
+      return r.error ? `${r.error}.${r.controls?.length ? ` Visible controls: ${r.controls.map((x) => JSON.stringify(x)).join(", ")}` : ""}`.replace(/\.$/, "") : r;
+    };
+    const from = { ...(step.target ? { target: step.target } : {}), ...(step.point ? { point: step.point } : {}) };
+    if (step.action === "drag") {
+      const to = typeof step.to === "string" ? { target: step.to } : { point: step.to! };
+      // طرف منهم نقطة: مكانها على الشاشة الحالية، فما نحرّك الصفحة. وإلا نجيب الاثنين، ونقيس البداية بعد ما استقرت
+      const both = !!step.target && typeof step.to === "string";
+      if (both) {
+        const first = await find({ ...from, view: "center" });
+        if (typeof first === "string") return failed(first);
+      }
+      const b = await find({ ...to, view: both ? "nearest" : "stay" });
+      if (typeof b === "string") return failed(`the end of the drag: ${b}`);
+      const a = await find({ ...from, view: "stay" });
+      if (typeof a === "string") return failed(a);
+      await drag(c, { x: a.x!, y: a.y! }, { x: b.x!, y: b.y! });
+      if (step.point) notes.push(`Step ${i + 1} dragged from ${a.on}.`);
+      if (typeof step.to !== "string") notes.push(`Step ${i + 1} dropped on ${b.on}.`);
+      await settle();
+      continue;
     }
-    if (!r) return failed("the page did not respond");
-    if (r.error) return failed(`${r.error}.${r.controls?.length ? ` Visible controls: ${r.controls.map((x) => JSON.stringify(x)).join(", ")}` : ""}`.replace(/\.$/, ""));
-    if (r.x !== undefined && r.y !== undefined) {
+    const r = await find({ ...from, ...(step.text !== undefined ? { text: step.text } : {}), view: "center" });
+    if (typeof r === "string") return failed(r);
+    if (step.action === "scroll") {
+      // بدون اتجاه: scrollIntoView فوق جاب العنصر وخلصنا
+      if (step.direction) {
+        const [x, y] = [r.x!, r.y!];
+        const across = step.direction === "left" || step.direction === "right";
+        const by = (step.amount ?? Math.round((across ? r.width! : r.height!) * 0.8)) * (step.direction === "up" || step.direction === "left" ? -1 : 1);
+        const where = () => run<number>(pageScroll.toString(), `${x}, ${y}`);
+        const start = await where();
+        await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+        await send("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX: across ? by : 0, deltaY: across ? 0 : by });
+        await sleep(200);
+        // التمرير الناعم ياخذ لحظات: ننتظره يوقف
+        let last = await where();
+        for (const stop = Date.now() + 2_000; Date.now() < stop && !c.aborted(); ) {
+          await sleep(100);
+          const now = await where();
+          if (now === last) break;
+          last = now;
+        }
+        if (start !== null && last === start) notes.push(`Step ${i + 1} did not scroll anything: it is already at the end, or nothing there scrolls ${step.direction}.`);
+      }
+    } else if (r.x !== undefined && r.y !== undefined) {
       const at = { x: r.x, y: r.y, button: "left", clickCount: 1 };
       await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: r.x, y: r.y });
-      await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
-      await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+      if (step.action === "click") {
+        await send("Input.dispatchMouseEvent", { type: "mousePressed", ...at });
+        await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at });
+      }
+      if (step.point) notes.push(`Step ${i + 1} ${step.action === "click" ? "clicked" : "is over"} ${r.on}.`);
     } else if (r.insert) {
       if (step.text) await send("Input.insertText", { text: step.text });
       else await pressKey(send, "Delete");
     } else if (r.key) await pressKey(send, step.text!);
     await settle();
   }
-  return { done: steps.length };
+  return { done: steps.length, notes };
+}
+
+/**
+ * سحب بحركات متتابعة. عنصر draggable يحوّله المتصفح لسحب نظام ما تكمّله أحداث الماوس،
+ * فنعترضه ونكمّله بأحداث السحب نفسها. الاعتراض ينطفي بعدها: النافذة الحقيقية يستخدمها المستخدم.
+ */
+async function drag(c: StepsContext, a: Point, b: Point) {
+  const send = (method: string, params: Record<string, unknown>) => c.cdp.send(method, params, c.sessionId);
+  let data: unknown;
+  const off = c.cdp.on((method, p, sid) => {
+    if (sid === c.sessionId && method === "Input.dragIntercepted") data = p.data;
+  });
+  const held = { button: "left", buttons: 1 };
+  let down = false;
+  try {
+    await send("Input.setInterceptDrags", { enabled: true });
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...a });
+    await send("Input.dispatchMouseEvent", { type: "mousePressed", ...a, ...held, clickCount: 1 });
+    down = true;
+    let entered = false;
+    for (let n = 1; n <= DRAG_MOVES; n++) {
+      const at = { x: a.x + ((b.x - a.x) * n) / DRAG_MOVES, y: a.y + ((b.y - a.y) * n) / DRAG_MOVES };
+      if (data === undefined) await send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at, ...held });
+      else {
+        if (!entered) await send("Input.dispatchDragEvent", { type: "dragEnter", ...at, data });
+        entered = true;
+        await send("Input.dispatchDragEvent", { type: "dragOver", ...at, data });
+      }
+      await sleep(16);
+    }
+    if (data !== undefined) {
+      if (!entered) await send("Input.dispatchDragEvent", { type: "dragEnter", ...b, data });
+      await send("Input.dispatchDragEvent", { type: "dragOver", ...b, data });
+      await send("Input.dispatchDragEvent", { type: "drop", ...b, data });
+      // الإفلات أنهى السحب: إطلاق الزر بعده يطلّع mouseup ما يصير مع مستخدم حقيقي
+      down = false;
+    }
+  } finally {
+    // حتى لو فشل وسطها: زر الماوس ما يبقى مضغوط في صفحة المستخدم
+    if (down) await send("Input.dispatchMouseEvent", { type: "mouseReleased", ...b, button: "left", clickCount: 1 }).catch(() => {});
+    await send("Input.setInterceptDrags", { enabled: false }).catch(() => {});
+    off();
+  }
 }
 
 async function pressKey(send: (m: string, p: Record<string, unknown>) => Promise<unknown>, name: string) {

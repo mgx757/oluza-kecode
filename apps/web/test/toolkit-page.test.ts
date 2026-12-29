@@ -19,6 +19,12 @@ describe("صفحة التخصيص", () => {
     expect(html).not.toMatch(/لكل المشاريع|All projects/);
   });
 
+  it("تبويب لكل نوع مع شرحه، والمشروع مفصول عن كل المشاريع لو فيه الاثنين", () => {
+    const html = renderToStaticMarkup(createElement(SwToolkit, { data: { dir: "D:/p", items: [item({ name: "mine" }), item({ name: "shop", scope: "project", file: "g" }), item({ kind: "agent", name: "r" })] }, projects: [{ dir: "D:/p", name: "p" }], current: "D:/p", connected: true, send: () => {}, start: "skills" }));
+    for (const t of ["التطبيقات", "المهارات <bdi>(2)</bdi>", "الوكلاء <bdi>(1)</bdi>", "يستخدمها الوكيل من نفسه"]) expect(html).toContain(t);
+    expect(html).toMatch(/هذا المشروع<\/h2>[\s\S]*shop[\s\S]*كل المشاريع<\/h2>[\s\S]*mine/);
+  });
+
   it("رد مشروع ثاني ما ينعرض", () => {
     const html = (dir?: string) => renderToStaticMarkup(createElement(SwToolkit, { data: { items: [item({ name: "mine" })], ...(dir ? { dir } : {}) }, projects: [], connected: true, send: () => {}, start: "skills" }));
     expect(html()).toContain("mine");

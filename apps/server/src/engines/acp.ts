@@ -34,7 +34,7 @@ import {
   toolSummary,
   type KnownToolCall,
 } from "./acp-map.js";
-import { acpMcpServers, seeworkToolCall } from "./acp-mcp.js";
+import { acpMcpServers, mcpCall, seeworkToolCall } from "./acp-mcp.js";
 import type { EngineAdapter, EngineHost, EngineStartOptions, SeeWorkToolSpec, SavedAttachment } from "./types.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { withVars } from "../projectSecrets.js";
@@ -68,6 +68,9 @@ export const acpNotInstalled = (spec: AcpAgentSpec) => {
 };
 /** وكيل مضاف انحذف من الإعدادات وجلسته لسا موجودة */
 export const acpRemoved = (spec: AcpAgentSpec) => `الوكيل ${spec.label} انحذف من إدارة المحرّكات، فجلساته ما تقدر تشتغل. أضفه من جديد أو ابدأ جلسة بمحرّك ثاني.`;
+/** Google أوقفت دخول الحسابات الشخصية من Gemini CLI، ويرجعها كأنها «يحتاج دخول»: إعادة الدخول ما تنفع */
+const GEMINI_RETIRED = /no longer supported for Gemini Code Assist/i;
+export const GEMINI_RETIRED_MESSAGE = "Google أوقفت Gemini CLI للحسابات الشخصية. استخدم Antigravity بنفس حسابك، أو شغّل Gemini بمفتاح API.";
 export const acpNeedsLogin = (spec: AcpAgentSpec) =>
   spec.loginCommand
     ? `${spec.label} يحتاج تسجيل دخول. شغّل في الطرفية: ${spec.loginCommand} وسجّل الدخول، ثم أرسل رسالتك من جديد.`
@@ -112,6 +115,10 @@ export class AcpAdapter implements EngineAdapter {
   private generation = 0;
   /** جلسة الوكيل فيها أداة التفويض (خادم seework المحلي) */
   private seeworkTools: SeeWorkToolSpec[] = [];
+  /** خوادم المستخدم اللي وصلت له عبر وسيطنا */
+  private gates: readonly string[] = [];
+  /** الوكيل رفض يبدأ جلسة مع خوادم MCP: يكمل بدونها */
+  private withoutMcp = false;
   private child: ChildProcess | null = null;
   private conn: acp.ClientConnection | null = null;
   private starting: Promise<boolean> | null = null;
@@ -469,7 +476,7 @@ export class AcpAdapter implements EngineAdapter {
         conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.29" },
+          clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.30" },
         }),
         INIT_TIMEOUT_MS,
         `${this.spec.label} ما رد على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,
@@ -489,6 +496,7 @@ export class AcpAdapter implements EngineAdapter {
       return true;
     } catch (err) {
       if (gen !== this.generation) return false;
+      if (GEMINI_RETIRED.test(errorMessage(err))) return this.fail(GEMINI_RETIRED_MESSAGE, err), false;
       if (isAuthError(err)) return this.fail(acpNeedsLogin(this.spec), err), false;
       // الوكيل طاح وقت التشغيل: onExit يبلّغ بالطيحان بدل «تعذّر تشغيل»
       if (await this.processGone(err, gen)) return false;
@@ -514,17 +522,40 @@ export class AcpAdapter implements EngineAdapter {
       this.log.warn("تعذّر استئناف جلسة الوكيل؛ بدأت جلسة جديدة", { data: { reason } });
       this.host.onResumeFailed(reason);
     }
-    const res = await withTimeout(agent.request(acp.methods.agent.session.new, { cwd, mcpServers: this.mcpServers() }), SESSION_TIMEOUT_MS, `${this.spec.label} ما أنشأ الجلسة خلال دقيقة`);
+    const res = await this.withMcp((mcpServers) => withTimeout(agent.request(acp.methods.agent.session.new, { cwd, mcpServers }), SESSION_TIMEOUT_MS, `${this.spec.label} ما أنشأ الجلسة خلال دقيقة`));
     if (gen !== this.generation) return;
     this.applySessionState(res);
     this.reportSessionId(res.sessionId);
   }
 
-  /** خوادم MCP للجلسة: أدوات SeeWork بس (مو في التخطيط)، برمز جديد لكل جلسة وكيل */
+  /**
+   * البروتوكول يلزم كل وكيل بخوادم stdio، بس وكيل ما جربناه (أو أضافه المستخدم) ممكن يرفضها: نبدأ بدونها بدل ما تفشل الجلسة.
+   * لو فشل بدونها كمان فالسبب شي ثاني
+   */
+  private async withMcp<T>(open: (servers: acp.McpServer[]) => Promise<T>): Promise<T> {
+    const servers = this.withoutMcp ? [] : this.mcpServers();
+    try {
+      return await open(servers);
+    } catch (err) {
+      if (!servers.length || !(err instanceof acp.RequestError) || isAuthError(err)) throw err;
+      const value = await open([]).catch(() => {
+        throw err;
+      });
+      this.withoutMcp = true;
+      this.seeworkTools = [];
+      this.gates = [];
+      this.log.warn("الوكيل رفض خوادم MCP؛ بدأت الجلسة بدونها", { data: { reason: clip(err.message, 200) } });
+      this.host.onNotice?.(`${this.spec.label} ما قبل أدوات SeeWork وخوادم MCP، فالمحادثة تكمل بدونها.`);
+      return value;
+    }
+  }
+
+  /** خوادم MCP للجلسة: أدوات SeeWork، وخوادم المستخدم عبر وسيطنا (مو في التخطيط)، برمز جديد لكل جلسة وكيل */
   private mcpServers(): acp.McpServer[] {
     const tools = this.planning ? null : this.options.seeworkTools?.() ?? null;
     const d = tools?.stdio?.() ?? null;
     this.seeworkTools = d ? tools!.tools : [];
+    this.gates = d?.gates ?? [];
     return acpMcpServers(d);
   }
 
@@ -536,13 +567,13 @@ export class AcpAdapter implements EngineAdapter {
   ): Promise<{ ok: true; value: { modes?: acp.SessionModeState | null; configOptions?: acp.SessionConfigOption[] | null } } | { ok: false; error: unknown }> {
     try {
       if (this.caps.sessionCapabilities?.resume) {
-        const value = await withTimeout(agent.request(acp.methods.agent.session.resume, { sessionId, cwd, mcpServers: this.mcpServers() }), SESSION_TIMEOUT_MS, "انتهت مهلة الاستئناف");
+        const value = await this.withMcp((mcpServers) => withTimeout(agent.request(acp.methods.agent.session.resume, { sessionId, cwd, mcpServers }), SESSION_TIMEOUT_MS, "انتهت مهلة الاستئناف"));
         return { ok: true, value };
       }
       if (this.caps.loadSession) {
         this.replaying = true;
         try {
-          const value = await withTimeout(agent.request(acp.methods.agent.session.load, { sessionId, cwd, mcpServers: this.mcpServers() }), SESSION_TIMEOUT_MS, "انتهت مهلة تحميل الجلسة");
+          const value = await this.withMcp((mcpServers) => withTimeout(agent.request(acp.methods.agent.session.load, { sessionId, cwd, mcpServers }), SESSION_TIMEOUT_MS, "انتهت مهلة تحميل الجلسة"));
           return { ok: true, value };
         } finally {
           this.replaying = false;
@@ -665,6 +696,8 @@ export class AcpAdapter implements EngineAdapter {
   /** يقفل الاتصال ويقتل العملية بشجرتها؛ معرّف الجلسة يبقى للاستئناف */
   private async teardown(kill = true): Promise<void> {
     this.generation++;
+    // العملية الجديدة ممكن تقبل الخوادم (إعداد تصلّح أو وكيل تحدّث)
+    this.withoutMcp = false;
     clearTimeout(this.cancelTimer);
     this.cancelTimer = undefined;
     const { child, conn } = this;
@@ -776,7 +809,8 @@ export class AcpAdapter implements EngineAdapter {
       if (read?.path && !((read.line ?? 0) > 1) && !partialRead(call.rawInput as Record<string, unknown> | undefined)) this.host.onFileRead?.(call.toolCallId, read.path);
       // صور الملفات اللي قرأها الوكيل ولقطات أدوات SeeWork له هو، مو رد
       const raw = call.rawInput as Record<string, unknown> | null | undefined;
-      if (call.status === "completed" && call.kind !== "read" && raw?.ServerName !== "seework" && raw?.providerIdentifier !== "seework")
+      const own = [raw?.ServerName, raw?.providerIdentifier, mcpCall(call)?.server].includes("seework");
+      if (call.status === "completed" && call.kind !== "read" && !own)
         for (const m of imagesIn(call.content)) this.host.onMedia?.(m);
       this.host.onToolDone(call.toolCallId, call.status === "failed" ? { failed: true, output: outputText([call.content, call.rawOutput]) } : undefined);
     }
@@ -815,7 +849,7 @@ export class AcpAdapter implements EngineAdapter {
     this.showTool(call);
     this.log.debug("طلب إذن من الوكيل", { data: { toolCallId: clip(call.toolCallId, 120), kind: call.kind, title: clip(call.title ?? "", 120), meta: Object.keys(call._meta ?? {}).join(","), rawKeys: call.rawInput && typeof call.rawInput === "object" ? Object.keys(call.rawInput).join(",") : typeof call.rawInput } });
     // أداة التفويض من خادم seework بالضبط: سماح تلقائي (البطاقة الحقيقية من SeeWork نفسه)، وينكتب في السجل
-    const seeworkTool = seeworkToolCall(call, this.seeworkTools);
+    const seeworkTool = seeworkToolCall(call, this.seeworkTools, this.gates);
     if (seeworkTool) {
       this.log.info("سماح تلقائي لأداة SeeWork (البطاقة، لو تحتاج، من SeeWork)", { data: { tool: `seework/${seeworkTool}`, title: clip(call.title ?? "", 80) } });
       return { outcome: permissionOutcome(p.options, true) };

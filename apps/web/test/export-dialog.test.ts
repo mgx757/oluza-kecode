@@ -26,7 +26,7 @@ describe("تصدير المحادثة ورسائل الوكلاء", () => {
     expect(html).toContain("رسالة لمحادثة ثانية");
     expect(html.replace(/<[^>]+>/g, "")).toContain("&lt;b&gt;hi&lt;/b&gt;");
     expect(html).toContain("بوصول كامل");
-    expect(feed(card("ask"))).not.toContain("بوصول كامل");
+    expect(feed(card("partial"))).not.toContain("بوصول كامل");
   });
 
   it("رسالة من وكيل ما تنعرض كأنها من المستخدم", () => {

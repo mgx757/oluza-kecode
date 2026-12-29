@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ClientCommand, MemoryEntry, MemoryKind } from "@seework/shared";
 import { Modal } from "./Modal";
 import { Ms } from "./seework/Ms";
 import { composerText as tx, serverText } from "./composerLocale";
+import { summaryStore } from "./summaryStore";
 import type { MemoryInfo } from "./useServer";
 
 /** أنواع الملاحظات اللي يكتبها المستخدم (الملخص يكتبه SeeWork) */
@@ -30,12 +31,17 @@ const formatDate = (at: number) => new Date(at).toLocaleString(document.document
 /**
  * نافذة ذاكرة المشروع: عرض وإضافة وتعديل وحذف القرارات والقواعد والملاحظات، وملخصات الجلسات اللي يكتبها SeeWork
  * بعد كل دور. كل هذا ينضاف لتعليمات المحرّك في كل جلسة جديدة على نفس المشروع.
+ * تبويب «عنك»: الذاكرة العامة، توصل لكل المحادثات وما فيها ملخصات.
  * draft = نص جاهز للإضافة (من زر «تذكّر هذا» على رد).
  */
 export function MemoryDialog(props: {
   sessionId: string;
   scratch: boolean;
   memory?: MemoryInfo;
+  /** الذاكرة العامة */
+  general?: MemoryInfo;
+  /** التبويب اللي تنفتح عليه */
+  about?: "project" | "user";
   connected: boolean;
   draft?: string;
   send: (cmd: ClientCommand) => boolean;
@@ -46,23 +52,46 @@ export function MemoryDialog(props: {
   const [kind, setKind] = useState<MemoryKind>("note");
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  const [about, setAbout] = useState(props.about ?? "project");
+  const user = about === "user";
+  // الأمر نفسه لأي ذاكرة، والعامة لها علامتها
+  const g = user ? { general: true as const } : {};
   useEffect(() => {
     send({ type: "get-memory", sessionId });
+    send({ type: "get-memory", sessionId, general: true });
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const entries = props.memory?.entries;
+  // النافذة تركّز أول زر، وهنا المستخدم فتحها يكتب
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  const writing = useSyncExternalStore(summaryStore.subscribe, () => summaryStore.get(sessionId), () => summaryStore.get(sessionId));
+  const memory = user ? props.general : props.memory;
+  const entries = memory?.entries;
+  const tabs = [
+    ["project", props.scratch ? tx("هذي المحادثة", "This chat") : tx("هذا المشروع", "This project"), props.memory],
+    ["user", tx("عنك، لكل المحادثات", "About you, for all chats"), props.general],
+  ] as const;
   const groups = groupMemory(entries ?? [], query);
   const offline = !props.connected;
 
   const add = () => {
     if (!text.trim()) return;
-    if (send({ type: "add-memory", sessionId, kind, text })) setText("");
+    if (send({ type: "add-memory", sessionId, ...g, kind, text })) setText("");
   };
 
   return (
-    <Modal title={props.scratch ? tx("ذاكرة المحادثة", "Chat memory") : tx("ذاكرة المشروع", "Project memory")} onClose={props.onClose} className="memory-dialog">
+    <Modal title={user ? tx("الذاكرة العامة", "General memory") : props.scratch ? tx("ذاكرة المحادثة", "Chat memory") : tx("ذاكرة المشروع", "Project memory")} onClose={props.onClose} className="memory-dialog">
       <div className="modal-body">
+        <div role="tablist" aria-label={tx("أي ذاكرة", "Which memory")} className="memory-kinds memory-tabs">
+          {tabs.map(([id, label, info]) => (
+            <button key={id} type="button" role="tab" aria-selected={about === id} onClick={() => { setAbout(id); setEditing(null); setQuery(""); }}>
+              {label}{info?.entries.length ? <small>{info.entries.length}</small> : null}
+            </button>
+          ))}
+        </div>
         <p className="muted">
-          {props.scratch
+          {user
+            ? tx("أسلوبك وتفضيلاتك وقراراتك. تنضاف لتعليمات أي محرّك في كل محادثاتك وكل مشاريعك، من المحادثة الجاية.", "How you like to work, your preferences and your decisions. Added to any engine's instructions in all your chats and projects, from the next chat on.")
+            : props.scratch
             ? tx("تخص هذي المحادثة لحالها، وتبقى معها حتى لو بدّلت المحرّك.", "Belongs to this chat only, and stays with it even if you switch engines.")
             : tx("تنضاف لتعليمات أي محرّك في كل جلسة جديدة على هذا المشروع. تنحفظ في مجلد بيانات SeeWork، مو في المستودع.", "Added to any engine's instructions in every new session on this project. Stored in SeeWork's data folder, not in the repository.")}
         </p>
@@ -74,11 +103,12 @@ export function MemoryDialog(props: {
           }}
         >
           <textarea
-            dir="auto"
+            ref={field}
+            dir={text ? "auto" : undefined}
             rows={3}
             value={text}
             aria-label={tx("نص جديد للذاكرة", "New memory text")}
-            placeholder={props.scratch ? tx("مثال: ردودك هنا بالعربي ومختصرة.", "Example: keep replies here short.") : tx("مثال: نستخدم pnpm فقط، والرسائل في الواجهة بالعربي.", "Example: we only use pnpm, and UI text is in Arabic.")}
+            placeholder={user ? tx("مثال: جاوبني بالعربي وباختصار، وقل لي رأيك بصراحة.", "Example: keep replies short, and tell me when you disagree.") : props.scratch ? tx("مثال: ردودك هنا بالعربي ومختصرة.", "Example: keep replies here short.") : tx("مثال: نستخدم pnpm فقط، والرسائل في الواجهة بالعربي.", "Example: we only use pnpm, and UI text is in Arabic.")}
             onChange={(e) => setText(e.target.value)}
           />
           <div className="memory-add-row">
@@ -96,9 +126,9 @@ export function MemoryDialog(props: {
           </div>
         </form>
 
-        {props.memory?.error && (
+        {memory?.error && (
           <p className="error-text" role="alert">
-            {serverText(props.memory.error)}
+            {serverText(memory.error)}
           </p>
         )}
 
@@ -106,20 +136,20 @@ export function MemoryDialog(props: {
           <input type="search" className="memory-search" dir="auto" value={query} placeholder={tx("ابحث في الذاكرة…", "Search memory…")} aria-label={tx("بحث في الذاكرة", "Search memory")} onChange={(e) => setQuery(e.target.value)} />
         )}
         {!entries && <p className="muted">{tx("جاري التحميل…", "Loading…")}</p>}
-        {entries && entries.length === 0 && <p className="muted">{tx("الذاكرة فاضية. ملخص الجلسة ينكتب تلقائياً بعد أول دور.", "Memory is empty. The session summary is written automatically after the first turn.")}</p>}
+        {entries && entries.length === 0 && <p className="muted">{user ? tx("ما فيه شي للحين. اكتب أول شي تبي كل وكيل يعرفه عنك.", "Nothing here yet. Write the first thing every agent should know about you.") : tx("الذاكرة فاضية. ملخص الجلسة ينكتب تلقائياً بعد أول دور.", "Memory is empty. The session summary is written automatically after the first turn.")}</p>}
         {entries && entries.length > 0 && groups.length === 0 && <p className="muted">{tx("ما فيه نتائج.", "No matches.")}</p>}
 
-        {groups.map((g) => (
-          <section key={g.kind} aria-label={sectionTitle(g.kind)} className="memory-section">
-            <h3><Ms n={KIND_ICON[g.kind]} className="text-[18px]" />{sectionTitle(g.kind)}<small>{g.items.length}</small></h3>
+        {groups.map((group) => (
+          <section key={group.kind} aria-label={sectionTitle(group.kind)} className="memory-section">
+            <h3><Ms n={KIND_ICON[group.kind]} className="text-[18px]" />{sectionTitle(group.kind)}<small>{group.items.length}</small></h3>
             <ul className="memory-list">
-              {g.items.map((e) => (
+              {group.items.map((e) => (
                 <li key={e.id} className="memory-item">
                   {editing?.id === e.id ? (
                     <form
                       onSubmit={(ev) => {
                         ev.preventDefault();
-                        if (editing.text.trim() && send({ type: "update-memory", sessionId, id: e.id, text: editing.text })) setEditing(null);
+                        if (editing.text.trim() && send({ type: "update-memory", sessionId, ...g, id: e.id, text: editing.text })) setEditing(null);
                       }}
                     >
                       <textarea dir="auto" rows={e.kind === "summary" ? 6 : 3} value={editing.text} aria-label={tx("تعديل النص", "Edit text")} onChange={(ev) => setEditing({ id: e.id, text: ev.target.value })} />
@@ -141,12 +171,12 @@ export function MemoryDialog(props: {
                         <span className="muted small-text">
                           {formatDate(e.at)}
                           {e.sessionId === sessionId ? ` · ${tx("هذي الجلسة", "this session")}` : ""}
-                          {e.kind === "summary" && e.edited ? ` · ${tx("معدّل يدوياً", "edited by hand")}` : ""}
+                          {e.kind === "summary" && e.edited ? ` · ${tx("معدّل يدوياً", "edited by hand")}` : e.agent ? ` · ${tx("كتبه الوكيل", "written by the agent")}` : ""}
                         </span>
                         <button type="button" className="icon-btn small" aria-label={tx("تعديل", "Edit")} title={tx("تعديل", "Edit")} disabled={offline} onClick={() => setEditing({ id: e.id, text: e.text })}>
                           <Ms n="edit" className="text-[18px]" />
                         </button>
-                        <button type="button" className="icon-btn small" aria-label={tx("حذف", "Delete")} title={tx("حذف", "Delete")} disabled={offline} onClick={() => send({ type: "delete-memory", sessionId, id: e.id })}>
+                        <button type="button" className="icon-btn small" aria-label={tx("حذف", "Delete")} title={tx("حذف", "Delete")} disabled={offline} onClick={() => send({ type: "delete-memory", sessionId, ...g, id: e.id })}>
                           <Ms n="delete" className="text-[18px]" />
                         </button>
                       </div>
@@ -157,12 +187,16 @@ export function MemoryDialog(props: {
             </ul>
           </section>
         ))}
-        <footer className="memory-foot">
-          <button type="button" className="btn small" disabled={offline} title={tx("يكتب ملخص هذي الجلسة الحين (يتحدّث تلقائياً بعد كل دور)", "Writes this session's summary now (it also updates after every turn)")} onClick={() => send({ type: "save-summary", sessionId })}>
+        {!user && writing.error && <p className="error-text" role="alert">{serverText(writing.error)}</p>}
+        {!user && <footer className="memory-foot">
+          <button type="button" className="btn small" disabled={offline || writing.running} title={tx("الوكيل يقرأ المحادثة ويكتب ملخصها. يستهلك من اشتراكك", "The agent reads the chat and writes its summary. It uses your plan")} onClick={() => send({ type: "write-summary", sessionId })}>
+            {writing.running ? tx("الوكيل يكتب الملخص…", "The agent is writing…") : tx("خلّ الوكيل يكتب الملخص", "Let the agent write the summary")}
+          </button>
+          <button type="button" className="btn small" disabled={offline} title={tx("ملخص سريع بدون وكيل: أول طلب والملفات وآخر رد. يستبدل الملخص الحالي، ويتحدّث لحاله بعد كل دور", "A quick summary without an agent: first request, files and last reply. It replaces the current one and updates after every turn")} onClick={() => send({ type: "save-summary", sessionId })}>
             {tx("احفظ ملخص الجلسة", "Save session summary")}
           </button>
           {props.memory?.dir && <bdi dir="ltr" className="mono muted small-text" title={props.memory.dir}>{props.memory.dir}</bdi>}
-        </footer>
+        </footer>}
       </div>
     </Modal>
   );

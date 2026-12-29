@@ -24,7 +24,7 @@ export interface JudgeEntry {
   checks: string;
 }
 
-export function judgePrompt(task: Pick<ProjectTask, "title" | "detail">, entries: readonly JudgeEntry[], lang: "ar" | "en"): string {
+export function judgePrompt(task: Pick<ProjectTask, "title" | "detail" | "criteria">, entries: readonly JudgeEntry[], lang: "ar" | "en"): string {
   return redactSecrets([
     `${entries.length} attempts were made at the same task, each in its own copy of this project. Compare them and recommend the one to merge.`,
     'Reply with only one JSON object: {"pick": <attempt number, or null>, "reason": "…", "notes": ["…", …]}.',
@@ -40,6 +40,7 @@ export function judgePrompt(task: Pick<ProjectTask, "title" | "detail">, entries
     "<task>",
     task.title,
     ...(task.detail ? [task.detail] : []),
+    ...(task.criteria?.length ? ["Done when all of this is true:", ...task.criteria.map((c) => `- ${c}`)] : []),
     "</task>",
     ...entries.flatMap((e, i) => [
       `<attempt number="${i + 1}">`,

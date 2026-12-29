@@ -2,6 +2,7 @@ import path from "node:path";
 import type { SeeWorkToolSpec } from "./engines/types.js";
 import { git } from "./git.js";
 import { redactSecrets } from "./log.js";
+import { projectFacts, projectFiles, projectTree } from "./projectMap.js";
 import { askApproval } from "./sessionAsk.js";
 import type { Session } from "./session.js";
 import { diffTrees, locateRepo, restoreChanges, takeSnapshot, type RepoLocation } from "./snapshot.js";
@@ -20,8 +21,6 @@ const fail = (text: string): Reply => ({ text, isError: true });
 export const MAX_CHECKPOINTS = 20;
 /** أقصى نص diff يرجع من diff_since */
 const MAX_DIFF_REPLY = 14_000;
-/** أقصى أسطر repo_map */
-const MAX_MAP_LINES = 300;
 /** أقصى نتائج find_symbol (لكل من التعريفات والاستخدامات) */
 const MAX_SYMBOL_HITS = 40;
 const SNAPSHOT_MS = 30_000;
@@ -61,7 +60,7 @@ export function gitToolSpecs(): SeeWorkToolSpec[] {
     {
       name: "repo_map",
       description: [
-        "A compact map of the project: its folders with file counts, and the files near the top, from git (ignored files are left out).",
+        "A compact map of the project: its stack, packages, commands, likely entry points and most changed files, then its folders with file counts, from git (ignored files are left out).",
         "Use it at the start to find your way around instead of listing folders one by one.",
       ].join(" "),
       inputSchema: {
@@ -223,48 +222,16 @@ async function restoreCheckpoint(s: Session, a: Record<string, unknown>, signal:
 
 // ------------------------------------------------------------------ repo_map
 
-async function lsFiles(s: Session, sub: string): Promise<string[]> {
-  const r = await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", sub || "."], { cwd: s.cwd, timeoutMs: GIT_MS });
-  return [...new Set(r.stdout.toString("utf8").split("\0").filter(Boolean))].sort();
-}
-
 async function repoMap(s: Session, a: Record<string, unknown>): Promise<Reply> {
   const sub = insidePath(str(a.path));
   if (sub === null) return fail("path must be inside the session folder, relative to it.");
   await repo(s);
-  const depth = Math.min(4, Math.max(1, int(a.depth) ?? 2));
-  const files = await lsFiles(s, sub);
+  const files = await projectFiles(s.cwd, sub);
   if (!files.length) return ok(sub ? `No files under ${sub}.` : "The session folder has no files git can see.");
-  const base = sub ? `${sub}/` : "";
-  const rel = files.map((f) => (f.startsWith(base) ? f.slice(base.length) : f));
-  // عدّاد الملفات لكل مجلد حتى العمق المطلوب، والملفات المباشرة لكل مجلد معروض
-  const dirCount = new Map<string, number>();
-  const shownFiles = new Map<string, string[]>();
-  for (const f of rel) {
-    const parts = f.split("/");
-    for (let d = 1; d < parts.length && d <= depth; d++) {
-      const dir = parts.slice(0, d).join("/");
-      dirCount.set(dir, (dirCount.get(dir) ?? 0) + 1);
-    }
-    const parent = parts.length - 1 <= depth ? parts.slice(0, -1).join("/") : null;
-    if (parent !== null) shownFiles.set(parent, [...(shownFiles.get(parent) ?? []), parts.at(-1)!]);
-  }
-  const lines: string[] = [`${sub || "."} (${files.length} files)`];
-  const walk = (dir: string, level: number) => {
-    const indent = "  ".repeat(level);
-    const children = [...dirCount.keys()].filter((d) => d.split("/").length === level + 1 && (dir === "" || d.startsWith(`${dir}/`))).sort();
-    for (const d of children) {
-      lines.push(`${indent}${d.split("/").at(-1)}/ (${dirCount.get(d)})`);
-      if (level + 1 < depth) walk(d, level + 1);
-    }
-    const own = shownFiles.get(dir) ?? [];
-    const cap = level === 0 ? 40 : 12;
-    for (const f of own.slice(0, cap)) lines.push(`${indent}${f}`);
-    if (own.length > cap) lines.push(`${indent}… ${own.length - cap} more files`);
-  };
-  walk("", 0);
-  const out = lines.length > MAX_MAP_LINES ? [...lines.slice(0, MAX_MAP_LINES), `… (${lines.length - MAX_MAP_LINES} more lines; use path or a smaller depth)`] : lines;
-  return ok(out.join("\n"));
+  const tree = projectTree(files, sub, Math.min(4, Math.max(1, int(a.depth) ?? 2)));
+  // وصف المشروع مع الخريطة الكاملة بس؛ طلب مجلد واحد يرجع شجرته
+  const facts = sub ? "" : await projectFacts(s.cwd, files);
+  return ok(facts ? `${facts}\n\n${tree}` : tree);
 }
 
 // ------------------------------------------------------------------ find_symbol

@@ -39,6 +39,8 @@ export interface Preferences {
   delegationTimeoutMin: number;
   /** الواجهة تختار محرّك المحادثة الجديدة من نتائج المحرّكات (مطفّي من البداية) */
   autoEngine: boolean;
+  /** أقصى مهام شغّالة مع بعض لكل محرّك؛ الزايد من مهام اللوحة ينتظر دوره. 0 = بدون حد */
+  maxParallelTasks: number;
   /** «الحَكَم»: المحرّك اللي يقارن المحاولات المتوازية لما يطلب المستخدم؛ فاضي = مطفّي */
   judgeEngine: Engine | "";
   /** تنبيه لما الوكيل يقرأ ملفاً كبيراً كامل، وتوجيه للوكيل يقرأ جزء منه (مفعّل من البداية) */
@@ -53,6 +55,7 @@ export type OutputStyle = (typeof OUTPUT_STYLES)[number];
 export const MAX_OUTPUT_STYLE_TEXT = 2000;
 /** الضغط التلقائي يبدأ لما يوصل السياق نسبة من حجم النموذج يختارها المستخدم */
 export const AUTO_COMPACT_RANGE = { min: 50, max: 95 } as const;
+export const PARALLEL_LIMITS = [0, 1, 2, 3, 4, 5, 6, 8, 10] as const;
 export const CONTEXT_LIMITS = [0, 300_000, 500_000, 1_000_000] as const;
 
-export const DEFAULT_PREFERENCES: Preferences = { autoCompact: true, autoCompactAt: 85, contextLimit: 0, handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, agentApp: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
+export const DEFAULT_PREFERENCES: Preferences = { autoCompact: true, autoCompactAt: 85, contextLimit: 0, handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, agentApp: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, maxParallelTasks: 3, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };

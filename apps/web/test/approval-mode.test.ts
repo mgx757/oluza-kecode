@@ -16,13 +16,13 @@ describe("وضع الموافقات في الواجهة", () => {
     const data = stubStorage();
     expect(defaultApprovalMode()).toBe("partial");
     expect(defaultApprovalMode("codex")).toBe("partial");
-    data["seework.agentDefaults"] = JSON.stringify({ codex: { mode: "ask" }, opencode: { mode: "yolo" } });
-    expect(defaultApprovalMode("codex")).toBe("ask");
+    data["seework.agentDefaults"] = JSON.stringify({ codex: { mode: "partial" }, opencode: { mode: "yolo" } });
+    expect(defaultApprovalMode("codex")).toBe("partial");
     expect(defaultApprovalMode("opencode")).toBe("partial");
   });
 
-  it("saved chats keep their own mode: none saved means they always asked", () => {
-    expect(sessionMode({})).toBe("ask");
+  it("saved chats keep their own mode; none saved means partial", () => {
+    expect(sessionMode({})).toBe("partial");
     expect(sessionMode({ approvalMode: "partial" })).toBe("partial");
     expect(sessionMode({ approvalMode: "full" })).toBe("full");
   });

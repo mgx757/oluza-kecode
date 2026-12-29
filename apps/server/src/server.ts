@@ -6,6 +6,8 @@ import { DEFAULT_WS_LIMITS, WsClient, type WsLimits } from "./wsClient.js";
 import { ReplayPool, type ReplayLimits } from "./replay.js";
 import { DelegationLock, folderKey } from "./delegationLock.js";
 import { DelegateEndpoint } from "./delegateEndpoint.js";
+import { McpGate } from "./mcpGate.js";
+import { launchMcp } from "./mcpServers.js";
 import type { DelegationDeps } from "./delegation.js";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -35,7 +37,11 @@ import { isEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore, type SessionMeta } from "./store.js";
 import { adoptCliRuns } from "./cliRuns.js";
 import { taskFinished, TaskOutcomes } from "./taskChain.js";
+import { TaskQueue } from "./taskQueue.js";
 import { BrowserManager } from "./sessionBrowser.js";
+import { findSource, openSource, saveSource } from "./browserSource.js";
+import { previewUrlProblem } from "./agentPreview.js";
+import { countUnmerged } from "./sessionUnmerged.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns, readTurnLogs } from "./usage.js";
 import { engineStats, pruneStats } from "./engineStats.js";
@@ -164,6 +170,8 @@ function osUsername(): { username?: string } {
   }
 }
 
+const reqOf = (cmd: { req?: unknown }) => (typeof cmd.req === "number" ? { req: cmd.req } : {});
+
 /**
  * يشغّل الخادم ويرجع عند بدء الاستماع. ما يلمس process (لا exit ولا signals)،
  * فيصلح للتشغيل داخل العملية الرئيسية في Electron؛ الأخطاء تُرمى للمستدعي.
@@ -278,6 +286,8 @@ export async function startServer({
   const store = new SessionStore(sessionsDir);
   // الطرفيات تُبث لكل النوافذ مثل أحداث الجلسات؛ رمز الاتصال ما ينتقل لبيئة الصدفة
   const browsers = new BrowserManager({ emit: (e) => broadcastLocal(e) });
+  /** خوادم MCP والتطبيقات المربوطة لوكلاء ACP وOpenCode */
+  const mcpGate = new McpGate();
   const terminals = new TerminalManager({ emit: (e) => broadcast(e), spawn: spawnPty, secrets: [token] });
   /** يضيف الجلسة للقائمة؛ طرفياتها تنقفل معها (وقبل حذف نسختها أو دمجها) */
   const addSession = (s: Session) => {
@@ -285,6 +295,8 @@ export async function startServer({
     s.browser = browsers;
     s.onRelease(() => terminals.closeSession(s.id));
     s.onRelease(() => browsers.close(s.id));
+    s.onRelease(async () => void sourceFiles.delete(s.id));
+    s.onRelease(() => mcpGate.closeSession(s.id));
   };
   let connSeq = 0;
   const clients = new Map<WebSocket, WsClient>();
@@ -314,7 +326,12 @@ export async function startServer({
   const push: PushNotifier = new PushNotifier({ authorized: (id) => remote.isAuthorized(id), session: (id) => sessions.get(id), send: remoteOpts?.pushSend, dir: remoteOpts?.dir });
   // كل تغيير في حالة التحديثات (بداية تحقق ونهايته، تخطٍّ، تشغيل/إيقاف) يوصل لكل النوافذ
   const offUpdates = updates.onChange((info) => broadcast({ type: "updates", info }));
-  const offPreferences = preferences.onChange((prefs) => broadcast({ type: "preferences", prefs }));
+  /** يتعرّف تحت مع ctx، والأحداث ممكن توصل قبله */
+  let taskQueue: TaskQueue | undefined;
+  const offPreferences = preferences.onChange((prefs) => {
+    broadcast({ type: "preferences", prefs });
+    taskQueue?.wake();
+  });
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
   /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
@@ -323,6 +340,8 @@ export async function startServer({
   const sessionEmit = (event: ServerEvent) => {
     if (event.type === "models") modelsEvents.set(event.engine, event);
     broadcast(event);
+    // دور خلص، أو محادثة صارت تنتظر المستخدم: ممكن وصل دور مهمة
+    if (event.type === "session" || event.type === "turn-done" || event.type === "error") taskQueue?.wake();
     if ((event.type === "turn-done" || event.type === "checks-result" || event.type === "error") && event.sessionId) outcomes.watch(event.sessionId);
     // تشخيص فوري: خطأ المحرّك في أي محادثة يحدّث حالته للكل، والدور الناجح يمسحها
     const engine = event.type === "error" || event.type === "turn-done" ? sessions.get(event.sessionId ?? "")?.engine : undefined;
@@ -385,7 +404,7 @@ export async function startServer({
   });
   let listeningPort: number | null = null;
   const loopbackHost = isLoopback(host);
-  const delegateEndpoint = new DelegateEndpoint({ port: () => listeningPort, timeoutMin: () => preferences.get().delegationTimeoutMin });
+  const delegateEndpoint = new DelegateEndpoint({ port: () => listeningPort, timeoutMin: () => preferences.get().delegationTimeoutMin, gate: mcpGate, gates: () => launchMcp().map((l) => l.name) });
 
   /** التفويض لمحرّك ثاني: قفل المجلد على مستوى الخادم، وبناء محوّل المحرّك الفرعي بعد التأكد إنه جاهز */
   const delegation: DelegationDeps = {
@@ -409,7 +428,7 @@ export async function startServer({
         broadcast({ type: "app-control", action });
         return clients.size > 0;
       },
-      startTask: (board, id, o) => handleStartSession(ctx, { type: "start-session", cwd: board.dir, engine: o.engine, approvalMode: o.approvalMode, task: { id, lang: o.lang } }),
+      startTask: (board, id, o) => ctx.taskQueue.run({ type: "start-session", cwd: board.dir, engine: o.engine, approvalMode: o.approvalMode, task: { id, lang: o.lang } }),
       startChat: (o) => handleStartSession(ctx, { type: "start-session", cwd: o.dir ?? "", ...(o.dir ? {} : { scratch: true }), engine: o.engine, approvalMode: o.approvalMode, ...(o.text ? { prompt: { text: o.text } } : {}) }),
       removeChat: (target, files) => removeSession(ctx, target, files),
       taskDone: (board, id) => void taskFinished(ctx, board.scope, board.dir, id).catch((err) => log.error("تعذّر بدء المهام المربوطة", { err })),
@@ -457,8 +476,9 @@ export async function startServer({
     push.reminder(r);
     broadcast({ type: "reminder", ...r, native: !!onReminder });
   };
-  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, restore, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id) };
+  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, restore, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id), taskQueue: null as never };
   outcomes = new TaskOutcomes(ctx);
+  ctx.taskQueue = taskQueue = new TaskQueue(ctx, () => preferences.get().maxParallelTasks);
   const scheduler = new TaskScheduler(ctx);
 
   const http = createServer((req, res) => {
@@ -542,6 +562,9 @@ export async function startServer({
     // الطرفيات للكمبيوتر بس: الجهاز البعيد ما يفتحها ولا يشوف مخرجاتها
     if (!deviceId) terminals.replay((e) => ws.send(JSON.stringify(e)));
     ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: deviceId ? [] : terminals.ids(), epoch, ...osUsername() } satisfies ServerEvent));
+    // sync يفضّي اللي كانت تعرفه الواجهة: الملخص اللي لسا ينكتب ينرسل من جديد
+    for (const s of sessions.values()) if (s.summaryRun) ws.send(JSON.stringify({ type: "summary-run", sessionId: s.id, running: true } satisfies ServerEvent));
+    if (ctx.taskQueue.list().length) ws.send(JSON.stringify({ type: "task-queue", waiting: ctx.taskQueue.list() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: authInfo() } satisfies ServerEvent));
@@ -628,9 +651,10 @@ export async function startServer({
       if (cmd.type.startsWith("browser-")) {
         // اللي ينكتب في الصفحة ما يدخل السجل
         const b = cmd as BrowserCommand;
-        handleBrowser(b).catch((err) => {
+        handleBrowser(b, reply).catch((err) => {
           log.warn("رُفض أمر متصفح", { data: { command: b.type, reason: clip((err as Error).message, 200) } });
-          reply({ type: "browser-state", sessionId: String(b.sessionId), error: (err as Error).message });
+          const error = (err as Error).message;
+          reply(b.type === "browser-source" || b.type === "browser-source-save" ? { type: "browser-source", sessionId: String(b.sessionId), error, ...reqOf(b) } : { type: "browser-state", sessionId: String(b.sessionId), error });
         });
         return;
       }
@@ -861,11 +885,30 @@ export async function startServer({
     }
   }
 
-  async function handleBrowser(cmd: BrowserCommand) {
+  /** ملفات العنصر المختار لكل محادثة: ما ينفتح ولا ينحفظ غيرها */
+  const sourceFiles = new Map<string, Set<string>>();
+
+  async function handleBrowser(cmd: BrowserCommand, reply: (e: ServerEvent) => void) {
     const problem = checkBrowserCommand(cmd as BrowserCommand & Record<string, unknown>);
     if (problem) throw new Error(problem);
     if (cmd.type === "browser-close") return browsers.close(cmd.sessionId);
-    if (!sessions.has(cmd.sessionId)) throw new Error("الجلسة غير موجودة");
+    const s = sessions.get(cmd.sessionId);
+    if (!s) throw new Error("الجلسة غير موجودة");
+    if (cmd.type === "browser-source" || cmd.type === "browser-source-save") {
+      if (cmd.file !== undefined) {
+        if (!sourceFiles.get(s.id)?.has(cmd.file)) throw new Error("ما نقدر نفتح هذا الملف.");
+        if (cmd.type === "browser-source") return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), open: { file: cmd.file, line: 1, ...(await openSource(s.cwd, cmd.file)) } });
+        const hash = await saveSource(s.cwd, cmd.file, cmd.hash, cmd.text);
+        void countUnmerged(s);
+        return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), saved: { file: cmd.file, hash } });
+      }
+      const picked = browsers.picked(s.id);
+      if (!picked) throw new Error("حدد العنصر من جديد.");
+      // موقع على النت: كوده مو في هذا المشروع
+      const matches = previewUrlProblem(picked.url) ? [] : await findSource(s.cwd, picked.element, s.workspace.originalDir ?? undefined);
+      sourceFiles.set(s.id, new Set(matches.map((m) => m.file)));
+      return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), matches, ...(matches[0] ? { open: { ...matches[0], ...(await openSource(s.cwd, matches[0].file)) } } : {}) });
+    }
     if (cmd.type === "browser-open") return browsers.open(cmd.sessionId, cmd);
     if (cmd.type === "browser-view") return browsers.view(cmd.sessionId, cmd.on);
     return browsers.act(cmd.sessionId, cmd.act);
@@ -965,7 +1008,9 @@ export async function startServer({
 
   async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-codex-auth" | "save-codex-key" | "delete-codex-key" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
     if (cmd.type === "voice-state") return reply({ type: "voice-state", voice: voice.state() });
-    if (cmd.type === "voice-install") return void voice.install();
+    if (cmd.type === "voice-install") return void voice.install(cmd.model);
+    if (cmd.type === "voice-remove") return voice.remove(cmd.model);
+    if (cmd.type === "voice-transcribe-cancel") return voice.cancelTranscribe();
     if (cmd.type === "voice-install-cancel") return voice.cancel();
     if (cmd.type === "voice-transcribe") {
       const id = String(cmd.id ?? "").slice(0, 100);
@@ -1037,7 +1082,8 @@ export async function startServer({
 
     if (isRemoteCommand(cmd)) return handleRemoteCommand(cmd, reply, origin);
     if (isPushCommand(cmd)) return reply(await push.command(cmd, origin.kind === "remote" ? origin.deviceId : undefined));
-    if (cmd.type === "start-session") return handleStartSession(ctx, cmd, reply);
+    if (cmd.type === "start-session") return cmd.task?.wait === true ? ctx.taskQueue.run(cmd) : handleStartSession(ctx, cmd, reply);
+    if (cmd.type === "task-queue") return ctx.taskQueue.decide(cmd.scope, cmd.id, cmd.action);
 
     // resume وpong يتعالجون قبل هنا (يحتاجون حالة الاتصال)
     if (cmd.type === "resume" || cmd.type === "pong") return;
@@ -1075,6 +1121,7 @@ export async function startServer({
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
       clearInterval(adoptTimer);
+      ctx.taskQueue.stop();
       const checked = outcomes.stop();
       engineWatch.stop();
       connectors.stop();
@@ -1087,7 +1134,7 @@ export async function startServer({
       offPreferences();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), browsers.closeAll(), remote.stop()));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), browsers.closeAll(), mcpGate.closeAll(), remote.stop()));
       sessions.clear();
       clones.cancelAll();
       for (const [ws, c] of clients) {

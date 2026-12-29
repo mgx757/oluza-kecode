@@ -30,6 +30,18 @@ export function SubAgentTag({ engine }: { engine: Engine }) {
   );
 }
 
+/** الملفات اللي لمسها الوكيل الفرعي بأسمائها. السطر من الخادم: «- a.ts (edit): approved» */
+function TouchedFiles({ files }: { files: readonly string[] }) {
+  return (
+    <details>
+      <summary className="cursor-pointer select-none">{tx(`${num(files.length)} ملف تغيّر`, `${files.length} file${files.length === 1 ? "" : "s"} changed`)}</summary>
+      <ul className="delegation-files" dir="ltr">
+        {files.map((f, i) => <li key={i} className="mono">{f.replace(/^- /, "")}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 /** حالة التفويض بكلمات: شغّال، أو نتيجته */
 export function delegationStatus(item: DelegationItem, running: boolean): { text: string; tone: "running" | "approved" | "rejected" | "cancelled" } {
   const r = item.result;
@@ -114,10 +126,9 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
         {item.pr && r && <PrReviewFoot sessionId={props.sessionId} id={item.id} url={item.pr} {...(r.ok && r.text ? { text: r.text } : {})} disabled={lock ?? null} send={props.send} />}
         {(r && (r.files.length > 0 || r.commands.length > 0)) || (r && item.source === "ui" && !r.interrupted) ? (
           <footer className={`space-y-gutter-xs pt-gutter-xs ${SW_LABEL}`}>
-            {r.files.length > 0 || r.commands.length > 0 ? (
+            {r.files.length > 0 && <TouchedFiles files={r.files} />}
+            {r.commands.length > 0 ? (
               <p dir="auto">
-                {r.files.length > 0 && tx(`${num(r.files.length)} ملف تغيّر`, `${r.files.length} file${r.files.length === 1 ? "" : "s"} changed`)}
-                {r.files.length > 0 && r.commands.length > 0 && " · "}
                 {r.commands.length > 0 && tx(`${num(r.commands.length)} أمر`, `${r.commands.length} command${r.commands.length === 1 ? "" : "s"}`)}
               </p>
             ) : null}

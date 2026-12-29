@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { AUTO_COMPACT_RANGE, CONTEXT_LIMITS, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, type Preferences } from "@seework/shared";
+import { AUTO_COMPACT_RANGE, CONTEXT_LIMITS, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, PARALLEL_LIMITS, type Preferences } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -14,6 +14,7 @@ function validValue<K extends keyof Preferences>(key: K, value: unknown): value 
   if (key === "delegationTimeoutMin") return typeof value === "number" && Number.isInteger(value) && value >= DELEGATION_TIMEOUT_RANGE.min && value <= DELEGATION_TIMEOUT_RANGE.max;
   if (key === "autoCompactAt") return typeof value === "number" && Number.isInteger(value) && value >= AUTO_COMPACT_RANGE.min && value <= AUTO_COMPACT_RANGE.max;
   if (key === "contextLimit") return (CONTEXT_LIMITS as readonly unknown[]).includes(value);
+  if (key === "maxParallelTasks") return (PARALLEL_LIMITS as readonly unknown[]).includes(value);
   if (key === "outputStyle") return (OUTPUT_STYLES as readonly unknown[]).includes(value);
   if (key === "outputStyleText") return typeof value === "string" && value.length <= MAX_OUTPUT_STYLE_TEXT;
   if (key === "judgeEngine") return value === "" || isKnownEngine(value);
@@ -71,6 +72,7 @@ export class PreferencesStore {
         autoCompactAt: validValue("autoCompactAt", raw.autoCompactAt) ? raw.autoCompactAt : DEFAULT_PREFERENCES.autoCompactAt,
         contextLimit: validValue("contextLimit", raw.contextLimit) ? raw.contextLimit : DEFAULT_PREFERENCES.contextLimit,
         autoEngine: raw.autoEngine === true,
+        maxParallelTasks: validValue("maxParallelTasks", raw.maxParallelTasks) ? raw.maxParallelTasks : DEFAULT_PREFERENCES.maxParallelTasks,
         judgeEngine: validValue("judgeEngine", raw.judgeEngine) ? raw.judgeEngine : "",
         warnLargeReads: raw.warnLargeReads !== false,
         outputStyle: validValue("outputStyle", raw.outputStyle) ? raw.outputStyle : "default",

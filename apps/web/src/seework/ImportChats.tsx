@@ -23,7 +23,7 @@ export function importGroups(chats: readonly ImportableChat[], query: string): {
   return [...groups.values()];
 }
 
-/** «استيراد»: يختار محادثات من Claude Code وCodex، وتنضاف لمشاريعها. الأصل ما يتغيّر */
+/** «استيراد»: يختار محادثات من Claude Code وCodex وOpenCode، وتنضاف لمشاريعها. الأصل ما يتغيّر */
 export function ImportChats(props: { connected: boolean; send: (cmd: ClientCommand) => boolean; onDone: (done: { sessionId: string; title: string }[]) => void; onClose: () => void }) {
   const { connected, send, onDone, onClose } = props;
   const last = useSyncExternalStore(importStore.subscribe, importStore.get, importStore.get);
@@ -66,7 +66,7 @@ export function ImportChats(props: { connected: boolean; send: (cmd: ClientComma
         <input type="search" dir="auto" className="input" aria-label={tx("ابحث في المحادثات", "Search chats")} placeholder={tx("ابحث باسم المحادثة أو المشروع", "Search by chat or project")} value={query} onChange={(e) => setQuery(e.target.value)} />
         {problem && <p className="error-text" role="alert">{problem}</p>}
         {!chats ? <p className="muted" role="status">{tx("ندوّر محادثاتك على الجهاز…", "Looking for your chats on this computer…")}</p>
-          : !groups.length && <p className="muted" role="status">{chats.length ? tx("ما فيه نتيجة.", "No matches.") : tx("ما لقينا محادثات من Claude أو Codex على هذا الجهاز.", "No Claude or Codex chats were found on this computer.")}</p>}
+          : !groups.length && <p className="muted" role="status">{chats.length ? tx("ما فيه نتيجة.", "No matches.") : tx("ما لقينا محادثات من Claude أو Codex أو OpenCode على هذا الجهاز.", "No Claude, Codex or OpenCode chats were found on this computer.")}</p>}
         <div className="import-list">
           {groups.map((g) => {
             const open = g.chats.filter(canImport);

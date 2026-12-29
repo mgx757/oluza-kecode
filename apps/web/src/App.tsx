@@ -43,6 +43,7 @@ import { SwTasks } from "./seework/TasksPage";
 import { SwChats } from "./seework/ChatsPage";
 import { SwToolkit } from "./seework/ToolkitPage";
 import { SwGit } from "./seework/GitPage";
+import { ProjectGit } from "./seework/ProjectGit";
 import { SwAgents } from "./seework/AgentsPage";
 import { SwSettings } from "./seework/SettingsPage";
 import { onOpenAgentsRequest, onOpenTasksRequest, openAgents } from "./settingsNav";
@@ -58,6 +59,7 @@ import "./seework/palettes.css";
 import "./seework/seework.css";
 import "./seework/glass.css";
 import "./seework/chat.css";
+import "./seework/projectGit.css";
 import { AlertMark } from "./AlertMark";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
@@ -212,7 +214,7 @@ export function App() {
   /** إعدادات المشروع تحتاج فحص المجلد (folderInfo) */
   const openProjectSettings = (dir: string) => {
     send({ type: "inspect-folder", path: dir });
-    setProjectSettingsFor(dir);
+    setProjectSettingsFor({ dir });
   };
 
   // واجهة SeeWork: هيكل سطح المكتب فوق 760px، وهيكل الجوال تحته
@@ -392,7 +394,7 @@ export function App() {
                 }
               : undefined
           }
-          onOpenProjectSettings={active.workspace?.originalDir ? () => setProjectSettingsFor(active.workspace!.originalDir) : undefined}
+          onOpenProjectSettings={active.workspace?.originalDir ? () => setProjectSettingsFor({ dir: active.workspace!.originalDir, start: "merge" }) : undefined}
           showChanges={showChanges}
           onShowChanges={setShowChanges}
           onRequestMerge={() => requestMerge(active)}
@@ -631,6 +633,21 @@ export function App() {
                 tasks={tasksPage(swProjectDir)}
                 taskCount={Object.values(server.tasks).find((t) => t && projectKey(t.dir) === projectKey(swProjectDir))?.tasks.length}
                 loadTasks={loadTasks}
+                {...(list.some((s) => s.workspace.git && projectKey(projectDir(s)) === projectKey(swProjectDir)) ? {
+                  git: (sessionId: string) => (
+                    <ProjectGit
+                      key={projectKey(swProjectDir)}
+                      sessionId={sessionId}
+                      connected={connected}
+                      chats={list.filter((s) => projectKey(projectDir(s)) === projectKey(swProjectDir))}
+                      send={send}
+                      onOpenChat={(id) => {
+                        setActiveId(id);
+                        goPage("chat");
+                      }}
+                    />
+                  ),
+                } : {})}
                 composer={projectComposer(swProjectDir)}
                 onPinChat={(s) => updateSessionPreference(s.id, { pinned: !sessionPreferences[s.id]?.pinned })}
                 onRenameChat={(s, name) => updateSessionPreference(s.id, { name })}
