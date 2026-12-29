@@ -2,8 +2,8 @@ import type { ClientCommand, Engine, QueuedTask } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleStartSession } from "./serverSession.js";
-import { boardAt } from "./taskBoards.js";
-import { readTasks, taskSessions } from "./tasks.js";
+import { boardAnchor, boardAt } from "./taskBoards.js";
+import { readTasks, taskSessions, unlinkTask } from "./tasks.js";
 
 /**
  * «أقصى مهام مع بعض لكل وكيل» (الإعداد maxParallelTasks): المهام اللي تبدأ بدون ما يتابعها أحد (الخلفية، والمحاولات المتوازية،
@@ -15,8 +15,14 @@ type StartCommand = Extract<ClientCommand, { type: "start-session" }>;
 interface Item extends QueuedTask {
   cmd: StartCommand;
   context: string | undefined;
-  /** فشل البدء لما وصل دورها */
-  failed: ((err: unknown) => void) | undefined;
+  on: QueueHooks;
+}
+/** وش صار باللي انتظرت دورها، لصاحب الطلب. اللي بدأت بدون انتظار نتيجتها ترجع من run نفسها */
+export interface QueueHooks {
+  started?: () => unknown;
+  failed?: (err: unknown) => unknown;
+  /** المستخدم شالها من الدور، أو انحذفت مهمتها، أو بدأها بيده */
+  dropped?: () => unknown;
 }
 
 export class TaskQueue {
@@ -52,7 +58,7 @@ export class TaskQueue {
   }
 
   /** يبدأ المهمة، أو يحطها في الدور (يرجّع undefined) */
-  async run(cmd: StartCommand, context?: string, failed?: (err: unknown) => void): Promise<string | undefined> {
+  async run(cmd: StartCommand, context?: string, on: QueueHooks = {}): Promise<string | undefined> {
     const engine = cmd.engine ?? "claude-code";
     const id = cmd.task!.id;
     const { scope } = boardAt(cmd.cwd);
@@ -60,7 +66,7 @@ export class TaskQueue {
     if (!readTasks(scope).some((t) => t.id === id)) throw new Error("المهمة غير موجودة في لوحة هذا المشروع.");
     // نفس المهمة على نفس المحرّك مرتين: ضغطة مكررة
     if (!this.items.some((x) => x.scope === scope && x.id === id && x.engine === engine)) {
-      this.items.push({ scope, id, engine, at: Date.now(), cmd, context, failed });
+      this.items.push({ scope, id, engine, at: Date.now(), cmd, context, on });
       log.info("المهمة تنتظر دورها", { data: { engine, waiting: this.items.length, max: this.limit() } });
       this.changed();
     }
@@ -83,7 +89,27 @@ export class TaskQueue {
     if (!mine.length || (action !== "start" && action !== "cancel")) return;
     this.items = this.items.filter((x) => !mine.includes(x));
     this.changed();
-    if (action === "start") for (const x of mine) await this.launch(x.engine, x.cmd, x.context);
+    if (action === "cancel") {
+      // المربوطة بمهمة ثانية: بدون هذا ترجع تبدأ لحالها لما تندمج اللي قبلها
+      const { scope, dir } = boardAt(mine[0]!.cmd.cwd);
+      const tasks = unlinkTask(scope, dir, mine[0]!.id);
+      const anchor = tasks && boardAnchor(this.ctx.sessions.values(), scope);
+      if (anchor) this.ctx.broadcast({ type: "tasks", sessionId: anchor.id, scope, dir, tasks });
+      for (const x of mine) void x.on.dropped?.();
+    } else for (const x of mine) await this.begin(x);
+  }
+
+  /** دورها وصل. فشل وحدة ما يوقف اللي بعدها */
+  private async begin(x: Item): Promise<void> {
+    try {
+      await this.launch(x.engine, x.cmd, x.context);
+    } catch (err) {
+      log.warn("ما بدأت المهمة لما وصل دورها", { data: { engine: x.engine }, err });
+      if (x.on.failed) await x.on.failed(err);
+      else this.ctx.broadcast({ type: "error", message: clip((err as Error).message, 300) });
+      return;
+    }
+    await x.on.started?.();
   }
 
   /** شي تغيّر (دور خلص، محادثة انحذفت، الحد تغيّر): نشوف من وصل دوره */
@@ -108,14 +134,11 @@ export class TaskQueue {
     for (const x of ready) this.starting.set(x.engine, this.starting.get(x.engine)! - 1);
     const left = live.filter((x) => !ready.includes(x));
     const same = left.length === this.items.length;
+    const gone = this.items.filter((x) => !live.includes(x));
     this.items = left;
     if (!same) this.changed();
-    for (const x of ready)
-      void this.launch(x.engine, x.cmd, x.context).catch((err: unknown) => {
-        log.warn("ما بدأت المهمة لما وصل دورها", { data: { engine: x.engine }, err });
-        if (x.failed) x.failed(err);
-        else this.ctx.broadcast({ type: "error", message: clip((err as Error).message, 300) });
-      });
+    for (const x of gone) void x.on.dropped?.();
+    for (const x of ready) void this.begin(x).catch((err) => log.error("تعذّر إنهاء بدء المهمة", { err }));
   }
 
   private changed() {

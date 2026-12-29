@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerEvent } from "@seework/shared";
 import { boardAt } from "../src/taskBoards.js";
 import { TaskQueue } from "../src/taskQueue.js";
-import { addTasks, deleteTask, updateTask } from "../src/tasks.js";
+import { readSchedules, saveSchedule } from "../src/schedules.js";
+import { TaskScheduler } from "../src/taskScheduler.js";
+import { addTasks, deleteTask, linkTask, readTasks, updateTask } from "../src/tasks.js";
 import { removeLater } from "./removeLater.js";
 
 let data: string;
@@ -19,14 +21,15 @@ afterEach(() => removeLater(data));
 function setup(limit = 2) {
   const { scope } = boardAt(dir);
   const ids = addTasks(scope, dir, ["A", "B", "C", "D"].map((title) => ({ title }))).map((t) => t.id);
-  const sessions = new Map<string, { id: string; engine: string; status: string; closed: boolean }>();
+  const memory = { scope: "other", dir: null };
+  const sessions = new Map<string, { id: string; engine: string; status: string; closed: boolean; memory?: typeof memory }>();
   const events: ServerEvent[] = [];
   let max = limit;
   let fail = "";
   const start = vi.fn(async (_ctx: unknown, cmd: { engine?: string; task?: { id: string } }) => {
     if (fail) throw new Error(fail);
     const id = `s-${cmd.task!.id}-${cmd.engine}`;
-    sessions.set(id, { id, engine: cmd.engine!, status: "running", closed: false });
+    sessions.set(id, { id, engine: cmd.engine!, status: "running", closed: false, memory });
     updateTask(scope, dir, cmd.task!.id, { attempt: id });
     return id;
   });
@@ -98,7 +101,7 @@ describe("حد المهام على الوكيل الواحد", () => {
     await run(0);
     await run(1);
     const failed = vi.fn();
-    await q.run({ type: "start-session", cwd: dir, engine: "codex", task: { id: ids[2]! } }, undefined, failed);
+    await q.run({ type: "start-session", cwd: dir, engine: "codex", task: { id: ids[2]! } }, undefined, { failed });
     setFail("المحرّك غير متاح.");
     [...sessions.values()][0]!.status = "idle";
     q.wake();
@@ -107,5 +110,72 @@ describe("حد المهام على الوكيل الواحد", () => {
     expect(events.some((e) => e.type === "error" && e.message.includes("غير متاح"))).toBe(true);
     expect(failed).toHaveBeenCalledTimes(1);
     q.stop();
+  });
+
+  it("«ابدأ الحين» لمحاولتين: فشل الأولى ما يضيّع الثانية", async () => {
+    const { q, run, started, scope, ids, setFail, events } = setup(1);
+    for (const e of ["codex", "claude-code"]) await run(0, e, true);
+    for (const e of ["codex", "claude-code"]) await run(1, e, true);
+    setFail("x");
+    await q.decide(scope, ids[1], "start");
+    expect(started().slice(-2)).toEqual(["B:codex", "B:claude-code"]);
+    expect(events.filter((e) => e.type === "error")).toHaveLength(2);
+    q.stop();
+  });
+
+  it("إلغاء مهمة مربوطة: ينشال ربطها، فما ترجع تبدأ لحالها", async () => {
+    const { q, run, scope, ids } = setup(1);
+    linkTask(scope, dir, ids[1], { task: ids[0], engine: "codex", approvalMode: "partial", lang: "ar" }, { live: () => false, merged: () => false });
+    await run(0);
+    await run(1);
+    await q.decide(scope, ids[1], "cancel");
+    expect(readTasks(scope).find((t) => t.id === ids[1])!.after).toBeUndefined();
+    q.stop();
+  });
+});
+
+describe("مهمة مجدولة تنتظر دورها", () => {
+  const due = (scope: string, once = true) => saveSchedule(scope, dir, { title: "Nightly", engine: "codex", approvalMode: "partial", lang: "en", time: "10:00", days: once ? [] : [1], ...(once ? { date: "2030-01-01" } : {}) }, 0).at(-1)!.id;
+  async function queued(once?: boolean) {
+    const t = setup(1);
+    const ctx = { sessions: t.sessions, broadcast: () => {}, remind: () => {}, taskQueue: t.q } as never;
+    const scheduler = new TaskScheduler(ctx);
+    const id = due(t.scope, once);
+    await t.run(0);
+    await scheduler.runNow(t.scope, dir, id);
+    // ضغطة ثانية وهي تنتظر ما تضيف مهمة ثانية
+    await scheduler.runNow(t.scope, dir, id);
+    expect(t.q.list()).toHaveLength(1);
+    const schedule = () => readSchedules(t.scope).find((s) => s.id === id);
+    expect(schedule()!.last).toBeUndefined();
+    const free = async () => { [...t.sessions.values()][0]!.status = "idle"; t.q.wake(); await settle(); };
+    return { ...t, id, schedule, free, scheduler };
+  }
+
+  it("ما تنكتب «بدأت» ولا تنحذف إلا لما تبدأ فعلاً", async () => {
+    const t = await queued();
+    await t.free();
+    expect(t.started().at(-1)).toMatch(/:codex$/);
+    expect(t.schedule()).toBeUndefined();
+    t.q.stop();
+  });
+
+  it("فشلت لما وصل دورها: تبقى الجدولة بسببها، ومهمتها اللي ما بدأت تنشال", async () => {
+    const t = await queued();
+    t.setFail("المحرّك غير متاح.");
+    await t.free();
+    expect(t.schedule()!.last).toMatchObject({ result: "failed", message: "المحرّك غير متاح." });
+    expect(readTasks(t.scope).some((x) => x.schedule === t.id)).toBe(false);
+    t.q.stop();
+  });
+
+  it("انشالت من الدور: ينكتب السبب، وتقدر تشغّلها مرة ثانية", async () => {
+    const t = await queued(false);
+    await t.q.decide(t.scope, t.q.list()[0]!.id, "cancel");
+    await settle();
+    expect(t.schedule()!.last).toMatchObject({ result: "failed", message: expect.stringContaining("انشالت") });
+    await t.scheduler.runNow(t.scope, dir, t.id);
+    expect(t.q.list()).toHaveLength(1);
+    t.q.stop();
   });
 });

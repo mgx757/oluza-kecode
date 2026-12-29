@@ -79,6 +79,7 @@ export class Voice {
   private percent = 0;
   private error: string | undefined;
   private busy = false;
+  private using: VoiceModel | null = null;
   private readonly stopped = new AbortController();
   private readonly program: Download;
   private readonly models: Record<VoiceModel, Download>;
@@ -175,6 +176,7 @@ export class Voice {
         await rename(tmp, this.modelFile(model));
       }
       // بعد ما نزل كامل: لو فشل أو انلغى يبقى الأول مستخدم
+      job.signal.throwIfAborted();
       await writeFile(this.choiceFile(), model);
       log.info("جهز تحويل الصوت لنص", { data: { model } });
     } catch (err) {
@@ -191,7 +193,7 @@ export class Voice {
   /** يحذف نموذج ما نستخدمه الحين، ويرجّع مساحته */
   async remove(wanted: unknown): Promise<void> {
     const model = VOICE_MODELS.find((m) => m === wanted);
-    if (!model || this.installing || model === this.current()) return;
+    if (!model || this.installing || model === this.current() || model === this.using) return;
     await rm(this.modelFile(model), { force: true });
     log.info("انحذف نموذج صوت", { data: { model } });
     this.deps.changed(this.state());
@@ -238,7 +240,8 @@ export class Voice {
     checkWav(wav);
     if (this.busy) throw new Error("فيه تسجيل ثاني يتحوّل الحين. انتظر لحظات.");
     this.busy = true;
-    const model = this.current();
+    // المستخدم ممكن يبدّل النموذج والتسجيل يتحوّل: ما ينحذف اللي نستخدمه
+    const model = (this.using = this.current());
     const job = (this.writing = new AbortController());
     const file = path.join(this.dir, `${randomUUID()}.wav`);
     try {
@@ -256,6 +259,7 @@ export class Voice {
       throw new Error("ما قدرنا نحوّل الصوت لنص. سجّل مرة ثانية.");
     } finally {
       this.busy = false;
+      this.using = null;
       this.writing = null;
       await rm(file, { force: true }).catch(() => {});
     }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_SOURCE_CHARS, type BrowserElement, type ClientCommand } from "@seework/shared";
-import { browserStore, type SourceView } from "./browserStore";
+import { browserStore, nextRequest, type SourceView } from "./browserStore";
 import { serverText, composerText as tx } from "./composerLocale";
 import { IconCheck, IconClose, IconCopy } from "./icons";
 
@@ -49,8 +49,9 @@ export function ElementCard(props: { sessionId: string; url: string; el: Browser
   const code = el.code?.trim() || el.html;
   useEffect(() => first.current?.focus(), []);
   const find = () => {
-    browserStore.patch(sessionId, { source: { finding: true } });
-    props.send({ type: "browser-source", sessionId });
+    const req = nextRequest();
+    browserStore.patch(sessionId, { source: { finding: true, req } });
+    props.send({ type: "browser-source", sessionId, req });
   };
   return (
     <div
@@ -101,14 +102,12 @@ function SourceEditor(props: { sessionId: string; source: SourceView; connected:
   const { sessionId, source, send } = props;
   const open = source.open!;
   const field = useRef<HTMLTextAreaElement>(null);
-  const [text, setText] = useState(open.text);
-  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const text = source.draft ?? open.text;
+  const setText = (draft: string | undefined) => browserStore.patch(sessionId, { source: { ...source, draft } });
+  const [asked, setAsked] = useState<(() => void) | null>(null);
   // المحفوظ آخر مرة: يتحدّث مع الحفظ
   const dirty = text !== open.text;
-  useEffect(() => {
-    setText(open.text);
-    setLeaving(null);
-  }, [open.file]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setAsked(null), [open.file]);
   // ننزل لسطر العنصر ونحدده
   useEffect(() => {
     const el = field.current;
@@ -122,12 +121,18 @@ function SourceEditor(props: { sessionId: string; source: SourceView; connected:
     el.scrollLeft = 0;
   }, [open.file, open.line]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const leave = (go: () => void) => (dirty ? setLeaving(() => go) : go());
+  const leave = (go: () => void) => (dirty ? setAsked(() => go) : go());
   const back = () => browserStore.patch(sessionId, { source: undefined });
+  const leaving = asked ?? (source.leaving && dirty ? back : null);
+  const stay = () => {
+    setAsked(null);
+    if (source.leaving) browserStore.patch(sessionId, { source: { ...source, leaving: undefined } });
+  };
   const save = () => {
-    if (!dirty || source.saving || !props.connected) return;
-    browserStore.patch(sessionId, { source: { ...source, saving: text, saved: undefined, error: undefined } });
-    send({ type: "browser-source-save", sessionId, file: open.file, hash: open.hash, text });
+    if (!dirty || source.saving !== undefined || !props.connected) return;
+    const req = nextRequest();
+    browserStore.patch(sessionId, { source: { ...source, saving: text, saved: undefined, error: undefined, req } });
+    send({ type: "browser-source-save", sessionId, file: open.file, hash: open.hash, text, req });
   };
   const matches = source.matches ?? [];
   return (
@@ -136,7 +141,11 @@ function SourceEditor(props: { sessionId: string; source: SourceView; connected:
         {matches.length > 1 ? (
           <select dir="ltr" aria-label={tx("ملفات ممكن يكون فيها العنصر", "Files that may contain the element")} value={open.file} onChange={(e) => {
             const file = e.target.value;
-            leave(() => send({ type: "browser-source", sessionId, file }));
+            leave(() => {
+              const req = nextRequest();
+              browserStore.patch(sessionId, { source: { ...source, draft: undefined, leaving: undefined, saving: undefined, req } });
+              send({ type: "browser-source", sessionId, file, req });
+            });
           }}>
             {matches.map((m) => <option key={m.file} value={m.file}>{`${m.file}:${m.line}`}</option>)}
           </select>
@@ -172,14 +181,13 @@ function SourceEditor(props: { sessionId: string; source: SourceView; connected:
           <>
             <span className="browser-card-ask" role="alert">{tx("عندك تعديل ما انحفظ.", "You have unsaved changes.")}</span>
             <button type="button" className="btn small" onClick={() => {
-              setLeaving(null);
-              setText(open.text);
+              setAsked(null);
               leaving();
             }}>{tx("تجاهله", "Discard")}</button>
-            <button type="button" className="btn small primary" autoFocus onClick={() => setLeaving(null)}>{tx("ارجع للتعديل", "Keep editing")}</button>
+            <button type="button" className="btn small primary" autoFocus onClick={stay}>{tx("ارجع للتعديل", "Keep editing")}</button>
           </>
         ) : (
-          <button type="button" className="btn small primary" disabled={!dirty || !!source.saving || !props.connected} onClick={save}>{source.saving ? tx("ينحفظ…", "Saving…") : tx("حفظ", "Save")}</button>
+          <button type="button" className="btn small primary" disabled={!dirty || source.saving !== undefined || !props.connected} onClick={save}>{source.saving !== undefined ? tx("ينحفظ…", "Saving…") : tx("حفظ", "Save")}</button>
         )}
       </footer>
     </>

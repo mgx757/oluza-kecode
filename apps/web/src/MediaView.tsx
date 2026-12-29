@@ -87,7 +87,9 @@ export function MediaView({ media, alt, caption }: { media: MediaRef; alt?: stri
 /** الصورة كبيرة: ضغطة تعرضها بحجمها الحقيقي، والأسهم تتنقل بين صور نفس الدور */
 function ImageViewer({ first, onClose }: { first: MediaRef; onClose: () => void }) {
   const scope = useContext(MediaScope)!;
-  const group = useContext(MediaGroup).filter((m) => m.kind === "image");
+  const all = useContext(MediaGroup);
+  // صورة مذكورة وما انلقت ما لها مكان في التنقل. نحسبها وقت الفتح، فالترتيب ما يتغيّر والنافذة مفتوحة
+  const [group] = useState(() => all.filter((m) => m.kind === "image" && mediaStore.get(MediaStore.key(scope.sessionId, m.path, m.rev))?.state !== "missing"));
   const list = group.some((m) => m.path === first.path && m.rev === first.rev) ? group : [first];
   const [at, setAt] = useState(() => Math.max(0, list.findIndex((m) => m.path === first.path && m.rev === first.rev)));
   const [real, setReal] = useState(false);
@@ -127,7 +129,7 @@ function ImageViewer({ first, onClose }: { first: MediaRef; onClose: () => void 
         <button type="button" className="media-real" aria-pressed={real} title={real ? tx("على قد النافذة", "Fit to the window") : tx("بحجمها الحقيقي", "Actual size")} onClick={() => setReal(!real)}>
           <img src={url} alt={name} onLoad={(e) => e.currentTarget.style.setProperty("--ar", String(e.currentTarget.naturalWidth / (e.currentTarget.naturalHeight || 1) || 1))} />
         </button>
-      ) : <p className="muted" role="status">{tx("تحميل الصورة…", "Loading image…")}</p>}
+      ) : <p className="muted" role="status">{!now || now.state === "loading" ? tx("تحميل الصورة…", "Loading image…") : now.state === "missing" ? tx("ما لقينا الصورة.", "The image wasn’t found.") : tx("ما قدرنا نعرض الصورة هنا.", "The image can’t be shown here.")}</p>}
     </Modal>
   );
 }

@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ProjectTask, type ServerEvent, type SessionInfo, type TaskAfter } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
-import { addTasks, deleteTask, dropFailureLinks, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
+import { addTasks, criteriaId, deleteTask, dropFailureLinks, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeLater } from "./removeLater.js";
 
@@ -238,7 +238,8 @@ describe("البدء التلقائي عبر الخادم", () => {
     send({ type: "start-session", cwd: projectDir, task: { id, lang: "en" } });
     await waitFor(() => !!tasks()[3]?.sessionId && adapters[2]?.sent.length === 1);
     const tools = () => adapters[2]!.options.seeworkTools!()!;
-    const report = (...met: boolean[]) => tools().call("task_check", { results: met.map((m, i) => ({ number: i + 1, met: m, how: `saw ${i + 1}` })) }, new AbortController().signal);
+    const conditions = () => criteriaId(tasks()[3]!.criteria!);
+    const report = (...met: boolean[]) => tools().call("task_check", { conditions_id: conditions(), results: met.map((m, i) => ({ number: i + 1, met: m, how: `saw ${i + 1}` })) }, new AbortController().signal);
     return { ...s, id, chat: tasks()[3]!.sessionId!, adapter: adapters[2]!, tools, report };
   }
 
@@ -255,6 +256,27 @@ describe("البدء التلقائي عبر الخادم", () => {
     adapter.host.onTurnDone({ isError: false });
     await waitFor(() => !!tasks()[3]!.doneAt);
     expect(adapter.sent).toHaveLength(1);
+  }, 40_000);
+
+  it("بلاغ عن شروط قديمة ينرفض، وبلاغ قبل رسالة جديدة ما يقفل المهمة", async () => {
+    const { adapter, tools, report, chat, id, anchor } = await withCriteria();
+    const old = criteriaId(tasks()[3]!.criteria!);
+    send({ type: "update-task", sessionId: anchor, id, criteria: ["integration tests pass", "page opens"] });
+    await waitFor(() => tasks()[3]!.criteria![0] === "integration tests pass");
+    const stale = await tools().call("task_check", { conditions_id: old, results: [1, 2].map((number) => ({ number, met: true, how: "x" })) }, new AbortController().signal);
+    expect(stale).toMatchObject({ isError: true, text: expect.stringContaining("1. integration tests pass") });
+    expect(tasks()[3]!.reports).toBeUndefined();
+    // بلّغ إنها كلها تحققت بس خلص بسؤال، وبعدها جاه شغل جديد بدون بلاغ
+    await report(true, true);
+    adapter.host.onText("Shall I also rename it?");
+    adapter.host.onTurnDone({ isError: false });
+    await new Promise((r) => setTimeout(r, 2200));
+    send({ type: "prompt", sessionId: chat, text: "yes" });
+    await waitFor(() => adapter.sent.length === 2);
+    adapter.host.onText("Renamed.");
+    adapter.host.onTurnDone({ isError: false });
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(tasks()[3]!.doneAt).toBeUndefined();
   }, 40_000);
 
   it("ما بلّغ: تذكير واحد بس، وما تكتمل لين يبلّغ", async () => {

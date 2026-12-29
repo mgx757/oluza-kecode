@@ -218,8 +218,10 @@ export function memoryPrompt(entries: readonly MemoryEntry[], opts: { exclude?: 
     for (const e of items) {
       const date = new Date(e.at).toISOString().slice(0, 10);
       const item = kind === "summary" ? `\n\n### ${date}\n${e.text}` : `\n- ${e.text.replace(/\n/g, "\n  ")}`;
-      if (section.length + item.length > room) break;
-      section += item;
+      const left = room - section.length;
+      if (item.length <= left) section += item;
+      // مدخل أطول من المكان كله ما يمنع اللي بعده
+      else if (section === heading && left > 200) section += `${item.slice(0, Math.floor(left / 2))}…`;
     }
     if (section === heading) continue;
     out += section;

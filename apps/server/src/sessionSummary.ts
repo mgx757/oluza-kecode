@@ -51,6 +51,7 @@ export function sinceText(agent: { text: string; messages: number }, events: rea
 
 /** يرمي لو ما ينفع الحين، وإلا يبدأ في الخلفية: البداية والنهاية بـ summary-run، والملخص مع memory */
 export function writeSummary(ctx: Pick<ServerCtx, "broadcast" | "createAdapter">, s: Session): void {
+  if (s.closed || s.workspaceOp) throw new Error("انتظر انتهاء العملية الحالية، وبعدها اطلب الملخص.");
   if (s.summaryRun) throw new Error("الوكيل يكتب الملخص الحين.");
   if (s.busy || s.inFlight > 0) throw new Error("انتظر الوكيل يخلص دوره، وبعدها اطلب الملخص.");
   const events = s.allEvents();
@@ -59,6 +60,8 @@ export function writeSummary(ctx: Pick<ServerCtx, "broadcast" | "createAdapter">
   const tell = (running: boolean, error?: string) => ctx.broadcast({ type: "summary-run", sessionId: s.id, running, ...(error ? { error } : {}) });
   const abort = new AbortController();
   const started = Date.now();
+  const mine = () => readMemory(s.memory.scope).find((e) => e.kind === "summary" && e.sessionId === s.id);
+  const before = mine();
   // نسخة المحادثة تنحذف بعد الدمج
   const cwd = existsSync(s.cwd) ? s.cwd : (s.memory.dir ?? s.cwd);
   let adapter: EngineAdapter | null = null;
@@ -72,6 +75,9 @@ export function writeSummary(ctx: Pick<ServerCtx, "broadcast" | "createAdapter">
     const text = redactSecrets(reply);
     const agent = { text, messages: messages(events) };
     const { scope, dir } = s.memory;
+    // المستخدم عدّل الملخص أو حذفه والوكيل يكتب: كلامه يبقى
+    const now = mine();
+    if (before ? !now || (now.edited && (now.text !== before.text || !before.edited)) : now?.edited) throw new Error("تغيّر الملخص والوكيل يكتب، فخلينا تعديلك. اطلبه مرة ثانية لو تبيه.");
     // المستخدم ممكن كمّل المحادثة وهو يكتب
     const entries = saveSummary(scope, dir ?? "", s.id, sinceText(agent, s.allEvents()) ?? text, { force: true, agent }) ?? readMemory(scope);
     ctx.broadcast({ type: "memory", sessionId: s.id, scope, dir, entries });

@@ -97,6 +97,9 @@ describe("تعليمات المشروع", () => {
     expect(readFileSync(path.join(dir, "CLAUDE.md"), "utf8")).toBe("one\r\nthree\r\n");
     expect(() => saveInstructions(dir, "CLAUDE.md", "x", claude.hash)).toThrow(/تغيّر من برا/);
     expect(() => saveInstructions(dir, "AGENTS.md", "x", undefined)).toThrow(/تغيّر من برا/);
+    // الحد على اللي ينكتب بنهايات أسطره، فاللي انحفظ ينفتح دايماً
+    expect(() => saveInstructions(dir, "CLAUDE.md", "a\n".repeat(200_000), readInstructions(dir)[0]!.hash)).toThrow(/طويلة/);
+    expect(readInstructions(dir)[0]!.text).toBe("one\nthree\n");
   });
 
   it("ملفين بس، وداخل مشروع موجود بس", () => {

@@ -41,6 +41,7 @@ describe("عرض الملف حسب نوعه", () => {
   it("CSV جدول: التنصيص والفاصلة داخله، والفاصلة المنقوطة، ونص مو جدول", () => {
     expect(parseTable('name,note\nسارة,"a, ""b""\nc"\r\nx,\n', ",")).toEqual([["name", "note"], ["سارة", 'a, "b"\nc'], ["x", ""]]);
     expect(doc("a.csv", "x;y\n1;2")).toMatch(/<th>x<\/th><th>y<\/th>[\s\S]*<td>1<\/td>/);
+    expect(doc("a.csv", 'Name;"Comment, notes";Status\nA;ok;done')).toMatch(/<th>Comment, notes<\/th><th>Status<\/th>/);
     expect(parseTable("just text\nmore", ",")).toBeNull();
     expect(doc("a.csv", "just text")).toContain("<pre");
   });

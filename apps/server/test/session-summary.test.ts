@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MemoryEntry, ServerEvent } from "@seework/shared";
-import { readMemory, updateMemory } from "../src/projectMemory.js";
+import { deleteMemory, readMemory, updateMemory } from "../src/projectMemory.js";
 import { Session } from "../src/session.js";
 import { writeSummary } from "../src/sessionSummary.js";
 import { SessionStore } from "../src/store.js";
@@ -79,6 +79,27 @@ describe("الوكيل يكتب ملخص الجلسة", () => {
     await turn("بعد", "تم");
     expect(entry().text).toBe("كتبته بيدي");
     await s.close();
+  });
+
+  it("المستخدم عدّل الملخص أو حذفه والوكيل يكتب: كلامه يبقى. ومحادثة تنقفل ما تبدأ ملخص", async () => {
+    for (const change of ["edit", "delete"] as const) {
+      const { s, ctx, turn, runs, entry, writers } = setup();
+      await turn("أصلح الدخول", "تم");
+      const { id } = entry();
+      writeSummary(ctx, s);
+      await vi.waitFor(() => expect(writers.at(-1)?.sent).toHaveLength(1));
+      if (change === "edit") updateMemory(s.memory.scope, project, id, { text: "كلامي" });
+      else deleteMemory(s.memory.scope, project, id);
+      writers.at(-1)!.host.onText("ملخص الوكيل");
+      writers.at(-1)!.host.onTurnDone({ isError: false });
+      await vi.waitFor(() => expect(runs().at(-1)).toMatchObject({ running: false, error: expect.stringContaining("تغيّر الملخص") }));
+      expect(entry()?.text).toBe(change === "edit" ? "كلامي" : undefined);
+      deleteMemory(s.memory.scope, project, id);
+      s.workspaceOp = "deleting";
+      expect(() => writeSummary(ctx, s)).toThrow("العملية الحالية");
+      s.workspaceOp = null;
+      await s.close();
+    }
   });
 
   it("فاضية أو شغّالة أو مرتين: يرفض، والرد الفاضي ما يمسح الموجود", async () => {

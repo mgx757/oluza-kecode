@@ -87,7 +87,7 @@ export type ServerEvent =
   /** أضاف الوكيل مهام (add_tasks) أو مهمة مجدولة (schedule_task) بطلب المستخدم في المحادثة */
   | { type: "tasks-added"; sessionId: string; id: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "date" | "remind" | "engine" | "approvalMode"> }
   /** الوكيل يقترح ملاحظة لذاكرة المشروع (أداة memory_propose): ما تنحفظ إلا بموافقة المستخدم */
-  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string; /** للذاكرة العامة */ general?: true; /** بدونه: إضافة */ action?: Exclude<MemoryAction, "add">; /** المدخل اللي يتعدّل أو ينحذف، ونصه وقت الاقتراح */ entry?: string; before?: string }
+  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string; /** للذاكرة العامة */ general?: true; /** محادثة بدون مشروع: لذاكرة هذي المحادثة بس */ chat?: true; /** بدونه: إضافة */ action?: Exclude<MemoryAction, "add">; /** نوع المدخل وقت الاقتراح */ was?: MemoryProposalKind; /** المدخل اللي يتعدّل أو ينحذف، ونصه وقت الاقتراح */ entry?: string; before?: string }
   /** قرار المستخدم على الاقتراح (accepted = انحفظ في الذاكرة) */
   | { type: "memory-proposal-resolved"; sessionId: string; id: string; accepted: boolean }
   /** نقطة رجوع للوكيل (أداة checkpoint) أو رجوعه لها (restore_checkpoint، files = عدد الملفات)؛ tree = لقطة git بدون مرجع */
@@ -273,7 +273,7 @@ export type ServerEvent =
   /** العنصر تحت الماوس في وضع التحديد؛ null = ما فيه عنصر */
   | { type: "browser-element"; sessionId: string; element: BrowserElement | null; picked: boolean }
   /** ملف العنصر المختار: matches فاضية = ما لقيناه. saved = انحفظ، وhash بصمته الجديدة */
-  | { type: "browser-source"; sessionId: string; matches?: SourceMatch[]; open?: SourceMatch & { text: string; hash: string }; saved?: { file: string; hash: string }; error?: string }
+  | { type: "browser-source"; sessionId: string; req?: number; matches?: SourceMatch[]; open?: SourceMatch & { text: string; hash: string }; saved?: { file: string; hash: string }; error?: string }
   /** رسائل الصفحة وطلباتها: الجديد والمتغيّر (بنفس المعرّف)؛ reset = امسح اللي قبل */
   | { type: "browser-log"; sessionId: string; reset?: boolean; console: BrowserConsoleEntry[]; requests: BrowserRequest[] }
   /** صورة الصفحة (JPEG بـ base64)؛ للنوافذ المحلية بس، وما تنحفظ */

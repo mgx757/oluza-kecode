@@ -1,6 +1,6 @@
 import type { McpLaunch } from "./engines/types.js";
 import { clip, redactSecrets, scope } from "./log.js";
-import { McpClient, McpUnauthorized, type McpResult, type McpTool } from "./mcpClient.js";
+import { McpClient, McpExpired, McpUnauthorized, type McpResult, type McpTool } from "./mcpClient.js";
 import { launchMcp } from "./mcpServers.js";
 import { askApproval } from "./sessionAsk.js";
 import type { Session } from "./session.js";
@@ -107,13 +107,13 @@ export class McpGate {
     }
   }
 
-  /** المفتاح ينتهي والاتصال مفتوح: نتصل مرة ثانية بالمفتاح الحالي (التطبيقات المربوطة تجدده) */
+  /** المفتاح أو جلسة الخادم تنتهي والاتصال مفتوح: نتصل مرة ثانية بالمفتاح الحالي (التطبيقات المربوطة تجدده). الطلب المرفوض ما تنفّذ */
   private async fresh<T>(s: Session, name: string, run: (e: Entry) => Promise<T>): Promise<T> {
     const first = this.entry(s, name);
     try {
       return await run(first);
     } catch (err) {
-      if (!(err instanceof McpUnauthorized)) throw err;
+      if (!(err instanceof McpUnauthorized || err instanceof McpExpired)) throw err;
       await first.client.close();
       return run(this.entry(s, name));
     }

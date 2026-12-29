@@ -143,11 +143,13 @@ export function saveInstructions(dir: string, name: unknown, text: unknown, hash
   const root = projectRoot(dir);
   if (!(INSTRUCTION_FILES as readonly unknown[]).includes(name)) throw new Error("هذا النوع ما ينحفظ من هنا.");
   if (typeof text !== "string" || !text.trim()) throw new Error("اكتب التعليمات.");
-  if (Buffer.byteLength(text) > MAX_BYTES) throw new Error("التعليمات طويلة جداً.");
   const file = path.join(root, name as string);
   assertInside(root, file);
   const old = existsSync(file) ? readFileSync(file, "utf8") : undefined;
   if ((old === undefined ? undefined : hashOf(old)) !== hash) throw new Error("الملف تغيّر من برا بعد ما فتحته. اقفل النافذة وافتحه من جديد.");
-  const body = `${text.replace(/\r\n/g, "\n").trimEnd()}\n`;
-  atomicWriteFileSync(old === undefined ? file : realpathSync(file), old?.includes("\r\n") ? body.replace(/\n/g, "\r\n") : body);
+  const lf = `${text.replace(/\r\n/g, "\n").trimEnd()}\n`;
+  const body = old?.includes("\r\n") ? lf.replace(/\n/g, "\r\n") : lf;
+  // الحد على اللي ينكتب فعلاً، وإلا ينحفظ وما ينفتح مرة ثانية
+  if (Buffer.byteLength(body) > MAX_BYTES) throw new Error("التعليمات طويلة جداً.");
+  atomicWriteFileSync(old === undefined ? file : realpathSync(file), body);
 }

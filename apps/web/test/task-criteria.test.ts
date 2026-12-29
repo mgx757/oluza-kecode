@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ProjectTask } from "@seework/shared";
-import { CriteriaNote } from "../src/seework/TasksPage";
+import { CriteriaNote, tooMany } from "../src/seework/TasksPage";
 import { taskQueueStore } from "../src/taskQueueStore";
 
 const task = (reports?: ProjectTask["reports"]): ProjectTask => ({ id: "t", title: "A", createdAt: 1, criteria: ["الاختبارات تنجح", "الصفحة تفتح"], ...(reports ? { reports } : {}) });
@@ -11,6 +11,11 @@ const yes = { met: true, how: "24 نجحت" };
 const no = { met: false, how: "خطأ 500" };
 
 describe("شروط المهمة في الصفحة", () => {
+  it("أكثر من الحد يبين قبل الإرسال، والمكرر ما ينحسب", () => {
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`).join("\n");
+    expect([tooMany(lines(12)), tooMany(`${lines(12)}\nc1\n`), tooMany(lines(13))]).toEqual([false, false, true]);
+  });
+
   it("بدون شروط ما يطلع شي، وقبل البدء عددها بس", () => {
     expect(html({ id: "t", title: "A", createdAt: 1 })).toBe("");
     expect(html(task())).toContain("الشروط: 2");

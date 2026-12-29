@@ -134,6 +134,7 @@ export class DelegateEndpoint {
       } catch {
         return refuse(400, "json", "Invalid JSON.");
       }
+      if (!body || typeof body !== "object") return refuse(400, "json", "Invalid JSON.");
       const s = grant.session;
       const { server } = body as { server?: unknown };
       if (server !== undefined) {

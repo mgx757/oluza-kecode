@@ -73,6 +73,11 @@ it("الحفظ يبقي نهايات الأسطر وBOM، وما يكتب فوق
   expect(readFileSync(path.join(root, "a.html"), "utf8")).toBe("\uFEFF<p>\r\nاثنين\r\n</p>");
   await expect(saveSource(root, "a.html", hash, "x")).rejects.toThrow("تغيّر بعد");
   await saveSource(root, "a.html", next, "x");
+  // حفظين بنفس اللحظة من نفس النسخة: واحد ينحفظ والثاني يعرف
+  const same = (await openSource(root, "a.html")).hash;
+  const both = await Promise.allSettled(["y", "z"].map((t) => saveSource(root, "a.html", same, t)));
+  expect(both.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
+  expect((await openSource(root, "a.html")).text).toBe("y");
   // ترميز ثاني أو نهايات مخلوطة: الحفظ كان بيغيّر أسطر ما لمسها
   put("b.html", Buffer.from([0x3c, 0xe9, 0x3e]));
   put("c.html", "a\r\nb\nc");

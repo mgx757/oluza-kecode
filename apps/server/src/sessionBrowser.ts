@@ -171,6 +171,7 @@ export class BrowserManager {
       const forget = () => {
         this.shared = null;
         this.tabs.clear();
+        for (const e of [...this.entries.values()]) if (e.state.window) this.drop(e);
         void run.stop();
       };
       run.closed.then(forget, forget);
@@ -427,7 +428,8 @@ export class BrowserManager {
         }
         else if (!sid) this.onTarget(e, method, p);
       });
-      run.closed.then(() => this.drop(e), () => this.drop(e));
+      // تبويبات النافذة تنقفل معها (window)؛ ربط كل تبويب بها يخليه في الذاكرة لين تنقفل
+      if (!tab) run.closed.then(() => this.drop(e), () => this.drop(e));
       if (!tab) await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
       await cdp.send("Target.setDiscoverTargets", { discover: true });
       await Promise.all([this.send(e, "Page.enable"), this.send(e, "Runtime.enable"), this.send(e, "Log.enable"), this.send(e, "Network.enable")]);

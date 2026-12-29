@@ -227,7 +227,7 @@ describe("الاستيراد", () => {
     return { ctx, store, events, map };
   };
 
-  it("تنضاف كجلسة على مجلدها بوضع «يدوي» وتكمل نفس المحادثة، والأصل ما يتغيّر", async () => {
+  it("تنضاف كجلسة على مجلدها بوضع «جزئي» وتكمل نفس المحادثة، والأصل ما يتغيّر", async () => {
     const files = [claude(), codex()];
     const original = files.map((f) => readFileSync(f, "utf8"));
     const { ctx, store, events, map } = setup();
@@ -273,6 +273,8 @@ describe("الاستيراد", () => {
     const s = map.get(r.done[0]!.sessionId)!;
     expect(s.info()).toMatchObject({ engine: "opencode", cwd: project, workspace: { mode: "direct" } });
     expect([s.engineSessionId, s.importedFrom]).toEqual([undefined, O]);
+    // المستورد ما له سياق ثاني: ينتقل حتى لو نقل السياق مطفّي
+    s.handoffEnabledFn = () => false;
     expect(s.takeHandoff()).toMatch(/أضف بطاقة[\s\S]*ثاني/);
     expect(readFileSync(f).equals(original)).toBe(true);
     expect(await importChats(ctx, { type: "import-chats", chats: [{ engine: "opencode", id: O }] })).toMatchObject({ failed: 1 });

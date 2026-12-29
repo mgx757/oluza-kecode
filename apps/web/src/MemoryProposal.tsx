@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import type { ClientCommand } from "@seework/shared";
 import { ActionLock } from "./Chat";
 import { composerText as tx } from "./composerLocale";
@@ -14,11 +14,17 @@ export function MemoryProposalCard({ item, sessionId, send }: { item: Extract<Fe
   const lock = useContext(ActionLock);
   const [sent, setSent] = useState<"accept" | "dismiss" | null>(null);
   const pending = item.state === "pending";
+  // الخادم رفض (المدخل تغيّر مثلاً): السبب يطلع في المحادثة، والأزرار ترجع
+  useEffect(() => {
+    if (!sent) return;
+    const t = setTimeout(() => setSent(null), 5000);
+    return () => clearTimeout(t);
+  }, [sent]);
   const decide = (accept: boolean) => {
     if (send({ type: "resolve-memory-proposal", sessionId, id: item.id, accept }) !== false) setSent(accept ? "accept" : "dismiss");
   };
   const { action } = item;
-  const where = item.general ? tx("كل محادثاتك", "All your chats") : tx("هذا المشروع", "This project");
+  const where = item.general ? tx("كل محادثاتك", "All your chats") : item.chat ? tx("هذي المحادثة", "This chat") : tx("هذا المشروع", "This project");
   const stateText = item.state === "accepted" ? (action === "delete" ? tx("انحذفت", "Deleted") : tx("انحفظت", "Saved")) : item.state === "dismissed" ? tx("تجاهلتها", "Dismissed") : tx("بانتظارك", "Waiting for you");
   return (
     <article className={`edit-card memory-proposal ${item.state === "accepted" ? "approved" : item.state === "dismissed" ? "rejected" : "pending"}`}>

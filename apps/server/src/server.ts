@@ -170,6 +170,8 @@ function osUsername(): { username?: string } {
   }
 }
 
+const reqOf = (cmd: { req?: unknown }) => (typeof cmd.req === "number" ? { req: cmd.req } : {});
+
 /**
  * يشغّل الخادم ويرجع عند بدء الاستماع. ما يلمس process (لا exit ولا signals)،
  * فيصلح للتشغيل داخل العملية الرئيسية في Electron؛ الأخطاء تُرمى للمستدعي.
@@ -560,6 +562,8 @@ export async function startServer({
     // الطرفيات للكمبيوتر بس: الجهاز البعيد ما يفتحها ولا يشوف مخرجاتها
     if (!deviceId) terminals.replay((e) => ws.send(JSON.stringify(e)));
     ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: deviceId ? [] : terminals.ids(), epoch, ...osUsername() } satisfies ServerEvent));
+    // sync يفضّي اللي كانت تعرفه الواجهة: الملخص اللي لسا ينكتب ينرسل من جديد
+    for (const s of sessions.values()) if (s.summaryRun) ws.send(JSON.stringify({ type: "summary-run", sessionId: s.id, running: true } satisfies ServerEvent));
     if (ctx.taskQueue.list().length) ws.send(JSON.stringify({ type: "task-queue", waiting: ctx.taskQueue.list() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
@@ -649,7 +653,8 @@ export async function startServer({
         const b = cmd as BrowserCommand;
         handleBrowser(b, reply).catch((err) => {
           log.warn("رُفض أمر متصفح", { data: { command: b.type, reason: clip((err as Error).message, 200) } });
-          reply({ type: b.type === "browser-source" || b.type === "browser-source-save" ? "browser-source" : "browser-state", sessionId: String(b.sessionId), error: (err as Error).message });
+          const error = (err as Error).message;
+          reply(b.type === "browser-source" || b.type === "browser-source-save" ? { type: "browser-source", sessionId: String(b.sessionId), error, ...reqOf(b) } : { type: "browser-state", sessionId: String(b.sessionId), error });
         });
         return;
       }
@@ -892,17 +897,17 @@ export async function startServer({
     if (cmd.type === "browser-source" || cmd.type === "browser-source-save") {
       if (cmd.file !== undefined) {
         if (!sourceFiles.get(s.id)?.has(cmd.file)) throw new Error("ما نقدر نفتح هذا الملف.");
-        if (cmd.type === "browser-source") return reply({ type: "browser-source", sessionId: s.id, open: { file: cmd.file, line: 1, ...(await openSource(s.cwd, cmd.file)) } });
+        if (cmd.type === "browser-source") return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), open: { file: cmd.file, line: 1, ...(await openSource(s.cwd, cmd.file)) } });
         const hash = await saveSource(s.cwd, cmd.file, cmd.hash, cmd.text);
         void countUnmerged(s);
-        return reply({ type: "browser-source", sessionId: s.id, saved: { file: cmd.file, hash } });
+        return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), saved: { file: cmd.file, hash } });
       }
       const picked = browsers.picked(s.id);
       if (!picked) throw new Error("حدد العنصر من جديد.");
       // موقع على النت: كوده مو في هذا المشروع
       const matches = previewUrlProblem(picked.url) ? [] : await findSource(s.cwd, picked.element, s.workspace.originalDir ?? undefined);
       sourceFiles.set(s.id, new Set(matches.map((m) => m.file)));
-      return reply({ type: "browser-source", sessionId: s.id, matches, ...(matches[0] ? { open: { ...matches[0], ...(await openSource(s.cwd, matches[0].file)) } } : {}) });
+      return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), matches, ...(matches[0] ? { open: { ...matches[0], ...(await openSource(s.cwd, matches[0].file)) } } : {}) });
     }
     if (cmd.type === "browser-open") return browsers.open(cmd.sessionId, cmd);
     if (cmd.type === "browser-view") return browsers.view(cmd.sessionId, cmd.on);

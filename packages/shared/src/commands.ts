@@ -312,9 +312,9 @@ type ClientCommandBody =
       window?: boolean;
     } & BrowserSize)
   /** ملف العنصر المختار من مشروع المحادثة؛ file = واحد من النتائج اللي وصلت. الرد browser-source */
-  | { type: "browser-source"; sessionId: string; file?: string }
+  | { type: "browser-source"; sessionId: string; file?: string; /** يرجع مع الرد، عشان رد طلب قديم ما ينعرض */ req?: number }
   /** hash = بصمة الملف وقت ما انفتح: لو تغيّر بعدها ما نكتب فوقه */
-  | { type: "browser-source-save"; sessionId: string; file: string; hash: string; text: string }
+  | { type: "browser-source-save"; sessionId: string; file: string; hash: string; text: string; req?: number }
   | { type: "browser-act"; sessionId: string; act: BrowserAct }
   /** الواجهة تعرض المتصفح (نبث صورته) أو أخفته */
   | { type: "browser-view"; sessionId: string; on: boolean }

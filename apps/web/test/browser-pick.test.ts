@@ -63,6 +63,27 @@ describe("اقتباس عنصر", () => {
     expect(get()!.open!.text).toBe("B2");
   });
 
+  it("تعديل ما انحفظ: ما يضيع بالتحديد أو إقفال المتصفح، ورد طلب قديم ما ينعرض", () => {
+    const get = () => browserStore.get("d");
+    const open = { file: "a.html", line: 1, text: "A", hash: "1" };
+    browserStore.handle({ type: "browser-element", sessionId: "d", element: el(), picked: true });
+    browserStore.patch("d", { source: { finding: true, req: 5 } });
+    browserStore.handle({ type: "browser-source", sessionId: "d", req: 4, matches: [], open: { ...open, text: "old" } });
+    expect(get().source).toEqual({ finding: true, req: 5 });
+    browserStore.handle({ type: "browser-source", sessionId: "d", req: 5, matches: [], open });
+    browserStore.patch("d", { source: { ...get().source, draft: "mine" } });
+    expect(browserStore.clearPick("d")).toBe(false);
+    browserStore.handle({ type: "browser-state", sessionId: "d", state: null });
+    browserStore.handle({ type: "browser-element", sessionId: "d", element: el({ tag: "p" }), picked: true });
+    expect(get()).toMatchObject({ picked: { tag: "button" }, source: { draft: "mine", leaving: true } });
+    // مسح كل النص تعديل مثل غيره، والمحفوظ ما عاد يمنع
+    browserStore.patch("d", { source: { ...get().source, draft: "", saving: "" } });
+    browserStore.handle({ type: "browser-source", sessionId: "d", req: 5, saved: { file: "a.html", hash: "2" } });
+    expect(get().source).toMatchObject({ open: { text: "", hash: "2" }, saved: true });
+    expect(browserStore.clearPick("d")).toBe(true);
+    expect(get().picked).toBeUndefined();
+  });
+
   it("مقاس الصفحة المفتوحة ينعرف من حالتها", () => {
     expect(deviceOf({ width: 820, height: 1180, mobile: true })).toBe("tablet");
     expect(deviceOf({ width: 700, height: 900, mobile: false })).toBeNull();

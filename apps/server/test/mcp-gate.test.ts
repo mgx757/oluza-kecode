@@ -12,7 +12,7 @@ import { acpAgent } from "../src/engines/acp-agents.js";
 import { seeworkToolCall } from "../src/engines/acp-mcp.js";
 import { toApproval } from "../src/engines/acp-map.js";
 import { seeworkMcpConfig } from "../src/engines/opencode-process.js";
-import { McpClient, McpUnauthorized } from "../src/mcpClient.js";
+import { McpClient, McpExpired, McpUnauthorized } from "../src/mcpClient.js";
 import { addMcp, removeMcp, setMcpSecretStore } from "../src/mcpServers.js";
 import { startServer } from "../src/server.js";
 
@@ -80,6 +80,62 @@ describe("عميل MCP", () => {
       server.close();
     }
   });
+
+  /** خادم رابط بسيط، والأداة t ترد باللي يعطيه on */
+  async function web(on: (res: http.ServerResponse, reply: string, req: http.IncomingMessage) => void) {
+    const paths: string[] = [];
+    const server = http.createServer(async (req, res) => {
+      paths.push(req.url!);
+      let body = "";
+      for await (const d of req) body += d;
+      const m = body ? (JSON.parse(body) as { id?: number; method: string }) : { method: "" };
+      const reply = (result: unknown) => JSON.stringify({ jsonrpc: "2.0", id: m.id, result });
+      const json = (result: unknown) => res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "s1" }).end(reply(result));
+      if (req.url === "/mcp") return res.writeHead(307, { location: "/mcp/" }).end();
+      if (m.method === "initialize") return json({ capabilities: { tools: {} } });
+      if (m.id === undefined) return res.writeHead(202).end();
+      if (m.method === "tools/list") return json({ tools: [{ name: "t", inputSchema: { type: "object" } }] });
+      on(res, reply({ content: [{ type: "text", text: "ok" }] }), req);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const c = new McpClient({ name: "web", url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/mcp`, headers: { "x-key": "k" } }, { cwd: "." });
+    return { c, paths, call: () => c.call("t", {}, signal()), stop: async () => { await c.close(); server.closeAllConnections(); server.close(); } };
+  }
+
+  it("التحويل: داخل نفس العنوان يمشي، ولعنوان ثاني ينرفض وما يوصله شي", async () => {
+    const got = vi.fn();
+    const other = http.createServer((_req, res) => { got(); res.end(); });
+    await new Promise<void>((r) => other.listen(0, "127.0.0.1", r));
+    const t = await web((res) => res.writeHead(307, { location: `http://127.0.0.1:${(other.address() as AddressInfo).port}/` }).end());
+    try {
+      expect(await t.c.connect()).toHaveLength(1);
+      expect(t.paths).toContain("/mcp/");
+      await expect(t.call()).rejects.toThrow("redirects to another address");
+      expect(got).not.toHaveBeenCalled();
+    } finally { await t.stop(); other.close(); }
+  });
+
+  it("رد أكبر من الحد يوقف، ورد يبقى مفتوح بعد الجواب ينقفل، وجلسة منتهية معروفة", async () => {
+    let mode = "big";
+    const closed = vi.fn();
+    const t = await web((res, reply) => {
+      if (mode === "gone") return res.writeHead(404).end();
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      if (mode === "open") return res.on("close", closed).write(`data: ${reply}\n\n`);
+      const line = `data: ${"x".repeat(1024 * 1024)}\n`;
+      const more = () => { while (!res.destroyed && res.write(line)); if (!res.destroyed) res.once("drain", more); };
+      more();
+    });
+    try {
+      await t.c.connect();
+      await expect(t.call()).rejects.toThrow("too large");
+      mode = "open";
+      expect((await t.call()).content).toEqual([{ type: "text", text: "ok" }]);
+      await vi.waitFor(() => expect(closed).toHaveBeenCalled());
+      mode = "gone";
+      await expect(t.call()).rejects.toThrow(McpExpired);
+    } finally { await t.stop(); }
+  }, 20_000);
 });
 
 describe("طلب الأداة من الوكيل", () => {

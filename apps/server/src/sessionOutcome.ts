@@ -14,6 +14,9 @@ export async function hasUnmerged(s: Session): Promise<boolean> {
 export const sessionActive = (s: Session) =>
   s.busy || s.inFlight > 0 || s.draining || !!s.delegationRun || !!s.installProc || !!s.checksRun || !!s.fix || s.networkWait || (s.queue.length > 0 && !s.queuePaused);
 
+/** كم رسالة وصلت الوكيل في المحادثة */
+export const messageCount = (s: Session): number => (s.store?.readEvents(s.id) ?? []).filter((e) => e.type === "user-text").length;
+
 /** أحداث آخر رسالة وبعدها */
 function lastRun(s: Session): HistoryEvent[] {
   const all = s.store?.readEvents(s.id) ?? [];

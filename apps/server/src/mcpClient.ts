@@ -43,6 +43,9 @@ interface Waiting {
 
 /** الخادم رفض الدخول: المفتاح انتهى أو غلط */
 export class McpUnauthorized extends Error {}
+/** الخادم نسى الجلسة (404): نتصل من جديد */
+export class McpExpired extends Error {}
+class McpRedirected extends Error {}
 
 export class McpClient {
   private seq = 0;
@@ -99,11 +102,14 @@ export class McpClient {
 
   private request(method: string, params: unknown, ms: number, signal?: AbortSignal): Promise<unknown> {
     const id = ++this.seq;
+    // خادم يخلي رد HTTP مفتوح بعد الجواب: نقفله نحن
+    const reply = new AbortController();
     return new Promise((resolve, reject) => {
       const done = () => {
         clearTimeout(timer);
         signal?.removeEventListener("abort", cancel);
         this.waiting.delete(id);
+        reply.abort();
       };
       const give = (err: Error) => {
         done();
@@ -117,7 +123,7 @@ export class McpClient {
       this.waiting.set(id, { resolve: (v) => (done(), resolve(v)), reject: give });
       if (signal?.aborted) return cancel();
       signal?.addEventListener("abort", cancel, { once: true });
-      this.send({ id, method, params }).then(
+      this.send({ id, method, params }, reply.signal).then(
         // رد HTTP انتهى بدون جواب لهذا الطلب
         () => "url" in this.launch && this.waiting.has(id) && give(new Error("The MCP server closed the reply without an answer.")),
         give,
@@ -137,10 +143,10 @@ export class McpClient {
     else w.resolve(msg.result);
   }
 
-  private send(msg: Message): Promise<void> {
+  private send(msg: Message, reply?: AbortSignal): Promise<void> {
     if (this.stopped.signal.aborted) return Promise.reject(new Error("The MCP server connection was closed."));
     const body = JSON.stringify({ jsonrpc: "2.0", ...msg });
-    if ("url" in this.launch) return this.post(this.launch.url, body, msg.method === "initialize");
+    if ("url" in this.launch) return this.post(this.launch.url, body, msg.method === "initialize", reply);
     const { child } = this;
     if (!child?.stdin?.writable) return Promise.reject(new Error("The MCP server is not running."));
     child.stdin.write(`${body}\n`);
@@ -191,11 +197,26 @@ export class McpClient {
     return { ...("url" in this.launch ? this.launch.headers : {}), ...(this.session ? { "mcp-session-id": this.session } : {}), ...(this.version ? { "mcp-protocol-version": this.version } : {}) };
   }
 
-  private async post(url: string, body: string, first: boolean): Promise<void> {
+  /** التحويل: داخل نفس العنوان بس (مثل شرطة في الآخر)، عشان المفتاح والطلب ما يروحون لخادم ثاني أو بدون تشفير */
+  private async open(url: string, init: RequestInit): Promise<Response> {
+    for (let to = url, n = 0; ; n++) {
+      const res = await this.fetch(to, { ...init, redirect: "manual" });
+      if (res.status < 300 || res.status > 399) return res;
+      await res.body?.cancel().catch(() => {});
+      const location = res.headers.get("location");
+      const next = location && URL.canParse(location, to) ? new URL(location, to) : null;
+      if ((res.status !== 307 && res.status !== 308) || n >= 3 || !next || next.origin !== new URL(url).origin) throw new McpRedirected("The MCP server redirects to another address. Update its link in SeeWork.");
+      to = next.href;
+    }
+  }
+
+  private async post(url: string, body: string, first: boolean, reply?: AbortSignal): Promise<void> {
     let res: Response;
+    const signal = reply ? AbortSignal.any([this.stopped.signal, reply]) : this.stopped.signal;
     try {
-      res = await this.fetch(url, { method: "POST", headers: { ...this.headers(), "content-type": "application/json", accept: "application/json, text/event-stream" }, body, signal: this.stopped.signal });
+      res = await this.open(url, { method: "POST", headers: { ...this.headers(), "content-type": "application/json", accept: "application/json, text/event-stream" }, body, signal });
     } catch (err) {
+      if (err instanceof McpRedirected) throw err;
       const cause = (err as { cause?: { code?: string } }).cause?.code;
       throw new Error(`The MCP server is not reachable${cause ? ` (${cause})` : ""}.`);
     }
@@ -205,15 +226,21 @@ export class McpClient {
     }
     if (!res.ok) {
       await res.body?.cancel().catch(() => {});
+      if (res.status === 404 && this.session && !first) throw new McpExpired("The MCP server ended this connection.");
       throw new Error(`The MCP server answered HTTP ${res.status}.`);
     }
     if (first) this.session = res.headers.get("mcp-session-id") ?? undefined;
     const type = res.headers.get("content-type") ?? "";
     if (res.status === 202 || !res.body) return;
     if (/text\/event-stream/i.test(type)) return this.events(res.body);
-    const text = await res.text();
-    if (!text.trim() || !/json/i.test(type)) return;
-    if (text.length > MAX_REPLY) throw new Error("The MCP server's reply is too large.");
+    if (!/json/i.test(type)) return void (await res.body.cancel().catch(() => {}));
+    let text = "";
+    const decoder = new TextDecoder();
+    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+      text += decoder.decode(chunk, { stream: true });
+      if (text.length > MAX_REPLY) throw new Error("The MCP server's reply is too large.");
+    }
+    if (!text.trim()) return;
     const m = JSON.parse(text) as Message | Message[];
     for (const x of Array.isArray(m) ? m : [m]) if (x && typeof x === "object") this.receive(x);
   }
@@ -222,6 +249,7 @@ export class McpClient {
     const decoder = new TextDecoder();
     let rest = "";
     let data: string[] = [];
+    let size = 0;
     for await (const chunk of body as unknown as AsyncIterable<Uint8Array>) {
       rest += decoder.decode(chunk, { stream: true });
       if (rest.length > MAX_REPLY) throw new Error("The MCP server's reply is too large.");
@@ -229,10 +257,14 @@ export class McpClient {
       while ((at = rest.indexOf("\n")) >= 0) {
         const line = rest.slice(0, at).replace(/\r$/, "");
         rest = rest.slice(at + 1);
-        if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+        if (line.startsWith("data:")) {
+          data.push(line.slice(5).replace(/^ /, ""));
+          if ((size += line.length) > MAX_REPLY) throw new Error("The MCP server's reply is too large.");
+        }
         else if (!line && data.length) {
           const text = data.join("\n");
           data = [];
+          size = 0;
           try {
             this.receive(JSON.parse(text) as Message);
           } catch {

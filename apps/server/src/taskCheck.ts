@@ -2,9 +2,9 @@ import type { ProjectTask } from "@seework/shared";
 import type { SeeWorkToolResult, SeeWorkToolSpec } from "./engines/types.js";
 import { clip, redactSecrets } from "./log.js";
 import type { Session } from "./session.js";
-import { endsWithQuestion, sessionOutcome } from "./sessionOutcome.js";
+import { endsWithQuestion, messageCount, sessionOutcome } from "./sessionOutcome.js";
 import { boardOf } from "./taskBoards.js";
-import { readTasks, setReport, taskSessions } from "./tasks.js";
+import { criteriaId, criteriaText, readTasks, setReport, taskSessions } from "./tasks.js";
 
 /**
  * «متى تعتبر خلصت؟»: شروط يكتبها المستخدم على المهمة. الوكيل يستلمها مع المهمة ويرجّع نتيجة كل شرط بأداة task_check،
@@ -26,6 +26,7 @@ export const taskCheckSpec = (): SeeWorkToolSpec => ({
   inputSchema: {
     type: "object",
     properties: {
+      conditions_id: { type: "string", description: "The conditions_id written under the task's conditions." },
       results: {
         type: "array",
         description: "One entry per condition, for all of them.",
@@ -42,12 +43,10 @@ export const taskCheckSpec = (): SeeWorkToolSpec => ({
         },
       },
     },
-    required: ["results"],
+    required: ["conditions_id", "results"],
     additionalProperties: false,
   },
 });
-
-const numbered = (criteria: readonly string[]) => criteria.map((c, i) => `${i + 1}. ${c}`).join("\n");
 
 export function taskCheckTool(s: Session, args: Record<string, unknown>): SeeWorkToolResult {
   const fail = (text: string): SeeWorkToolResult => ({ text, isError: true });
@@ -62,9 +61,10 @@ export function taskCheckTool(s: Session, args: Record<string, unknown>): SeeWor
     return all.length === 1 && typeof all[0]!.met === "boolean" && how ? { met: all[0]!.met, how } : null;
   });
   // المستخدم ممكن عدّل الشروط بعد ما بدأت المحادثة: نرجّعها كما هي الحين
-  if (list.length !== criteria.length || results.includes(null)) return fail(`Report every condition exactly once, with number, met and how. The conditions now:\n${numbered(criteria)}`);
+  if (args.conditions_id !== criteriaId(criteria)) return fail(`conditions_id is missing or the user changed the conditions. Check the conditions below, then report them with this conditions_id:\n${criteriaText(criteria)}`);
+  if (list.length !== criteria.length || results.includes(null)) return fail(`Report every condition exactly once, with number, met and how. The conditions now:\n${criteriaText(criteria)}`);
   const board = boardOf(s);
-  setReport(board.scope, board.dir, task.id, s.id, { at: Date.now(), results: results.filter((r) => r !== null) });
+  setReport(board.scope, board.dir, task.id, s.id, { at: Date.now(), turn: messageCount(s), results: results.filter((r) => r !== null) });
   s.delegationDeps?.tasksChanged?.(board, s);
   const unmet = criteria.filter((_, i) => !results[i]!.met);
   s.log.info("بلّغ الوكيل عن شروط المهمة", { data: { total: criteria.length, unmet: unmet.length } });
@@ -74,12 +74,13 @@ export function taskCheckTool(s: Session, args: Record<string, unknown>): SeeWor
   };
 }
 
-/** نتيجة محادثة المهمة مع شروطها: بدون بلاغ ما نقدر نحكم، وشرط ما تحقق = ما نجحت (إلا لو الوكيل ينتظر جواب) */
+/** نتيجة محادثة المهمة مع شروطها: بدون بلاغ عن آخر شغل ما نقدر نحكم، وشرط ما تحقق = ما نجحت (إلا لو الوكيل ينتظر جواب) */
 export function taskOutcome(s: Session, task: ProjectTask): ReturnType<typeof sessionOutcome> {
   const outcome = sessionOutcome(s);
   if (outcome !== "passed" || !task.criteria?.length) return outcome;
-  const results = task.reports?.[s.id]?.results;
-  if (!results?.length) return null;
+  const report = task.reports?.[s.id];
+  if (!report?.results.length || report.turn !== messageCount(s)) return null;
+  const { results } = report;
   return results.every((r) => r.met) ? "passed" : endsWithQuestion(s) ? null : "failed";
 }
 
@@ -89,8 +90,8 @@ export const needsReminder = (s: Session, task: ProjectTask): boolean =>
 
 export function reminderPrompt(criteria: readonly string[]): string {
   return /\p{Script=Arabic}/u.test(criteria.join())
-    ? `قبل ما نقفل المهمة، تأكد من شروطها:\n${numbered(criteria)}\n\nتأكد من كل شرط فعلياً (شغّل الأمر أو افتح الصفحة أو اقرأ النتيجة)، وكمّل الناقص، وبعدها بلّغ عن نتيجتها كلها بأداة ${TASK_CHECK}.`
-    : `Before this task is closed, check its "done when" conditions:\n${numbered(criteria)}\n\nCheck each one for real (run the command, open the page, read the output), finish anything missing, then report all the results with the ${TASK_CHECK} tool.`;
+    ? `قبل ما نقفل المهمة، تأكد من شروطها:\n${criteriaText(criteria)}\n\nتأكد من كل شرط فعلياً (شغّل الأمر أو افتح الصفحة أو اقرأ النتيجة)، وكمّل الناقص، وبعدها بلّغ عن نتيجتها كلها بأداة ${TASK_CHECK}.`
+    : `Before this task is closed, check its "done when" conditions:\n${criteriaText(criteria)}\n\nCheck each one for real (run the command, open the page, read the output), finish anything missing, then report all the results with the ${TASK_CHECK} tool.`;
 }
 
 /** يرسل التذكير كرسالة عادية تظهر في المحادثة وتمر بنفس الموافقات والسقف */

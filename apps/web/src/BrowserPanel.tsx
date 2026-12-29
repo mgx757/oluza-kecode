@@ -4,7 +4,7 @@ import { BrowserCompare } from "./BrowserCompare";
 import { BrowserLog } from "./BrowserLog";
 import { BrowserMenu, deviceOf, savedSearch } from "./BrowserMenu";
 import { ElementCard, PickBox } from "./BrowserPick";
-import { browserStore, localLinks } from "./browserStore";
+import { browserStore, unsaved, localLinks } from "./browserStore";
 import { IconClose, IconCompare, IconGlobe, IconPick, IconPopOut, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
 import { serverText, composerText as tx } from "./composerLocale";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
@@ -41,7 +41,8 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [opening, setOpening] = useState(false);
   const [shooting, setShooting] = useState(false);
-  const [picking, setPicking] = useState(false);
+  // تعديل ما انحفظ في ملف عنصر: اللوحة ترجع على محرره
+  const [picking, setPicking] = useState(() => unsaved(browserStore.get(sessionId).source));
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -180,16 +181,20 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   };
 
   // تحديد عنصر: الماوس يسأل عن العنصر بدل ما يوصل للصفحة
-  const clearPick = () => browserStore.patch(sessionId, { hover: null, picked: undefined, source: undefined });
-  const pickMode = (on: boolean) => {
+  const clearPick = () => browserStore.clearPick(sessionId);
+  /** false = فيه تعديل ما انحفظ، والمحرر يسأل عنه */
+  const pickMode = (on: boolean): boolean => {
+    if (!clearPick()) return false;
     setPicking(on);
-    clearPick();
     if (on) input.current?.focus();
+    return true;
   };
   useEffect(() => {
-    if (!live || inWindow) setPicking(false);
-  }, [live, inWindow]);
-  useEffect(() => () => browserStore.patch(sessionId, { hover: null, picked: undefined, source: undefined }), [sessionId]);
+    setPicking(live && !inWindow && unsaved(browserStore.get(sessionId).source));
+  }, [live, inWindow, sessionId]);
+  useEffect(() => () => {
+    if (!unsaved(browserStore.get(sessionId).source)) browserStore.clearPick(sessionId);
+  }, [sessionId]);
 
   const blocked = externalHref(state?.blocked);
   const fit = screen && area.height ? Math.min(1, area.height / screen.height, area.width / screen.width) : 1;
@@ -248,7 +253,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           </button>
         )}
         <button type="button" className={`icon-btn small ${view.compare ? "on" : ""}`} aria-label={tx("قارن قبل وبعد", "Compare before and after")} title={tx("قارن قبل وبعد", "Compare before and after")} disabled={!live || !!inWindow || !!state!.agent || shooting || !props.connected} onClick={() => {
-          pickMode(false);
+          if (!pickMode(false)) return;
           shoot({ kind: "compare", reload: false });
         }}>
           <IconCompare size={16} />
@@ -256,7 +261,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
         <BrowserMenu device={inWindow ? null : device} onDevice={setDevice} search={search} onSearch={setSearch} sizes={!inWindow} />
         {!inWindow && (
           <button type="button" className="icon-btn small" aria-label={tx("افتح في نافذة", "Open in a window")} title={tx("افتح في نافذة: دخولك فيها ينحفظ", "Open in a window: sign-ins there are kept")} disabled={!props.connected || opening || !!state?.agent} onClick={() => {
-            pickMode(false);
+            if (!pickMode(false)) return;
             open(address?.trim() || view.address || new URL(SEARCH_ENGINES[search].url).origin, true);
           }}>
             <IconPopOut size={16} />
@@ -400,8 +405,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
             send={send}
             onQuote={quote}
             onClose={() => {
-              clearPick();
-              input.current?.focus();
+              if (clearPick()) input.current?.focus();
             }}
           />
         )}

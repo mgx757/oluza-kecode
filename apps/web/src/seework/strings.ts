@@ -563,6 +563,7 @@ export const L = catalog({
   doneWhen: ["متى تعتبر خلصت؟ (اختياري)", "When is it done? (optional)"],
   doneWhenHint: ["شرط في كل سطر، مثل:\nالاختبارات تنجح\nالصفحة تفتح على الجوال", "One condition per line, such as:\nThe tests pass\nThe page opens on a phone"],
   doneWhenHelp: ["الوكيل يتأكد منها كلها قبل ما تنقفل المهمة.", "The agent checks them all before the task is closed."],
+  doneWhenMany: (n: number) => tx(`أقصى ${n} شرط. ادمج بعضها.`, `Up to ${n} conditions. Combine some of them.`),
   add: ["إضافة", "Add"],
 
   /* مساحة العمل */

@@ -312,6 +312,7 @@ export function SwTasks(props: {
                 <div className="min-w-0 flex-1">
                   <p className={`font-label text-label-lg ${TS} truncate`} dir="auto">{r.task.title}</p>
                   {r.task.detail && <p className={`font-body text-body-sm ${TV} truncate`} dir="auto">{r.task.detail}</p>}
+                  <QueueNote row={r} off={off} actions={actions} />
                 </div>
                 {r.task.issue && <IssueLink issue={r.task.issue} />}
                 <span className={`font-label text-label-sm ${TV} shrink-0`}>{r.project}</span>
@@ -489,7 +490,8 @@ function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   );
 }
 
-const criteriaLines = (text: string) => text.split("\n").map((l) => l.trim()).filter(Boolean);
+const criteriaLines = (text: string) => [...new Set(text.split("\n").map((l) => l.trim()).filter(Boolean))];
+export const tooMany = (text: string) => criteriaLines(text).length > MAX_CRITERIA;
 
 /** «متى تعتبر خلصت؟»: شرط في كل سطر */
 function DoneWhen(props: { value: string; onChange: (v: string) => void }) {
@@ -497,7 +499,7 @@ function DoneWhen(props: { value: string; onChange: (v: string) => void }) {
     <label className={`block space-y-1 font-label text-label-sm ${TV}`}>
       <span>{L.doneWhen}</span>
       <textarea dir={props.value ? "auto" : undefined} placeholder={L.doneWhenHint} rows={3} maxLength={MAX_CRITERIA * MAX_CRITERION} value={props.value} onChange={(e) => props.onChange(e.target.value)} className={`${FIELD} resize-none`} />
-      <span className="block">{L.doneWhenHelp}</span>
+      {tooMany(props.value) ? <span role="alert" className="block text-light-error dark:text-dark-error">{L.doneWhenMany(MAX_CRITERIA)}</span> : <span className="block">{L.doneWhenHelp}</span>}
     </label>
   );
 }
@@ -575,7 +577,7 @@ function EditPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   const [title, setTitle] = useState(r.task.title);
   const [detail, setDetail] = useState(r.task.detail ?? "");
   const [done, setDone] = useState((r.task.criteria ?? []).join("\n"));
-  const ready = !!title.trim();
+  const ready = !!title.trim() && !tooMany(done);
   return (
     <form role="dialog" aria-label={L.editTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (ready && props.actions.edit(r, title.trim(), detail.trim(), criteriaLines(done)) !== false) props.onClose(); }} className="absolute end-0 top-full z-20 mt-1 w-80 max-w-[80vw] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
       <input autoFocus type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
@@ -734,7 +736,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
   const target = props.projects.find((p) => p.key === project);
   const submit = () => {
     const t = title.trim();
-    if (!t || !target) return;
+    if (!t || !target || tooMany(done)) return;
     const d = detail.trim();
     const criteria = criteriaLines(done);
     if (props.send({ type: "add-tasks", sessionId: target.sessionId, ...(target.general ? { general: true as const } : {}), tasks: [{ title: t, ...(d ? { detail: d } : {}), ...(criteria.length ? { criteria } : {}) }] }) !== false) props.onClose();
@@ -762,7 +764,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
         <span className={`font-label text-label-sm ${TV} truncate`}>{props.projects.length === 1 ? target?.name : ""}</span>
         <div className="flex items-center gap-gutter-xs">
           <button type="button" onClick={props.onClose} className={`rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
-          <button type="submit" disabled={!title.trim()} className="rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.add}</button>
+          <button type="submit" disabled={!title.trim() || tooMany(done)} className="rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.add}</button>
         </div>
       </div>
     </form>

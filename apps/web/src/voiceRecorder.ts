@@ -141,7 +141,7 @@ class VoiceRecorder {
       if (this.cancelled) return idle();
       this.change({ phase: "writing", startedAt: Date.now() });
       void this.write(new Blob(parts, { type: media.mimeType }))
-        .then((r) => (this.cancelled ? undefined : typeof r === "string" ? onText(r) : onProblem(r)), () => onProblem("failed"))
+        .then((r) => (this.cancelled ? undefined : typeof r === "string" ? onText(r) : onProblem(r)), () => (this.cancelled ? undefined : onProblem("failed")))
         .finally(idle);
     };
     media.start(1000);

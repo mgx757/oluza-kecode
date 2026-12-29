@@ -696,6 +696,8 @@ export class AcpAdapter implements EngineAdapter {
   /** يقفل الاتصال ويقتل العملية بشجرتها؛ معرّف الجلسة يبقى للاستئناف */
   private async teardown(kill = true): Promise<void> {
     this.generation++;
+    // العملية الجديدة ممكن تقبل الخوادم (إعداد تصلّح أو وكيل تحدّث)
+    this.withoutMcp = false;
     clearTimeout(this.cancelTimer);
     this.cancelTimer = undefined;
     const { child, conn } = this;

@@ -47,11 +47,22 @@ class GitStore {
 /** «أقدم» يكمّل السجل المعروض، والتحديث ما يطوي الصفحات اللي فتحها المستخدم إلا لو تغيّر التاريخ نفسه */
 export function joinLog(old: GitOverview | undefined, now: GitOverview, skip: number): GitOverview {
   if (!old) return now;
-  if (skip) return old.commits.length === skip ? { ...now, commits: [...old.commits, ...now.commits] } : old;
+  if (skip) {
+    // الصفحة تبدأ من آخر سطر معروض. انضاف commit جديد بين الطلبين: مكانه أبعد، فنكمّل من بعده
+    const from = now.commits.findIndex((c) => c.sha === old.commits.at(-1)?.sha);
+    return from >= 0 && old.commits.length === skip + 1 ? { ...now, commits: [...old.commits, ...now.commits.slice(from + 1)] } : old;
+  }
   const last = now.commits.at(-1)?.sha;
   const at = old.commits.findIndex((c) => c.sha === last);
   if (at < 0 || at === old.commits.length - 1) return now;
-  return { ...now, commits: [...now.commits, ...old.commits.slice(at + 1)], more: old.more };
+  // الصفحات المفتوحة ما انقرت من جديد: اللي انرفع أو انتقل فرعه يتحدّث من الصفحة الأولى
+  const refs = new Set(now.commits.flatMap((c) => c.refs ?? []));
+  const pushed = !now.commits.at(-1)!.unpushed;
+  const rest = old.commits.slice(at + 1).map(({ unpushed, refs: r, ...c }) => {
+    const left = r?.filter((x) => !refs.has(x));
+    return { ...c, ...(unpushed && !pushed ? { unpushed } : {}), ...(left?.length ? { refs: left } : {}) };
+  });
+  return { ...now, commits: [...now.commits, ...rest], more: old.more };
 }
 
 export const gitStore = new GitStore();

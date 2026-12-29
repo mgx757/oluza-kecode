@@ -251,6 +251,8 @@ export async function runDelegation(s: Session, req: DelegateRequest): Promise<D
   }, timeoutMin * 60_000);
   try {
     const prompt = review ? review.prompt : await executePrompt(s, req, task);
+    // «إيقاف» وهو يجهّز الرسالة
+    if (abort.signal.aborted) throw new DelegationCancelled();
     text = await driveSub(s, run, req, prompt, planning, log);
     if (!text) error = req.mode === "review" ? "المراجِع ما رجّع رد." : undefined;
   } catch (err) {

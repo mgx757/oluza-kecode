@@ -101,7 +101,7 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
               {(open === c.sha || open?.startsWith(`${c.sha}:`)) && <CommitFiles sha={c.sha} open={open} setOpen={setOpen} files={view.files[c.sha]} />}
             </div>
           ))}
-          {o.more && <button type="button" className="pg-more" disabled={!connected || busy} onClick={() => gitStore.ask(send, { type: "git-overview", sessionId, skip: o.commits.length })}>{tx("أقدم", "Older")}</button>}
+          {o.more && <button type="button" className="pg-more" disabled={!connected || busy} onClick={() => gitStore.ask(send, { type: "git-overview", sessionId, skip: o.commits.length - 1 })}>{tx("أقدم", "Older")}</button>}
         </Card>
       </div>
     </div>

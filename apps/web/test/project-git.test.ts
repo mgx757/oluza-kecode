@@ -39,9 +39,14 @@ describe("تبويب Git", () => {
 
   it("السجل: «أقدم» يكمّل، والتحديث يحافظ على الصفحات المفتوحة، والتاريخ الجديد كلياً يبدأ من أوله", () => {
     const old = view({ commits: [row(2), row(1)], more: true });
-    const older = joinLog(old, view({ commits: [row(0)] }), 2);
+    const older = joinLog(old, view({ commits: [row(1), row(0)] }), 1);
     expect([older.commits.map((c) => c.subject), older.more]).toEqual([["c2", "c1", "c0"], false]);
-    expect(joinLog(older, view({ commits: [row(0)] }), 2)).toBe(older);
+    expect(joinLog(older, view({ commits: [row(0)] }), 1)).toBe(older);
+    // انضاف commit بين الطلبين، فالصفحة تراجعت سطر: بدون تكرار
+    expect(joinLog(old, view({ commits: [row(2), row(1), row(0)] }), 1).commits.map((c) => c.subject)).toEqual(["c2", "c1", "c0"]);
+    // انرفع اللي في الصفحة الثانية وانتقل الفرع
+    const pushed = joinLog(view({ commits: [row(2), { ...row(1), unpushed: true as const, refs: ["main", "v1"] }] }), view({ commits: [{ ...row(3), refs: ["main"] }, row(2)] }), 0);
+    expect(pushed.commits.at(-1)).toEqual({ ...row(1), refs: ["v1"] });
     const fresh = joinLog(older, view({ commits: [row(3), row(2)], more: true, ahead: 1 }), 0);
     expect([fresh.commits.map((c) => c.subject), fresh.more, fresh.ahead]).toEqual([["c3", "c2", "c1", "c0"], false, 1]);
     expect(joinLog(older, view({ commits: [row(9)] }), 0).commits).toHaveLength(1);

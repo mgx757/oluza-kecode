@@ -39,6 +39,12 @@ export function parseTable(text: string, sep: string): string[][] | null {
   return full.length && full[0]!.length > 1 ? full : null;
 }
 
+/** الفاصل من سطر العناوين، بدون اللي داخل علامات التنصيص */
+function separator(text: string): string {
+  const head = (/^(?:"(?:[^"]|"")*"|[^"\r\n])*/.exec(text)?.[0] ?? "").replace(/"(?:[^"]|"")*"/g, "");
+  return head.split(";").length > head.split(",").length ? ";" : ",";
+}
+
 /** كود بأرقام أسطره وألوانه؛ line = السطر المقصود */
 function CodeText({ text, lang, line }: { text: string; lang: string; line?: number | undefined }) {
   const code = useRef<HTMLElement>(null);
@@ -59,7 +65,7 @@ function CodeText({ text, lang, line }: { text: string; lang: string; line?: num
 export function DocText({ path, text, line }: { path: string; text: string; line?: number }) {
   const kind = ext(path);
   const [raw, setRaw] = useState(false);
-  const table = useMemo(() => (kind === "csv" || kind === "tsv" ? parseTable(text, kind === "tsv" ? "\t" : text.split("\n", 1)[0]!.includes(";") && !text.split("\n", 1)[0]!.includes(",") ? ";" : ",") : null), [kind, text]);
+  const table = useMemo(() => (kind === "csv" || kind === "tsv" ? parseTable(text, kind === "tsv" ? "\t" : separator(text)) : null), [kind, text]);
   const pretty = kind === "md" || kind === "mdx" || !!table;
   return (
     <>
@@ -99,6 +105,9 @@ function FileDialog({ path, line, onClose }: { path: string; line: number | unde
   useEffect(() => mediaStore.use(scope.send, scope.sessionId, path, rev), [scope.send, scope.sessionId, path, rev]);
   const read = () => mediaStore.get(key);
   const now = useSyncExternalStore(mediaStore.subscribe, read, read);
+  // ضغط يفتحه: الملف الكبير ما ينتظر ضغطة ثانية
+  const held = now?.state === "held";
+  useEffect(() => { if (held) mediaStore.want(key); }, [held, key]);
   const name = mediaName(path);
   const url = now?.state === "ready" ? now.url : null;
   return (
@@ -106,7 +115,7 @@ function FileDialog({ path, line, onClose }: { path: string; line: number | unde
       <div className="doc-body">
         <bdi className="mono muted small-text" dir="ltr">{path}</bdi>
         {url ? <DocBody url={url} path={path} {...(line ? { line } : {})} />
-          : <p className="muted" role="status">{!now || now.state === "loading" ? tx("نقرأ الملف…", "Reading the file…") : now.state === "missing" ? tx("ما لقينا هذا الملف في مجلد المحادثة.", "This file isn’t in the chat’s folder.") : tx("ما قدرنا نعرض الملف هنا.", "The file can’t be shown here.")}</p>}
+          : <p className="muted" role="status">{!now || held || now.state === "loading" ? tx("نقرأ الملف…", "Reading the file…") : now.state === "missing" ? tx("ما لقينا هذا الملف في مجلد المحادثة.", "This file isn’t in the chat’s folder.") : tx("ما قدرنا نعرض الملف هنا.", "The file can’t be shown here.")}</p>}
       </div>
     </Modal>
   );

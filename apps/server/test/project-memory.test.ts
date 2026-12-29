@@ -143,6 +143,14 @@ describe("ذاكرة المشروع: الملخص والتعليمات", () => {
     expect(summarizeHistory([ev({ type: "notice", text: "x" })])).toBeNull();
   });
 
+  it("مدخل أطول من المكان ينقص، وما يمنع اللي بعده", () => {
+    const at = (n: number, text: string) => ({ id: `e${n}`, kind: "note" as const, text, at: n });
+    const out = memoryPrompt([at(1, "short note"), at(2, "x".repeat(4000))], { general: true });
+    expect(out).toContain("short note");
+    expect(out).toMatch(/x{200,}…/);
+    expect(out.length).toBeLessThanOrEqual(3000);
+  });
+
   it("نص التعليمات: ملاحظات المستخدم أولاً ثم الملخصات، الأحدث أولاً، بدون ملخص الجلسة نفسها وضمن الحد", () => {
     const at = Date.now();
     const entries: MemoryEntry[] = [

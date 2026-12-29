@@ -12,7 +12,17 @@ export interface SourceView {
   saving?: string;
   saved?: boolean;
   error?: string;
+  /** نص المستخدم اللي ما انحفظ. هنا مو في المحرر: إقفال اللوحة ما يضيّعه */
+  draft?: string;
+  /** طلب يقفل المحرر وفيه تعديل ما انحفظ: المحرر يسأل أول */
+  leaving?: true;
+  /** رقم آخر طلب: رد أقدم منه ما ينعرض */
+  req?: number;
 }
+
+export const unsaved = (s: SourceView | undefined): boolean => !!s?.open && s.draft !== undefined && s.draft !== s.open.text;
+let requests = 0;
+export const nextRequest = () => ++requests;
 
 export interface BrowserView {
   /** اللوحة مفتوحة في هذي النافذة */
@@ -62,6 +72,14 @@ class BrowserStore {
     for (const l of this.listeners) l();
   }
 
+  /** يشيل العنصر المحدد وملفه. فيه تعديل ما انحفظ: يبقى والمحرر يسأل، ويرجّع false */
+  clearPick(sessionId: string): boolean {
+    const { source } = this.get(sessionId);
+    const keep = source && unsaved(source);
+    this.patch(sessionId, keep ? { source: { ...source, leaving: true } } : { hover: null, picked: undefined, source: undefined });
+    return !keep;
+  }
+
   toggle(sessionId: string) {
     this.patch(sessionId, { open: !this.get(sessionId).open });
   }
@@ -79,19 +97,20 @@ class BrowserStore {
     else if (e.type === "browser-compare") this.patch(e.sessionId, { compare: { before: e.before, after: e.after }, error: undefined });
     else if (e.type === "browser-element") {
       // المختار يثبت: رد حركة وصل بعده ما يغيّره
+      if (unsaved(this.get(e.sessionId).source)) return true;
       if (e.picked && e.element) this.patch(e.sessionId, { picked: e.element, hover: null, source: undefined });
       else if (!e.picked && !this.get(e.sessionId).picked) this.patch(e.sessionId, { hover: e.element });
     } else if (e.type === "browser-source") {
       const old = this.get(e.sessionId).source;
       // انقفلت البطاقة قبل ما يوصل الرد
-      if (!old) return true;
+      if (!old || (old.req !== undefined && e.req !== old.req)) return true;
       if (e.error !== undefined) this.patch(e.sessionId, { source: { ...old, finding: false, saving: undefined, error: e.error } });
       else if (e.saved) {
         if (old.open?.file === e.saved.file && old.saving !== undefined) this.patch(e.sessionId, { source: { ...old, open: { ...old.open, text: old.saving, hash: e.saved.hash }, saving: undefined, saved: true, error: undefined } });
       } else {
         const matches = e.matches ?? old.matches;
         const line = matches?.find((m) => m.file === e.open?.file)?.line;
-        this.patch(e.sessionId, { source: { matches, ...(e.open ? { open: { ...e.open, line: line ?? e.open.line } } : {}) } });
+        this.patch(e.sessionId, { source: { ...(old.req !== undefined ? { req: old.req } : {}), matches, ...(e.open ? { open: { ...e.open, line: line ?? e.open.line } } : {}) } });
       }
     } else if (e.type === "browser-log") {
       const v = this.get(e.sessionId);
@@ -105,7 +124,7 @@ class BrowserStore {
         const show = !!e.state?.agent && !before?.agent && !e.state.window;
         // الحفظ ممكن يحدّث الصفحة: اللي يعدّل في ملفها ما يضيع عليه
         const keep = this.get(e.sessionId).source?.open ? {} : { picked: undefined, source: undefined };
-        this.patch(e.sessionId, { state: e.state ?? null, ...(e.state ? {} : { compare: undefined, hover: null, picked: undefined, source: undefined }), ...(show ? { open: true } : {}), ...(e.state && e.state.url !== before?.url ? { address: e.state.url, error: undefined, hover: null, ...keep } : {}) });
+        this.patch(e.sessionId, { state: e.state ?? null, ...(e.state ? {} : { compare: undefined, hover: null, ...(unsaved(this.get(e.sessionId).source) ? {} : { picked: undefined, source: undefined }) }), ...(show ? { open: true } : {}), ...(e.state && e.state.url !== before?.url ? { address: e.state.url, error: undefined, hover: null, ...keep } : {}) });
       }
     } else return false;
     return true;

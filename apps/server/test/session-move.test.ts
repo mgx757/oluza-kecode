@@ -214,7 +214,7 @@ describe("نقل المحادثة لمشروع ثاني", () => {
     expect(existsSync(path.join(folder, "فكرة.txt"))).toBe(true);
     const texts = t.notices(id);
     expect(texts.some((x) => x.includes(folder))).toBe(true);
-    expect(texts.some((x) => x.includes("يدوي"))).toBe(true);
+    expect(texts.some((x) => x.includes("«جزئي»"))).toBe(true);
     for (const x of texts.filter((n) => /انتقلت|باقية|رجع وضع/.test(n))) expect(toEnglish(x)).not.toMatch(/انتقلت|باقية|رجع/);
   });
 

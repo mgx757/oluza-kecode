@@ -186,12 +186,30 @@ export async function openSource(root: string, rel: string): Promise<{ text: str
   return { text, hash };
 }
 
+/** حفظ واحد لكل ملف في نفس الوقت: اثنين مع بعض يقرون نفس البصمة، فواحد يكتب فوق الثاني */
+const writing = new Map<string, Promise<unknown>>();
+
 /** يحفظ ويرجّع البصمة الجديدة. الملف تغيّر من وقت ما انفتح (الوكيل عدّله مثلاً): ما نكتب فوقه */
 export async function saveSource(root: string, rel: string, hash: string, text: string): Promise<string> {
+  const key = inside(root, rel) ?? rel;
+  const run = (writing.get(key) ?? Promise.resolve()).then(() => write(root, rel, hash, text));
+  const last = run.catch(() => {});
+  writing.set(key, last);
+  try {
+    return await run;
+  } finally {
+    if (writing.get(key) === last) writing.delete(key);
+  }
+}
+
+async function write(root: string, rel: string, hash: string, text: string): Promise<string> {
   const now = await load(root, rel);
   if (now.hash !== hash) throw new Error("الملف تغيّر بعد ما فتحته. انسخ تعديلك وافتحه من جديد.");
   const lf = text.replaceAll("\r\n", "\n");
-  const bytes = Buffer.from((now.bom ? "\uFEFF" : "") + (now.crlf ? lf.replaceAll("\n", "\r\n") : lf), "utf8");
+  const body = (now.bom ? "\uFEFF" : "") + (now.crlf ? lf.replaceAll("\n", "\r\n") : lf);
+  // نفس حد الفتح، وإلا ينحفظ وما ينفتح مرة ثانية
+  if (body.length > MAX_SOURCE_CHARS) throw new Error("الملف كبير على هذا المحرر. افتحه في محررك.");
+  const bytes = Buffer.from(body, "utf8");
   await writeFile(now.full, bytes);
   return hashOf(bytes);
 }

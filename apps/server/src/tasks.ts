@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ENGINES, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, toApprovalMode, type ProjectTask, type TaskAfter, type TaskIssue, type TaskReport, type TaskVerdict } from "@seework/shared";
@@ -224,6 +224,20 @@ export function dropFailureLinks(scope: string, dir: string, id: string): Projec
   return tasks;
 }
 
+/** المستخدم شالها من الدور: ما تبدأ لحالها مرة ثانية. null = ما كانت مربوطة */
+export function unlinkTask(scope: string, dir: string, id: string): ProjectTask[] | null {
+  const tasks = readTasks(scope);
+  const t = tasks.find((x) => x.id === id);
+  if (!t?.after) return null;
+  delete t.after;
+  writeTasks(scope, dir, tasks);
+  return tasks;
+}
+
+/** رقم يتغيّر لو تغيّرت الشروط: الوكيل يرجّعه مع بلاغه، فما ينحسب بلاغ عن شروط قديمة */
+export const criteriaId = (criteria: readonly string[]) => createHash("sha256").update(criteria.join("\n")).digest("hex").slice(0, 8);
+export const criteriaText = (criteria: readonly string[]) => `${criteria.map((c, i) => `${i + 1}. ${c}`).join("\n")}\nconditions_id: ${criteriaId(criteria)}`;
+
 /** يسجّل فشل البدء التلقائي؛ null = الربط ما عاد موجود */
 export function failFollower(scope: string, dir: string, id: string, message: string): ProjectTask[] | null {
   const tasks = readTasks(scope);
@@ -251,7 +265,7 @@ export function taskPrompt(task: ProjectTask, lang: "ar" | "en" = "ar"): string 
     parts.push(`${fence}text\n${task.detail}\n${fence}`);
   } else if (task.detail) parts.push(task.detail);
   if (task.criteria?.length) {
-    const list = task.criteria.map((c, i) => `${i + 1}. ${c}`).join("\n");
+    const list = criteriaText(task.criteria);
     parts.push(ar
       ? `المهمة تعتبر خلصت لما يتحقق كل هذا:\n${list}\n\nقبل ما تنهي، تأكد من كل شرط فعلياً (شغّل الأمر أو افتح الصفحة أو اقرأ النتيجة)، وبعدها بلّغ عن نتيجتها كلها بأداة task_check. لو فيه شرط ما تحقق كمّل عليه، ولو ما تقدر تحققه بلّغ عنه وقل للمستخدم السبب.`
       : `The task is done when all of this is true:\n${list}\n\nBefore you finish, check each one for real (run the command, open the page, read the output), then report all the results with the task_check tool. If one is not met, keep working on it. If you can't meet it, report it and tell the user why.`);

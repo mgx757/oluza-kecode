@@ -79,6 +79,8 @@ export const MAX_CRITERION = 300;
 /** بلاغ الوكيل عن شروط المهمة، بترتيبها. فاضي = ذكّرناه وما بلّغ */
 export interface TaskReport {
   at: number;
+  /** كم رسالة في المحادثة وقت البلاغ: رسالة بعده يعني شغل جديد ما تأكد منه الوكيل */
+  turn?: number;
   results: { met: boolean; how: string }[];
 }
 

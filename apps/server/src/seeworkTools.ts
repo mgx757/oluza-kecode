@@ -492,7 +492,7 @@ function memoryRead(s: Session, a: Record<string, unknown>): Reply {
 const shortId = (e: MemoryEntry) => e.id.slice(0, 8);
 
 type ProposalEvent = Extract<HistoryEvent, { type: "memory-proposal" }>;
-type Proposal = Pick<ProposalEvent, "kind" | "text" | "general" | "action" | "entry" | "before"> & { resolved: boolean };
+type Proposal = Pick<ProposalEvent, "kind" | "text" | "general" | "action" | "entry" | "before" | "was"> & { resolved: boolean };
 /** الاقتراحات لكل جلسة؛ بعد إعادة تشغيل الخادم تنقرا من سجلها */
 const proposals = new WeakMap<Session, Map<string, Proposal>>();
 
@@ -548,7 +548,7 @@ export function proposeNote(s: Session, a: Record<string, unknown>): { added: bo
   if (open.length >= MAX_OPEN_PROPOSALS) return no(fail(`${MAX_OPEN_PROPOSALS} proposals are already waiting for the user. Wait until they decide.`));
   const id = randomUUID();
   const reason = str(a.reason)?.trim().slice(0, 300);
-  const p = { kind, text: redactSecrets(text), ...(general ? { general: true as const } : {}), ...(entry && action !== "add" ? { action, entry: entry.id, before: redactSecrets(entry.text) } : {}) };
+  const p = { kind, text: redactSecrets(text), ...(general ? { general: true as const } : s.workspace.scratch ? { chat: true as const } : {}), ...(entry && action !== "add" ? { action, entry: entry.id, before: redactSecrets(entry.text), ...(entry.kind === "summary" ? {} : { was: entry.kind }) } : {}) };
   map.set(id, { ...p, resolved: false });
   s.publish({ type: "memory-proposal", sessionId: s.id, id, ...p, ...(reason ? { reason: redactSecrets(reason) } : {}) });
   const where = general ? "general memory" : "project's memory";
@@ -567,7 +567,7 @@ export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown):
     const now = readMemory(scope).find((e) => e.id === p.entry);
     // المستخدم وافق على النص اللي شافه في البطاقة: لو تغيّر بعدها ما نكتب فوقه
     if (!now) throw new MemoryError("المدخل غير موجود (يمكن انحذف من نافذة ثانية).");
-    if (redactSecrets(now.text) !== p.before) throw new MemoryError("تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة لو تبي.");
+    if (redactSecrets(now.text) !== p.before || (p.was && now.kind !== p.was)) throw new MemoryError("تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة لو تبي.");
     entries = p.action === "delete" ? deleteMemory(scope, dir ?? "", p.entry) : updateMemory(scope, dir ?? "", p.entry, { text: p.text, kind: p.kind });
   } else if (accept) entries = addMemory(scope, dir ?? "", p.kind, p.text, s.id);
   p.resolved = true;

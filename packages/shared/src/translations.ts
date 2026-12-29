@@ -189,7 +189,7 @@ const CATALOG: readonly Entry[] = [
   ["انتقلت المحادثة إلى مشروع {0}. نقل السياق مطفّي في الإعدادات، فالوكيل يبدأ بدون الكلام السابق.", "Moved the chat to the project {0}. Passing context is off in settings, so the agent starts without the earlier conversation."],
   ["انتقلت المحادثة إلى مشروع {0}.", "Moved the chat to the project {0}."],
   ["ملفات المحادثة السابقة باقية في: {0}", "The chat’s earlier files are still in: {0}"],
-  ["رجع وضع الموافقات إلى «يدوي»، لأن الوصول الكامل كان لمجلد المحادثة السابق.", "Approvals are back to “Manual”, because full access was for the chat’s previous folder."],
+  ["رجع وضع الموافقات إلى «جزئي»، لأن الوصول الكامل كان لمجلد المحادثة السابق.", "Approvals are back to “Partial”, because full access was for the chat’s previous folder."],
   ["جاري حذف الجلسة؛ ما تقدر ترسل رسالة.", "Deleting the session; you can’t send a message."],
   ["جاري حفظ ودمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.", "Committing and merging the copy; you can’t start a new session on it (/clear) until it finishes."],
   ["الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).", "The session is being deleted; you can’t start a new session on it (/clear)."],
@@ -686,6 +686,9 @@ const CATALOG: readonly Entry[] = [
   ["{0} يحتاج مفتاح OpenCode Go، فكمّلت المحادثة بـ {1}. احفظ المفتاح من الإعدادات عشان تستخدمه.", "{0} needs an OpenCode Go key, so the chat continued with {1}. Save the key in Settings to use it."],
   ["{0} يحتاج اشتراك OpenCode، وSeeWork ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.", "{0} needs an OpenCode subscription, and SeeWork doesn’t use your account from the OpenCode app. Save an OpenCode Go key in Settings, or choose a free model from the list."],
   ["شرط بدء المهمة غير معروف.", "Unknown start condition for this task."],
+  ["انتظر انتهاء العملية الحالية، وبعدها اطلب الملخص.", "Wait for the current operation to finish, then ask for the summary."],
+  ["تغيّر الملخص والوكيل يكتب، فخلينا تعديلك. اطلبه مرة ثانية لو تبيه.", "The summary changed while the agent was writing, so your version was kept. Ask again if you want a new one."],
+  ["انشالت من الدور قبل ما تبدأ.", "It was removed from the queue before it started."],
   ["المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».", "A task that starts on its own can't use full access."],
 ];
 

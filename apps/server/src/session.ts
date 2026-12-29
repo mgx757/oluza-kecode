@@ -123,7 +123,7 @@ export class Session {
   importedFrom: string | undefined;
   otherEngines: NonNullable<SessionMeta["otherEngines"]> = {};
   /** نقل سياق ينتظر أول رسالة للمحرّك الجديد: until = عدد أحداث السجل لحظة التبديل، since = بداية الفرق (رجوع لمحرّك سابق) */
-  handoffPending: { from: Engine; to: Engine; until: number; since?: number } | null = null;
+  handoffPending: { from: Engine; to: Engine; until: number; since?: number; required?: true } | null = null;
   /** آخر نقل انرسل وما خلص بعده دور: لو فشل استئناف المحرّك نرجع ننقل السياق كامل */
   handoffSent: { from: Engine; to: Engine; until: number; since?: number } | null = null;
   /** فشل الاستئناف بعد ما انرسل سطر «الفرق»: سطر النقل الكامل الجاي يعلّم إنه حلّ محله */
