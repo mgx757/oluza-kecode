@@ -120,6 +120,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "voice-install": "local-only",
   "voice-install-cancel": "local-only",
   "voice-transcribe": "local-only",
+  "voice-remove": "local-only",
+  "voice-transcribe-cancel": "local-only",
   "list-apps": "local-only",
   "connect-app": "local-only",
   "disconnect-app": "local-only",

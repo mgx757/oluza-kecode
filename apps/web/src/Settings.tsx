@@ -20,6 +20,7 @@ import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
 import { IconListen } from "./icons";
 import { Ms } from "./seework/Ms";
+import { VoiceSection } from "./VoiceButton";
 
 /** إجمالي تكلفة الجلسات؛ كل الجلسات بدون تكلفة ومحرّكاتها تعمل بالاشتراك: «ضمن اشتراكك» بدل «غير متوفر» */
 export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
@@ -376,6 +377,7 @@ export function SettingsDialog(props: {
         <ApprovalDefaultSection />
 
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
+        {!isRemoteMode() && <VoiceSection />}
         {isRemoteMode() && <PhonePushSection connected={props.connected} send={props.send} />}
 
         <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />

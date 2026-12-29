@@ -132,6 +132,11 @@
 .voice-live { justify-content: flex-start; }
 .voice-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: voice-pulse 1.2s ease-in-out infinite; }
 .voice-live bdi { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.voice-models { display: grid; gap: 8px; }
+.voice-model { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.voice-model:has(input:checked) { border-color: var(--seework); }
+.voice-model:has(input:disabled) { cursor: default; opacity: .7; }
+.voice-model input { margin-block-start: 5px; }
 .voice-btn[aria-pressed="true"] { color: var(--danger); }
 @keyframes voice-pulse { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .voice-live i { animation: none; } }

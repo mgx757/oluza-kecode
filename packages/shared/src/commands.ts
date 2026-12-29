@@ -1,5 +1,5 @@
 import type { ClaudeAuthMode, CodexAuthMode, Engine, LoginEngine, ReasoningEffort } from "./engines.ts";
-import type { AppConnectorId, McpDraft, ToolkitDraft } from "./toolkit.ts";
+import type { AppConnectorId, McpDraft, ToolkitDraft, VoiceModel } from "./toolkit.ts";
 import type { MemoryKind, PackagesChoice, ProjectPolicy, TrustDecision, TrustEngine, WorkLimits } from "./project.ts";
 import type { Attachment } from "./media.ts";
 import type { ApprovalMode, ImportableChat, Isolation, ReportKind, ReportLang } from "./session.ts";
@@ -62,11 +62,14 @@ type ClientCommandBody =
   | { type: "set-mcp"; name: string; on: boolean }
   | { type: "remove-mcp"; name: string }
   | { type: "voice-state" }
-  /** بعد موافقة المستخدم: ينزّل البرنامج والنموذج */
-  | { type: "voice-install" }
+  /** بعد موافقة المستخدم: ينزّل البرنامج والنموذج ويستخدمه. نموذج نازل من قبل: يتبدّل له على طول */
+  | { type: "voice-install"; model?: VoiceModel }
+  /** يحذف نموذج مو مستخدم الحين */
+  | { type: "voice-remove"; model: VoiceModel }
   | { type: "voice-install-cancel" }
   /** wav = ملف WAV ‏base64؛ الرد voice-text بنفس id */
   | { type: "voice-transcribe"; id: string; wav: string }
+  | { type: "voice-transcribe-cancel" }
   | { type: "list-apps" }
   /** clientId وclientSecret من حساب المستخدم عند الخدمة (Google إلزامي أول مرة) */
   | { type: "connect-app"; id: AppConnectorId; clientId?: string; clientSecret?: string }

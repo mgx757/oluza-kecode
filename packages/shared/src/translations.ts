@@ -417,6 +417,7 @@ const CATALOG: readonly Entry[] = [
   ["فيه تسجيل ثاني يتحوّل الحين. انتظر لحظات.", "Another recording is being written now. Wait a moment."],
   ["ما قدرنا نحوّل الصوت لنص. سجّل مرة ثانية.", "Couldn't turn the speech into text. Record again."],
   ["ما كمل التنزيل. تأكد من النت والمساحة وأعد المحاولة.", "The download didn't finish. Check your internet and free space, then try again."],
+  ["المساحة ما تكفي: التنزيل {0} ميجا والفاضي في القرص {1} ميجا. فضّ مساحة وأعد المحاولة.", "Not enough disk space: the download is {0} MB and the drive has {1} MB free. Free up space and try again."],
   ["الملف اللي نزل ما يطابق الأصلي، فحذفناه وما شغّلناه.", "The downloaded file doesn't match the original, so we deleted it and didn't run it."],
   ["التطبيق غير معروف.", "Unknown app."],
   ["أدخل Client ID أول.", "Enter the Client ID first."],

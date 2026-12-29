@@ -17,7 +17,7 @@ const wav = (samples = 16_000, rate = 16_000) => {
   b.writeUInt16LE(16, 34);
   return b;
 };
-const files = { "https://x/p.zip": Buffer.from("program"), "https://x/m.bin": Buffer.from("model") };
+const files = { "https://x/p.zip": Buffer.from("program"), "https://x/m.bin": Buffer.from("model"), "https://x/big.bin": Buffer.from("bigger model") };
 const item = (url: keyof typeof files) => ({ url, sha256: createHash("sha256").update(files[url]).digest("hex"), bytes: files[url].length });
 const dir = () => path.join(userDataDir(), "voice");
 
@@ -29,7 +29,7 @@ function setup(over: Partial<VoiceDeps> = {}) {
     writeFileSync(path.join(args[3], "Release", "whisper-cli.exe"), "x");
     return "";
   });
-  const voice = new Voice({ changed: (s) => states.push(s), platform: "win32", program: item("https://x/p.zip"), model: item("https://x/m.bin"), fetch: (async (u: string) => new Response(files[u as keyof typeof files])) as never, run, ...over });
+  const voice = new Voice({ changed: (s) => states.push(s), platform: "win32", program: item("https://x/p.zip"), models: { fast: item("https://x/m.bin"), accurate: item("https://x/big.bin") }, fetch: (async (u: string) => new Response(files[u as keyof typeof files])) as never, run, free: async () => 1e12, ...over });
   return { voice, states, run };
 }
 beforeEach(() => rmSync(dir(), { recursive: true, force: true }));
@@ -42,7 +42,8 @@ describe("تحويل الصوت لنص على الجهاز", () => {
     expect(run).not.toHaveBeenCalled();
     await voice.install();
     expect(voice.state().state).toBe("ready");
-    expect(states[0]).toEqual({ state: "installing", percent: 0 });
+    expect(states[0]).toMatchObject({ state: "installing", download: { model: "fast", percent: 0 } });
+    expect(voice.state()).toMatchObject({ model: "fast", models: { fast: { installed: true, bytes: 0 }, accurate: { installed: false, bytes: 12 } } });
     expect(await voice.transcribe(wav())).toBe("أضف زر الحفظ");
     expect(run.mock.calls.at(-1)![1]).toEqual(expect.arrayContaining(["-l", "auto"]));
     expect(readdirSync(dir()).filter((f) => /\.(wav|part)$/.test(f))).toEqual([]);
@@ -62,7 +63,75 @@ describe("تحويل الصوت لنص على الجهاز", () => {
     await vi.waitFor(() => expect(voice.state().state).toBe("installing"));
     voice.cancel();
     await job;
-    expect(voice.state()).toEqual({ state: "missing", bytes: expect.any(Number) });
+    expect(voice.state()).toMatchObject({ state: "missing", models: { fast: { installed: false, bytes: 12 } } });
+    expect(voice.state()).not.toHaveProperty("error");
+  });
+
+  it("النموذج الأدق: ينزل والسريع شغّال، ويتبدّل بعد ما يكمل بس، ويرجع للسريع بدون تنزيل", async () => {
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const fetched: string[] = [];
+    const { voice, run } = setup({ fetch: (async (u: string) => {
+      fetched.push(u);
+      if (u.endsWith("big.bin")) await gate;
+      return new Response(files[u as keyof typeof files]);
+    }) as never });
+    await voice.install();
+    const job = voice.install("accurate");
+    await vi.waitFor(() => expect(voice.state()).toMatchObject({ state: "ready", model: "fast", download: { model: "accurate" } }));
+    expect(await voice.transcribe(wav())).toBe("أضف زر الحفظ");
+    const used = () => run.mock.calls.at(-1)![1][1] as string;
+    const fast = used();
+    release();
+    await job;
+    expect(voice.state()).toMatchObject({ state: "ready", model: "accurate" });
+    await voice.transcribe(wav());
+    expect(used()).not.toBe(fast);
+    expect(run.mock.calls.at(-1)![1]).toEqual(expect.arrayContaining(["-bs", "5"]));
+    // المختار يبقى بعد إعادة التشغيل، والمستخدم ما ينحذف
+    const again = setup().voice;
+    expect(again.state()).toMatchObject({ model: "accurate" });
+    await again.remove("accurate");
+    expect(again.state()).toMatchObject({ model: "accurate", models: { fast: { installed: true } } });
+    await voice.install("fast");
+    expect(fetched).toEqual(["https://x/p.zip", "https://x/m.bin", "https://x/big.bin"]);
+    expect(voice.state()).toMatchObject({ model: "fast" });
+    await voice.remove("accurate");
+    expect(voice.state()).toMatchObject({ model: "fast", models: { accurate: { installed: false } } });
+    await voice.install("../x");
+    expect(voice.state()).not.toHaveProperty("download");
+  });
+
+  it("قرص ما فيه مساحة: يرفض قبل ما ينزّل شي ويقول كم يحتاج، والنموذج النازل يتبدّل عادي", async () => {
+    let free = 1e12;
+    const fetched: string[] = [];
+    const { voice } = setup({ free: async () => free, fetch: (async (u: string) => (fetched.push(u), new Response(files[u as keyof typeof files]))) as never });
+    await voice.install();
+    free = 260_000_000;
+    fetched.length = 0;
+    await voice.install("accurate");
+    expect(voice.state()).toMatchObject({ state: "ready", model: "fast", error: expect.stringMatching(/المساحة ما تكفي.*260 ميجا/) });
+    expect(fetched).toEqual([]);
+    await voice.install("fast");
+    expect(voice.state()).not.toHaveProperty("error");
+  });
+
+  it("فشل تنزيل الأدق ما يلمس السريع", async () => {
+    const { voice } = setup({ fetch: (async (u: string) => new Response(u.endsWith("big.bin") ? "tampered" : files[u as keyof typeof files])) as never });
+    await voice.install();
+    await voice.install("accurate");
+    expect(voice.state()).toMatchObject({ state: "ready", model: "fast", error: expect.stringContaining("ما يطابق") });
+  });
+
+  it("إلغاء الكتابة: نص فاضي بدون خطأ، والمايك يرجع يشتغل", async () => {
+    const { voice, run } = setup();
+    await voice.install();
+    run.mockImplementationOnce(((_f: string, _a: string[], signal: AbortSignal) => new Promise((_, no) => signal.addEventListener("abort", () => no(new Error("aborted"))))) as never);
+    const text = voice.transcribe(wav());
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    voice.cancelTranscribe();
+    expect(await text).toBe("");
+    expect(await voice.transcribe(wav())).toBe("أضف زر الحفظ");
   });
 
   it("يقبل صيغة التسجيل المتوقعة بس، وبطول محدود", () => {

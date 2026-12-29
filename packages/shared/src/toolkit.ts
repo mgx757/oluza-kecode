@@ -77,10 +77,20 @@ export const SLACK_SCOPES = ["search:read.public", "search:read.private", "searc
 /** أطول تسجيل من المايك */
 export const MAX_VOICE_SECONDS = 180;
 /** تحويل الصوت لنص على الجهاز (voice.ts) */
+export const VOICE_MODELS = ["fast", "accurate"] as const;
+export type VoiceModel = (typeof VOICE_MODELS)[number];
 export type VoiceState =
   | { state: "unsupported" }
-  | { state: "missing" | "ready"; bytes?: number; error?: string }
-  | { state: "installing"; percent: number };
+  | {
+      /** ready = فيه نموذج جاهز، حتى لو الثاني قاعد ينزل */
+      state: "missing" | "ready" | "installing";
+      /** اللي يحوّل الكلام الحين */
+      model: VoiceModel;
+      /** bytes = كم باقي ينزل عشان يشتغل (مع البرنامج لو ما نزل) */
+      models: Record<VoiceModel, { installed: boolean; bytes: number }>;
+      download?: { model: VoiceModel; percent: number };
+      error?: string;
+    };
 
 export type AppConnectorId = (typeof APP_CONNECTORS)[number]["id"];
 export interface AppConnectorState {

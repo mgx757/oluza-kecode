@@ -993,7 +993,9 @@ export async function startServer({
 
   async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-codex-auth" | "save-codex-key" | "delete-codex-key" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
     if (cmd.type === "voice-state") return reply({ type: "voice-state", voice: voice.state() });
-    if (cmd.type === "voice-install") return void voice.install();
+    if (cmd.type === "voice-install") return void voice.install(cmd.model);
+    if (cmd.type === "voice-remove") return voice.remove(cmd.model);
+    if (cmd.type === "voice-transcribe-cancel") return voice.cancelTranscribe();
     if (cmd.type === "voice-install-cancel") return voice.cancel();
     if (cmd.type === "voice-transcribe") {
       const id = String(cmd.id ?? "").slice(0, 100);
