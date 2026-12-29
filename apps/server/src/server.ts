@@ -295,7 +295,10 @@ export async function startServer({
     s.browser = browsers;
     s.onRelease(() => terminals.closeSession(s.id));
     s.onRelease(() => browsers.close(s.id));
-    s.onRelease(async () => void sourceFiles.delete(s.id));
+    s.onRelease(async () => {
+      sourceFiles.delete(s.id);
+      sourceSearch.delete(s.id);
+    });
     s.onRelease(() => mcpGate.closeSession(s.id));
   };
   let connSeq = 0;
@@ -887,6 +890,8 @@ export async function startServer({
 
   /** ملفات العنصر المختار لكل محادثة: ما ينفتح ولا ينحفظ غيرها */
   const sourceFiles = new Map<string, Set<string>>();
+  /** آخر بحث عن ملف العنصر لكل محادثة */
+  const sourceSearch = new Map<string, symbol>();
 
   async function handleBrowser(cmd: BrowserCommand, reply: (e: ServerEvent) => void) {
     const problem = checkBrowserCommand(cmd as BrowserCommand & Record<string, unknown>);
@@ -905,8 +910,10 @@ export async function startServer({
       const picked = browsers.picked(s.id);
       if (!picked) throw new Error("حدد العنصر من جديد.");
       // موقع على النت: كوده مو في هذا المشروع
+      const search = Symbol();
+      sourceSearch.set(s.id, search);
       const matches = previewUrlProblem(picked.url) ? [] : await findSource(s.cwd, picked.element, s.workspace.originalDir ?? undefined);
-      sourceFiles.set(s.id, new Set(matches.map((m) => m.file)));
+      if (sourceSearch.get(s.id) === search) sourceFiles.set(s.id, new Set(matches.map((m) => m.file)));
       return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), matches, ...(matches[0] ? { open: { ...matches[0], ...(await openSource(s.cwd, matches[0].file)) } } : {}) });
     }
     if (cmd.type === "browser-open") return browsers.open(cmd.sessionId, cmd);
@@ -1010,11 +1017,11 @@ export async function startServer({
     if (cmd.type === "voice-state") return reply({ type: "voice-state", voice: voice.state() });
     if (cmd.type === "voice-install") return void voice.install(cmd.model);
     if (cmd.type === "voice-remove") return voice.remove(cmd.model);
-    if (cmd.type === "voice-transcribe-cancel") return voice.cancelTranscribe();
+    if (cmd.type === "voice-transcribe-cancel") return voice.cancelTranscribe(cmd.id);
     if (cmd.type === "voice-install-cancel") return voice.cancel();
     if (cmd.type === "voice-transcribe") {
       const id = String(cmd.id ?? "").slice(0, 100);
-      return void voice.transcribe(Buffer.from(String(cmd.wav ?? ""), "base64")).then((text) => reply({ type: "voice-text", id, text }), (err: unknown) => reply({ type: "voice-text", id, error: (err as Error).message }));
+      return void voice.transcribe(Buffer.from(String(cmd.wav ?? ""), "base64"), id).then((text) => reply({ type: "voice-text", id, text }), (err: unknown) => reply({ type: "voice-text", id, error: (err as Error).message }));
     }
     if (cmd.type === "list-apps") return reply({ type: "apps", apps: connectors.list() });
     if (cmd.type === "connect-app" || cmd.type === "disconnect-app") {

@@ -77,7 +77,8 @@ export function meta(s: Session): SessionMeta {
     engineSessionId: s.engineSessionId,
     ...(s.importedFrom ? { importedFrom: s.importedFrom } : {}),
     ...(Object.keys(s.otherEngines).length ? { otherEngines: s.otherEngines } : {}),
-    ...(s.handoffPending ? { handoffPending: s.handoffPending } : {}),
+    // انرسل السياق والوكيل ما بدأ جلسته بعد: لو طاح الخادم الحين يرجع ينتظر
+    ...((s.handoffPending ?? (s.engineSessionId ? null : s.handoffSent)) ? { handoffPending: (s.handoffPending ?? s.handoffSent)! } : {}),
     ...(s.model ? { model: s.model } : {}),
     ...(s.effort !== undefined ? { effort: s.effort } : {}),
     status: s.status,

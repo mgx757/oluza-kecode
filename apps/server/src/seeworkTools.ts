@@ -12,7 +12,7 @@ import {
   type MemoryEntry,
   type MemoryProposalKind,
 } from "@seework/shared";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { MAX_LOG_LINES, MAX_PROC_COMMAND, MAX_PROC_WAIT_SEC, MAX_AGENT_PROCS, type ProcExit } from "./agentProcs.js";
 import { DELEGATE_TOOL_SCHEMA, delegateToolDescription } from "./delegation.js";
 import type { SeeWorkToolResult, SeeWorkToolSchema, SeeWorkToolSpec, SeeWorkTools } from "./engines/types.js";
@@ -492,7 +492,8 @@ function memoryRead(s: Session, a: Record<string, unknown>): Reply {
 const shortId = (e: MemoryEntry) => e.id.slice(0, 8);
 
 type ProposalEvent = Extract<HistoryEvent, { type: "memory-proposal" }>;
-type Proposal = Pick<ProposalEvent, "kind" | "text" | "general" | "action" | "entry" | "before" | "was"> & { resolved: boolean };
+type Proposal = Pick<ProposalEvent, "kind" | "text" | "general" | "action" | "entry" | "before" | "was" | "rev"> & { resolved: boolean };
+const revOf = (e: MemoryEntry) => createHash("sha256").update(JSON.stringify([e.id, e.kind, e.text])).digest("hex").slice(0, 16);
 /** الاقتراحات لكل جلسة؛ بعد إعادة تشغيل الخادم تنقرا من سجلها */
 const proposals = new WeakMap<Session, Map<string, Proposal>>();
 
@@ -548,7 +549,7 @@ export function proposeNote(s: Session, a: Record<string, unknown>): { added: bo
   if (open.length >= MAX_OPEN_PROPOSALS) return no(fail(`${MAX_OPEN_PROPOSALS} proposals are already waiting for the user. Wait until they decide.`));
   const id = randomUUID();
   const reason = str(a.reason)?.trim().slice(0, 300);
-  const p = { kind, text: redactSecrets(text), ...(general ? { general: true as const } : s.workspace.scratch ? { chat: true as const } : {}), ...(entry && action !== "add" ? { action, entry: entry.id, before: redactSecrets(entry.text), ...(entry.kind === "summary" ? {} : { was: entry.kind }) } : {}) };
+  const p = { kind, text: redactSecrets(text), ...(general ? { general: true as const } : s.workspace.scratch ? { chat: true as const } : {}), ...(entry && action !== "add" ? { action, entry: entry.id, before: redactSecrets(entry.text), rev: revOf(entry), ...(entry.kind === "summary" ? {} : { was: entry.kind }) } : {}) };
   map.set(id, { ...p, resolved: false });
   s.publish({ type: "memory-proposal", sessionId: s.id, id, ...p, ...(reason ? { reason: redactSecrets(reason) } : {}) });
   const where = general ? "general memory" : "project's memory";
@@ -567,7 +568,7 @@ export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown):
     const now = readMemory(scope).find((e) => e.id === p.entry);
     // المستخدم وافق على النص اللي شافه في البطاقة: لو تغيّر بعدها ما نكتب فوقه
     if (!now) throw new MemoryError("المدخل غير موجود (يمكن انحذف من نافذة ثانية).");
-    if (redactSecrets(now.text) !== p.before || (p.was && now.kind !== p.was)) throw new MemoryError("تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة لو تبي.");
+    if (redactSecrets(now.text) !== p.before || (p.was && now.kind !== p.was) || (p.rev && revOf(now) !== p.rev)) throw new MemoryError("تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة لو تبي.");
     entries = p.action === "delete" ? deleteMemory(scope, dir ?? "", p.entry) : updateMemory(scope, dir ?? "", p.entry, { text: p.text, kind: p.kind });
   } else if (accept) entries = addMemory(scope, dir ?? "", p.kind, p.text, s.id);
   p.resolved = true;

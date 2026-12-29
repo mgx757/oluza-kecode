@@ -72,7 +72,7 @@ type ClientCommandBody =
   | { type: "voice-install-cancel" }
   /** wav = ملف WAV ‏base64؛ الرد voice-text بنفس id */
   | { type: "voice-transcribe"; id: string; wav: string }
-  | { type: "voice-transcribe-cancel" }
+  | { type: "voice-transcribe-cancel"; id: string }
   | { type: "list-apps" }
   /** clientId وclientSecret من حساب المستخدم عند الخدمة (Google إلزامي أول مرة) */
   | { type: "connect-app"; id: AppConnectorId; clientId?: string; clientSecret?: string }

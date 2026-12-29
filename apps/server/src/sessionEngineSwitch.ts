@@ -127,6 +127,23 @@ function takeSwitchHandoff(s: Session): string {
   return h.text;
 }
 
+/**
+ * الرسالة اللي معها السياق فشلت والوكيل ما رد بشي: السياق يرجع ينتظر الرسالة الجاية.
+ * لو رد أو بدأ يشتغل فهو وصله، وإعادته تكرار
+ */
+export function rearmHandoff(s: Session) {
+  const sent = s.handoffSent;
+  if (!sent || s.handoffPending) return;
+  const events = s.allEvents();
+  const last = events.map((e) => e.type).lastIndexOf("user-text");
+  if (events.slice(last + 1).some((e) => !QUIET.has(e.type))) return;
+  s.handoffPending = sent;
+  s.handoffSent = null;
+  s.handoffReplacesSent = true;
+  s.saveMeta();
+}
+const QUIET = new Set<string>(["handoff", "notice", "error", "turn-done", "models"]);
+
 export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogger, state: NonNullable<EngineState>, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">) {
   adapter.start({
     cwd: s.cwd, uploadsDir: s.uploadsDir, log, resumeId: state.engineSessionId,

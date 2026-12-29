@@ -107,12 +107,14 @@ export class TaskScheduler {
     const at = this.now();
     let added: string | undefined;
     const session = () => readTasks(scope).find((t) => t.id === added)?.sessionId;
+    /** لسا نفس الموعد الواحد؟ المستخدم ممكن خلاها متكررة وهي تنتظر دورها */
+    const once = () => !!s.date && readSchedules(scope).find((x) => x.id === s.id)?.date === s.date;
     const started = async () => {
       const sessionId = session();
       const last: ScheduleRun = { at, result: "started", ...(sessionId ? { sessionId } : {}) };
       this.finish(scope, dir, s, last);
       // مرة وحدة وبدأت: مهمتها في اللوحة، والجدولة خلص دورها
-      if (s.date) {
+      if (once()) {
         deleteSchedule(scope, dir, s.id);
         return this.finish(scope, dir, s, last);
       }
@@ -146,7 +148,7 @@ export class TaskScheduler {
         // مهمتها رجعت مهمة عادية في اللوحة، أو بدأها المستخدم بيده
         dropped: settle(() => {
           if (session()) return started();
-          if (s.date) deleteSchedule(scope, dir, s.id);
+          if (once()) deleteSchedule(scope, dir, s.id);
           this.finish(scope, dir, s, { at, result: "failed", message: "انشالت من الدور قبل ما تبدأ." });
         }),
       });

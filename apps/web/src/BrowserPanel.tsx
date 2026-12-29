@@ -397,15 +397,16 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
             )}
           </div>
         )}
-        {live && picking && view.picked && (
+        {/* المتصفح انقفل وفيه تعديل ما انحفظ: المحرر يبقى ظاهر لين يقرر المستخدم */}
+        {view.picked && (live ? picking : unsaved(view.source)) && (
           <ElementCard
             key={view.picked.selector}
             sessionId={sessionId}
-            url={state!.url}
+            url={state?.url ?? view.address}
             el={view.picked}
             source={view.source}
-            low={view.picked.box.y + view.picked.box.height / 2 < state!.height / 2}
-            local={isLocal(state!.url)}
+            low={!!state && view.picked.box.y + view.picked.box.height / 2 < state.height / 2}
+            local={!state || isLocal(state.url)}
             connected={props.connected}
             send={send}
             onQuote={quote}

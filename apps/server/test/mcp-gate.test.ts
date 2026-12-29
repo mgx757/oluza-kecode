@@ -102,6 +102,22 @@ describe("عميل MCP", () => {
     return { c, paths, call: () => c.call("t", {}, signal()), stop: async () => { await c.close(); server.closeAllConnections(); server.close(); } };
   }
 
+  it("قائمة أدوات ضخمة على صفحات: توقف بدل ما تعبّي الذاكرة", async () => {
+    const server = http.createServer(async (req, res) => {
+      let body = "";
+      for await (const d of req) body += d;
+      const m = body ? (JSON.parse(body) as { id?: number; method: string; params?: { cursor?: string } }) : { method: "" };
+      if (m.id === undefined) return res.writeHead(202).end();
+      const page = Number(m.params?.cursor ?? 0);
+      const result = m.method === "initialize" ? { capabilities: { tools: {} } } : { tools: [{ name: `t${page}`, description: "x".repeat(1_500_000), inputSchema: { type: "object" } }], nextCursor: String(page + 1) };
+      res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: m.id, result }));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    try {
+      await expect(new McpClient({ name: "web", url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`, headers: {} }, { cwd: "." }).connect()).rejects.toThrow("tool list is too large");
+    } finally { server.closeAllConnections(); server.close(); }
+  });
+
   it("التحويل: داخل نفس العنوان يمشي، ولعنوان ثاني ينرفض وما يوصله شي", async () => {
     const got = vi.fn();
     const other = http.createServer((_req, res) => { got(); res.end(); });

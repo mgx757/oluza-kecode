@@ -51,7 +51,7 @@ async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId
     try {
       log.info("بدأت مهمة مربوطة بعد ما خلصت اللي قبلها", { data: { engine, when: when ?? "merged" } });
       const before = when ? previous(ctx, scope, taskId) : null;
-      await ctx.taskQueue.run({ type: "start-session", cwd: dir, engine, approvalMode, ...(model ? { model } : {}), task: { id: task.id, lang } }, before ? outcomeText(before.session, before.title, merged) : undefined, { failed });
+      await ctx.taskQueue.run({ type: "start-session", cwd: dir, engine, approvalMode, ...(model ? { model } : {}), task: { id: task.id, lang } }, before ? outcomeText(before.session, before.title, merged) : undefined, { failed, valid: () => readTasks(scope).find((t) => t.id === task.id)?.after?.task === taskId });
     } catch (err) {
       failed(err);
     } finally {
@@ -152,7 +152,7 @@ export class TaskOutcomes {
     // الفحص أخذ وقت: المهمة ممكن انحذفت أو تعلّمت «تمت»
     const now = readTasks(scope).find((t) => t.id === id && !t.doneAt);
     // والمستخدم ممكن غيّر الشروط أو كتب رسالة جديدة
-    if (this.stopped || !now || !sessions.some((s) => taskOutcome(s, now) === "passed")) return;
+    if (this.stopped || !now || sessions.some((s) => sessionActive(s) || endsWithQuestion(s)) || !sessions.some((s) => taskOutcome(s, now) === "passed")) return;
     announce(this.ctx, scope, dir, updateTask(scope, dir, id, { done: true }));
     await taskFinished(this.ctx, scope, dir, id);
   }

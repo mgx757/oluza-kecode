@@ -20,6 +20,8 @@ interface Item extends QueuedTask {
 /** وش صار باللي انتظرت دورها، لصاحب الطلب. اللي بدأت بدون انتظار نتيجتها ترجع من run نفسها */
 export interface QueueHooks {
   started?: () => unknown;
+  /** لسا لها داعي؟ (المستخدم فك ربطها وهي تنتظر = لا) */
+  valid?: () => boolean;
   failed?: (err: unknown) => unknown;
   /** المستخدم شالها من الدور، أو انحذفت مهمتها، أو بدأها بيده */
   dropped?: () => unknown;
@@ -124,7 +126,7 @@ export class TaskQueue {
 
   private next() {
     // مهمة انحذفت أو تعلّمت «تمت» أو بدأها المستخدم بيده وهي تنتظر
-    const live = this.items.filter((x) => readTasks(x.scope).some((t) => t.id === x.id && !t.doneAt && (x.cmd.task?.attempt || !taskSessions(t).some((s) => this.ctx.sessions.has(s)))));
+    const live = this.items.filter((x) => (x.on.valid?.() ?? true) && readTasks(x.scope).some((t) => t.id === x.id && !t.doneAt && (x.cmd.task?.attempt || !taskSessions(t).some((s) => this.ctx.sessions.has(s)))));
     const ready: Item[] = [];
     for (const x of live) if (!this.full(x.engine)) {
       ready.push(x);

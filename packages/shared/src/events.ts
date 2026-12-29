@@ -87,7 +87,7 @@ export type ServerEvent =
   /** أضاف الوكيل مهام (add_tasks) أو مهمة مجدولة (schedule_task) بطلب المستخدم في المحادثة */
   | { type: "tasks-added"; sessionId: string; id: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "date" | "remind" | "engine" | "approvalMode"> }
   /** الوكيل يقترح ملاحظة لذاكرة المشروع (أداة memory_propose): ما تنحفظ إلا بموافقة المستخدم */
-  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string; /** للذاكرة العامة */ general?: true; /** محادثة بدون مشروع: لذاكرة هذي المحادثة بس */ chat?: true; /** بدونه: إضافة */ action?: Exclude<MemoryAction, "add">; /** نوع المدخل وقت الاقتراح */ was?: MemoryProposalKind; /** المدخل اللي يتعدّل أو ينحذف، ونصه وقت الاقتراح */ entry?: string; before?: string }
+  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string; /** للذاكرة العامة */ general?: true; /** محادثة بدون مشروع: لذاكرة هذي المحادثة بس */ chat?: true; /** بدونه: إضافة */ action?: Exclude<MemoryAction, "add">; /** نوع المدخل وقت الاقتراح */ was?: MemoryProposalKind; /** بصمة المدخل وقت الاقتراح: before بدون أسرار، فما يبين منه كل تغيير */ rev?: string; /** المدخل اللي يتعدّل أو ينحذف، ونصه وقت الاقتراح */ entry?: string; before?: string }
   /** قرار المستخدم على الاقتراح (accepted = انحفظ في الذاكرة) */
   | { type: "memory-proposal-resolved"; sessionId: string; id: string; accepted: boolean }
   /** نقطة رجوع للوكيل (أداة checkpoint) أو رجوعه لها (restore_checkpoint، files = عدد الملفات)؛ tree = لقطة git بدون مرجع */

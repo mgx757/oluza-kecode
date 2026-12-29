@@ -275,7 +275,18 @@ describe("الاستيراد", () => {
     expect([s.engineSessionId, s.importedFrom]).toEqual([undefined, O]);
     // المستورد ما له سياق ثاني: ينتقل حتى لو نقل السياق مطفّي
     s.handoffEnabledFn = () => false;
-    expect(s.takeHandoff()).toMatch(/أضف بطاقة[\s\S]*ثاني/);
+    // أول رسالة فشلت والوكيل ما رد: السياق يرجع مع الثانية. رد ثم فشل = وصله، فما يتكرر
+    const a = s.adapter as unknown as FakeAdapter;
+    await s.send("كمّل");
+    expect(a.prompts[0]).toMatch(/أضف بطاقة[\s\S]*ثاني/);
+    a.host.onTurnDone({ isError: true, errorMessage: "sign in first" });
+    expect(s.handoffPending).toMatchObject({ required: true });
+    await s.send("مرة ثانية");
+    expect(a.prompts[1]).toMatch(/أضف بطاقة[\s\S]*ثاني/);
+    a.host.onText("بدأت");
+    a.host.onTurnDone({ isError: true, errorMessage: "x" });
+    await s.send("ثالثة");
+    expect(a.prompts[2]).toBe("ثالثة");
     expect(readFileSync(f).equals(original)).toBe(true);
     expect(await importChats(ctx, { type: "import-chats", chats: [{ engine: "opencode", id: O }] })).toMatchObject({ failed: 1 });
   });
