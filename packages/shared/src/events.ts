@@ -3,7 +3,7 @@ import type { ClaudeAuthInfo, ClaudeKeyTest, CodexAuthInfo, CustomAcpAgentInfo, 
 import type { AppConnectorState, ToolkitFile, ToolkitItem, VoiceState } from "./toolkit.ts";
 import type { PrFailure } from "./pr.ts";
 import type { GitOverview, GitPull } from "./gitView.ts";
-import type { AuditEntry, FolderInfo, MemoryEntry, MemoryProposalKind, TrustEntry } from "./project.ts";
+import type { AuditEntry, FolderInfo, MemoryAction, MemoryEntry, MemoryProposalKind, TrustEntry } from "./project.ts";
 import type { GitStatus, UpdateInfo } from "./updates.ts";
 import type { MediaChunk } from "./media.ts";
 import type { AgentSender, ChangedFile, DirEntry, FileRef, ImportableChat, LineEndingsOnly, ReportKind, ReportLang, SessionInfo } from "./session.ts";
@@ -87,7 +87,7 @@ export type ServerEvent =
   /** أضاف الوكيل مهام (add_tasks) أو مهمة مجدولة (schedule_task) بطلب المستخدم في المحادثة */
   | { type: "tasks-added"; sessionId: string; id: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "date" | "remind" | "engine" | "approvalMode"> }
   /** الوكيل يقترح ملاحظة لذاكرة المشروع (أداة memory_propose): ما تنحفظ إلا بموافقة المستخدم */
-  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string }
+  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string; /** للذاكرة العامة */ general?: true; /** بدونه: إضافة */ action?: Exclude<MemoryAction, "add">; /** المدخل اللي يتعدّل أو ينحذف، ونصه وقت الاقتراح */ entry?: string; before?: string }
   /** قرار المستخدم على الاقتراح (accepted = انحفظ في الذاكرة) */
   | { type: "memory-proposal-resolved"; sessionId: string; id: string; accepted: boolean }
   /** نقطة رجوع للوكيل (أداة checkpoint) أو رجوعه لها (restore_checkpoint، files = عدد الملفات)؛ tree = لقطة git بدون مرجع */
@@ -242,7 +242,7 @@ export type ServerEvent =
   /** جزء من صورة أو فيديو (رد read-media)، للاتصال اللي طلبه بس */
   | { type: "media-chunk"; sessionId: string; path: string; chunk: MediaChunk }
   /**
-   * ذاكرة مشروع الجلسة (ردّاً على get-memory، وتُبث لكل النوافذ بعد أي تغيير). scope = مفتاح المشروع
+   * ذاكرة مشروع الجلسة (ردّاً على get-memory، وتُبث لكل النوافذ بعد أي تغيير). scope = مفتاح المشروع، أو GENERAL_MEMORY
    * (الجلسات على نفس المشروع تشترك فيه)، dir = المجلد الأصلي أو null للمحادثات السريعة
    */
   | { type: "memory"; sessionId: string; scope: string; dir: string | null; entries: MemoryEntry[]; error?: string }

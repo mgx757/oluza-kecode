@@ -222,11 +222,12 @@ type ClientCommandBody =
    */
   | { type: "rewind-files"; sessionId: string; checkpoint: string; files?: string[] }
   /** ذاكرة المشروع: عرض، إضافة («تذكّر هذا»)، تعديل، حذف، وحفظ ملخص الجلسة الحين */
-  | { type: "get-memory"; sessionId: string }
-  | { type: "add-memory"; sessionId: string; kind: MemoryKind; text: string }
-  | { type: "update-memory"; sessionId: string; id: string; text?: string; kind?: MemoryKind }
-  | { type: "delete-memory"; sessionId: string; id: string }
-  /** بطاقة «الوكيل يقترح ملاحظة للذاكرة» (أداة memory_propose): accept = تنحفظ بنصها، وإلا تنتجاهل */
+  /** general = الذاكرة العامة بدل ذاكرة مشروع الجلسة */
+  | { type: "get-memory"; sessionId: string; general?: true }
+  | { type: "add-memory"; sessionId: string; general?: true; kind: MemoryKind; text: string }
+  | { type: "update-memory"; sessionId: string; general?: true; id: string; text?: string; kind?: MemoryKind }
+  | { type: "delete-memory"; sessionId: string; general?: true; id: string }
+  /** بطاقة «الوكيل يقترح ملاحظة للذاكرة» (أداة memory_propose): accept = يتنفذ (إضافة أو تعديل أو حذف)، وإلا ينتجاهل */
   | { type: "resolve-memory-proposal"; sessionId: string; id: string; accept: boolean }
   | { type: "save-summary"; sessionId: string }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { HistoryEvent, MemoryEntry, MemoryKind } from "@seework/shared";
-import { MEMORY_KINDS, SHELL_TOOLS } from "@seework/shared";
+import { GENERAL_MEMORY, MEMORY_KINDS, SHELL_TOOLS } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 
 /**
@@ -10,12 +10,15 @@ import { userDataDir } from "./datadir.js";
  * (مو داخل المستودع)، وتنضاف لتعليمات أي محرّك في كل جلسة جديدة على نفس المشروع.
  * ما تُقرأ من ملفات المستودع أبداً، فمستودع منسوخ ما يقدر يزرع فيها شي؛ لهذا ما تحتاج قرار ثقة المجلد.
  * الملخص يُبنى من سجل الجلسة بدون نداء نموذج إضافي.
+ * والذاكرة العامة (GENERAL_MEMORY) ملف واحد عن المستخدم نفسه يوصل لكل المحادثات، بدون ملخصات، وله حده لحاله.
  */
 
 /** نطاق المحادثات السريعة (بلا مشروع): ذاكرة وحدة مشتركة بينها */
 export const QUICK_CHATS_SCOPE = "quick-chats";
 /** حد نص الذاكرة اللي ينضاف للتعليمات؛ الأحدث يبقى والأقدم يُقص */
 export const MEMORY_PROMPT_CHARS = 8000;
+/** حد الذاكرة العامة في التعليمات: توصل لكل محادثة، فتبقى قصيرة وما تاكل من ذاكرة المشروع */
+export const GENERAL_PROMPT_CHARS = 3000;
 /** حد نص المدخل الواحد */
 export const MEMORY_ENTRY_CHARS = 4000;
 /** أقصى عدد ملخصات جلسات نحتفظ به لكل مشروع (الأقدم يُحذف) */
@@ -41,6 +44,8 @@ export function memoryScope(originalDir: string | null): string {
 }
 
 const CHAT_SCOPE = "chat-";
+/** ملف الذاكرة العامة ما له مجلد مشروع */
+export const generalMemory = () => ({ scope: GENERAL_MEMORY, dir: null });
 /** محادثة خارج أي مشروع: ذاكرتها لها لحالها */
 export const chatMemoryScope = (sessionId: string) => `${CHAT_SCOPE}${sessionId}`;
 
@@ -190,12 +195,15 @@ const KIND_HEADINGS: Record<MemoryKind, string> = {
  * نص الذاكرة اللي ينضاف لتعليمات المحرّك. ملاحظات المستخدم أولاً ثم ملخصات الجلسات، الأحدث أولاً في كل قسم،
  * ونوقف عند الحد (MEMORY_PROMPT_CHARS). exclude = الجلسة نفسها (عندها سياقها).
  */
-export function memoryPrompt(entries: readonly MemoryEntry[], opts: { exclude?: string; maxChars?: number } = {}): string {
-  const max = opts.maxChars ?? MEMORY_PROMPT_CHARS;
+export function memoryPrompt(entries: readonly MemoryEntry[], opts: { exclude?: string; maxChars?: number; general?: boolean } = {}): string {
+  const max = opts.maxChars ?? (opts.general ? GENERAL_PROMPT_CHARS : MEMORY_PROMPT_CHARS);
   const usable = entries.filter((e) => !(e.kind === "summary" && opts.exclude && e.sessionId === opts.exclude));
   if (!usable.length) return "";
-  const intro =
-    "# SeeWork project memory\n" +
+  const intro = opts.general
+    ? "# About the user\n" +
+      "Saved by the user in SeeWork for all their chats: how they like to work, their preferences and their own decisions. " +
+      "Follow it by default. The project's instructions and memory, and the user's messages in this session, take priority over it."
+    : "# SeeWork project memory\n" +
     "Background saved by the user in SeeWork for this project: their decisions, conventions and notes, and short summaries of earlier sessions. " +
     "Use it as context. The user's messages in this session take priority over it, and the code may have changed since a summary was written.";
   let out = intro;

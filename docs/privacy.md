@@ -10,11 +10,11 @@ Nothing. SeeWork has no SeeWork account, no advertising, no analytics and no cra
 
 ## What stays on your computer
 
-Chats, project settings, project memory, tasks, uploaded files and logs are saved in SeeWork's data folder on your computer. API keys, project secrets and app sign-ins are saved in the Windows password store (Credential Manager). If you open a page in a separate browser window from SeeWork, that window's sign-ins, cookies and history are kept in SeeWork's data folder, apart from your own browser. You can delete chats in the app. Removing SeeWork leaves its data folder in place; delete that folder to remove everything.
+Chats, project settings, project memory, the general memory about you, tasks, uploaded files and logs are saved in SeeWork's data folder on your computer. API keys, project secrets and app sign-ins are saved in the Windows password store (Credential Manager). If you open a page in a separate browser window from SeeWork, that window's sign-ins, cookies and history are kept in SeeWork's data folder, apart from your own browser. You can delete chats in the app. Removing SeeWork leaves its data folder in place; delete that folder to remove everything.
 
 ## What is sent to others, and when
 
-- **The AI agent you choose.** Your messages, and the files and command output the agent reads while working, go to that agent's provider (for example Anthropic for Claude or OpenAI for Codex) under your own account with them. Their privacy policy applies.
+- **The AI agent you choose.** Your messages, the files and command output the agent reads while working, and what you saved in the project's memory and the general memory about you, go to that agent's provider (for example Anthropic for Claude or OpenAI for Codex) under your own account with them. Their privacy policy applies.
 - **Apps you connect** (such as Google Drive, GitHub or Slack). Only if you connect them. What the agent reads from them is also sent to the provider of the agent you are using.
 - **GitHub.** When you clone a project, open a pull request or import issues. The version downloaded from GitHub also asks GitHub whether a newer version exists. The Microsoft Store version doesn't.
 - **Downloads you start.** Installing an agent contacts its publisher or npm. Turning on voice typing downloads a speech model from Hugging Face.
@@ -46,7 +46,7 @@ We update this page when the app changes how it handles data. The page's history
 
 - **ما نجمع شي:** ما فيه حساب لـ SeeWork ولا إعلانات ولا تحليلات، ومحادثاتك وملفاتك ومفاتيحك ما توصلنا.
 - **بياناتك على جهازك:** المحادثات في مجلد بيانات التطبيق، والمفاتيح في مخزن كلمات المرور في ويندوز.
-- **الوكيل اللي تختاره** يستقبل رسائلك والملفات اللي يقراها، بحسابك أنت عنده، وتنطبق سياسته.
+- **الوكيل اللي تختاره** يستقبل رسائلك والملفات اللي يقراها، وذاكرة المشروع والذاكرة العامة اللي كتبتها عنك، بحسابك أنت عنده، وتنطبق سياسته.
 - **التطبيقات اللي تربطها** اختيارية، واللي يقراه الوكيل منها يوصل لشركته.
 - **المايك** يشتغل وقت التسجيل بس، والصوت يتحوّل لنص على جهازك.
 - **ردود الوكلاء من الذكاء الاصطناعي** وممكن تكون غلط. للإبلاغ: <https://github.com/mgx757/seework/issues/new>، بدون بيانات خاصة لأن البلاغات عامة.

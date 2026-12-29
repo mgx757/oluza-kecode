@@ -12,7 +12,7 @@ import { sendAfterPackages } from "./sessionTurns.js";
 import { reopenMerged } from "./sessionWorkspace.js";
 import { describeCopy, ProjectConfigError, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
-import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
+import { MemoryError, addMemory, deleteMemory, generalMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
 import { resolveMemoryProposal } from "./seeworkTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
@@ -511,7 +511,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "update-memory":
     case "delete-memory":
     case "save-summary": {
-      const { scope, dir } = s.memory;
+      const { scope, dir } = cmd.type !== "save-summary" && cmd.general === true ? generalMemory() : s.memory;
       const send = (entries: MemoryEntry[]) => ({ type: "memory" as const, sessionId: s.id, scope, dir, entries });
       try {
         if (cmd.type === "get-memory") return reply(send(readMemory(scope)));
@@ -532,11 +532,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       }
     }
     case "resolve-memory-proposal": {
-      const { scope, dir } = s.memory;
       try {
-        const entries = resolveMemoryProposal(s, cmd.id, cmd.accept);
-        // انحفظ: كل النوافذ اللي فاتحة نفس المشروع تتحدّث
-        if (entries) broadcast({ type: "memory", sessionId: s.id, scope, dir, entries });
+        const changed = resolveMemoryProposal(s, cmd.id, cmd.accept);
+        // انحفظ: كل النوافذ اللي فاتحة نفس الذاكرة تتحدّث
+        if (changed) broadcast({ type: "memory", sessionId: s.id, ...changed });
         return;
       } catch (err) {
         if (!(err instanceof MemoryError)) throw err;

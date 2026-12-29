@@ -6,7 +6,8 @@ import { kindLabel } from "./MemoryDialog";
 import type { FeedItem } from "./useServer";
 
 /**
- * الوكيل يقترح ملاحظة لذاكرة المشروع (أداة memory_propose): ما تنحفظ إلا لو ضغط المستخدم «احفظ في الذاكرة».
+ * الوكيل يقترح إضافة أو تعديل أو حذف في الذاكرة (أداة memory_propose): ما يتغيّر شي إلا بموافقة المستخدم.
+ * البطاقة تقول أي ذاكرة، والتعديل يعرض النص قبل وبعد.
  * الوكيل ما ينتظر القرار، فالبطاقة تبقى مفتوحة حتى بعد نهاية الدور.
  */
 export function MemoryProposalCard({ item, sessionId, send }: { item: Extract<FeedItem, { kind: "memory-proposal" }>; sessionId: string; send: (cmd: ClientCommand) => boolean | void }) {
@@ -16,16 +17,25 @@ export function MemoryProposalCard({ item, sessionId, send }: { item: Extract<Fe
   const decide = (accept: boolean) => {
     if (send({ type: "resolve-memory-proposal", sessionId, id: item.id, accept }) !== false) setSent(accept ? "accept" : "dismiss");
   };
-  const stateText = item.state === "accepted" ? tx("انحفظت", "Saved") : item.state === "dismissed" ? tx("تجاهلتها", "Dismissed") : tx("بانتظارك", "Waiting for you");
+  const { action } = item;
+  const where = item.general ? tx("كل محادثاتك", "All your chats") : tx("هذا المشروع", "This project");
+  const stateText = item.state === "accepted" ? (action === "delete" ? tx("انحذفت", "Deleted") : tx("انحفظت", "Saved")) : item.state === "dismissed" ? tx("تجاهلتها", "Dismissed") : tx("بانتظارك", "Waiting for you");
   return (
     <article className={`edit-card memory-proposal ${item.state === "accepted" ? "approved" : item.state === "dismissed" ? "rejected" : "pending"}`}>
       <header className="edit-head">
-        <strong className="edit-path">{tx("الوكيل يقترح ملاحظة للذاكرة", "The agent suggests a memory entry")}</strong>
-        <span className="muted small-text">{kindLabel(item.memoryKind)}</span>
+        <strong className="edit-path">{action === "edit" ? tx("الوكيل يقترح تعديل في الذاكرة", "The agent suggests a memory edit") : action === "delete" ? tx("الوكيل يقترح حذف من الذاكرة", "The agent suggests removing a memory entry") : tx("الوكيل يقترح ملاحظة للذاكرة", "The agent suggests a memory entry")}</strong>
+        <span className="muted small-text">{kindLabel(item.memoryKind)} · {where}</span>
         <span className={`edit-state ${item.state === "accepted" ? "approved" : item.state === "dismissed" ? "rejected" : "pending"}`}>{stateText}</span>
       </header>
-      <blockquote className="memory-proposal-text">
-        <bdi>{item.text}</bdi>
+      {action === "edit" && item.before !== undefined && (
+        <blockquote className="memory-proposal-text old">
+          <small>{tx("الحين", "Now")}</small>
+          <del><bdi>{item.before}</bdi></del>
+        </blockquote>
+      )}
+      <blockquote className={`memory-proposal-text${action === "delete" ? " old" : ""}`}>
+        {action === "edit" && <small>{tx("يصير", "Becomes")}</small>}
+        {action === "delete" ? <del><bdi>{item.text}</bdi></del> : <bdi>{item.text}</bdi>}
       </blockquote>
       {item.reason && (
         <p className="memory-proposal-why muted small-text">
@@ -38,7 +48,7 @@ export function MemoryProposalCard({ item, sessionId, send }: { item: Extract<Fe
             {tx("تجاهل", "Dismiss")}
           </button>
           <button type="button" className="btn small primary" disabled={!!lock || !!sent} title={lock ?? undefined} onClick={() => decide(true)}>
-            {sent === "accept" ? tx("يحفظ…", "Saving…") : tx("احفظ في الذاكرة", "Save to memory")}
+            {action === "delete" ? (sent === "accept" ? tx("يحذف…", "Deleting…") : tx("احذفها", "Delete it")) : sent === "accept" ? tx("يحفظ…", "Saving…") : action === "edit" ? tx("احفظ التعديل", "Save the edit") : tx("احفظ في الذاكرة", "Save to memory")}
           </button>
         </footer>
       )}

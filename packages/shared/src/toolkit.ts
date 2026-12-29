@@ -100,7 +100,7 @@ export const SEEWORK_COMMANDS: readonly { name: SeeWorkCommandName; description:
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
   { name: "model", description: "اختيار النموذج للرسائل الجاية", descriptionEn: "Choose the model for the next messages" },
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
-  { name: "memory", description: "ذاكرة المشروع: القرارات والقواعد والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
+  { name: "memory", description: "ذاكرة المشروع والذاكرة العامة: القرارات والقواعد والملاحظات", descriptionEn: "Project and general memory: decisions, conventions and notes", aliases: ["remember"] },
   { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
   { name: "pr", description: "مراجعة أي طلب دمج (PR) على GitHub برابطه", descriptionEn: "Review any GitHub pull request by its link" },
   { name: "export", description: "تصدير المحادثة: ملخص أو كاملة، كملف Markdown أو HTML", descriptionEn: "Export the chat: a summary or all of it, as a Markdown or HTML file" },

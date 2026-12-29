@@ -28,7 +28,7 @@ import { applyPackagesChoice, packagesPrompt } from "./packages.js";
 import { acceptCheckFiles, autoChecksBlocked } from "./checkGuard.js";
 import { moveBase } from "./sessionUpdate.js";
 import { LARGE_READS_PROMPT } from "./fileReads.js";
-import { memoryPrompt, readMemory, removeChatMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
+import { generalMemory, memoryPrompt, readMemory, removeChatMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
 import type { Session } from "./session.js";
 
 /**
@@ -208,9 +208,10 @@ export async function createPr(s: Session, draftId: unknown, title: unknown, bod
 /** نص الذاكرة لتعليمات المحرّك عند تشغيله؛ ملخص الجلسة نفسها ما ينضاف (عندها سياقها) */
 export function memoryText(s: Session): string {
   try {
+    const general = memoryPrompt(readMemory(generalMemory().scope), { general: true });
     const text = memoryPrompt(readMemory(s.memory.scope), { exclude: s.id });
-    if (text) s.log.info("أُضيفت ذاكرة المشروع لتعليمات المحرّك", { data: { chars: text.length } });
-    return [text, packagesPrompt(s), s.nodeNote && `# Node version\n${s.nodeNote}`, s.largeReadsFn() && LARGE_READS_PROMPT].filter(Boolean).join("\n\n");
+    if (general || text) s.log.info("أُضيفت الذاكرة لتعليمات المحرّك", { data: { chars: text.length, general: general.length } });
+    return [general, text, packagesPrompt(s), s.nodeNote && `# Node version\n${s.nodeNote}`, s.largeReadsFn() && LARGE_READS_PROMPT].filter(Boolean).join("\n\n");
   } catch (err) {
     s.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
     return "";

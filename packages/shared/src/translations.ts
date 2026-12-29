@@ -437,6 +437,7 @@ const CATALOG: readonly Entry[] = [
   ["ما لقيت خطوات في الخطة.", "No steps were found in the plan."],
   ["النص فاضي.", "The text is empty."],
   ["نوع مدخل الذاكرة غير معروف.", "Unknown memory entry type."],
+  ["تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة لو تبي.", "This entry changed after the suggestion. Dismiss it, and edit the entry in the memory window if you want to."],
   ["الملخصات يكتبها SeeWork بنفسه.", "Summaries are written by SeeWork itself."],
   ["المدخل غير موجود (يمكن انحذف من نافذة ثانية).", "The entry doesn’t exist (it may have been deleted in another window)."],
   ["طلب الدمج يحتاج جلسة بنسخة مستقلة (فرعها الخاص).", "A pull request needs a session with an isolated copy (its own branch)."],

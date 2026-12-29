@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MemoryEntry } from "@seework/shared";
 import { buildMenu } from "../src/commands";
 import { groupMemory, MemoryDialog } from "../src/MemoryDialog";
+import { MemoryProposalCard } from "../src/MemoryProposal";
 
 const at = Date.UTC(2026, 11, 4, 12);
 const entries: MemoryEntry[] = [
@@ -61,12 +62,32 @@ describe("نافذة ذاكرة المشروع", () => {
     expect(offline).toMatch(/<button type="button" class="btn small" disabled=""/);
   });
 
+  it("تبويب «عنك»: مدخلات الذاكرة العامة بس، بدون ملخصات ولا مجلد", () => {
+    stubLang("ar");
+    const general = { dir: null, entries: [{ id: "g", kind: "convention" as const, text: "جاوبني باختصار", at }], at };
+    const user = render({ general, about: "user" });
+    for (const t of ["الذاكرة العامة", "جاوبني باختصار", "كل مشاريعك"]) expect(user).toContain(t);
+    for (const t of ["نستخدم pnpm فقط", "احفظ ملخص الجلسة", "D:/proj"]) expect(user).not.toContain(t);
+    expect(render({ general })).not.toContain("جاوبني باختصار");
+    expect(render({ about: "user", general: { dir: null, entries: [], at } })).toContain("كل وكيل يعرفه عنك");
+  });
+
+  it("بطاقة الاقتراح: وين بينحفظ، والتعديل قبل وبعد، والحذف زره واضح", () => {
+    stubLang("ar");
+    const card = (over: object) => renderToStaticMarkup(createElement(MemoryProposalCard, { sessionId: "s1", send: () => true, item: { kind: "memory-proposal", key: "k", id: "p", memoryKind: "note", text: "جديد", state: "pending", ...over } }));
+    expect(card({ general: true })).toContain("كل محادثاتك");
+    expect(card({})).toContain("هذا المشروع");
+    expect(card({ action: "edit", before: "قديم" })).toMatch(/<del><bdi>قديم[\s\S]*جديد[\s\S]*احفظ التعديل/);
+    expect(card({ action: "delete", before: "جديد" })).toMatch(/<del><bdi>جديد[\s\S]*احذفها/);
+    expect(card({ action: "delete", state: "accepted" })).toContain("انحذفت");
+  });
+
   it("/memory في قائمة الأوامر بوصف حسب اللغة", () => {
     stubLang("ar");
-    expect(buildMenu([]).find((c) => c.name === "memory")?.description).toContain("ذاكرة المشروع");
+    expect(buildMenu([]).find((c) => c.name === "memory")?.description).toContain("ذاكرة المشروع والذاكرة العامة");
     stubLang("en");
     const menu = buildMenu([]);
-    expect(menu.find((c) => c.name === "memory")).toMatchObject({ description: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] });
+    expect(menu.find((c) => c.name === "memory")).toMatchObject({ description: "Project and general memory: decisions, conventions and notes", aliases: ["remember"] });
     expect(menu.find((c) => c.name === "clear")?.description).toMatch(/^New session/);
   });
 });

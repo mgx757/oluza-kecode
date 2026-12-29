@@ -1,4 +1,4 @@
-import { type AppConnectorState, GENERAL_BOARD, type PrFailure, type ReportKind, type ReportLang, type ToolkitFile, type ToolkitItem, type TaskSchedule, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type TrustEntry, type UpdateInfo, ServerEvent } from "@seework/shared";
+import { type AppConnectorState, GENERAL_BOARD, GENERAL_MEMORY, type PrFailure, type ReportKind, type ReportLang, type ToolkitFile, type ToolkitItem, type TaskSchedule, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type TrustEntry, type UpdateInfo, ServerEvent } from "@seework/shared";
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { voiceRecorder } from "./voiceRecorder";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
@@ -636,7 +636,8 @@ export function createServerClient() {
           return setTasks((m) => ({ ...m, [event.scope]: { dir: event.dir, tasks: event.tasks, ...(event.error ? { error: event.error } : {}), at: Date.now() } }));
         }
         if (event.type === "memory") {
-          setMemoryScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
+          // العامة لكل المحادثات: ما تبدّل ذاكرة مشروع هذي المحادثة
+          if (event.scope !== GENERAL_MEMORY) setMemoryScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
           return setMemory((m) => ({ ...m, [event.scope]: { dir: event.dir, entries: event.entries, ...(event.error ? { error: event.error } : {}), at: Date.now() } }));
         }
         if (event.type === "models") return event.models.length ? setModelsByEngine((m) => ({ ...m, [event.engine]: event.models })) : undefined;

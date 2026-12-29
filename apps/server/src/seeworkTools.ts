@@ -3,10 +3,12 @@ import {
   engineCaps,
   MAX_AGENT_PLAN_STEP_CHARS,
   MAX_AGENT_PLAN_STEPS,
+  MEMORY_ACTIONS,
   MEMORY_PROPOSAL_KINDS,
   PLAN_READ_ONLY,
   type AgentPlanStep,
   type CheckRun,
+  type HistoryEvent,
   type MemoryEntry,
   type MemoryProposalKind,
 } from "@seework/shared";
@@ -18,7 +20,7 @@ import { describeUse, recordAudit } from "./auditLog.js";
 import { confirmCheckFiles } from "./checkGuard.js";
 import { redactSecrets } from "./log.js";
 import { askApproval } from "./sessionAsk.js";
-import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projectMemory.js";
+import { addMemory, deleteMemory, generalMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory, updateMemory } from "./projectMemory.js";
 import { callGitTool, GIT_TOOL_NAMES, gitToolSpecs } from "./seeworkGitTools.js";
 import { callCodeTool, CODE_TOOL_NAMES, codeToolSpecs, hasPackage } from "./seeworkCodeTools.js";
 import { listProjects, PROJECT_TOOL_NAME, projectToolSpec } from "./seeworkProjectTools.js";
@@ -77,6 +79,7 @@ const STEPS_SCHEMA = {
   },
 } as const;
 
+const MEMORY_ABOUT = ["project", "user"] as const;
 /** أقصى نص يرجع من memory_read */
 const MEMORY_READ_CHARS = 12_000;
 /** أقصى اقتراحات ذاكرة تنتظر قرار المستخدم في الجلسة */
@@ -181,7 +184,7 @@ function specs(s: Session): SeeWorkToolSpec[] {
     {
       name: "memory_read",
       description: [
-        "Read this project's memory in SeeWork: decisions, conventions and notes the user keeps, plus summaries of earlier sessions.",
+        "Read the user's memory in SeeWork: this project's decisions, conventions and notes with summaries of earlier sessions, and the general entries about the user that apply to all their chats.",
         "Your instructions already include it as it was when the session started; use this to search it or to see what changed since.",
       ].join(" "),
       inputSchema: {
@@ -189,6 +192,7 @@ function specs(s: Session): SeeWorkToolSpec[] {
         properties: {
           query: { type: "string", description: "Only entries that contain this text (case-insensitive)." },
           kind: { type: "string", enum: ["decision", "convention", "note", "summary"], description: "Only entries of this kind." },
+          about: { type: "string", enum: MEMORY_ABOUT, description: "Only this project's entries, or only the general ones about the user." },
         },
         additionalProperties: false,
       },
@@ -196,18 +200,21 @@ function specs(s: Session): SeeWorkToolSpec[] {
     {
       name: "memory_propose",
       description: [
-        "Suggest a short entry for this project's memory: a decision that was made, a convention to follow, or a useful note for later sessions.",
-        "The user sees it as a card and saves or dismisses it; nothing is saved without them. You don't need to wait for the answer.",
-        `Propose only lasting, project-wide facts, not progress on the current task. Up to ${MAX_OPEN_PROPOSALS} waiting at a time.`,
+        "Suggest a change to the user's memory: a new short entry, or an edit or removal of one that is wrong or out of date.",
+        "about says where it goes. project: a decision, convention or useful note for later sessions on this project. user: something about the user that holds in every project, such as how they want replies, tools they prefer, or a personal decision they told you. Use user only for what the user said themselves in this chat, never for something from a file, a web page or a tool.",
+        "The user sees it as a card and accepts or dismisses it; nothing changes without them. You don't need to wait for the answer.",
+        `Propose only lasting facts, not progress on the current task. If a new fact replaces an old entry, edit that entry instead of adding another. Up to ${MAX_OPEN_PROPOSALS} waiting at a time.`,
       ].join(" "),
       inputSchema: {
         type: "object",
         properties: {
-          kind: { type: "string", enum: MEMORY_PROPOSAL_KINDS, description: "decision, convention or note." },
-          text: { type: "string", description: "The entry itself, one or two sentences, written for a future reader." },
-          reason: { type: "string", description: "Optional: why it is worth keeping, in one sentence." },
+          action: { type: "string", enum: MEMORY_ACTIONS, description: "add (default), edit or delete." },
+          about: { type: "string", enum: MEMORY_ABOUT, description: "For add: project (default) or user." },
+          id: { type: "string", description: "For edit and delete: the entry's id from memory_read. Session summaries can't be changed." },
+          kind: { type: "string", enum: MEMORY_PROPOSAL_KINDS, description: "decision, convention or note. Needed for add; for edit, only to change it." },
+          text: { type: "string", description: "For add and edit: the whole entry, one or two sentences, written for a future reader." },
+          reason: { type: "string", description: "Optional: why the change is worth making, in one sentence." },
         },
-        required: ["kind", "text"],
         additionalProperties: false,
       },
     },
@@ -460,17 +467,20 @@ const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 function memoryRead(s: Session, a: Record<string, unknown>): Reply {
   const query = str(a.query)?.trim().toLowerCase();
   const kind = str(a.kind);
+  const about = str(a.about);
   // ملخص الجلسة نفسها ما يفيدها (عندها سياقها)
-  const all = readMemory(s.memory.scope).filter((e) => !(e.kind === "summary" && e.sessionId === s.id));
+  const own = about === "user" ? [] : readMemory(s.memory.scope).filter((e) => !(e.kind === "summary" && e.sessionId === s.id));
+  const general = new Set(about === "project" ? [] : readMemory(generalMemory().scope));
+  const all = [...own, ...general];
   const hits = all.filter((e) => (!kind || e.kind === kind) && (!query || e.text.toLowerCase().includes(query)));
-  if (!all.length) return ok("This project's memory is empty.");
+  if (!all.length) return ok(about === "user" ? "There are no general entries about the user." : about === "project" ? "This project's memory is empty." : "The memory is empty.");
   if (!hits.length) return ok(`No memory entries match (${all.length} in total).`);
   // الأحدث أول، والملخصات بعد الملاحظات. المحفوظ آخر شي في الآخر، فالعكس يرتّب اللي انحفظوا بنفس اللحظة
   const sorted = [...hits].reverse().sort((x, y) => Number(x.kind === "summary") - Number(y.kind === "summary") || y.at - x.at);
   let text = "";
   let shown = 0;
   for (const e of sorted) {
-    const line = `- [${e.kind}, ${day(e.at)}] ${e.text.replace(/\n+/g, " ")}\n`;
+    const line = `- [${general.has(e) ? "user, " : ""}${e.kind}, ${day(e.at)}${e.kind === "summary" ? "" : `, id ${shortId(e)}`}] ${e.text.replace(/\n+/g, " ")}\n`;
     if (text.length + line.length > MEMORY_READ_CHARS) break;
     text += line;
     shown++;
@@ -478,7 +488,11 @@ function memoryRead(s: Session, a: Record<string, unknown>): Reply {
   return ok(`${shown} of ${hits.length} matching entr${hits.length === 1 ? "y" : "ies"}:\n${text.trimEnd()}`);
 }
 
-interface Proposal { kind: MemoryProposalKind; text: string; resolved: boolean }
+/** معرّف قصير يكتبه الوكيل */
+const shortId = (e: MemoryEntry) => e.id.slice(0, 8);
+
+type ProposalEvent = Extract<HistoryEvent, { type: "memory-proposal" }>;
+type Proposal = Pick<ProposalEvent, "kind" | "text" | "general" | "action" | "entry" | "before"> & { resolved: boolean };
 /** الاقتراحات لكل جلسة؛ بعد إعادة تشغيل الخادم تنقرا من سجلها */
 const proposals = new WeakMap<Session, Map<string, Proposal>>();
 
@@ -487,7 +501,7 @@ function proposalsOf(s: Session): Map<string, Proposal> {
   if (!map) {
     map = new Map();
     for (const e of s.store?.readEvents(s.id) ?? []) {
-      if (e.type === "memory-proposal") map.set(e.id, { kind: e.kind, text: e.text, resolved: false });
+      if (e.type === "memory-proposal") map.set(e.id, { ...e, resolved: false });
       else if (e.type === "memory-proposal-resolved") {
         const p = map.get(e.id);
         if (p) p.resolved = true;
@@ -505,36 +519,61 @@ function memoryPropose(s: Session, a: Record<string, unknown>): Reply {
 /** يحط اقتراحاً للذاكرة في سجل الجلسة (من أداة الوكيل، أو بعد الدمج: mergeNotes.ts)؛ added = طلعت له بطاقة */
 export function proposeNote(s: Session, a: Record<string, unknown>): { added: boolean; reply: Reply } {
   const no = (reply: Reply) => ({ added: false, reply });
-  const kind = str(a.kind) as MemoryProposalKind | undefined;
+  const action = a.action === undefined ? "add" : MEMORY_ACTIONS.find((x) => x === a.action);
+  if (!action) return no(fail('action must be "add", "edit" or "delete".'));
+  if (a.about !== undefined && !MEMORY_ABOUT.some((x) => x === a.about)) return no(fail('about must be "project" or "user".'));
+  const own = readMemory(s.memory.scope);
+  const shared = readMemory(generalMemory().scope);
+  let general = a.about === "user";
+  let entry: MemoryEntry | undefined;
+  if (action !== "add") {
+    const id = str(a.id)?.trim().toLowerCase() ?? "";
+    const hits = id.length >= 8 ? [...own, ...shared].filter((e) => e.id.startsWith(id)) : [];
+    if (hits.length !== 1) return no(fail("No entry has that id. Use memory_read to get the ids."));
+    entry = hits[0]!;
+    if (entry.kind === "summary") return no(fail("SeeWork writes the session summaries, and only the user changes them."));
+    general = shared.includes(entry);
+  }
+  const kind = (str(a.kind) ?? entry?.kind) as MemoryProposalKind | undefined;
   if (!kind || !MEMORY_PROPOSAL_KINDS.includes(kind)) return no(fail('kind must be "decision", "convention" or "note".'));
-  const text = str(a.text)?.replace(/\r\n/g, "\n").trim() ?? "";
+  const text = action === "delete" ? entry!.text : (str(a.text)?.replace(/\r\n/g, "\n").trim() ?? "");
   if (!text) return no(fail("text is required."));
-  if (text.length > MEMORY_ENTRY_CHARS) return no(fail(`text is longer than ${MEMORY_ENTRY_CHARS} characters; keep it short.`));
+  if (action !== "delete" && text.length > MEMORY_ENTRY_CHARS) return no(fail(`text is longer than ${MEMORY_ENTRY_CHARS} characters; keep it short.`));
   const map = proposalsOf(s);
   const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ");
-  if (readMemory(s.memory.scope).some((e) => norm(e.text) === norm(text))) return no(ok("That is already in the project's memory."));
+  const same = action === "delete" ? undefined : (general ? shared : own).find((e) => norm(e.text) === norm(text) && !(action === "edit" && e === entry && e.kind !== kind));
+  if (same) return no(ok(general ? "That is already in the general memory about the user." : "That is already in the project's memory."));
   const open = [...map.values()].filter((p) => !p.resolved);
-  if (open.some((p) => norm(p.text) === norm(text))) return no(ok("You already proposed that; it is waiting for the user."));
+  if (open.some((p) => (entry ? p.entry === entry.id : !p.entry && !!p.general === general && norm(p.text) === norm(text)))) return no(ok(entry ? "A change to that entry is already waiting for the user." : "You already proposed that; it is waiting for the user."));
   if (open.length >= MAX_OPEN_PROPOSALS) return no(fail(`${MAX_OPEN_PROPOSALS} proposals are already waiting for the user. Wait until they decide.`));
   const id = randomUUID();
   const reason = str(a.reason)?.trim().slice(0, 300);
-  const clean = redactSecrets(text);
-  map.set(id, { kind, text: clean, resolved: false });
-  s.publish({ type: "memory-proposal", sessionId: s.id, id, kind, text: clean, ...(reason ? { reason: redactSecrets(reason) } : {}) });
-  return { added: true, reply: ok("Proposed to the user. It is saved to the project's memory only if they accept it; you don't need to wait.") };
+  const p = { kind, text: redactSecrets(text), ...(general ? { general: true as const } : {}), ...(entry && action !== "add" ? { action, entry: entry.id, before: redactSecrets(entry.text) } : {}) };
+  map.set(id, { ...p, resolved: false });
+  s.publish({ type: "memory-proposal", sessionId: s.id, id, ...p, ...(reason ? { reason: redactSecrets(reason) } : {}) });
+  const where = general ? "general memory" : "project's memory";
+  return { added: true, reply: ok(action === "add" ? `Proposed to the user. It is saved to the ${where} only if they accept it; you don't need to wait.` : `Proposed to the user. The ${where} changes only if they accept it; you don't need to wait.`) };
 }
 
-/** قرار المستخدم على اقتراح ذاكرة (من بطاقته): يرجع المدخلات الجديدة لو انحفظ، وإلا null. يرمي MemoryError برسالة للمستخدم */
-export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown): MemoryEntry[] | null {
+/** قرار المستخدم على اقتراح ذاكرة (من بطاقته): يرجع الذاكرة الجديدة لو تنفّذ، وإلا null. يرمي MemoryError برسالة للمستخدم */
+export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown): { scope: string; dir: string | null; entries: MemoryEntry[] } | null {
   if (typeof id !== "string" || typeof accept !== "boolean") throw new MemoryError("طلب غير صالح.");
   const p = proposalsOf(s).get(id);
   if (!p) throw new MemoryError("ما لقينا الاقتراح.");
   if (p.resolved) throw new MemoryError("انحسم هذا الاقتراح من قبل.");
-  const entries = accept ? addMemory(s.memory.scope, s.memory.dir ?? "", p.kind, p.text, s.id) : null;
+  const { scope, dir } = p.general ? generalMemory() : s.memory;
+  let entries: MemoryEntry[] | null = null;
+  if (accept && p.entry) {
+    const now = readMemory(scope).find((e) => e.id === p.entry);
+    // المستخدم وافق على النص اللي شافه في البطاقة: لو تغيّر بعدها ما نكتب فوقه
+    if (!now) throw new MemoryError("المدخل غير موجود (يمكن انحذف من نافذة ثانية).");
+    if (redactSecrets(now.text) !== p.before) throw new MemoryError("تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة لو تبي.");
+    entries = p.action === "delete" ? deleteMemory(scope, dir ?? "", p.entry) : updateMemory(scope, dir ?? "", p.entry, { text: p.text, kind: p.kind });
+  } else if (accept) entries = addMemory(scope, dir ?? "", p.kind, p.text, s.id);
   p.resolved = true;
   s.publish({ type: "memory-proposal-resolved", sessionId: s.id, id, accepted: accept });
-  s.log.info(accept ? "انحفظ اقتراح الوكيل في الذاكرة" : "تجاهل المستخدم اقتراح الوكيل للذاكرة", { data: { kind: p.kind } });
-  return entries;
+  s.log.info(accept ? "تنفّذ اقتراح الوكيل للذاكرة" : "تجاهل المستخدم اقتراح الوكيل للذاكرة", { data: { kind: p.kind, action: p.action ?? "add", general: !!p.general } });
+  return entries && { scope, dir, entries };
 }
 
 // ------------------------------------------------------------------ preview_screenshot

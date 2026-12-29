@@ -41,7 +41,7 @@ type FeedItemBase =
   /** الوكيل يقترح ملاحظة للذاكرة (أداة memory_propose): pending لين يقرر المستخدم */
   /** مهام أو مهمة مجدولة أضافها الوكيل بطلبك في المحادثة */
   | { kind: "tasks-added"; key: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "date" | "remind" | "engine" | "approvalMode"> }
-  | { kind: "memory-proposal"; key: string; id: string; memoryKind: MemoryProposalKind; text: string; reason?: string; state: "pending" | "accepted" | "dismissed" }
+  | { kind: "memory-proposal"; key: string; id: string; memoryKind: MemoryProposalKind; text: string; reason?: string; general?: true; action?: "edit" | "delete"; before?: string; state: "pending" | "accepted" | "dismissed" }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
   | { kind: "error"; key: string; text: string; engineFailure?: true; errorCode?: string }
@@ -225,10 +225,10 @@ export function reducer(state: State, action: Action): State {
     case "tasks-added":
       return push(state, e.sessionId, { kind: "tasks-added", key: `tasks-${e.id}`, tasks: e.tasks, ...(e.schedule ? { schedule: e.schedule } : {}) });
     case "memory-proposal":
-      return push(state, e.sessionId, { kind: "memory-proposal", key: `mem-${e.id}`, id: e.id, memoryKind: e.kind, text: e.text, ...(e.reason ? { reason: e.reason } : {}), state: "pending" });
+      return push(state, e.sessionId, { kind: "memory-proposal", key: `mem-${e.id}`, id: e.id, memoryKind: e.kind, text: e.text, ...(e.reason ? { reason: e.reason } : {}), ...(e.general ? { general: true as const } : {}), ...(e.action ? { action: e.action } : {}), ...(e.before !== undefined ? { before: e.before } : {}), state: "pending" });
     case "memory-proposal-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
-        it.kind === "memory-proposal" && it.id === e.id ? { kind: it.kind, key: it.key, id: it.id, memoryKind: it.memoryKind, text: it.text, ...(it.reason ? { reason: it.reason } : {}), state: e.accepted ? ("accepted" as const) : ("dismissed" as const) } : it,
+        it.kind === "memory-proposal" && it.id === e.id ? { ...it, state: e.accepted ? ("accepted" as const) : ("dismissed" as const) } : it,
       );
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
     }
