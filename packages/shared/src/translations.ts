@@ -443,6 +443,7 @@ const CATALOG: readonly Entry[] = [
   ["انلغى الملخص.", "The summary was cancelled."],
   ["تأخر الوكيل في كتابة الملخص. حاول مرة ثانية.", "The agent took too long to write the summary. Try again."],
   ["الوكيل ما كتب ملخص. حاول مرة ثانية.", "The agent didn’t write a summary. Try again."],
+  ["نستورد من Claude وCodex وOpenCode بس.", "Only Claude, Codex and OpenCode chats can be imported."],
   ["نوع مدخل الذاكرة غير معروف.", "Unknown memory entry type."],
   ["تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة لو تبي.", "This entry changed after the suggestion. Dismiss it, and edit the entry in the memory window if you want to."],
   ["الملخصات يكتبها SeeWork بنفسه.", "Summaries are written by SeeWork itself."],

@@ -1,5 +1,5 @@
 import type { ClaudeAuthMode, CodexAuthMode, Engine, LoginEngine, ReasoningEffort } from "./engines.ts";
-import type { AppConnectorId, McpDraft, ToolkitDraft, VoiceModel } from "./toolkit.ts";
+import type { AppConnectorId, McpDraft, ToolkitDraft, VoiceModel, InstructionFile } from "./toolkit.ts";
 import type { MemoryKind, PackagesChoice, ProjectPolicy, TrustDecision, TrustEngine, WorkLimits } from "./project.ts";
 import type { Attachment } from "./media.ts";
 import type { ApprovalMode, ImportableChat, Isolation, ReportKind, ReportLang } from "./session.ts";
@@ -43,7 +43,7 @@ type ClientCommandBody =
        * تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة.
        * attempt = محاولة إضافية جنب اللي قبلها (تنضاف لـ attempts بدل ما تحل محل الجلسة المربوطة)، بحد MAX_TASK_ATTEMPTS
        */
-      task?: { id: string; lang?: "ar" | "en"; attempt?: boolean };
+      task?: { id: string; lang?: "ar" | "en"; attempt?: boolean; /** بدأت بالخلفية: تنتظر دورها لو المحرّك عنده العدد كامل */ wait?: boolean };
       /**
        * أول رسالة للجلسة (مربع الكتابة في صفحة المشروع): تنرسل أول ما تنشأ الجلسة، بنفس قيود رسائل prompt.
        * ما تجتمع مع task. clientId: الخادم يرد prompt-ack بعد ما تنرسل، أو error بنفس المعرّف لو فشل البدء أو الإرسال
@@ -57,6 +57,9 @@ type ClientCommandBody =
   | { type: "list-toolkit"; dir?: string }
   | { type: "read-toolkit"; file: string; dir?: string }
   | { type: "save-toolkit"; draft: ToolkitDraft }
+  /** ملفات تعليمات المشروع في جذره؛ الرد instructions */
+  | { type: "read-instructions"; dir: string }
+  | { type: "save-instructions"; dir: string; name: InstructionFile["name"]; text: string; hash?: string }
   /** الثلاثة ردهم toolkit-saved */
   | { type: "add-mcp"; draft: McpDraft }
   | { type: "set-mcp"; name: string; on: boolean }
@@ -187,6 +190,8 @@ type ClientCommandBody =
   /** سقف المهمة؛ بدون قيم = يرجع سقف المشروع */
   | { type: "limit-task"; sessionId: string; general?: true; id: string; limits: WorkLimits }
   | { type: "delete-task"; sessionId: string; general?: true; id: string }
+  /** مهمة تنتظر دورها: تبدأ الحين، أو تطلع من الانتظار */
+  | { type: "task-queue"; action: "start" | "cancel"; scope: string; id: string }
   /** يربط مهمة تبدأ لحالها بعد مهمة ثانية؛ after = null يلغي الربط */
   | { type: "link-task"; sessionId: string; general?: true; id: string; after: Omit<TaskAfter, "failed"> | null }
   /** المهام المجدولة: إضافة أو تعديل، وحذف، و«شغّلها الحين»؛ الرد schedules */

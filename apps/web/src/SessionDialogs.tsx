@@ -99,7 +99,7 @@ export function SessionDialogs({ server, dialogs, titleOf, setActiveId }: { serv
         />
       )}
 
-      {projectSettingsFor && <ProjectSettingsDialog dir={projectSettingsFor} info={folderInfo} connected={connected} send={send} onClose={() => setProjectSettingsFor(null)} />}
+      {projectSettingsFor && <ProjectSettingsDialog {...projectSettingsFor} info={folderInfo} connected={connected} send={send} onClose={() => setProjectSettingsFor(null)} />}
 
       {reviewOpen && sessions[reviewOpen] && (
         <ReviewDialog

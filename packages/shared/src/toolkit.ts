@@ -74,6 +74,15 @@ export const APP_CONNECTORS = [
 ] as const satisfies readonly { id: string; label: string; setup?: "google" | "slack" | "token" }[];
 /** صلاحيات تطبيق Slack الداخلي: البحث والقراءة والإرسال باسم المستخدم. الواجهة تكتبها في تعريف التطبيق الجاهز */
 export const SLACK_SCOPES = ["search:read.public", "search:read.private", "search:read.files", "search:read.users", "channels:history", "groups:history", "im:history", "chat:write", "canvases:read", "canvases:write", "users:read"] as const;
+/** تعليمات المشروع اللي يقراها الوكيل مع كل محادثة: ملف لـ Claude، وملف لباقي الوكلاء */
+export const INSTRUCTION_FILES = ["CLAUDE.md", "AGENTS.md"] as const;
+export interface InstructionFile {
+  name: (typeof INSTRUCTION_FILES)[number];
+  text: string;
+  /** بصمته وقت القراءة؛ بدونها = الملف مو موجود */
+  hash?: string;
+}
+
 /** أطول تسجيل من المايك */
 export const MAX_VOICE_SECONDS = 180;
 /** تحويل الصوت لنص على الجهاز (voice.ts) */

@@ -1,6 +1,6 @@
 import type { AskQuestion, PendingEdit, PendingTool, UsageTotals } from "./chat.ts";
 import type { ClaudeAuthInfo, ClaudeKeyTest, CodexAuthInfo, CustomAcpAgentInfo, Engine, EngineCommand, EngineLoginState, EnginePlan, EngineState, EngineStats, EngineStatus, LoginEngine, ModelChoice, PlanLimit, ProjectUsage, UsageWindow } from "./engines.ts";
-import type { AppConnectorState, ToolkitFile, ToolkitItem, VoiceState } from "./toolkit.ts";
+import type { AppConnectorState, InstructionFile, ToolkitFile, ToolkitItem, VoiceState } from "./toolkit.ts";
 import type { PrFailure } from "./pr.ts";
 import type { GitOverview, GitPull } from "./gitView.ts";
 import type { AuditEntry, FolderInfo, MemoryAction, MemoryEntry, MemoryProposalKind, TrustEntry } from "./project.ts";
@@ -9,7 +9,7 @@ import type { MediaChunk } from "./media.ts";
 import type { AgentSender, ChangedFile, DirEntry, FileRef, ImportableChat, LineEndingsOnly, ReportKind, ReportLang, SessionInfo } from "./session.ts";
 import type { CodeFinding, MergeReview, PackageFinding, SecretFinding } from "./merge.ts";
 import type { AgentPlanStep, CheckRun } from "./checks.ts";
-import type { GithubIssue, ProjectTask, Reminder, TaskSchedule } from "./tasks.ts";
+import type { GithubIssue, ProjectTask, QueuedTask, Reminder, TaskSchedule } from "./tasks.ts";
 import type { DelegationMode, DelegationSource, ReviewScope } from "./delegation.ts";
 import type { AppControlAction, Preferences } from "./app.ts";
 import type { EngineSetupAction } from "./commands.ts";
@@ -114,6 +114,8 @@ export type ServerEvent =
   | { type: "issues"; sessionId: string; repo?: string; issues?: GithubIssue[]; added?: number; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
+  /** كل المهام اللي تنتظر دورها (عند الاتصال، ومع كل تغيير) */
+  | { type: "task-queue"; waiting: QueuedTask[] }
   /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
   | { type: "judge"; scope: string; taskId: string; running: boolean; error?: string }
   /** الوكيل بدأ يكتب ملخص المحادثة أو خلص؛ الملخص يوصل مع memory */
@@ -236,6 +238,8 @@ export type ServerEvent =
   | { type: "toolkit-file"; file: string; content?: ToolkitFile; error?: string }
   /** رد save-toolkit؛ file = وين انحفظ */
   | { type: "toolkit-saved"; file?: string; error?: string }
+  /** ملفات تعليمات المشروع؛ saved = انحفظ هذا الحين */
+  | { type: "instructions"; dir: string; files?: InstructionFile[]; saved?: InstructionFile["name"]; error?: string }
   | { type: "apps"; apps: AppConnectorState[] }
   | { type: "voice-state"; voice: VoiceState }
   | { type: "voice-text"; id: string; text?: string; error?: string }

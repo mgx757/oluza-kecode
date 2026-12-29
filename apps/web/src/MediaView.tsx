@@ -1,15 +1,13 @@
-import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ClientCommand, FileKind } from "@seework/shared";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { FileKind } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
+import { DocBody } from "./DocView";
 import { Modal } from "./Modal";
+import { MediaGroup, MediaRev, MediaScope } from "./mediaScope";
 import { MediaStore, mediaName, mediaStore, saveFile, type MediaRef, type MediaState } from "./media";
 import { Ms } from "./seework/Ms";
 
-/** المحادثة اللي تنعرض فيها الصورة. null = مكان ما يعرض صور (خطة، مهمة): تبقى رابطاً */
-export const MediaScope = createContext<{ sessionId: string; send: (cmd: ClientCommand) => boolean | void; /** زاد طول المحادثة */ onGrow?: () => void } | null>(null);
-
-/** إصدار الصور المكتوبة داخل الرد (replyRevs) */
-export const MediaRev = createContext("start");
+export { MediaRev, MediaScope };
 
 const sizeText = (bytes: number) => `${Math.max(1, Math.round(bytes / (1024 * 1024)))} MB`;
 
@@ -80,22 +78,65 @@ export function MediaView({ media, alt, caption }: { media: MediaRef; alt?: stri
       {saveButton}
       {(caption || now?.state !== "ready") && mediaName(path) && <bdi className="media-name mono" dir="ltr" title={path}>{name}</bdi>}
       {zoom && now?.state === "ready" && (
-        <Modal title={label} onClose={() => setZoom(false)} className="media-zoom" actions={saveButton}>
-          <img src={now.url} alt={label} onLoad={(e) => e.currentTarget.style.setProperty("--ar", String(e.currentTarget.naturalWidth / (e.currentTarget.naturalHeight || 1) || 1))} />
-        </Modal>
+        <ImageViewer first={media} onClose={() => setZoom(false)} />
       )}
     </span>
   );
 }
 
+/** الصورة كبيرة: ضغطة تعرضها بحجمها الحقيقي، والأسهم تتنقل بين صور نفس الدور */
+function ImageViewer({ first, onClose }: { first: MediaRef; onClose: () => void }) {
+  const scope = useContext(MediaScope)!;
+  const group = useContext(MediaGroup).filter((m) => m.kind === "image");
+  const list = group.some((m) => m.path === first.path && m.rev === first.rev) ? group : [first];
+  const [at, setAt] = useState(() => Math.max(0, list.findIndex((m) => m.path === first.path && m.rev === first.rev)));
+  const [real, setReal] = useState(false);
+  const media = list[at] ?? first;
+  const key = MediaStore.key(scope.sessionId, media.path, media.rev);
+  useEffect(() => mediaStore.use(scope.send, scope.sessionId, media.path, media.rev), [scope.send, scope.sessionId, media.path, media.rev]);
+  const read = () => mediaStore.get(key);
+  const now = useSyncExternalStore(mediaStore.subscribe, read, read);
+  const name = mediaName(media.path) || tx("صورة", "Image");
+  const go = (by: number) => {
+    setReal(false);
+    setAt((i) => Math.min(list.length - 1, Math.max(0, i + by)));
+  };
+  useEffect(() => {
+    if (list.length < 2) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      e.preventDefault();
+      // السهم يمشي مع اتجاه الواجهة: في العربي التالية على اليسار
+      go((e.key === "ArrowLeft") === (document.documentElement.dir !== "ltr") ? 1 : -1);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const url = now?.state === "ready" ? now.url : null;
+  const nav = list.length > 1 && (
+    <span className="media-nav">
+      <button type="button" className="btn small" disabled={at === 0} onClick={() => go(-1)}>{tx("السابقة", "Previous")}</button>
+      <bdi dir="ltr" role="status">{at + 1} / {list.length}</bdi>
+      <button type="button" className="btn small" disabled={at === list.length - 1} onClick={() => go(1)}>{tx("التالية", "Next")}</button>
+    </span>
+  );
+  const save = url && <button type="button" className="media-save" aria-label={tx(`تنزيل ${name}`, `Download ${name}`)} title={tx("تنزيل", "Download")} onClick={() => saveFile(url, name)}><Ms n="download" className="text-[20px]" /></button>;
+  return (
+    <Modal title={name} onClose={onClose} className={`media-zoom${real ? " real" : ""}`} actions={<>{nav}{save}</>}>
+      {url ? (
+        <button type="button" className="media-real" aria-pressed={real} title={real ? tx("على قد النافذة", "Fit to the window") : tx("بحجمها الحقيقي", "Actual size")} onClick={() => setReal(!real)}>
+          <img src={url} alt={name} onLoad={(e) => e.currentTarget.style.setProperty("--ar", String(e.currentTarget.naturalWidth / (e.currentTarget.naturalHeight || 1) || 1))} />
+        </button>
+      ) : <p className="muted" role="status">{tx("تحميل الصورة…", "Loading image…")}</p>}
+    </Modal>
+  );
+}
+
 const FILE_ICON = { pdf: "description", text: "description", audio: "play_arrow", file: "inventory_2" } as const;
-/** النص الأطول ينقص في العرض، والتنزيل ياخذه كامل */
-const TEXT_SHOWN = 400_000;
 
 /** ملف سلّمه الوكيل: اسمه وحجمه، وتستعرضه هنا لو نقدر نعرضه، وتنزّله */
 function FileCard({ name, path, kind, now, onWant }: { name: string; path: string; kind: FileKind; now: MediaState | undefined; onWant: () => void }) {
   const [open, setOpen] = useState(false);
-  const [body, setBody] = useState<string | null>(null);
   /** ملف كبير انضغط زره قبل ما يتحمّل: الزر يكمّل لحاله بعد التحميل */
   const [after, setAfter] = useState<"open" | "save" | null>(null);
   const url = now?.state === "ready" ? now.url : null;
@@ -113,12 +154,6 @@ function FileCard({ name, path, kind, now, onWant }: { name: string; path: strin
     if (after === "save") saveFile(url, name);
     else setOpen(true);
   }, [url, after, name]);
-  useEffect(() => {
-    if (!open || !url || kind !== "text") return;
-    let live = true;
-    void fetch(url).then((r) => r.text()).then((t) => live && setBody(t.length > TEXT_SHOWN ? `${t.slice(0, TEXT_SHOWN)}\n…` : t)).catch(() => live && setBody(tx("ما قدرنا نقرأ الملف.", "Couldn’t read the file.")));
-    return () => { live = false; };
-  }, [open, url, kind]);
   const size = now && "size" in now ? now.size : null;
   const gone = now?.state === "missing" ? tx("الملف ما عاد موجوداً", "The file no longer exists") : now?.state === "large" ? tx("أكبر من الحد اللي ينقل هنا", "Too large to transfer here") : null;
   const loading = now?.state === "loading" || !now;
@@ -143,7 +178,7 @@ function FileCard({ name, path, kind, now, onWant }: { name: string; path: strin
       {save}
       {open && url && (
         <Modal title={name} onClose={() => setOpen(false)} className="media-doc" actions={save}>
-          {kind === "pdf" ? <iframe src={url} title={name} /> : <pre dir="auto">{body ?? tx("تحميل…", "Loading…")}</pre>}
+          {kind === "pdf" ? <iframe src={url} title={name} /> : <div className="doc-body"><DocBody url={url} path={path} /></div>}
         </Modal>
       )}
     </span>
@@ -158,9 +193,9 @@ export function MediaGrid({ items }: { items: MediaRef[] }) {
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, MEDIA_SHOWN);
   return (
-    <div className="media-grid">
+    <MediaGroup.Provider value={items}><div className="media-grid">
       {shown.map((m) => <MediaView key={`${m.rev}|${m.path}`} media={m} caption />)}
       {shown.length < items.length && <button type="button" className="btn small media-more" onClick={() => setAll(true)}>{tx("اعرض الباقي", "Show the rest")}</button>}
-    </div>
+    </div></MediaGroup.Provider>
   );
 }

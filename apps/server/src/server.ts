@@ -37,6 +37,7 @@ import { isEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore, type SessionMeta } from "./store.js";
 import { adoptCliRuns } from "./cliRuns.js";
 import { taskFinished, TaskOutcomes } from "./taskChain.js";
+import { TaskQueue } from "./taskQueue.js";
 import { BrowserManager } from "./sessionBrowser.js";
 import { findSource, openSource, saveSource } from "./browserSource.js";
 import { previewUrlProblem } from "./agentPreview.js";
@@ -323,7 +324,12 @@ export async function startServer({
   const push: PushNotifier = new PushNotifier({ authorized: (id) => remote.isAuthorized(id), session: (id) => sessions.get(id), send: remoteOpts?.pushSend, dir: remoteOpts?.dir });
   // كل تغيير في حالة التحديثات (بداية تحقق ونهايته، تخطٍّ، تشغيل/إيقاف) يوصل لكل النوافذ
   const offUpdates = updates.onChange((info) => broadcast({ type: "updates", info }));
-  const offPreferences = preferences.onChange((prefs) => broadcast({ type: "preferences", prefs }));
+  /** يتعرّف تحت مع ctx، والأحداث ممكن توصل قبله */
+  let taskQueue: TaskQueue | undefined;
+  const offPreferences = preferences.onChange((prefs) => {
+    broadcast({ type: "preferences", prefs });
+    taskQueue?.wake();
+  });
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
   /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
@@ -332,6 +338,8 @@ export async function startServer({
   const sessionEmit = (event: ServerEvent) => {
     if (event.type === "models") modelsEvents.set(event.engine, event);
     broadcast(event);
+    // دور خلص، أو محادثة صارت تنتظر المستخدم: ممكن وصل دور مهمة
+    if (event.type === "session" || event.type === "turn-done" || event.type === "error") taskQueue?.wake();
     if ((event.type === "turn-done" || event.type === "checks-result" || event.type === "error") && event.sessionId) outcomes.watch(event.sessionId);
     // تشخيص فوري: خطأ المحرّك في أي محادثة يحدّث حالته للكل، والدور الناجح يمسحها
     const engine = event.type === "error" || event.type === "turn-done" ? sessions.get(event.sessionId ?? "")?.engine : undefined;
@@ -418,7 +426,7 @@ export async function startServer({
         broadcast({ type: "app-control", action });
         return clients.size > 0;
       },
-      startTask: (board, id, o) => handleStartSession(ctx, { type: "start-session", cwd: board.dir, engine: o.engine, approvalMode: o.approvalMode, task: { id, lang: o.lang } }),
+      startTask: (board, id, o) => ctx.taskQueue.run({ type: "start-session", cwd: board.dir, engine: o.engine, approvalMode: o.approvalMode, task: { id, lang: o.lang } }),
       startChat: (o) => handleStartSession(ctx, { type: "start-session", cwd: o.dir ?? "", ...(o.dir ? {} : { scratch: true }), engine: o.engine, approvalMode: o.approvalMode, ...(o.text ? { prompt: { text: o.text } } : {}) }),
       removeChat: (target, files) => removeSession(ctx, target, files),
       taskDone: (board, id) => void taskFinished(ctx, board.scope, board.dir, id).catch((err) => log.error("تعذّر بدء المهام المربوطة", { err })),
@@ -466,8 +474,9 @@ export async function startServer({
     push.reminder(r);
     broadcast({ type: "reminder", ...r, native: !!onReminder });
   };
-  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, restore, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id) };
+  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, restore, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id), taskQueue: null as never };
   outcomes = new TaskOutcomes(ctx);
+  ctx.taskQueue = taskQueue = new TaskQueue(ctx, () => preferences.get().maxParallelTasks);
   const scheduler = new TaskScheduler(ctx);
 
   const http = createServer((req, res) => {
@@ -551,6 +560,7 @@ export async function startServer({
     // الطرفيات للكمبيوتر بس: الجهاز البعيد ما يفتحها ولا يشوف مخرجاتها
     if (!deviceId) terminals.replay((e) => ws.send(JSON.stringify(e)));
     ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: deviceId ? [] : terminals.ids(), epoch, ...osUsername() } satisfies ServerEvent));
+    if (ctx.taskQueue.list().length) ws.send(JSON.stringify({ type: "task-queue", waiting: ctx.taskQueue.list() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: authInfo() } satisfies ServerEvent));
@@ -1067,7 +1077,8 @@ export async function startServer({
 
     if (isRemoteCommand(cmd)) return handleRemoteCommand(cmd, reply, origin);
     if (isPushCommand(cmd)) return reply(await push.command(cmd, origin.kind === "remote" ? origin.deviceId : undefined));
-    if (cmd.type === "start-session") return handleStartSession(ctx, cmd, reply);
+    if (cmd.type === "start-session") return cmd.task?.wait === true ? ctx.taskQueue.run(cmd) : handleStartSession(ctx, cmd, reply);
+    if (cmd.type === "task-queue") return ctx.taskQueue.decide(cmd.scope, cmd.id, cmd.action);
 
     // resume وpong يتعالجون قبل هنا (يحتاجون حالة الاتصال)
     if (cmd.type === "resume" || cmd.type === "pong") return;
@@ -1105,6 +1116,7 @@ export async function startServer({
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
       clearInterval(adoptTimer);
+      ctx.taskQueue.stop();
       const checked = outcomes.stop();
       engineWatch.stop();
       connectors.stop();

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { emptyUsage, MAX_IMPORT_CHATS, type ClientCommand } from "@seework/shared";
-import { readImportable } from "./chatImport.js";
+import { IMPORT_ENGINES, readImportable } from "./chatImport.js";
 import { locateRepo } from "./snapshot.js";
 import { scope } from "./log.js";
 import { scratchDir } from "./datadir.js";
@@ -25,7 +25,7 @@ export async function importChats(ctx: Ctx, cmd: Extract<ClientCommand, { type: 
   let error: string | undefined;
   for (const c of cmd.chats) {
     try {
-      if (c?.engine !== "claude-code" && c?.engine !== "codex") throw new Error("نستورد من Claude وCodex بس.");
+      if (!IMPORT_ENGINES.includes(c?.engine)) throw new Error("نستورد من Claude وCodex وOpenCode بس.");
       if (knownChats(ctx).has(c.id)) throw new Error("المحادثة موجودة في SeeWork من قبل.");
       const chat = await readImportable(c.engine, c.id);
       const id = randomUUID();
@@ -34,7 +34,9 @@ export async function importChats(ctx: Ctx, cmd: Extract<ClientCommand, { type: 
       let meta: SessionMeta;
       if (existsSync(chat.cwd)) {
         const git = !!(await locateRepo(chat.cwd).catch(() => null));
-        meta = { ...base, cwd: chat.cwd, engineSessionId: c.id, workspace: { mode: "direct", originalDir: chat.cwd, git } };
+        // OpenCode يكمّل على محادثته الأصلية نفسها لو عطيناه معرّفها: نبدأ جديدة وسياق القديمة يوصل مع أول رسالة
+        const resume = c.engine === "opencode" ? { handoffPending: { from: c.engine, to: c.engine, until: events.length } } : { engineSessionId: c.id };
+        meta = { ...base, cwd: chat.cwd, ...resume, workspace: { mode: "direct", originalDir: chat.cwd, git } };
       } else {
         // مجلدها انتقل أو انحذف: محادثة سريعة، والمحرّك ياخذ سياقها مع أول رسالة (مثل نقل محادثة لمشروع ثاني)
         const dir = path.join(scratchDir(), id.slice(0, 8));

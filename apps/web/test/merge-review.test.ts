@@ -1,3 +1,4 @@
+import { instructionsStore } from "../src/instructionsStore";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -108,7 +109,9 @@ describe("إعدادات المشروع: فحص ما قبل الدمج", () => {
   it("تعرض الحدود والأنماط المحفوظة، وزر الرجوع للافتراضي لإعداد معدّل", () => {
     stubLang("en");
     const html = renderToStaticMarkup(createElement(ProjectSettingsDialog, { ...props, info }));
-    for (const t of ["Project settings", "Pre-merge check", 'value="50"', 'value="5"', 'value="50"', "node_modules*", "!.env.example", "Restore defaults", "Save"]) expect(html).toContain(t);
+    for (const t of ["Project settings", "Pre-merge check", 'value="50"', 'value="5"', 'value="50"', "node_modules*", "!.env.example", "Save"]) expect(html).toContain(t);
+    expect(html).not.toContain("Restore defaults");
+    expect(renderToStaticMarkup(createElement(ProjectSettingsDialog, { ...props, info, start: "merge" }))).toContain("Restore defaults");
   });
 
   it("قبل وصول معلومات المجلد (أو لمجلد ثاني): جاري التحميل والحفظ معطّل", () => {
@@ -118,6 +121,18 @@ describe("إعدادات المشروع: فحص ما قبل الدمج", () => {
       expect(html).toContain("Loading…");
       expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save/);
     }
+  });
+
+  it("أقسام: الأول ظاهر والباقي مخفي بدون ما ينشال، والتعليمات بأزرارها", () => {
+    stubLang("ar");
+    instructionsStore.handle({ type: "instructions", dir: props.dir, files: [{ name: "CLAUDE.md", text: "نشغّل بـ pnpm", hash: "h" }, { name: "AGENTS.md", text: "" }] });
+    const html = renderToStaticMarkup(createElement(ProjectSettingsDialog, { ...props, info }));
+    expect(html.match(/role="tab"/g)).toHaveLength(5);
+    expect(html.match(/role="tabpanel"[^>]*hidden=""/g)).toHaveLength(4);
+    expect(html).toContain("نشغّل بـ pnpm");
+    const open = renderToStaticMarkup(createElement(ProjectSettingsDialog, { ...props, info, start: "instructions" }));
+    expect(open).toContain("احفظ التعليمات");
+    expect(open).not.toMatch(/>حفظ<\/button>/);
   });
 
   it("سبب رفض الحفظ يظهر بلغة الواجهة", () => {

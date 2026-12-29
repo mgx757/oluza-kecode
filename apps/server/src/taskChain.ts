@@ -2,7 +2,6 @@ import type { ProjectTask } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import type { ServerCtx } from "./serverContext.js";
 import type { Session } from "./session.js";
-import { handleStartSession } from "./serverSession.js";
 import { endsWithQuestion, hasUnmerged, outcomeText, sessionActive } from "./sessionOutcome.js";
 import { needsReminder, remind, taskOutcome } from "./taskCheck.js";
 import { boardAnchor, boardOf } from "./taskBoards.js";
@@ -43,15 +42,18 @@ async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId
     if (starting.has(key)) continue;
     starting.add(key);
     const { engine, model, approvalMode, lang, when } = task.after!;
-    try {
-      log.info("بدأت مهمة مربوطة بعد ما خلصت اللي قبلها", { data: { engine, when: when ?? "merged" } });
-      const before = when ? previous(ctx, scope, taskId) : null;
-      await handleStartSession(ctx, { type: "start-session", cwd: dir, engine, approvalMode, ...(model ? { model } : {}), task: { id: task.id, lang } }, undefined, before ? outcomeText(before.session, before.title, merged) : undefined);
-    } catch (err) {
+    const failed = (err: unknown) => {
       const message = clip((err as Error).message, 300);
       log.warn("ما بدأت المهمة المربوطة", { data: { engine }, err });
       // الجلسة ممكن تكون بدأت وفشلت رسالتها: وقتها الربط انشال، والخطأ في محادثتها
       announce(ctx, scope, dir, failFollower(scope, dir, task.id, message));
+    };
+    try {
+      log.info("بدأت مهمة مربوطة بعد ما خلصت اللي قبلها", { data: { engine, when: when ?? "merged" } });
+      const before = when ? previous(ctx, scope, taskId) : null;
+      await ctx.taskQueue.run({ type: "start-session", cwd: dir, engine, approvalMode, ...(model ? { model } : {}), task: { id: task.id, lang } }, before ? outcomeText(before.session, before.title, merged) : undefined, failed);
+    } catch (err) {
+      failed(err);
     } finally {
       starting.delete(key);
     }

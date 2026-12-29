@@ -22,7 +22,7 @@ export function useSessionDialogs(server: Server, setActiveId: (id: string) => v
   /** رسالة آخر «حفظ ودمج» لكل جلسة: بطاقة المراجعة تعيد الأمر بنفس الرسالة */
   const mergeMessages = useRef<Record<string, string>>({});
   /** إعدادات المشروع (المجلد الأصلي) */
-  const [projectSettingsFor, setProjectSettingsFor] = useState<string | null>(null);
+  const [projectSettingsFor, setProjectSettingsFor] = useState<{ dir: string; start?: "merge" } | null>(null);
   /** نافذة ذاكرة المشروع لجلسة؛ draft = نص من «تذكّر هذا» */
   const [memoryOpen, setMemoryOpen] = useState<{ sessionId: string; draft?: string } | null>(null);
   /** نافذة إعداد الفحوص لجلسة */

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { INSTRUCTION_FILES, type InstructionFile } from "@seework/shared";
 import type { ToolkitDraft, ToolkitEditable, ToolkitFile, ToolkitScope } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { sharedClaudeDir } from "./claudeConfig.js";
@@ -122,4 +123,31 @@ export function saveToolkitFile(d: ToolkitDraft): string {
   const keys = { ...(d.kind === "command" ? {} : { name: d.name }), description, ...(d.engine === "claude-code" ? { model } : {}) };
   atomicWriteFileSync(file, setHead("", keys, `\n${body.trim()}\n`));
   return file;
+}
+
+/** تعليمات المشروع من جذره بس */
+export function readInstructions(dir: string): InstructionFile[] {
+  const root = projectRoot(dir);
+  return INSTRUCTION_FILES.map((name) => {
+    const file = path.join(root, name);
+    if (!existsSync(file)) return { name, text: "" };
+    assertInside(root, file);
+    if (!statSync(file).isFile() || statSync(file).size > MAX_BYTES) throw new Error("الملف كبير، فعدّله من محرّر نصوص.");
+    const text = readFileSync(file, "utf8");
+    return { name, text: text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n"), hash: hashOf(text) };
+  });
+}
+
+/** يرفض لو الملف تغيّر أو انولد بعد ما انقرا، ويحافظ على نهايات أسطره */
+export function saveInstructions(dir: string, name: unknown, text: unknown, hash: unknown): void {
+  const root = projectRoot(dir);
+  if (!(INSTRUCTION_FILES as readonly unknown[]).includes(name)) throw new Error("هذا النوع ما ينحفظ من هنا.");
+  if (typeof text !== "string" || !text.trim()) throw new Error("اكتب التعليمات.");
+  if (Buffer.byteLength(text) > MAX_BYTES) throw new Error("التعليمات طويلة جداً.");
+  const file = path.join(root, name as string);
+  assertInside(root, file);
+  const old = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  if ((old === undefined ? undefined : hashOf(old)) !== hash) throw new Error("الملف تغيّر من برا بعد ما فتحته. اقفل النافذة وافتحه من جديد.");
+  const body = `${text.replace(/\r\n/g, "\n").trimEnd()}\n`;
+  atomicWriteFileSync(old === undefined ? file : realpathSync(file), old?.includes("\r\n") ? body.replace(/\n/g, "\r\n") : body);
 }

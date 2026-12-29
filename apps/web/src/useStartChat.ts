@@ -139,7 +139,7 @@ export function useStartChat(server: Server, app: { goPage: (page: SwPage) => vo
   const startTask = (task: ProjectTask, dir: string, usual: Engine, opts: { attempt?: boolean; background?: boolean } = {}): boolean => {
     const engine = (opts.attempt ? null : autoPick(`${task.title}\n${task.detail ?? ""}`, usual))?.engine ?? usual;
     if (!engineReady(engine)) return false;
-    const cmd = startCommand(engine, { cwd: dir, task: taskStart(task, !!opts.attempt) });
+    const cmd = startCommand(engine, { cwd: dir, task: { ...taskStart(task, !!opts.attempt), ...(opts.background ? { wait: true as const } : {}) } });
     if (opts.background) send(cmd);
     else launch(cmd);
     return true;

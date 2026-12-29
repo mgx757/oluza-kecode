@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RemoteSection } from "./RemoteAccess";
 import { isRemoteMode } from "./deviceAuth";
 import { PhonePushSection } from "./PhonePush";
-import { APPROVAL_MODES, CONTEXT_LIMITS, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type Engine, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@seework/shared";
+import { APPROVAL_MODES, CONTEXT_LIMITS, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, PARALLEL_LIMITS, type ClaudeAuthInfo, type ClaudeKeyTest, type Engine, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@seework/shared";
 import { HookRow, McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
@@ -507,6 +507,23 @@ export function LargeReadsSection(props: { preferences?: Preferences | null; con
         <input type="checkbox" checked={p?.warnLargeReads ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "warnLargeReads", value: e.target.checked })} />
         {tx("نبّهني لما الوكيل يقرأ ملفاً أكبر من 50KB كامل، واطلب منه يقرأ الجزء اللي يحتاجه", "Tell me when the agent reads a whole file larger than 50 KB, and ask it to read only the part it needs")}
       </label>
+    </section>
+  );
+}
+
+/** أقصى مهام مع بعض لكل محرّك: الزايد من مهام اللوحة ينتظر دوره */
+export function ParallelSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
+  const p = props.preferences;
+  return (
+    <section aria-labelledby="set-parallel" className="field">
+      <h3 id="set-parallel">{tx("المهام مع بعض", "Tasks at the same time")}</h3>
+      <label className="check-row">
+        {tx("أقصى مهام شغّالة على كل وكيل", "Most tasks running on each agent")}
+        <select className="num-input" value={p?.maxParallelTasks ?? DEFAULT_PREFERENCES.maxParallelTasks} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "maxParallelTasks", value: Number(e.target.value) })}>
+          {PARALLEL_LIMITS.map((n) => <option key={n} value={n}>{n || tx("بدون حد", "No limit")}</option>)}
+        </select>
+      </label>
+      <p className="muted small-text">{tx("الزايد من المهام اللي تبدأ بالخلفية أو لحالها ينتظر دوره، فما يخلص اشتراكك بسرعة. المحادثات اللي تفتحها بنفسك ما تنتظر.", "Extra tasks that start in the background or by themselves wait their turn, so your plan lasts longer. Chats you open yourself never wait.")}</p>
     </section>
   );
 }

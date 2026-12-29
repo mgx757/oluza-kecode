@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ProjectTask } from "@seework/shared";
 import { CriteriaNote } from "../src/seework/TasksPage";
+import { taskQueueStore } from "../src/taskQueueStore";
 
 const task = (reports?: ProjectTask["reports"]): ProjectTask => ({ id: "t", title: "A", createdAt: 1, criteria: ["الاختبارات تنجح", "الصفحة تفتح"], ...(reports ? { reports } : {}) });
 const html = (t: ProjectTask, attempts: { id: string; status: "idle" | "running" }[] = []) => renderToStaticMarkup(createElement(CriteriaNote, { task: t, attempts }));
@@ -25,5 +26,15 @@ describe("شروط المهمة في الصفحة", () => {
     const t = task({ a: { at: 1, results: [] } });
     expect(html(t, [{ id: "a", status: "idle" }])).toContain("ما بلّغ عنها");
     expect(html(t, [{ id: "a", status: "running" }])).not.toContain("ما بلّغ عنها");
+  });
+});
+
+describe("المهام اللي تنتظر دورها", () => {
+  it("القائمة تتحدّث، والاتصال الجديد يبدأ من الصفر", () => {
+    const one = { scope: "s", id: "t", engine: "codex" as const, at: 1 };
+    expect(taskQueueStore.handle({ type: "task-queue", waiting: [one] })).toBe(true);
+    expect(taskQueueStore.get()).toEqual([one]);
+    expect(taskQueueStore.handle({ type: "sync", sessionIds: [], terminalIds: [], epoch: "e" } as never)).toBe(false);
+    expect(taskQueueStore.get()).toEqual([]);
   });
 });

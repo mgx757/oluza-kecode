@@ -214,7 +214,7 @@ export function App() {
   /** إعدادات المشروع تحتاج فحص المجلد (folderInfo) */
   const openProjectSettings = (dir: string) => {
     send({ type: "inspect-folder", path: dir });
-    setProjectSettingsFor(dir);
+    setProjectSettingsFor({ dir });
   };
 
   // واجهة SeeWork: هيكل سطح المكتب فوق 760px، وهيكل الجوال تحته
@@ -394,7 +394,7 @@ export function App() {
                 }
               : undefined
           }
-          onOpenProjectSettings={active.workspace?.originalDir ? () => setProjectSettingsFor(active.workspace!.originalDir) : undefined}
+          onOpenProjectSettings={active.workspace?.originalDir ? () => setProjectSettingsFor({ dir: active.workspace!.originalDir, start: "merge" }) : undefined}
           showChanges={showChanges}
           onShowChanges={setShowChanges}
           onRequestMerge={() => requestMerge(active)}

@@ -281,6 +281,7 @@ export function reducer(state: State, action: Action): State {
     case "trust-list":
     case "toolkit":
     case "toolkit-file":
+    case "instructions":
     case "toolkit-saved":
     case "apps":
     case "voice-state":
@@ -302,6 +303,7 @@ export function reducer(state: State, action: Action): State {
     case "reminder":
     case "judge":
     case "summary-run":
+    case "task-queue":
     case "pr-draft":
     case "pr-result":
     case "models":

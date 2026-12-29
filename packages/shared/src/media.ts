@@ -48,6 +48,13 @@ export function fileType(file: string): { kind: FileKind; mime: string } | null 
   return mediaType(file) ?? (ext && Object.hasOwn(FILE_TYPES, ext) ? FILE_TYPES[ext]! : null);
 }
 
+/** ملفات كود تنفتح للقراءة لما يضغط المستخدم مسارها في الرد. ما تنحسب من ملفات الدور (fileType)، عشان تعديل الكود ما يملا المحادثة */
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|vue|svelte|css|scss|less|py|rb|php|go|rs|java|kts?|swift|dart|lua|c|cc|cpp|h|hh|hpp|cs|sh|bash|ps1|bat|cmd|sql|toml|ini|gradle|properties|jsonc|mdx)$/i;
+export const isCodeFile = (file: string): boolean => CODE_FILE.test(file);
+
+/** أي ملف نقراه للعرض: أنواع المحادثة، وملفات الكود كنص */
+export const viewType = (file: string): { kind: FileKind; mime: string } | null => fileType(file) ?? (isCodeFile(file) ? plain : null);
+
 /** أكبر ملف ينعرض داخل المحادثة */
 export const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
 /** حجم الجزء الواحد: صغير عشان ما يعطّل باقي الرسائل على نفس الاتصال */

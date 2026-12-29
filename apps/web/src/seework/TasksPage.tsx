@@ -6,7 +6,7 @@
  * - «شغّلها في الخلفية»: الجلسة تبدأ بنسختها المستقلة وتبقى في اللوحة (تقدر تشغّل كذا مهمة ورا بعض).
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { APPROVAL_MODES, ENGINES, GENERAL_BOARD, isMerged, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
@@ -16,6 +16,7 @@ import { modeText } from "../ApprovalModeUi";
 import { isRemoteMode } from "../deviceAuth";
 import { composerText as tx, isEnglish, serverText } from "../composerLocale";
 import { EXTERNAL_REL, externalHref } from "../safeUrl";
+import { taskQueueStore } from "../taskQueueStore";
 import { AttemptCompare } from "./AttemptCompare";
 import { GithubMark } from "../icons";
 import { IssuesPicker } from "./IssuesPicker";
@@ -38,7 +39,7 @@ const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.la
 type Filter = "all" | "todo" | "progress" | "approval" | "done";
 type Column = "todo" | "progress" | "done";
 /** dir = مجلد اللوحة؛ general = لوحة «عام» اللي ما لها مشروع */
-type Row = { task: ProjectTask; scope: string; dir: string; general?: true; project: string; sessionId: string; session?: SessionInfo; attempts: SessionInfo[]; column: Column; approval: boolean; running: boolean };
+type Row = { task: ProjectTask; scope: string; dir: string; general?: true; project: string; sessionId: string; session?: SessionInfo; attempts: SessionInfo[]; column: Column; approval: boolean; running: boolean; /** تنتظر دورها على هذي المحرّكات */ queued: Engine[] };
 export type StartTaskOptions = { background?: boolean; attempt?: boolean };
 const waitingOnUser = (s: SessionInfo) => s.status === "awaiting-approval" || s.status === "awaiting-answer";
 
@@ -90,6 +91,7 @@ export function SwTasks(props: {
     for (const b of boards) props.send({ type: "get-tasks", sessionId: b.sessionId, ...("general" in b ? { general: true } : {}) });
   }, [anchorIds, props.connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const queue = useSyncExternalStore(taskQueueStore.subscribe, taskQueueStore.get, taskQueueStore.get);
   const byId = useMemo(() => Object.fromEntries(props.sessions.map((s) => [s.id, s])), [props.sessions]);
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
@@ -105,11 +107,11 @@ export function SwTasks(props: {
         const attempts = taskSessions(task, byId);
         const session = (task.sessionId ? byId[task.sessionId] : undefined) ?? attempts[0];
         const approval = status !== "done" && attempts.some(waitingOnUser);
-        out.push({ task, scope, dir: info.dir, ...(isGeneral ? { general: true as const } : {}), project, sessionId: anchor.id, ...(session ? { session } : {}), attempts, column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running" });
+        out.push({ task, scope, dir: info.dir, ...(isGeneral ? { general: true as const } : {}), project, sessionId: anchor.id, ...(session ? { session } : {}), attempts, column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running", queued: queue.filter((q) => q.scope === scope && q.id === task.id).map((q) => q.engine) });
       }
     }
     return out.sort((a, b) => a.task.createdAt - b.task.createdAt);
-  }, [props.tasks, anchors, general, projects, byId]);
+  }, [props.tasks, anchors, general, projects, byId, queue]);
 
   const [filter, setFilter] = useState<Filter>("all");
   const [view, setView] = useState<"board" | "list">(() => {
@@ -172,6 +174,7 @@ export function SwTasks(props: {
     edit: (r: Row, title: string, detail: string, criteria: string[]) => props.send({ type: "update-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, title, detail, criteria }),
     remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
+    queue: (r: Row, action: "start" | "cancel") => props.send({ type: "task-queue", action, scope: r.scope, id: r.task.id }),
     compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
   };
   const only = props.only === undefined ? null : projectKey(props.only);
@@ -341,6 +344,7 @@ type Actions = {
   edit: (r: Row, title: string, detail: string, criteria: string[]) => boolean | void;
   remove: (r: Row) => void;
   open: (id: string) => void;
+  queue: (r: Row, action: "start" | "cancel") => void;
   compare: (r: Row) => void;
 };
 
@@ -438,7 +442,7 @@ function TaskGo(props: { row: Row; off: boolean; actions: Actions }) {
       <Ms n="open_in_new" className="text-[19px]" />
     </button>
   );
-  if (r.column === "done") return null;
+  if (r.column === "done" || r.queued.length) return null;
   return (
     <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="shrink-0 inline-flex size-9 items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
       <Ms n="play_arrow" className="text-[22px]" />
@@ -532,6 +536,21 @@ export function CriteriaNote({ task, attempts }: { task: ProjectTask; attempts: 
         })}
       </ul>
     </details>
+  );
+}
+
+/** «تنتظر دورها»: محرّكها عنده أقصى عدد من المهام */
+function QueueNote(props: { row: Row; off: boolean; actions: Actions }) {
+  const { queued } = props.row;
+  if (!queued.length) return null;
+  const names = queued.map(engineLabel).join(tx("، ", ", "));
+  return (
+    <div className={`flex flex-wrap items-center gap-gutter-xs font-label text-label-sm ${TV}`} role="status">
+      <Ms n="hourglass_empty" className="text-[13px] shrink-0" />
+      <span className="min-w-0 break-words">{tx("تنتظر دورها على ", "Waiting its turn on ")}<bdi>{names}</bdi></span>
+      <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "start")}>{tx("ابدأ الحين", "Start now")}</button>
+      <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "cancel")}>{tx("إلغاء", "Cancel")}</button>
+    </div>
   );
 }
 
@@ -647,6 +666,7 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
       {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
       <CriteriaNote task={r.task} attempts={r.attempts} />
       <AttemptList row={r} actions={props.actions} />
+      <QueueNote row={r} off={props.off} actions={props.actions} />
       <LinkNote row={r} off={props.off} actions={props.actions} />
       <LimitNote row={r} />
       <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-xs font-label text-label-sm ${TV}`}>
@@ -780,6 +800,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
           {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}
           <CriteriaNote task={r.task} attempts={r.attempts} />
           <AttemptList row={r} actions={props.actions} />
+          <QueueNote row={r} off={props.off} actions={props.actions} />
           <LinkNote row={r} off={props.off} actions={props.actions} />
           <LimitNote row={r} />
         </div>

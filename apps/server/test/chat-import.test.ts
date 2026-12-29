@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { zstdCompressSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ServerEvent } from "@seework/shared";
@@ -19,7 +20,7 @@ const C = "33333333-3333-4333-8333-333333333333";
 const at = (s: number) => new Date(Date.UTC(2026, 9, 1, 10, 0, s)).toISOString();
 let dir: string;
 let project: string;
-let before: { claude: string; codex: string | undefined };
+let before: { claude: string; codex: string | undefined; xdg: string | undefined };
 const sessions: Session[] = [];
 const file = (rel: string, rows: unknown[]) => {
   const f = path.join(dir, rel);
@@ -55,7 +56,8 @@ beforeEach(() => {
   dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "seework-import-")));
   project = path.join(dir, "shop");
   mkdirSync(project);
-  before = { claude: sharedClaudeDir(), codex: process.env.CODEX_HOME };
+  before = { claude: sharedClaudeDir(), codex: process.env.CODEX_HOME, xdg: process.env.XDG_DATA_HOME };
+  process.env.XDG_DATA_HOME = path.join(dir, "xdg");
   setDefaultSharedClaudeDir(path.join(dir, "claude"));
   process.env.CODEX_HOME = path.join(dir, "codex");
 });
@@ -64,7 +66,68 @@ afterEach(async () => {
   setDefaultSharedClaudeDir(before.claude);
   if (before.codex === undefined) delete process.env.CODEX_HOME;
   else process.env.CODEX_HOME = before.codex;
+  if (before.xdg === undefined) delete process.env.XDG_DATA_HOME;
+  else process.env.XDG_DATA_HOME = before.xdg;
   rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 });
+});
+
+const O = "ses_1a2b3c4d5e6fOpenCode";
+/** قاعدة OpenCode بشكل إصداره 2 أو اللي قبله */
+function openCode(v2 = true) {
+  const f = path.join(dir, "xdg", "opencode", "opencode.db");
+  mkdirSync(path.dirname(f), { recursive: true });
+  const db = new DatabaseSync(f);
+  const s = v2 ? "session_v2" : "session";
+  db.exec(`create table ${s} (id text, parent_id text, directory text, title text, time_updated integer, time_archived integer)`);
+  const add = (id: string, over: { parent?: string; cwd?: string; title?: string; archived?: number } = {}) => db.prepare(`insert into ${s} values (?, ?, ?, ?, ?, ?)`).run(id, over.parent ?? null, over.cwd ?? project, over.title ?? "صفحة الدفع", 5000, over.archived ?? null);
+  add(O);
+  add("ses_sub0000000", { parent: O });
+  add("ses_archived00", { archived: 1 });
+  add("ses_seework000", { cwd: path.join(dir, "SeeWork", "worktrees", "12ab34cd", "shop") });
+  add("ses_empty00000");
+  if (v2) {
+    db.exec("create table session_message (id text, session_id text, type text, seq integer, time_created integer, data text); create table session_part (message_id text, session_id text, ordinal integer, data text)");
+    const m = (id: string, session: string, type: string, seq: number, data: object) => db.prepare("insert into session_message values (?, ?, ?, ?, ?, ?)").run(id, session, type, seq, 1000 + seq, JSON.stringify(data));
+    for (const x of ["ses_sub0000000", "ses_archived00", "ses_seework000"]) m(`m-${x}`, x, "user", 1, { text: "x" });
+    m("m1", O, "user", 1, { text: "أضف بطاقة" });
+    m("m2", O, "assistant", 2, { content: [{ type: "reasoning", text: "سر" }, { type: "tool", name: "bash", state: { input: { command: "npm test" }, content: ["مخرجات"] } }, { type: "text", text: "أضفتها." }] });
+    m("m3", O, "synthetic", 3, { text: "تذكير" });
+    m("m4", O, "assistant", 4, { content: [] });
+    const p = db.prepare("insert into session_part values ('m4', ?, ?, ?)");
+    p.run(O, 1, JSON.stringify({ type: "text", text: "ثاني" }));
+    p.run(O, 0, JSON.stringify({ type: "text", text: "أول" }));
+  } else {
+    db.exec("create table message (id text, session_id text, time_created integer, data text); create table part (id text, message_id text, session_id text, data text)");
+    db.prepare("insert into message values ('m1', ?, 1001, ?), ('m2', ?, 1002, ?)").run(O, JSON.stringify({ role: "user" }), O, JSON.stringify({ role: "assistant" }));
+    const p = db.prepare("insert into part values (?, ?, ?, ?)");
+    p.run("p1", "m1", O, JSON.stringify({ type: "text", text: "أضف بطاقة" }));
+    p.run("p2", "m1", O, JSON.stringify({ type: "text", text: "محتوى ملف", synthetic: true }));
+    p.run("p3", "m2", O, JSON.stringify({ type: "tool", tool: "bash", state: { input: { command: "npm test" }, output: "x" } }));
+    p.run("p4", "m2", O, JSON.stringify({ type: "text", text: "أضفتها." }));
+  }
+  db.close();
+  return f;
+}
+const texts = (events: { event: object }[]) => events.map((e) => ("text" in e.event ? e.event.text : "summary" in e.event ? `$ ${e.event.summary}` : ""));
+
+describe("محادثات OpenCode", () => {
+  it("من قاعدته: الأصلية بس، وبترتيبها بدون التفكير والمخرجات", async () => {
+    openCode();
+    expect(await listImportable(new Set())).toMatchObject([{ engine: "opencode", id: O, title: "صفحة الدفع", cwd: project, folder: true, at: 5000 }]);
+    expect((await listImportable(new Set([O])))[0]!.imported).toBe(true);
+    const chat = await readImportable("opencode", O);
+    expect(texts(chat.events("s"))).toEqual(["أضف بطاقة", "$ npm test", "أضفتها.", "أول", "ثاني"]);
+    await expect(readImportable("opencode", "ses_sub0000000")).rejects.toThrow("ما لقينا");
+    await expect(readImportable("opencode", "x' or 1=1")).rejects.toThrow("ما لقينا");
+  });
+
+  it("إصدار قديم من OpenCode، وقاعدة تالفة ما تمنع الباقي", async () => {
+    const f = openCode(false);
+    expect(texts((await readImportable("opencode", O)).events("s"))).toEqual(["أضف بطاقة", "$ npm test", "أضفتها."]);
+    writeFileSync(f, "مو قاعدة بيانات أبداً، نص عادي طويل شوي");
+    claude();
+    expect((await listImportable(new Set())).map((c) => c.engine)).toEqual(["claude-code"]);
+  });
 });
 
 describe("قائمة المحادثات", () => {
@@ -199,6 +262,20 @@ describe("الاستيراد", () => {
     expect(context).toContain("أصلح صفحة الدخول");
     expect(context).toContain("خلصت.");
     expect(knownChats(ctx)).toEqual(new Set([A]));
+  });
+
+  it("OpenCode: على مجلدها بمحادثة جديدة عنده، وسياق القديمة يوصل مع أول رسالة، والقاعدة ما تتغيّر", async () => {
+    const f = openCode();
+    const original = readFileSync(f);
+    const { ctx, map } = setup();
+    const r = await importChats(ctx, { type: "import-chats", chats: [{ engine: "opencode", id: O }] });
+    expect(r).toMatchObject({ failed: 0, done: [{ title: "صفحة الدفع" }] });
+    const s = map.get(r.done[0]!.sessionId)!;
+    expect(s.info()).toMatchObject({ engine: "opencode", cwd: project, workspace: { mode: "direct" } });
+    expect([s.engineSessionId, s.importedFrom]).toEqual([undefined, O]);
+    expect(s.takeHandoff()).toMatch(/أضف بطاقة[\s\S]*ثاني/);
+    expect(readFileSync(f).equals(original)).toBe(true);
+    expect(await importChats(ctx, { type: "import-chats", chats: [{ engine: "opencode", id: O }] })).toMatchObject({ failed: 1 });
   });
 
   it("طلب غلط ينرفض", async () => {

@@ -12,7 +12,7 @@ import type { ClientCommand, Engine, SessionInfo, TrustEntry, UpdateInfo, Prefer
 import { isRemoteMode } from "../deviceAuth";
 import { PhonePushSection } from "../PhonePush";
 import { EngineChoiceSection } from "../AutoEngine";
-import { AutoCompactSection, AgentProjectsSection, LargeReadsSection, AlertsSection, ClaudeExtrasSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
+import { AutoCompactSection, AgentProjectsSection, LargeReadsSection, AlertsSection, ClaudeExtrasSection, DelegationSection, ParallelSection, TotalCost, TrustSection } from "../Settings";
 import { OutputStyleSection } from "../OutputStyle";
 import { RemoteSection } from "../RemoteAccess";
 import { AcpAgentsSection, type AcpAgentsState } from "../AcpAgents";
@@ -149,6 +149,7 @@ export function SwSettings(props: {
                 </label>
               </section>
               <EngineChoiceSection preferences={props.preferences} engines={props.readyEngines ?? []} connected={props.connected} send={props.send} />
+              <ParallelSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <AgentProjectsSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <AutoCompactSection preferences={props.preferences} connected={props.connected} send={props.send} />

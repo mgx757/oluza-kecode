@@ -115,7 +115,7 @@ describe("أدوات git للوكيل", () => {
   it("repo_map: المجلدات بعدد ملفاتها، بدون الملفات المتجاهلة", async () => {
     const { call } = setup();
     const map = (await call("repo_map")).text;
-    expect(map).toBe(". (5 files)\nsrc/ (3)\n  app.ts\n  server.ts\n  util.ts\n.gitignore\nREADME.md");
+    expect(map).toBe("Likely entry points:\n- src/app.ts\n- src/server.ts\n\n. (5 files)\nsrc/ (3)\n  app.ts\n  server.ts\n  util.ts\n.gitignore\nREADME.md");
     expect((await call("repo_map", { path: "src", depth: 1 })).text).toBe("src (3 files)\napp.ts\nserver.ts\nutil.ts");
     expect((await call("repo_map", { path: "C:/Windows" })).isError).toBe(true);
   });

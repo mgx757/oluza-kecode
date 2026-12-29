@@ -19,7 +19,7 @@ import type { ServerCtx, Reply } from "./serverContext.js";
 import { scope } from "./log.js";
 import { listToolkit } from "./toolkit.js";
 import { addMcp, removeMcp, setMcp } from "./mcpServers.js";
-import { readToolkitFile, saveToolkitFile } from "./toolkitEdit.js";
+import { readToolkitFile, saveToolkitFile, readInstructions, saveInstructions } from "./toolkitEdit.js";
 
 const log = scope("server");
 
@@ -41,8 +41,8 @@ export const mcpChoices = (raw: unknown): Record<string, boolean> => {
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, v === true]));
 };
 
-const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-toolkit", "read-toolkit", "save-toolkit", "add-mcp", "set-mcp", "remove-mcp", "list-trust", "set-trust", "forget-trust", "set-project-config", "save-secret", "delete-secret"]);
-export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-toolkit" | "read-toolkit" | "save-toolkit" | "add-mcp" | "set-mcp" | "remove-mcp" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" | "save-secret" | "delete-secret" }>;
+const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-toolkit", "read-toolkit", "save-toolkit", "read-instructions", "save-instructions", "add-mcp", "set-mcp", "remove-mcp", "list-trust", "set-trust", "forget-trust", "set-project-config", "save-secret", "delete-secret"]);
+export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-toolkit" | "read-toolkit" | "save-toolkit" | "read-instructions" | "save-instructions" | "add-mcp" | "set-mcp" | "remove-mcp" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" | "save-secret" | "delete-secret" }>;
 export const isProjectCommand = (cmd: ClientCommand): cmd is ProjectCommand => PROJECT_COMMANDS.has(cmd.type);
 
 const secretsInfo = (dir: string) => {
@@ -94,6 +94,15 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     }
   }
 
+  if (cmd.type === "read-instructions" || cmd.type === "save-instructions") {
+    const dir = String(cmd.dir ?? "");
+    try {
+      if (cmd.type === "save-instructions") saveInstructions(dir, cmd.name, cmd.text, cmd.hash);
+      return reply({ type: "instructions", dir, files: readInstructions(dir), ...(cmd.type === "save-instructions" ? { saved: cmd.name } : {}) });
+    } catch (err) {
+      return reply({ type: "instructions", dir, error: (err as Error).message });
+    }
+  }
   if (cmd.type === "save-toolkit") {
     try {
       return reply({ type: "toolkit-saved", file: saveToolkitFile(cmd.draft) });

@@ -3,7 +3,8 @@ import { mediaType } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { blockText, leadParts, parseInline, parseMarkdown, replyDir, textDir, type Dir, type Inline, type MdBlock } from "./markdownModel";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
-import { inlineImage, localMedia } from "./media";
+import { FileLink } from "./DocView";
+import { codeFile, inlineImage, localMedia } from "./media";
 import { ReplyBlock } from "./ReplyBlock";
 import { MediaRev, MediaScope, MediaView } from "./MediaView";
 
@@ -113,7 +114,10 @@ function Inlines({ nodes }: { nodes: Inline[] }): React.ReactNode {
 
 const flat = (nodes: Inline[]): string => nodes.map((n) => (n.t === "br" ? " " : "kids" in n ? flat(n.kids) : n.text)).join("");
 
-/** الكود معزول ومن اليسار، إلا لو كله عربي (نص زر مثلاً) */
+/** الكود معزول ومن اليسار، إلا لو كله عربي (نص زر مثلاً). ومسار ملف في المحادثة ينفتح بضغطة */
 function Code({ text, title }: { text: string; title?: string }) {
+  const scope = useContext(MediaScope);
+  const file = scope && codeFile(title ?? text);
+  if (file) return <bdi><FileLink text={text} path={file.path} line={file.line} /></bdi>;
   return <bdi><code className="inline-code" dir={textDir(text, "ltr")} title={title}>{text}</code></bdi>;
 }

@@ -50,6 +50,15 @@ describe("أي ملف ينعرض", () => {
     expect(resolveMedia([project], "report.pdf")).toBe(path.join(project, "report.pdf"));
   });
 
+  it("ملف كود ينقرأ كنص، وملفات الأسرار لا", () => {
+    mkdirSync(path.join(project, "src"), { recursive: true });
+    writeFileSync(path.join(project, "src", "cart.ts"), "export const a = 1;");
+    writeFileSync(path.join(project, ".env"), "KEY=1");
+    const got = readMediaChunk({ cwd: project, workspace: { mode: "direct", originalDir: project, git: false }, uploadsDir: project } as never, "src/cart.ts", 0);
+    expect(got).toMatchObject({ mime: "text/plain", size: 19 });
+    for (const p of [".env", "src/cart.exe", "../x.ts"]) expect(resolveMedia([project], p), p).toBeNull();
+  });
+
   it("ملف برا المجلد أو على الشبكة ما ينفتح، حتى عن طريق رابط داخل المجلد", () => {
     for (const p of ["../outside/secret.png", path.join(outside, "secret.png"), pathToFileURL(path.join(outside, "secret.png")).href, "\\\\server\\share\\a.png", "//server/share/a.png", "file://server/share/a.png", "\\\\.\\pipe\\a.png", "out/a.png\0"])
       expect(resolveMedia([project], p), p).toBeNull();

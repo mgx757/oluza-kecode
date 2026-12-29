@@ -2,7 +2,7 @@ import type { ScheduleRun } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import { allSchedules, deleteSchedule, lastSlot, localDate, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
 import type { ServerCtx } from "./serverContext.js";
-import { handleStartSession, removeSession } from "./serverSession.js";
+import { removeSession } from "./serverSession.js";
 import { boardAnchor } from "./taskBoards.js";
 import { hasUnmerged } from "./sessionOutcome.js";
 import { addTasks, deleteTask, readTasks, setTaskLimits, TasksError, taskSessions, updateTask } from "./tasks.js";
@@ -115,7 +115,7 @@ export class TaskScheduler {
       added = addTasks(scope, dir, [{ title: s.date ? s.title : `${s.title} · ${localDate(at)}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
       if (s.limits) setTaskLimits(scope, dir, added, s.limits);
       log.info("بدأت مهمة مجدولة", { data: { engine: s.engine } });
-      await handleStartSession(this.ctx, { type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } });
+      await this.ctx.taskQueue.run({ type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } });
       const sessionId = readTasks(scope).find((t) => t.id === added)?.sessionId;
       const last: ScheduleRun = { at, result: "started", ...(sessionId ? { sessionId } : {}) };
       this.finish(scope, dir, s, last);

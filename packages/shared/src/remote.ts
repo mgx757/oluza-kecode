@@ -112,6 +112,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   // محتوى ملفات تشتغل عليها كل الجلسات: قراءتها وكتابتها من الكمبيوتر بس
   "read-toolkit": "local-only",
   "save-toolkit": "local-only",
+  "read-instructions": "local-only",
+  "save-instructions": "local-only",
   // خادم MCP برنامج يشتغل على الجهاز
   "add-mcp": "local-only",
   "set-mcp": "local-only",
@@ -196,6 +198,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "limit-task": "local-only",
   // الخادم يرفض «الوصول الكامل» في الربط من أي جهاز
   "link-task": "remote",
+  "task-queue": "remote",
   // سقف الجدولة مثل سقف المهمة: من الكمبيوتر بس
   "save-schedule": { conditional: (c) => c.schedule?.limits === undefined },
   "delete-schedule": "remote",

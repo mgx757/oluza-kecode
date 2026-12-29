@@ -82,6 +82,14 @@ export interface TaskReport {
   results: { met: boolean; how: string }[];
 }
 
+/** مهمة تنتظر دورها: محرّكها عنده أقصى عدد مهام شغّالة (maxParallelTasks) */
+export interface QueuedTask {
+  scope: string;
+  id: string;
+  engine: Engine;
+  at: number;
+}
+
 /** الـ Issue اللي جات منه المهمة */
 export interface TaskIssue {
   /** owner/name */

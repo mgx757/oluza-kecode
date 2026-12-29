@@ -1,4 +1,4 @@
-import { STORED_MEDIA, fileType, mediaType, type ClientCommand, type FileKind, type ServerEvent } from "@seework/shared";
+import { STORED_MEDIA, fileType, isCodeFile, mediaType, type ClientCommand, type FileKind, type ServerEvent } from "@seework/shared";
 import { interimReplies } from "./chatModel";
 import { parseInline, parseMarkdown, type Inline, type MdBlock } from "./markdownModel";
 import type { FeedItem } from "./useServer";
@@ -165,6 +165,13 @@ export function saveFile(url: string, name: string) {
 }
 
 export const mediaName = (path: string) => (path.startsWith(STORED_MEDIA) ? "" : path.split(/[\\/]/).pop() ?? path);
+
+/** «src/cart.ts» أو «src/cart.ts:42» داخل كود الرد: ملف نعرضه لو ضغطه المستخدم. اسم بدون امتداد كود يبقى نصاً */
+export function codeFile(text: string): { path: string; line?: number } | null {
+  const m = /^((?:[A-Za-z]:)?[\p{L}\p{N}_.~@+()[\]\-\\/]{1,300}?)(?::(\d{1,6})(?:[:-]\d{1,6})?)?$/u.exec(text.trim());
+  if (!m || /^[\\/]{2}/.test(m[1]!) || !(isCodeFile(m[1]!) || fileType(m[1]!)?.kind === "text")) return null;
+  return { path: m[1]!, ...(m[2] ? { line: Number(m[2]) } : {}) };
+}
 
 /* ===== التحميل ===== */
 

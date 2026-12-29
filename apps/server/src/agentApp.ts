@@ -244,7 +244,7 @@ export async function appTool(s: Session, a: Record<string, unknown>, signal: Ab
           return ok(`Deleted the task "${title}".`);
         }
         const id = await app.startTask(board, item.id, { engine, approvalMode, lang: /[\u0600-\u06FF]/.test(title) ? "ar" : "en" });
-        return ok(`Started "${title}" in a new chat${id ? ` (id ${shortId(id)})` : ""}. It works on its own; the user sees it in the chats list.`);
+        return ok(id ? `Started "${title}" in a new chat (id ${shortId(id)}). It works on its own; the user sees it in the chats list.` : `"${title}" is waiting its turn: ${engine} is already running as many tasks as the user allows. It starts by itself when one finishes.`);
       }
       case "pause_schedule":
       case "resume_schedule":

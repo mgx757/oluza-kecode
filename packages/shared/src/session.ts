@@ -238,9 +238,9 @@ export const LEGACY_LABEL = "Kecode";
 /** فرع جلسة SeeWork: seework/ ثم معرّف قصير (حروف hex صغيرة فقط)؛ والمحادثات القديمة فروعها بالاسم السابق */
 export const SESSION_BRANCH = new RegExp(`^(?:seework|${LEGACY_NAME})/[0-9a-f]{8}$`);
 
-/** محادثة Claude Code أو Codex من خارج SeeWork، تنفع للاستيراد */
+/** محادثة Claude Code أو Codex أو OpenCode من خارج SeeWork، تنفع للاستيراد */
 export interface ImportableChat {
-  engine: Extract<Engine, "claude-code" | "codex">;
+  engine: Extract<Engine, "claude-code" | "codex" | "opencode">;
   id: string;
   title: string;
   cwd: string;
