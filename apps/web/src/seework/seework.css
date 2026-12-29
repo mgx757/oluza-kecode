@@ -186,6 +186,8 @@
 .sw-root:not(.sw-phone) .sw-chat .composer-popover > .composer-menu-list::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--control-line); }
 .sw-root:not(.sw-phone) .sw-chat .composer-popover > .composer-menu-list::-webkit-scrollbar-track { background: transparent; }
 .sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover > :not(.composer-menu-list) { flex: none; }
+.sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover.em-popover { inline-size: min(400px, calc(100vw - 24px)); max-inline-size: none; padding: 0; overflow: hidden; }
+.sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover.em-popover > .em-list { flex: 0 1 auto; }
 .sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover :is(.composer-menu-item, .menu-row) { align-items: center; border-radius: min(calc(var(--composer-r, 8px) - 6px), 10px); font-size: 13px; }
 
 /* إعدادات SeeWork داخل بطاقات صفحة الإعدادات (SettingsPage.tsx): عناوينها بخط التصميم */

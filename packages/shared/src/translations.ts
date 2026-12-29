@@ -688,6 +688,7 @@ const CATALOG: readonly Entry[] = [
   ["شرط بدء المهمة غير معروف.", "Unknown start condition for this task."],
   ["انتظر انتهاء العملية الحالية، وبعدها اطلب الملخص.", "Wait for the current operation to finish, then ask for the summary."],
   ["تغيّر الملخص والوكيل يكتب، فخلينا تعديلك. اطلبه مرة ثانية لو تبيه.", "The summary changed while the agent was writing, so your version was kept. Ask again if you want a new one."],
+  ["ما قدرنا نقرأ ملفات هذا المجلد.", "Couldn't read this folder's files."],
   ["انشالت من الدور قبل ما تبدأ.", "It was removed from the queue before it started."],
   ["المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».", "A task that starts on its own can't use full access."],
 ];

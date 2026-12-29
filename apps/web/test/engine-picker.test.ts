@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { engineAction, modelAction, pickerEngines, pickerEntries, preferredEngine, stepIndex } from "../src/enginePicker";
+import { modelAction, pickerEngines, pickerEntries, preferredEngine, stepIndex } from "../src/enginePicker";
 import { ENGINES, engineCaps } from "@seework/shared";
 import type { EnginesInfo } from "../src/useServer";
 
@@ -31,11 +31,6 @@ describe("منتقي المحرّك والنموذج", () => {
   it("المحرّك الحالي يبقى حتى لو الفحص ما جاء أو تعطّل", () => {
     expect(pickerEngines(null, "claude-code")).toEqual(["claude-code"]);
     expect(pickerEngines(info(["claude-code", "needs-api-key"], ["codex", "ready"]), "claude-code")).toEqual(["claude-code", "codex"]);
-  });
-
-  it("اختيار محرّك مختلف = تبديل محرّك (جلسة جديدة)، ونفس الحالي = لا شي", () => {
-    expect(engineAction("claude-code", "codex")).toEqual({ kind: "engine", engine: "codex" });
-    expect(engineAction("codex", "codex")).toBeNull();
   });
 
   it("اختيار نموذج: نفس الحالي = لا شي، غيره = تطبيقه", () => {

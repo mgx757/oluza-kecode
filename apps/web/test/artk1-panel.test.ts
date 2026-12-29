@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo, TaskSchedule } from "@seework/shared";
 import { Artk2Shell } from "../src/seework/Artk2Shell";
+import { fileTree, PANEL_PAGES, sidePanelStore } from "../src/sidePanelStore";
+import { pagesFor } from "../src/SidePanel";
 import { ArtkInspector, ArtkPageInspector, ArtkQuickSearch, ArtkSidebar } from "../src/seework/ArtkShell";
 import { SwChangesInspector } from "../src/seework/ChangesInspector";
 import { lastRunText, ScheduleForm, SchedulesPanel } from "../src/seework/SchedulesPanel";
@@ -33,7 +35,7 @@ const visible = (html: string) => html.replace(/<svg[\s\S]*?<\/svg>/g, " ").repl
 
 describe("ARTK1: لوحة البيئة", () => {
   const panels = () => [
-    renderToStaticMarkup(createElement(ArtkInspector, { session: session(1), onClose: noop, slotRef: noop })),
+    renderToStaticMarkup(createElement(ArtkInspector, { page: "home", pages: [...PANEL_PAGES], onClose: noop, slotRef: noop })),
     renderToStaticMarkup(createElement(SwChangesInspector, { session: session(1), changes: { files: [{ path: "a.ts", before: "a", after: "b" }] } as unknown as ChangesInfo, loading: false, onClose: noop, docked: true })),
     renderToStaticMarkup(createElement(ArtkPageInspector, { ...shellProps({ page: "tasks", sessions: [session(1), session(2)] }), onClose: noop })),
     renderToStaticMarkup(createElement(ArtkPageInspector, { ...shellProps({ sessions: [session(1), session(2)] }), active: session(1), onClose: noop })),
@@ -63,25 +65,56 @@ describe("ARTK1: لوحة البيئة", () => {
   });
 });
 
-describe("ARTK1: آخر المشاريع", () => {
-  const sidebar = (over: Partial<ShellProps>) => renderToStaticMarkup(createElement(ArtkSidebar, { ...shellProps(over), onSearch: noop }));
-  const sessions = [1, 2, 3, 4, 5, 6, 7].map((n) => session(n));
-
-  it("بدون شي مثبّت: أحدث 5 مشاريع", () => {
+describe("ARTK1: القائمة اليسار", () => {
+  it("الرئيسية فيها كل الصفحات بترتيبها، والمفتوحة تبويبات تنقفل", () => {
     stubLang("en");
-    const html = sidebar({ sessions });
-    expect(html).toContain(`aria-label="${L.recentProjects}"`);
-    const names = [...visible(html).matchAll(/\bp\d\b/g)].map((m) => m[0]);
-    expect([...new Set(names)]).toEqual(["p7", "p6", "p5", "p4", "p3"]);
+    sidePanelStore.close("browser");
+    sidePanelStore.open("diff");
+    sidePanelStore.open("files");
+    sidePanelStore.open("diff");
+    expect(sidePanelStore.get()).toEqual({ tabs: ["diff", "files"], active: "diff" });
+    const html = renderToStaticMarkup(createElement(ArtkInspector, { page: "home", pages: [...PANEL_PAGES], onClose: noop, slotRef: noop }));
+    const list = visible(html.slice(html.indexOf("sp-home")));
+    const at = ["Environment", "Browser", "Files", "Diff", "Pull request", "Linked pull requests", "Device"].map((t) => list.indexOf(t));
+    expect(at.every((x) => x >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(html).toContain('aria-label="Close Files"');
+    sidePanelStore.close("diff");
+    expect(sidePanelStore.get()).toEqual({ tabs: ["files"], active: "files" });
+    sidePanelStore.close("files");
+    expect(sidePanelStore.get().active).toBe("home");
   });
 
-  it("تختفي لو فيه مشروع أو محادثة مثبّتة، أو ما فيه مشاريع", () => {
+  it("محادثة بدون مشروع أو من جهاز بعيد: بدون الصفحات اللي ما تنفع لها", () => {
+    expect(pagesFor({ workspace: { mode: "direct", originalDir: "D:/c", git: false, scratch: true } }, false)).toEqual(["env", "browser", "files", "device"]);
+    expect(pagesFor({ workspace: { mode: "direct", originalDir: "D:/p", git: true } }, true)).toEqual(["env", "files", "diff", "pr", "linked"]);
+  });
+
+  it("شجرة الملفات من مساراتها", () => {
+    const t = fileTree(["a.md", "src/a.ts", "src/ui/b.ts"]);
+    expect([t.files.map((f) => f.path), t.dirs.map((d) => d.name)]).toEqual([["a.md"], ["src"]]);
+    expect([t.dirs[0]!.files.map((f) => f.name), t.dirs[0]!.dirs[0]!.files[0]!.path]).toEqual([["a.ts"], "src/ui/b.ts"]);
+  });
+});
+
+describe("ARTK1: القائمة اليمين", () => {
+  const sidebar = (over: Partial<ShellProps>) => renderToStaticMarkup(createElement(ArtkSidebar, { ...shellProps(over), onSearch: noop }));
+  const sessions = [1, 2, 3].map((n) => session(n));
+
+  it("محادثة جديدة، ثم البحث والمشاريع والمهام، ثم المثبتة، ثم المحادثات من الأحدث باسم مشروعها", () => {
     stubLang("en");
-    for (const over of [
-      { sessions, projectPreferences: { [projectKey("D:\\p1")]: { pinned: true } } },
-      { sessions, sessionPreferences: { s2: { pinned: true } } },
-      { sessions: [] },
-    ]) expect(sidebar(over)).not.toContain(L.recentProjects);
+    const text = visible(sidebar({ sessions, sessionPreferences: { s2: { pinned: true } }, projectPreferences: { [projectKey("D:\\p1")]: { pinned: true } } })).replace(/\s+/g, " ");
+    const at = [L.newChat, L.search, L.projects, L.tasks, L.pinned, L.chats].map((t) => text.indexOf(t));
+    expect(at.every((x) => x >= 0)).toBe(true);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    const list = text.slice(text.indexOf(L.viewAll));
+    expect([...list.matchAll(/\bp\d\b/g)].map((m) => m[0])).toEqual(["p3", "p1"]);
+  });
+
+  it("بدون مثبّت ما يطلع قسمه", () => {
+    stubLang("en");
+    expect(visible(sidebar({ sessions }))).not.toContain(L.pinned);
+    expect(visible(sidebar({ sessions: [] }))).toContain(L.noChatsYet);
   });
 });
 

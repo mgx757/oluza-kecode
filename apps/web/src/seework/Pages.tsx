@@ -11,7 +11,6 @@ const TITLES: Record<SwPage, string> = {
   get workspace() { return L.workspace; },
   get tasks() { return L.tasks; },
   get git() { return L.reviewGit; },
-  get agents() { return L.agents; },
   get usage() { return L.usage; },
   get settings() { return L.settings; },
   get activity() { return L.activityLog; },

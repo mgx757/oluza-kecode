@@ -19,13 +19,18 @@ import { shareChat } from "../shareChat";
 import { L } from "./strings";
 import { ariaShortcut, isSearchKey, shortcutLabel } from "../shortcuts";
 import { InspectorSlot } from "./inspectorSlot";
+import { DragBar } from "../DragBar";
+import { PanelHome, PanelTabs, pagesFor, useSidePanel } from "../SidePanel";
+import { PanelPageContext, sidePanelStore, type PanelPage } from "../sidePanelStore";
+import { useBrowserView } from "../BrowserPanel";
+import { browserStore } from "../browserStore";
 import { ArtkUi, DEFAULT_DESIGN } from "./design";
 import { DesignRow } from "./DesignRow";
-import { bridge, HIDDEN_PAGES, MENU_ROW, navOn, Notifications, openNotice, ProjectNode, searchPages, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
+import { bridge, HIDDEN_PAGES, MENU_ROW, navOn, Notifications, openNotice, searchPages, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
 import { groupProjects } from "../sidebarModel";
-import { serverText } from "../composerLocale";
+import { composerText as tx, serverText } from "../composerLocale";
+import { isRemoteMode } from "../deviceAuth";
 import { ChatMenu, RenameField, UpdateButton } from "./artkShared";
-import { RailHover } from "./RailHover";
 
 /* ===== كلاسات التصميم (ARTK1) ===== */
 const HDR_BTN = "inline-flex size-8 items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -34,8 +39,9 @@ const PILL_BTN_ON = "inline-flex size-7 items-center justify-center rounded-md b
 const HIST_BTN = "inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
 const PILL_GROUP = "flex items-center gap-0.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-0.5";
 /** التنقل أيقونات بس، والاسم في التلميح ولقارئ الشاشة */
-const NAV_BTN = "h-9 flex-1 min-w-0 inline-flex items-center justify-center rounded-lg border border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
-const NAV_BTN_ON = "h-9 flex-1 min-w-0 inline-flex items-center justify-center rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm";
+const NAV_ROW = "w-full h-9 px-gutter-sm flex items-center gap-gutter-sm rounded-lg border font-label text-label-lg text-start transition-colors duration-state-change";
+const NAV_ROW_OFF = `${NAV_ROW} border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface`;
+const NAV_ROW_ON = `${NAV_ROW} border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shadow-sm`;
 const PANEL = "rounded-xl bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/60 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col overflow-hidden";
 const HAIR = "border-light-outline-variant/60 dark:border-dark-outline-variant/60";
 const ROW = "w-full flex items-center gap-gutter-sm rounded-lg px-gutter-sm py-1.5 text-start text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors";
@@ -53,10 +59,8 @@ const INSPECTOR_KEY = "artk1.inspector";
 export const ARTK_HIDDEN_PAGES: readonly SwPage[] = ["chat", "workspace", "git"];
 /** ظاهرة في ARTK1: مو مخفية هنا ولا مخفية مؤقتاً في كل الواجهات (HIDDEN_PAGES). دالة مو ثابت: Shell وArtkShell يستوردون بعض */
 const artkShown = (page: SwPage) => !ARTK_HIDDEN_PAGES.includes(page) && !HIDDEN_PAGES.includes(page);
-/** شجرة المشاريع في القائمة الجانبية: مخفية، والمثبّتة مكانها (المشاريع من صفحة المشاريع) */
-const SHOW_PROJECT_TREE = false;
-/** عدد المشاريع اللي تطلع لو ما فيه شي مثبّت */
-const RECENT_PROJECTS = 5;
+/** أحدث المحادثات في القائمة، والباقي في صفحة المحادثات */
+const SIDEBAR_CHATS = 40;
 
 const NAV: Array<{ page: SwPage; icon: MsName; label: string }> = [
   { page: "overview", icon: "home", get label() { return L.overview; } },
@@ -94,19 +98,43 @@ export function ArtkShell(props: ShellProps) {
   const onChat = props.page === "chat";
   const inspector = onChat ? !!props.chatTools?.changes && !!active : pageInspector;
   const toggleInspector = onChat ? props.chatTools?.onChanges : togglePageInspector;
+  const panel = useSidePanel();
+  const pages = active ? pagesFor(active, isRemoteMode()) : [];
+  const page = panel.active !== "home" && pages.includes(panel.active) ? panel.active : "home";
+  const tools = props.chatTools;
+  const showPage = (p: PanelPage) => {
+    sidePanelStore.open(p);
+    if (!tools?.changes) tools?.onChanges();
+  };
+  // طلب يفتح المتصفح (رابط في المحادثة، أو الوكيل بدأ يستخدمه): صفحته في القائمة اليسار
+  const wantsBrowser = useBrowserView(active?.id).open;
+  useEffect(() => {
+    if (!wantsBrowser || !active) return;
+    browserStore.patch(active.id, { open: false });
+    if (onChat && page !== "device") showPage("browser");
+  }, [wantsBrowser]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onBrowserPage = inspector && page === "browser";
+  const chatTools = tools?.onBrowser ? { ...tools, browser: onBrowserPage, onBrowser: () => (onBrowserPage ? tools.onChanges() : showPage("browser")) } : tools;
 
   return (
     <div className="sw-root">
       <div data-sw-canvas="" data-artk1="" className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-light-surface-container dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-body">
-        <ArtkTitleBar {...props} sideOpen={sideOpen} onToggleSide={() => setSideOpen((v) => !v)} inspector={inspector} onToggleInspector={toggleInspector} />
+        <ArtkTitleBar {...props} {...(chatTools ? { chatTools } : {})} sideOpen={sideOpen} onToggleSide={() => setSideOpen((v) => !v)} inspector={inspector} onToggleInspector={toggleInspector} />
         <div className="flex-1 flex min-h-0 px-gutter-sm pb-gutter-sm gap-gutter-sm">
           {sideOpen && <ArtkSidebar {...props} onSearch={() => setSearchOpen(true)} />}
           <main data-artk1-main="" className="flex-1 min-w-0 flex flex-col rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface shadow-sm overflow-hidden">
             <ArtkUi.Provider value={true}>
-              <InspectorSlot.Provider value={inspector && onChat ? slot : null}>{props.children}</InspectorSlot.Provider>
+              <PanelPageContext.Provider value={page}>
+                <InspectorSlot.Provider value={inspector && onChat ? slot : null}>{props.children}</InspectorSlot.Provider>
+              </PanelPageContext.Provider>
             </ArtkUi.Provider>
           </main>
-          {inspector && onChat && active && <ArtkInspector session={active} onClose={props.chatTools!.onChanges} slotRef={setSlot} />}
+          {inspector && onChat && active && (
+            <>
+              <DragBar name={`panel-${WIDE_PAGES.includes(page) ? "wide" : "size"}`} axis="x" of="next" min={260} rest={680} label={tx("اسحب لتغيير العرض، وضغطتين ترجّعه", "Drag to change the width, double-click to reset")} />
+              <ArtkInspector page={page} pages={pages} onClose={props.chatTools!.onChanges} slotRef={setSlot} />
+            </>
+          )}
           {inspector && !onChat && <ArtkPageInspector {...props} active={active} onClose={togglePageInspector} />}
         </div>
         {searchOpen && <ArtkQuickSearch {...props} onClose={() => setSearchOpen(false)} />}
@@ -194,6 +222,8 @@ function ChatRow(props: {
   session: SessionInfo;
   icon: MsName;
   title: string;
+  /** اسم مشروعها، بخط أخف في آخر الصف */
+  project?: string | undefined;
   on: boolean;
   pinned: boolean;
   onOpen: () => void;
@@ -236,6 +266,7 @@ function ChatRow(props: {
         <button ref={trigger} type="button" data-session={props.session.id} aria-current={on ? "page" : undefined} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
           {on ? <span className="size-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true" /> : <Ms n={icon} className={`text-[13px] shrink-0${icon === "push_pin" ? " text-light-primary dark:text-dark-primary" : ""}`} />}
           <span className={on ? "flex-1 truncate font-body text-body-sm font-medium text-light-on-surface dark:text-dark-on-surface" : "flex-1 truncate font-body text-body-sm"}>{title}</span>
+          {props.project && <span className="shrink-0 max-w-[72px] truncate font-label text-label-sm opacity-70"><bdi>{props.project}</bdi></span>}
           {hasUnmerged(props.session) && <UnmergedMark />}
         </button>
       )}
@@ -288,38 +319,27 @@ function ProjectRow(props: { name: string; dir: string; pinned: boolean; onOpen:
   );
 }
 
+/** القائمة اليمين: محادثة جديدة والبحث والمشاريع والمهام، ثم المثبّتة، ثم أحدث المحادثات */
 export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
-  const { projects, pinnedList, chats, isOpen, toggle, removeProject } = useTreeModel(props);
+  const { projects, pinnedList, chats } = useTreeModel(props);
   const pinnedProjects = groupProjects(props.sessions)
     .filter((p) => props.projectPreferences[p.key]?.pinned)
     .map((p) => ({ ...p, name: props.projectPreferences[p.key]?.name ?? p.name }));
-  const recentProjects = SHOW_PROJECT_TREE || pinnedProjects.length > 0 || pinnedList.length > 0 ? [] : projects.slice(0, RECENT_PROJECTS);
-  const projectRow = (p: (typeof projects)[number], pinned: boolean) => (
-    <ProjectRow
-      key={p.key}
-      name={p.name}
-      dir={p.dir}
-      pinned={pinned}
-      onOpen={() => (props.onOpenProject ? props.onOpenProject(p.dir) : props.onPage("projects"))}
-      onNewChat={() => props.onNewSessionIn(p.dir)}
-      onPin={() => props.onProjectPreference(p.key, { pinned: !pinned })}
-      onSettings={() => props.onProjectSettings(p.dir)}
-    />
+  const recent = [...chats.map((s) => ({ s, project: undefined as string | undefined })), ...projects.flatMap((p) => p.sessions.map((s) => ({ s, project: p.name as string | undefined })))].sort((a, b) => b.s.lastActivity - a.s.lastActivity);
+  const nav = (key: string, icon: MsName, label: string, run: () => void, on = false, search?: true) => (
+    <button key={key} type="button" aria-current={on ? "page" : undefined} {...(search ? { "aria-keyshortcuts": ariaShortcut("search") } : {})} className={on ? NAV_ROW_ON : NAV_ROW_OFF} onClick={run}>
+      <Ms n={icon} className="text-[18px] shrink-0" />
+      <span className="flex-1 min-w-0 truncate">{label}</span>
+      {search && <kbd dir="ltr" className="shrink-0 font-mono text-[11px] opacity-60">{shortcutLabel("search")}</kbd>}
+    </button>
   );
-  const nav = (item: { page: SwPage; icon: MsName; label: string }) => {
-    const on = navOn(props.page, item.page);
-    return (
-      <button key={item.page} type="button" title={item.label} aria-label={item.label} aria-current={on ? "page" : undefined} className={on ? NAV_BTN_ON : NAV_BTN} onClick={() => props.onPage(item.page)}>
-        <Ms n={item.icon} className="text-[18px]" />
-      </button>
-    );
-  };
-  const row = (s: SessionInfo, icon: MsName) => (
+  const row = (s: SessionInfo, icon: MsName, project?: string) => (
     <ChatRow
       key={s.id}
       session={s}
       icon={icon}
       title={props.titleOf(s)}
+      project={project}
       on={s.id === props.activeId && props.page === "chat"}
       pinned={!!props.sessionPreferences[s.id]?.pinned}
       onOpen={() => props.onSelectSession(s.id)}
@@ -329,78 +349,45 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
     />
   );
   return (
-    <aside aria-label={L.unifiedSidebar} data-sw-glass="tree" className={`w-60 shrink-0 ${PANEL}`}>
-      <nav aria-label={L.sections}><RailHover axis="x" className={`p-gutter-sm flex items-center gap-1 border-b ${HAIR}`}>
-        <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNewChat} className={NAV_BTN}>
-          <Ms n="add_comment" className="text-[18px] text-light-primary dark:text-dark-primary" />
-        </button>
-        <button type="button" title={`${L.search} (${shortcutLabel("search")})`} aria-label={L.search} aria-keyshortcuts={ariaShortcut("search")} onClick={props.onSearch} className={NAV_BTN}>
-          <Ms n="search" className="text-[18px]" />
-        </button>
-        {NAV.filter((n) => artkShown(n.page)).map(nav)}
-      </RailHover></nav>
-      <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
+    <aside aria-label={L.unifiedSidebar} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
+      <nav aria-label={L.sections} className={`shrink-0 p-gutter-sm space-y-0.5 border-b ${HAIR}`}>
+        {nav("new", "add_comment", L.newChat, props.onNewChat)}
+        {nav("search", "search", L.search, props.onSearch, false, true)}
+        {NAV.filter((n) => n.page !== "chats" && artkShown(n.page)).map((n) => nav(n.page, n.icon, n.label, () => props.onPage(n.page), navOn(props.page, n.page)))}
+      </nav>
+      <div className="flex-1 min-h-0 overflow-y-auto p-gutter-sm space-y-gutter-sm">
         {(pinnedProjects.length > 0 || pinnedList.length > 0) && (
-          <section aria-label={L.pinnedChats} className="space-y-gutter-xs">
-            <div className="px-gutter-xs flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <Ms n="push_pin" className="text-[12px]" />
-              <span className="font-label text-label-sm">{L.pinned}</span>
-            </div>
-            {/* المشاريع المثبّتة أولاً (من زر الدبوس في صفحة المشاريع)، بعدها المحادثات المثبّتة */}
-            {pinnedProjects.length > 0 && (
-              <div className="space-y-gutter-xs">{pinnedProjects.map((p) => projectRow(p, true))}</div>
-            )}
-            {pinnedList.length > 0 && <div className="space-y-gutter-xs">{pinnedList.map((s) => row(s, "push_pin"))}</div>}
-          </section>
-        )}
-        {/* ما فيه شي مثبّت: آخر المشاريع بدل قائمة فاضية */}
-        {recentProjects.length > 0 && (
-          <section aria-label={L.recentProjects} className="space-y-gutter-xs">
-            <div className="px-gutter-xs flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <Ms n="history" className="text-[12px]" />
-              <span className="font-label text-label-sm">{L.recentProjects}</span>
-            </div>
-            <div className="space-y-gutter-xs">{recentProjects.map((p) => projectRow(p, false))}</div>
-          </section>
-        )}
-        {SHOW_PROJECT_TREE && <div className={`border-t ${HAIR}`} />}
-        {SHOW_PROJECT_TREE && <section aria-label={L.projects} className="space-y-gutter-xs">
-          <div className="px-gutter-xs flex items-center justify-between">
-            <span className={SECTION_LABEL}>{L.projects}</span>
-            <button type="button" title={L.newProject} aria-label={L.addProject} onClick={props.onNewProject} className="inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
-              <Ms n="create_new_folder" className="text-[13px]" />
-            </button>
-          </div>
-          <div className="space-y-1">
-            {projects.map((p) => (
-              <ProjectNode
-                key={p.key}
-                project={p}
-                open={isOpen(p)}
-                pinned={!!props.projectPreferences[p.key]?.pinned}
-                onToggle={() => toggle(p)}
-                onNew={() => props.onNewSessionIn(p.dir)}
-                onRename={(name) => props.onProjectPreference(p.key, { name })}
-                onPin={() => props.onProjectPreference(p.key, { pinned: !props.projectPreferences[p.key]?.pinned })}
-                onSettings={() => props.onProjectSettings(p.dir)}
-                onRemove={() => removeProject(p)}
-              >
-                {p.sessions.map((s) => row(s, "chat_bubble_outline"))}
-              </ProjectNode>
-            ))}
-          </div>
-        </section>}
-        {chats.length > 0 && (
           <>
-            <div className={`border-t ${HAIR}`} />
-            <section aria-label={L.standaloneChats} className="space-y-gutter-xs">
-              <div className="px-gutter-xs">
-                <span className={SECTION_LABEL}>{L.chats}</span>
+            <section aria-label={L.pinnedChats} className="space-y-gutter-xs">
+              <h2 className={`m-0 px-gutter-sm ${SECTION_LABEL}`}>{L.pinned}</h2>
+              {/* المشاريع المثبّتة أولاً (من زر الدبوس في صفحة المشاريع)، بعدها المحادثات المثبّتة */}
+              <div className="space-y-0.5">
+                {pinnedProjects.map((p) => (
+                  <ProjectRow
+                    key={p.key}
+                    name={p.name}
+                    dir={p.dir}
+                    pinned
+                    onOpen={() => (props.onOpenProject ? props.onOpenProject(p.dir) : props.onPage("projects"))}
+                    onNewChat={() => props.onNewSessionIn(p.dir)}
+                    onPin={() => props.onProjectPreference(p.key, { pinned: false })}
+                    onSettings={() => props.onProjectSettings(p.dir)}
+                  />
+                ))}
+                {pinnedList.map((s) => row(s, "push_pin"))}
               </div>
-              <div className="space-y-1">{chats.map((s) => row(s, "chat_bubble_outline"))}</div>
             </section>
+            <div className={`border-t ${HAIR}`} />
           </>
         )}
+        <section aria-label={L.chats} className="space-y-gutter-xs">
+          <div className="px-gutter-sm flex items-center justify-between">
+            <h2 className={`m-0 ${SECTION_LABEL}`}>{L.chats}</h2>
+            {recent.length > 0 && <button type="button" className={`${SECTION_LABEL} rounded-md px-1 hover:text-light-on-surface dark:hover:text-dark-on-surface`} onClick={() => props.onPage("chats")}>{L.viewAll}</button>}
+          </div>
+          {recent.length === 0 && <p className="m-0 px-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.noChatsYet}</p>}
+          <div className="space-y-0.5">{recent.slice(0, SIDEBAR_CHATS).map((x) => row(x.s, "chat_bubble_outline", x.project))}</div>
+        </section>
       </div>
       <UserMenu {...props} />
     </aside>
@@ -456,7 +443,6 @@ function UserMenu(props: ShellProps) {
     <div ref={wrap} className={`relative p-gutter-xs border-t ${HAIR}`}>
       {open && (
         <div role="menu" aria-label={L.userMenu} className="absolute bottom-full inset-x-gutter-xs mb-1.5 z-40 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-xl py-1 space-y-0.5">
-          {item("smart_toy", L.agents, () => props.onPage("agents"))}
           {item("tune", L.toolkit, () => props.onPage("toolkit"))}
           {item("settings", L.settings, () => props.onPage("settings"))}
           {item("data_usage", L.usage, () => props.onPage("usage"), <UsageMini plans={props.plans} />)}
@@ -482,20 +468,17 @@ function UserMenu(props: ShellProps) {
   );
 }
 
-/** لوحة البيئة يسار المحادثة: الاستهلاك والمشروع والفرع والمحرّك، وتحتها ملخص الدور وتعديلات الوكيل */
-export function ArtkInspector(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
+/** صفحات تحتاج عرض أكبر، ولها عرض محفوظ لحالها */
+const WIDE_PAGES: readonly string[] = ["browser", "device", "files", "diff"];
+
+/** القائمة اليسار جنب المحادثة: تبويباتها، والرئيسية، والصفحة المفتوحة (المحادثة ترسمها في slot) */
+export function ArtkInspector(props: { page: "home" | PanelPage; pages: PanelPage[]; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
+  const wide = WIDE_PAGES.includes(props.page);
   return (
-    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
-      <div className="flex-1 min-h-0 flex flex-col gap-gutter-sm overflow-y-auto p-gutter-sm">
-        <div className="shrink-0 px-gutter-xs flex items-center justify-between">
-          <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{L.envTitle}</span>
-          <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className="inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">
-            <Ms n="close" className="text-[14px]" />
-          </button>
-        </div>
-        {/* ملخص الدور وتعديلات الوكيل: المحادثة ترسمها هنا (portal)، وكل قسم يتمرّر داخله */}
-        <div ref={props.slotRef} className="env-live empty:hidden" />
-      </div>
+    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`shrink-0 min-w-0 ${PANEL}`} style={{ inlineSize: wide ? "var(--panel-wide, 460px)" : "var(--panel-size, 300px)" }}>
+      <PanelTabs pages={props.pages} onClose={props.onClose} />
+      {props.page === "home" ? <div className="flex-1 min-h-0 overflow-y-auto"><PanelHome pages={props.pages} /></div>
+        : <div key={props.page} ref={props.slotRef} data-panel-page={props.page} className={props.page === "env" ? "env-live flex-1 min-h-0 overflow-y-auto p-gutter-sm" : "flex-1 min-h-0 flex flex-col"} />}
     </aside>
   );
 }

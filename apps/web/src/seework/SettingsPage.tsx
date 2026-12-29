@@ -44,7 +44,8 @@ const SELECT = `h-8 rounded-sm border ${BOV} bg-light-surface-container dark:bg-
 
 const CATEGORIES = [
   { id: "sw-set-general", get label() { return L.generalAndTheme; } },
-  { id: "sw-set-agents", get label() { return L.agentsAndModels; } },
+  { id: "sw-set-agents", get label() { return L.agents; } },
+  { id: "sw-set-behavior", get label() { return L.agentBehavior; } },
   { id: "sw-set-security", get label() { return L.securityAndPermissions; } },
   { id: "sw-set-remote", get label() { return L.remoteAccess; } },
   { id: "sw-set-git", get label() { return L.githubAccount; } },
@@ -71,6 +72,8 @@ export function SwSettings(props: {
   preferences?: Preferences | null;
   readyEngines?: Engine[];
   auditLog?: AuditLogData | null;
+  /** قائمة الوكلاء وإعدادات كل واحد (AgentsPage) */
+  agents: ReactNode;
 }) {
   const [current, setCurrent] = useState<string>(CATEGORIES[0].id);
   const [glass, setGlass] = useGlass();
@@ -137,7 +140,9 @@ export function SwSettings(props: {
             </div>
           </Panel>
 
-          <Panel id="sw-set-agents" title={L.agentsAndModels}>
+          <Panel id="sw-set-agents" title={L.agents}>{props.agents}</Panel>
+
+          <Panel id="sw-set-behavior" title={L.agentBehavior}>
             <Legacy>
               <ClaudeExtrasSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <AcpAgentsSection state={props.acpAgents ?? null} connected={props.connected} send={props.send} />

@@ -31,12 +31,17 @@ function errorText(code: string): string {
   return tx("ما قدرنا نفتح الصفحة.", "The page couldn’t be opened.");
 }
 
-export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand) => void; connected: boolean; chatText: () => string; onReport?: (text: string) => void; onClose: () => void }) {
+const sizes: Record<"browser" | "device", BrowserDevice | null> = { browser: null, device: "phone" };
+
+export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand) => void; connected: boolean; chatText: () => string; onReport?: (text: string) => void; onClose: () => void; /** صفحتها في القائمة اليسار: «المتصفح» يبدأ بملء اللوحة و«الجهاز» بالجوال، وكل وحدة تتذكر مقاسها */ page?: "browser" | "device" }) {
   const { sessionId, send } = props;
   const view = useBrowserView(sessionId);
   const { state } = view;
   const [address, setAddress] = useState<string | null>(null);
-  const [device, setDevice] = useState<BrowserDevice | null>(() => deviceOf(state));
+  const [device, setDevice] = useState<BrowserDevice | null>(() => (props.page ? sizes[props.page] : deviceOf(state)));
+  useEffect(() => {
+    if (props.page) sizes[props.page] = device;
+  }, [props.page, device]);
   const [search, setSearch] = useState(savedSearch);
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [opening, setOpening] = useState(false);

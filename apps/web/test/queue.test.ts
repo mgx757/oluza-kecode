@@ -67,8 +67,8 @@ describe("قائمة الانتظار في الواجهة", () => {
     const busy = composer({ busy: true, queueMode: true, onQueue: () => true });
     expect(busy).toContain('aria-label="Stop"');
     expect(busy).not.toMatch(/<textarea[^>]*disabled/);
-    expect(busy).toMatch(/aria-label="Model: [^"]*"[^>]*>|<button[^>]*aria-label="Model: /);
-    expect(busy).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Model:/);
+    expect(busy).toMatch(/aria-label="Engine: [^"]*, model: /);
+    expect(busy).not.toMatch(/<button[^>]*disabled=""[^>]*aria-label="Engine:/);
     // انتظار بدون ما يكون شغّال (مثلاً بعد توقف القائمة): زر الإرسال يصير «أضف للانتظار»
     expect(composer({ queueMode: true, onQueue: () => true })).toContain('aria-label="Queue message"');
     // أثناء الدمج: المحرّك والتخطيط مقفولين، والكتابة مفتوحة

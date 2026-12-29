@@ -17,7 +17,7 @@ import { ArtkShell } from "./ArtkShell";
 import { Artk2Shell } from "./Artk2Shell";
 import { Artk4Shell } from "./Artk4Shell";
 
-export type SwPage = "overview" | "chats" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "toolkit" | "usage" | "settings" | "activity" | "about";
+export type SwPage = "overview" | "chats" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "toolkit" | "usage" | "settings" | "activity" | "about";
 /** عنصر التنقل مضاء لصفحته، وصفحة المشروع تُحسب من «المشاريع» */
 export const navOn = (page: SwPage, item: SwPage) => page === item || (page === "project" && item === "projects");
 /** صفحات مخفية مؤقتاً من كل القوائم والبحث (الصفحة نفسها باقية): «نظرة عامة». تشيلها من هنا وترجع */
@@ -411,7 +411,6 @@ const allSearchPages = (): Array<{ page: SwPage; title: string; sub: string }> =
   { page: "workspace", title: L.workspace, sub: L.agentsAndChanges },
   { page: "tasks", title: L.tasks, sub: L.taskBoard },
   { page: "git", title: L.reviewGit, sub: L.changesAndCommits },
-  { page: "agents", title: L.agents, sub: L.enginesAndPermissions },
   { page: "toolkit", title: L.toolkit, sub: L.toolkitSub },
   { page: "settings", title: L.settings, sub: L.settings },
   { page: "about", title: L.about, sub: L.aboutSub },

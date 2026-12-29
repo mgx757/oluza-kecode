@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { engineCaps, type ApprovalMode, type Engine, type SessionInfo } from "@seework/shared";
 import { defaultApprovalMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
-import { lastModel, modelsFor } from "./models";
+import { lastModel, modelsFor, rememberModel } from "./models";
 import { AutoEngineReset } from "./AutoEngine";
 import { hasModels } from "./startRules";
 import type { Server } from "./useServer";
@@ -64,9 +64,12 @@ export function ProjectComposer(props: {
       sessions={props.sessions}
       projectPreferences={props.projectPreferences}
       onSelectSession={props.onSelectSession}
-      onPickEngine={(e) => {
-        if (start.engineReady(e)) setChoice({ ...choice, engine: e, model: undefined });
+      onPickEngine={(e, m) => {
+        if (!start.engineReady(e)) return;
+        if (m) rememberModel(m, e);
+        setChoice({ ...choice, engine: e, model: m });
       }}
+      modelsOf={(e) => modelsFor(e, modelsByEngine)}
       engines={engines}
       {...(withModel ? { model } : {})}
       models={modelsFor(engine, modelsByEngine)}

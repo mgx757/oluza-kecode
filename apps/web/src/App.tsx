@@ -20,7 +20,7 @@ import { onShareChat } from "./shareChat";
 /** «وش الجديد» انقفلت في هذا التشغيل */
 const NEWS_KEY = "seework.update.newsClosed";
 import { notifyVersion, remindLaterVersion, setRemindLater } from "./updateModel";
-import { lastModel, modelsFor } from "./models";
+import { lastModel, modelsFor, rememberModel } from "./models";
 import { activeWorktree, lsGet, lsSet } from "./sessionUi";
 import { folderName, isScratch, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
@@ -46,7 +46,7 @@ import { SwGit } from "./seework/GitPage";
 import { ProjectGit } from "./seework/ProjectGit";
 import { SwAgents } from "./seework/AgentsPage";
 import { SwSettings } from "./seework/SettingsPage";
-import { onOpenAgentsRequest, onOpenTasksRequest, openAgents } from "./settingsNav";
+import { onOpenAgentsRequest, onOpenTasksRequest, openAgents, openSettings } from "./settingsNav";
 import { ClaudeSection } from "./Settings";
 import { CodexSection } from "./CodexAccount";
 import { OpenCodeSection } from "./OpenCodeKey";
@@ -230,7 +230,7 @@ export function App() {
   const [projectChoice, setProjectChoice] = useState<ProjectChoice>({});
   const openAgent = useRef<(engine: Engine | null) => void>(() => {});
   openAgent.current = (engine) => {
-    goPage("agents");
+    openSettings("sw-set-agents");
     setAgentOpen(engine);
   };
   useEffect(() => onOpenAgentsRequest((e) => openAgent.current(e)), []);
@@ -242,6 +242,8 @@ export function App() {
     else if (a.kind === "hide-project") hideProject(projectKey(a.dir), a.chats);
     else if (a.kind === "chat") updateSessionPreference(a.id, named(a.name, a.pinned));
     else if (a.kind === "theme") setTheme(a.theme);
+    // الوكلاء قسم في الإعدادات
+    else if (a.page === "agents") openSettings("sw-set-agents");
     else goPage(a.page);
   };
   useEffect(() => onAppControl((a) => applyControl.current(a)), []);
@@ -407,8 +409,10 @@ export function App() {
             ...current,
             [active.id]: change(current[active.id] ?? { text: "", files: [], sending: false }),
           }))}
-          onPickEngine={(engine) => {
-            if (engineReady(engine)) send({ type: "switch-engine", sessionId: active.id, engine, model: lastModel(engine), ...startEffort(engine) });
+          onPickEngine={(engine, model) => {
+            if (!engineReady(engine)) return;
+            if (model) rememberModel(model, engine);
+            send({ type: "switch-engine", sessionId: active.id, engine, model: model ?? lastModel(engine), ...startEffort(engine) });
           }}
           sessions={list}
           commands={server.commands[active.id]}
@@ -686,28 +690,26 @@ export function App() {
                 }}
               />
             )
-            : swPage === "agents" ? (
-              <SwAgents
-                engines={engines}
-                checking={checking}
-                sessions={list}
-                lost={lost}
-                connected={connected}
-                modelsOf={(e) => modelsFor(e, modelsByEngine)}
-                onRecheck={() => send({ type: "check-engines" })}
-                acpAgents={server.acpAgents ?? null}
-                send={send}
-                openFor={agentOpen}
-                onOpen={setAgentOpen}
-                accountOf={(e) =>
-                  e === "claude-code" ? <ClaudeSection auth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} connected={connected} send={send} />
-                  : e === "codex" ? <CodexSection state={server.codexAuth} connected={connected} send={send} />
-                  : e === "opencode" ? <OpenCodeSection state={server.openCodeKey ?? null} connected={connected} send={send} />
-                  : null}
-              />
-            )
             : swPage === "settings" ? (
               <SwSettings
+                agents={<SwAgents
+                  engines={engines}
+                  checking={checking}
+                  sessions={list}
+                  lost={lost}
+                  connected={connected}
+                  modelsOf={(e) => modelsFor(e, modelsByEngine)}
+                  onRecheck={() => send({ type: "check-engines" })}
+                  acpAgents={server.acpAgents ?? null}
+                  send={send}
+                  openFor={agentOpen}
+                  onOpen={setAgentOpen}
+                  accountOf={(e) =>
+                    e === "claude-code" ? <ClaudeSection auth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} connected={connected} send={send} />
+                    : e === "codex" ? <CodexSection state={server.codexAuth} connected={connected} send={send} />
+                    : e === "opencode" ? <OpenCodeSection state={server.openCodeKey ?? null} connected={connected} send={send} />
+                    : null}
+                />}
                 sessions={list}
                 engines={engines}
                 checking={checking}

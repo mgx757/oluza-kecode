@@ -108,6 +108,8 @@ export type ServerEvent =
   | { type: "import-chats"; chats?: ImportableChat[]; done?: { sessionId: string; title: string }[]; failed?: number; error?: string }
   /** تبويب Git، للنافذة اللي طلبت. fetchError = البيانات صحيحة بس الجلب من GitHub فشل */
   | { type: "git-overview"; sessionId: string; skip: number; overview?: GitOverview; fetchError?: string; error?: string }
+  /** رد session-files. more = أكثر من MAX_SESSION_FILES */
+  | { type: "session-files"; sessionId: string; files?: string[]; more?: boolean; error?: string }
   | { type: "git-files"; sessionId: string; commit?: string; files?: ChangedFile[]; error?: string }
   | { type: "git-pulls"; sessionId: string; all: boolean; pulls?: GitPull[]; error?: string }
   /** رد list-issues (issues) أو add-issues (added = كم مهمة انضافت)، للنافذة اللي طلبت */

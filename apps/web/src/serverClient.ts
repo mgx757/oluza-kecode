@@ -7,6 +7,7 @@ import { terminalStore } from "./terminals";
 import { importStore } from "./seework/importStore";
 import { issuesStore } from "./seework/issuesStore";
 import { gitStore } from "./seework/gitStore";
+import { filesStore } from "./sidePanelStore";
 import { summaryStore } from "./summaryStore";
 import { taskQueueStore } from "./taskQueueStore";
 import { instructionsStore } from "./instructionsStore";
@@ -516,7 +517,7 @@ export function createServerClient() {
         if (terminalStore.handle(event)) return;
         if (browserStore.handle(event)) return;
         if (issuesStore.handle(event)) return;
-        if (gitStore.handle(event)) return;
+        if (gitStore.handle(event) || filesStore.handle(event)) return;
         if (summaryStore.handle(event)) return;
         if (taskQueueStore.handle(event)) return;
         if (instructionsStore.handle(event)) return;

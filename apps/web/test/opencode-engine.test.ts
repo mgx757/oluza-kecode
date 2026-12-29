@@ -60,8 +60,7 @@ describe("OpenCode في منتقي المحرّك", () => {
         onPickModel: () => {},
       }),
     );
-    expect(html).toContain('aria-label="المحرّك: OpenCode"');
-    expect(html).toContain('aria-label="النموذج: Router / Model Two"');
+    expect(html).toContain('aria-label="المحرّك: OpenCode، النموذج: Router / Model Two"');
   });
 });
 

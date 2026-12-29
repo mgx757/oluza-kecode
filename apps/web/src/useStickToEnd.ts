@@ -21,9 +21,9 @@ const scroller = (el: HTMLElement | null): HTMLElement | null => {
 
 /**
  * المحادثة تلحق آخرها بس لو المستخدم عند آخرها. طلع يقرأ شي قديم = يبقى مكانه، ويطلع له زر يرجّعه.
- * end = عنصر فاضي في آخر المحادثة.
+ * end = عنصر فاضي في آخر المحادثة. settle = يضبط المساحة تحت الرد قبل ما ننزل (useFreshTurn).
  */
-export function useStickToEnd(end: RefObject<HTMLElement | null>) {
+export function useStickToEnd(end: RefObject<HTMLElement | null>, settle?: () => void) {
   const stuck = useRef(true);
   const [away, setAway] = useState(false);
   const last = useRef({ top: 0, height: 0 });
@@ -60,21 +60,23 @@ export function useStickToEnd(end: RefObject<HTMLElement | null>) {
     (smooth: boolean) => {
       stuck.current = true;
       setAway(false);
+      settle?.();
       const el = opening.current ? scroller(end.current) : null;
       if (el) el.scrollTop = el.scrollHeight;
       else end.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" });
     },
-    [end],
+    [end, settle],
   );
   /** زاد المحتوى: ينزل لو المستخدم يتابع آخره. فوري مع النص اللي ينكتب (الحركة الناعمة تتأخر عنه) */
   const follow = useCallback(
     (smooth: boolean) => {
       if (!stuck.current) return;
+      settle?.();
       const el = smooth ? null : scroller(end.current);
       if (el) el.scrollTop = el.scrollHeight;
       else toEnd(smooth);
     },
-    [end, toEnd],
+    [end, toEnd, settle],
   );
   // المساحة صغرت (كبر مربع الكتابة، أو طلع شريط فوقه، أو لوحة مفاتيح الجوال): آخر سطر ينغطى بدون ما يزيد المحتوى
   useEffect(() => {

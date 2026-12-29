@@ -55,6 +55,9 @@ export const isCodeFile = (file: string): boolean => CODE_FILE.test(file);
 /** أي ملف نقراه للعرض: أنواع المحادثة، وملفات الكود كنص */
 export const viewType = (file: string): { kind: FileKind; mime: string } | null => fileType(file) ?? (isCodeFile(file) ? plain : null);
 
+/** أقصى أسماء ملفات في صفحة «الملفات» */
+export const MAX_SESSION_FILES = 5000;
+
 /** أكبر ملف ينعرض داخل المحادثة */
 export const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
 /** حجم الجزء الواحد: صغير عشان ما يعطّل باقي الرسائل على نفس الاتصال */

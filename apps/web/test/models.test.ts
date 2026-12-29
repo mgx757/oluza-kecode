@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { emptyUsage, FALLBACK_MODELS, modelLabel, type ModelChoice } from "@seework/shared";
 import { Composer } from "../src/Composer";
 import { EffortOptions, EffortSelector } from "../src/EffortSelector";
-import { ModelColumn } from "../src/EngineModelPicker";
+import { EngineModelPicker, ModelColumn } from "../src/EngineModelPicker";
 import { parseModelCommand, resolveModel } from "../src/models";
 import { emptyState, reducer } from "../src/useServer";
 import { StartDialog } from "../src/Workspace";
@@ -78,12 +78,27 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
   );
 
 describe("واجهة اختيار النموذج", () => {
-  it("يفصل بين المحرّك والنموذج ويعرض اختيار النموذج للمحرّكات التي تدعمه (Claude وCodex)", () => {
-    expect(composer("claude-code", "opus")).toContain('aria-label="المحرّك: Claude"');
-    expect(composer("claude-code", "opus")).toContain('aria-label="النموذج: Opus"');
-    expect(composer("claude-code")).toContain('aria-label="النموذج: Default (recommended)"');
-    expect(composer("codex", "opus")).toContain('aria-label="المحرّك: Codex"');
-    expect(composer("codex", "opus")).toContain('aria-label="النموذج: ');
+  it("المحرّك والنموذج في زر واحد للمحرّكات التي تدعمه (Claude وCodex)", () => {
+    expect(composer("claude-code", "opus")).toContain('aria-label="المحرّك: Claude، النموذج: Opus"');
+    expect(composer("claude-code")).toContain('aria-label="المحرّك: Claude، النموذج: Default (recommended)"');
+    expect(composer("codex", "opus")).toContain('aria-label="المحرّك: Codex، النموذج: ');
+  });
+
+  it("القائمة: كل محرّك بشعاره ونماذجه جنبه، والطويلة تنطوي، وغير الجاهز له إعداد", () => {
+    const many = Array.from({ length: 12 }, (_, i) => ({ value: `m${i}`, label: `Model ${i}` }));
+    const engines = { git: null, statuses: [{ engine: "claude-code", state: "ready" }, { engine: "codex", state: "ready" }, { engine: "gemini", state: "needs-login" }] } as never;
+    const menu = (busy: boolean) => renderToStaticMarkup(createElement(EngineModelPicker, { engine: "claude-code", engines, model: "opus", models: LIST, modelsOf: (e: string) => (e === "codex" ? many : []), modelSupported: true, engineDisabled: busy, open: true, onOpenChange: () => {}, onPickEngine: () => {}, onPickModel: () => {} }));
+    const html = menu(false);
+    const row = (name: string) => html.slice(html.indexOf(`aria-label="${name} ·`)).split('class="em-row')[0]!;
+    expect(row("Claude")).toMatch(/aria-checked="true"[^>]*>[\s\S]*?Opus/);
+    expect(row("Codex")).toContain("Model 5");
+    expect(row("Codex")).not.toContain("Model 6<");
+    expect(row("Codex")).toContain("6 نموذج ثاني");
+    expect(row("Codex")).not.toContain('aria-checked="true"');
+    expect(row("Gemini")).toContain("إعداد");
+    // الدور شغّال: نماذج الحالي تنختار، وغيره ينتظر
+    const busy = menu(true);
+    expect(busy.match(/<button[^>]*disabled=""[^>]*title="انتظر الوكيل/g)).toHaveLength(6);
   });
 
   it("القائمة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها", () => {

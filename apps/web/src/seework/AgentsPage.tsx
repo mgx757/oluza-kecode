@@ -1,7 +1,6 @@
 /**
- * الوكلاء (docs/seework-design/stitch/seework_6): المحرّكات وحالتها ببيانات SeeWork الحقيقية.
- * - «متصل» = المحرّك جاهز (فحص المحرّكات).
- * - زر الإعدادات يفتح نموذج الوكيل ومستوى تفكيره وصلاحياته، وغير الجاهز له زر التثبيت أو الدخول أو التحديث.
+ * الوكلاء في الإعدادات: كل محرّك صف بحالته، والضغط عليه يفتح نموذجه ومستوى تفكيره وصلاحياته وحسابه.
+ * غير الجاهز له زر التثبيت أو الدخول أو التحديث.
  */
 import { useState, type ReactNode } from "react";
 import { ENGINES, type Engine, type ModelChoice, type SessionInfo } from "@seework/shared";
@@ -19,7 +18,6 @@ import { AgentSettings } from "./AgentSettings";
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
 const BOV = "border-light-outline-variant dark:border-dark-outline-variant";
-const CARD = `rounded-md border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low`;
 const HV = "hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high";
 const OK = "rounded-sm bg-success-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-success-container";
 
@@ -58,57 +56,45 @@ export function SwAgents(props: {
   );
 
   return (
-    <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
-      <div className="max-w-[1160px] mx-auto space-y-gutter-lg">
-        <div className={`flex flex-wrap items-center justify-between gap-gutter-md border-b ${BOV} pb-gutter-sm`}>
-          <div className="sw-ring-tabs flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterAgents}>
-            {tab("all", L.all)}
-            {tab("on", L.connected)}
-            {tab("off", L.disconnected)}
-          </div>
-          <div className="flex items-center gap-gutter-sm">
-            <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-9 items-center justify-center rounded-lg border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low ${TS} ${HV} disabled:opacity-40`}>
-              <Ms n="refresh" className={`text-[18px]${props.checking ? " animate-spin" : ""}`} />
-            </button>
-            <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={() => setAdding(true)} className="inline-flex size-9 items-center justify-center rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90">
-              <Ms n="add" className="text-[19px]" />
-            </button>
-          </div>
+    <div>
+      <div className={`flex flex-wrap items-center justify-between gap-gutter-sm px-gutter-md py-gutter-sm border-b ${BOV}`}>
+        <div className="sw-ring-tabs flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterAgents}>
+          {tab("all", L.all)}
+          {tab("on", L.connected)}
+          {tab("off", L.disconnected)}
         </div>
-
-        <section aria-label={L.availableAgents} className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-          {shown.map(({ e, st, on, active, total }) => {
-            const setup = st ? setupActionFor(st) : null;
-            return (
-              <article key={e.id} data-sw-glass="tint" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  <div className="flex items-center gap-gutter-sm min-w-0">
-                    <EngineIcon engine={e.id} size={24} />
-                    <h2 className={`font-title text-title-md ${TS} truncate`}>{e.label}</h2>
-                  </div>
-                  {on
-                    ? <span className={OK}>{L.connected}</span>
-                    : <span title={serverText(st?.message) ?? (st ? stateLabel(st.state) : undefined)} className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? L.disconnected : L.checking}</span>}
-                </div>
-                <div className={`pt-gutter-sm border-t ${BOV} flex items-center justify-between`}>
-                  <span className={`font-label text-label-sm ${TV}`}>{L.agentChats(total)}{active > 0 && ` · ${L.runningNow(active)}`}</span>
-                  <div className="flex items-center gap-gutter-xs">
-                    <button type="button" title={L.agentSettings} aria-label={L.settingsFor(e.label)} onClick={() => setOpenFor(e.id)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} ${HV}`}>
-                      <Ms n="settings" className="text-[18px]" />
-                    </button>
-                    {!on && (
-                      <button type="button" title={setup ? (setup.action === "install" ? L.install : setup.action === "login" ? L.signIn : L.update) : L.run} aria-label={L.runAgent(e.label)} disabled={!setup || !props.connected} onClick={() => setup && engineSetupStore.ask({ engine: e.id, label: e.label, ...setup })} className={`inline-flex size-7 items-center justify-center rounded-sm text-light-primary dark:text-dark-primary ${HV} disabled:opacity-40`}>
-                        <Ms n={setup?.action === "login" ? "key" : "download"} className="text-[18px]" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </section>
-
+        <div className="flex items-center gap-gutter-xs">
+          <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded-lg ${TS} ${HV} disabled:opacity-40`}>
+            <Ms n="refresh" className={`text-[18px]${props.checking ? " animate-spin" : ""}`} />
+          </button>
+          <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={() => setAdding(true)} className={`inline-flex size-8 items-center justify-center rounded-lg ${TS} ${HV}`}>
+            <Ms n="add" className="text-[19px]" />
+          </button>
+        </div>
       </div>
+      <ul aria-label={L.availableAgents} className="m-0 p-0 list-none divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+        {shown.map(({ e, st, on, active, total }) => {
+          const setup = st ? setupActionFor(st) : null;
+          return (
+            <li key={e.id} className="flex items-center gap-gutter-xs pe-gutter-sm">
+              <button type="button" aria-label={L.settingsFor(e.label)} onClick={() => setOpenFor(e.id)} className={`flex-1 min-w-0 flex items-center gap-gutter-md px-gutter-md py-gutter-sm text-start ${HV}`}>
+                <EngineIcon engine={e.id} size={22} />
+                <span className="flex-1 min-w-0">
+                  <span className={`block font-label text-label-lg ${TS} truncate`}><bdi>{e.label}</bdi></span>
+                  <span className={`block font-label text-label-sm ${TV} truncate`}>{on || !st ? <>{L.agentChats(total)}{active > 0 && ` · ${L.runningNow(active)}`}</> : serverText(st.message) ?? stateLabel(st.state)}</span>
+                </span>
+                {on ? <span className={OK}>{L.connected}</span> : <span className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? L.disconnected : L.checking}</span>}
+                <Ms n="chevron_left" className={`text-[16px] ms-flip ${TV}`} />
+              </button>
+              {!on && setup && (
+                <button type="button" title={setup.action === "install" ? L.install : setup.action === "login" ? L.signIn : L.update} aria-label={L.runAgent(e.label)} disabled={!props.connected} onClick={() => engineSetupStore.ask({ engine: e.id, label: e.label, ...setup })} className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg ${TS} ${HV} disabled:opacity-40`}>
+                  <Ms n={setup.action === "login" ? "key" : "download"} className="text-[18px]" />
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       {adding && <AddAgent engines={props.engines} acpAgents={props.acpAgents} connected={props.connected} send={props.send} onClose={() => setAdding(false)} />}
       {chosen && (
         <AgentSettings
@@ -122,6 +108,6 @@ export function SwAgents(props: {
           onClose={() => setOpenFor(null)}
         />
       )}
-    </main>
+    </div>
   );
 }

@@ -2,11 +2,11 @@ import { Ms } from "./seework/Ms";
 import { useSeework } from "./seework/ui";
 import { useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@seework/shared";
-import { engineAction, pickerEntries, stepIndex } from "./enginePicker";
+import { pickerEntries, stepIndex } from "./enginePicker";
 import { ComposerPopover } from "./ComposerPopover";
 import { stateLabel } from "./EngineUi";
 import { openAgents } from "./settingsNav";
-import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip, IconWarn } from "./icons";
+import { EngineIcon, IconCheck, IconChevron, IconWarn } from "./icons";
 import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
@@ -25,14 +25,14 @@ function navKeys(e: React.KeyboardEvent<HTMLElement>) {
   items[next].focus();
 }
 
-/** قائمة النماذج المضغوطة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها */
-export function ModelColumn(props: { models: ModelChoice[]; current: string; onPick: (m: string) => void }) {
-  const known = props.models.some((m) => m.value === props.current);
+/** نماذج محرّك واحد: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها. current فاضي = محرّك ثاني، ما فيه مختار */
+export function ModelColumn(props: { models: ModelChoice[]; current: string; onPick: (m: string) => void; disabled?: string | undefined; label?: string }) {
+  const known = !props.current || props.models.some((m) => m.value === props.current);
   const list = (known ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models]).map(localModel);
   return (
-    <div className="composer-menu-list" role="menu" aria-label={tx("النموذج", "Model")} onKeyDown={navKeys}>
+    <div className="em-models" role="group" aria-label={props.label ?? tx("النموذج", "Model")}>
       {list.map((m) => (
-        <button key={m.value} type="button" role="menuitemradio" data-nav aria-checked={m.value === props.current} tabIndex={m.value === props.current ? 0 : -1} className="composer-menu-item" onClick={() => props.onPick(m.value)}>
+        <button key={m.value} type="button" role="menuitemradio" data-nav aria-checked={m.value === props.current} tabIndex={m.value === props.current ? 0 : -1} disabled={!!props.disabled} title={props.disabled} className="composer-menu-item" onClick={() => props.onPick(m.value)}>
           <span className="composer-menu-text">
             {m.label}
             {m.paid && <small className="model-paid">{tx("مدفوع وخارج اشتراكك، يحتاج رصيد إضافي", "Paid, outside your plan. Needs extra credits")}</small>}
@@ -45,140 +45,130 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
   );
 }
 
-/** نقطة حالة المحرّك بدون كلمة: معناها في التلميح ولقارئ الشاشة */
-const StateDot = ({ state, text }: { state: "on" | "checking"; text: string }) => <span className={`engine-dot ${state}`} role="img" aria-label={text} title={text} />;
-
 /** في الشريط بدون «(الافتراضي)» عشان يكفي سطر واحد؛ تبقى في القائمة والتلميح */
 export const barModel = (title: string) => title.replace(/ \((?:الافتراضي|default)\)$/i, "");
 
-/** المحرّكات الجاهزة ونماذج المحرّك الحالي في قائمتين مستقلتين */
+/** نماذج أكثر من كذا لمحرّك واحد تنطوي، والبحث يلقاها كلها */
+const MODELS_SHOWN = 6;
+
+/** المحرّك ونموذجه في زر واحد: كل محرّك بشعاره وجنبه نماذجه، والضغط على نموذج يختار الاثنين */
 export function EngineModelPicker(props: {
   engine: Engine;
   engines: EnginesInfo | null;
   model: string;
+  /** نماذج المحرّك الحالي */
   models: ModelChoice[];
+  /** نماذج غيره */
+  modelsOf?: ((engine: Engine) => ModelChoice[]) | undefined;
   /** المحرّك الحالي يدعم اختيار النموذج */
   modelSupported: boolean;
+  /** ما يتبدّل المحرّك الحين (دور شغّال مثلاً)؛ نماذج الحالي تبقى */
   engineDisabled?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onPickEngine: (engine: Engine) => void;
+  /** بدون model: آخر نموذج له */
+  onPickEngine: (engine: Engine, model?: string) => void;
   onPickModel: (model: string) => void;
   effortControl?: React.ReactNode;
   /** اشتراك المحرّك يحتاج مفتاحاً ما انحفظ: صف تحت النماذج يفتح مكانه */
   needsKey?: boolean;
 }) {
   const sw = useSeework();
-  const agentRef = useRef<HTMLDivElement>(null);
-  const modelRef = useRef<HTMLDivElement>(null);
-  const [agentOpen, setAgentOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState("");
+  const [whole, setWhole] = useState<Engine | null>(null);
   const { open, onOpenChange } = props;
-  useDismiss(agentRef, agentOpen, () => setAgentOpen(false));
-  useDismiss(modelRef, open, () => onOpenChange(false));
+  const close = () => {
+    onOpenChange(false);
+    setQuery("");
+    setWhole(null);
+  };
+  useDismiss(wrap, open, close);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine;
-  const selectedModel = localModelLabel(props.model, modelLabel(props.model, props.models));
-  const modelTitle = props.modelSupported ? tx(`النموذج: ${selectedModel}`, `Model: ${selectedModel}`)
-    : tx("اختيار النموذج غير متاح لهذا المحرّك", "Model selection is unavailable for this engine");
+  const model = props.model || DEFAULT_MODEL;
+  const selected = localModelLabel(model, modelLabel(model, props.models));
+  const title = props.modelSupported ? tx(`المحرّك: ${label}، النموذج: ${selected}`, `Engine: ${label}, model: ${selected}`) : tx(`المحرّك: ${label}`, `Engine: ${label}`);
   const list = pickerEntries(props.engines, props.engine);
   const readyCount = list.filter((e) => e.ready).length;
+  const q = query.trim().toLowerCase();
+  const settings = (engine?: Engine) => {
+    close();
+    openAgents(engine);
+  };
+  const rows = list.flatMap(({ id, status, ready, selectable }) => {
+    const name = ENGINES.find((e) => e.id === id)?.label ?? id;
+    const named = !q || name.toLowerCase().includes(q);
+    const on = id === props.engine;
+    const state = !status ? tx("جاري الفحص…", "Checking…") : ready ? tx("شغّال", "Ready") : stateLabel(status.state);
+    const supported = on ? props.modelSupported : !!ENGINES.find((e) => e.id === id)?.models;
+    const known = supported ? (on ? props.models : props.modelsOf?.(id) ?? []) : [];
+    const all = known.length ? known : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }];
+    const found = named ? all : all.filter((m) => `${m.label} ${m.value}`.toLowerCase().includes(q));
+    if (!found.length || (!selectable && !named)) return [];
+    // الحالي يبقى ظاهر حتى لو ترتيبه بعد الحد
+    const short = q || whole === id || found.length <= MODELS_SHOWN + 1 ? found : found.filter((m, i) => i < MODELS_SHOWN || (on && m.value === model));
+    return [{ id, name, status, ready, selectable, on, state, models: short, rest: found.length - short.length }];
+  });
   return (
-    <>
-      <div className="composer-anchor composer-engine" ref={agentRef}>
-        <button type="button" className="composer-selector" disabled={props.engineDisabled} aria-haspopup="menu" aria-expanded={agentOpen && !props.engineDisabled} aria-label={tx(`المحرّك: ${label}`, `Engine: ${label}`)} title={tx(`المحرّك: ${label}`, `Engine: ${label}`)} onClick={() => {
-          onOpenChange(false);
-          setAgentOpen(!agentOpen);
-        }}>
-          {sw ? <EngineIcon engine={props.engine} size={14} /> : <IconAgent size={16} />}
-          <bdi className="composer-selector-label">{label}</bdi>
-          {!sw && <IconChevron size={14} />}
-        </button>
-        {agentOpen && !props.engineDisabled && <ComposerPopover className="composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
-          <div className="composer-menu-title engine-menu-head">
-            <span>{tx("المحرّك", "Agent runtime")}
-            <small className="muted engine-count" title={tx("المحرّكات الجاهزة", "Engines ready")}>{tx(`${readyCount} من ${list.length}`, `${readyCount} of ${list.length}`)}</small></span>
-            <button type="button" className="engine-settings" data-nav tabIndex={-1} title={tx("إعدادات المحرّكات", "Engine settings")} aria-label={tx("إعدادات المحرّكات", "Engine settings")} onClick={() => {
-              setAgentOpen(false);
-              openAgents();
-            }}><Ms n="settings" className="text-[16px]" /></button>
-          </div>
-          <div className="composer-menu-list engine-menu-list">
-            {list.map(({ id, status, ready, selectable }) => {
-              const name = ENGINES.find((e) => e.id === id)?.label ?? id;
-              const on = id === props.engine;
-              const stateText = !status ? tx("جاري الفحص…", "Checking…") : ready ? tx("شغّال", "Ready") : stateLabel(status.state);
-              if (!selectable) {
-                // طافي: اسمه وعلامة تنبيه تفتح إدارة المحرّكات (التعليمات والأوامر هناك، مو في المحادثة)
-                return (
-                  <div key={id} role="menuitem" aria-disabled="true" className="composer-menu-item engine-off" title={`${name} · ${stateText}`}>
-                    <span className="composer-menu-label">
-                      <EngineIcon engine={id} size={16} />
-                      <bdi>{name}</bdi>
-                    </span>
-                    <span className="engine-on-detail">
-                      {status ? (
-                        <button type="button" className="engine-fix" data-nav tabIndex={-1} title={`${stateText} · ${tx("إعداد", "Set up")}`} aria-label={`${stateText} · ${tx(`إعداد ${name}`, `Set up ${name}`)}`} onClick={() => {
-                          setAgentOpen(false);
-                          openAgents();
-                        }}>
-                          <IconWarn size={16} />
-                        </button>
-                      ) : <StateDot state="checking" text={stateText} />}
-                    </span>
-                  </div>
-                );
+    <div className="composer-anchor composer-engine" ref={wrap}>
+      <button type="button" className="composer-selector" disabled={props.engineDisabled && !props.modelSupported} aria-haspopup="menu" aria-expanded={open} aria-label={title} title={title} onClick={() => (open ? close() : onOpenChange(true))}>
+        <EngineIcon engine={props.engine} size={sw ? 14 : 16} />
+        <bdi className="composer-selector-label em-engine">{label}</bdi>
+        {props.modelSupported && <><span className="em-sep" aria-hidden="true" /><bdi className="composer-selector-label em-model">{barModel(selected)}</bdi></>}
+        {!sw && <IconChevron size={14} />}
+      </button>
+      {open && (
+        <ComposerPopover className="composer-popover-end em-popover">
+          <div className="em-head">
+            <span className="em-title">{tx("المحرّك", "Engine")} <small className="muted" title={tx("المحرّكات الجاهزة", "Engines ready")}>{tx(`${readyCount} من ${list.length}`, `${readyCount} of ${list.length}`)}</small></span>
+            <input type="search" className="em-search" autoFocus value={query} placeholder={tx("ابحث عن نموذج", "Search models")} aria-label={tx("ابحث عن محرّك أو نموذج", "Search engines and models")} dir={query ? "auto" : undefined} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => {
+              const items = wrap.current?.querySelectorAll<HTMLButtonElement>(".em-list button[data-nav]:not(:disabled)");
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                items?.[0]?.focus();
+              } else if (e.key === "Enter" && q) {
+                e.preventDefault();
+                items?.[0]?.click();
               }
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="menuitemradio"
-                  data-nav
-                  aria-checked={on}
-                  aria-label={ready ? name : `${name} · ${stateText}`}
-                  title={`${name} · ${stateText}`}
-                  tabIndex={on ? 0 : -1}
-                  className="composer-menu-item"
-                  onClick={() => {
-                    setAgentOpen(false);
-                    const a = engineAction(props.engine, id);
-                    if (a?.kind === "engine") props.onPickEngine(a.engine);
-                  }}
-                >
-                  <span className="composer-menu-label"><EngineIcon engine={id} size={16} /><bdi>{name}</bdi></span>
-                  <span className="engine-on-detail">
-                    {on && <IconCheck size={14} />}
-                    {ready || !status ? <StateDot state={ready ? "on" : "checking"} text={stateText} /> : <span className="engine-warn" role="img" aria-label={stateText}><IconWarn size={16} /></span>}
-                  </span>
-                </button>
-              );
-            })}
+            }} />
+            <button type="button" className="engine-settings" title={tx("إعدادات المحرّكات", "Engine settings")} aria-label={tx("إعدادات المحرّكات", "Engine settings")} onClick={() => settings()}><Ms n="settings" className="text-[16px]" /></button>
           </div>
-        </ComposerPopover>}
-      </div>
-      <div className="composer-anchor composer-model" ref={modelRef}>
-        <button type="button" className="composer-selector" disabled={!props.modelSupported} aria-haspopup="menu" aria-expanded={props.modelSupported && open} aria-label={modelTitle} title={modelTitle} onClick={() => {
-          setAgentOpen(false);
-          onOpenChange(!open);
-        }}>
-          {!sw && <IconChip size={16} />}
-          <bdi className="composer-selector-label">{props.modelSupported ? (sw ? barModel(props.model === DEFAULT_MODEL ? modelTitle : selectedModel) : selectedModel) : tx("النموذج", "Model")}</bdi>
-          {!sw && <IconChevron size={14} />}
-        </button>
-        {props.modelSupported && open && <ComposerPopover className="composer-popover-end">
-          <div className="composer-menu-title">{tx("النموذج", "Models")}</div>
-          <ModelColumn models={props.models} current={props.model || DEFAULT_MODEL} onPick={props.onPickModel} />
-          {props.needsKey && (
-            <button type="button" className="composer-key-row" onClick={() => {
-              onOpenChange(false);
-              openAgents("opencode");
-            }}>
-              <strong>{tx(`عندك اشتراك ${label}؟`, `Have an ${label} subscription?`)}</strong>
-              <span>{tx("أضف مفتاحه مرة وحدة وتطلع نماذجه هنا", "Add its key once and its models appear here")}</span>
-            </button>
-          )}
+          <div className="em-list" role="menu" aria-label={tx("المحرّك والنموذج", "Engine and model")} onKeyDown={navKeys}>
+            {rows.map((r) => (
+              <div key={r.id} className={`em-row${r.on ? " on" : ""}${r.selectable ? "" : " off"}`}>
+                <span className="em-logo" role="img" aria-label={`${r.name} · ${r.state}`} title={`${r.name} · ${r.state}`}>
+                  <EngineIcon engine={r.id} size={20} />
+                  {r.ready || !r.status ? <i className={`engine-dot ${r.ready ? "on" : "checking"}`} /> : null}
+                </span>
+                {r.selectable ? (
+                  <div className="em-side">
+                    <ModelColumn label={r.name} models={r.models} current={r.on ? model : ""} disabled={!r.on && props.engineDisabled ? tx("انتظر الوكيل يخلص، وبعدها بدّل المحرّك.", "Wait for the agent to finish, then switch engines.") : undefined} onPick={(m) => {
+                      close();
+                      if (r.on) props.onPickModel(m);
+                      else props.onPickEngine(r.id, m);
+                    }} />
+                    {r.rest > 0 && <button type="button" data-nav tabIndex={-1} className="em-more" onClick={() => setWhole(r.id)}>{tx(`${r.rest} نموذج ثاني`, `${r.rest} more`)}</button>}
+                    {r.on && props.needsKey && (
+                      <button type="button" className="composer-key-row" onClick={() => settings("opencode")}>
+                        <strong>{tx(`عندك اشتراك ${label}؟`, `Have an ${label} subscription?`)}</strong>
+                        <span>{tx("أضف مفتاحه مرة وحدة وتطلع نماذجه هنا", "Add its key once and its models appear here")}</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  // طافي: التعليمات والأوامر في إعدادات الوكيل، مو في المحادثة
+                  <button type="button" data-nav tabIndex={-1} className="em-off" disabled={!r.status} aria-label={`${r.state} · ${tx(`إعداد ${r.name}`, `Set up ${r.name}`)}`} onClick={() => settings(r.id)}>
+                    <span><bdi>{r.name}</bdi> <small className="muted">{r.state}</small></span>
+                    {r.status && <span className="em-setup">{tx("إعداد", "Set up")}</span>}
+                  </button>
+                )}
+              </div>
+            ))}
+            {rows.length === 0 && <p className="muted em-none">{tx("ما لقينا نموذج بهذا الاسم.", "No model matches that name.")}</p>}
+          </div>
           {props.effortControl}
-        </ComposerPopover>}
-      </div>
-    </>
+        </ComposerPopover>
+      )}
+    </div>
   );
 }

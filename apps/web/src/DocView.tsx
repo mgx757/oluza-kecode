@@ -1,4 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { viewType } from "@seework/shared";
 import { highlightCode } from "./codeHighlight";
 import { composerText as tx } from "./composerLocale";
 import { Markdown } from "./Markdown";
@@ -96,8 +97,8 @@ export function DocBody({ url, path, line }: { url: string; path: string; line?:
   return body === null ? <p className="muted" role="status">{tx("تحميل…", "Loading…")}</p> : <DocText path={path} text={body.replace(/\r\n/g, "\n")} {...(line ? { line } : {})} />;
 }
 
-/** نافذة ملف كود ذكره الوكيل في رده: تقراه من مجلد المحادثة وقت الضغط */
-function FileDialog({ path, line, onClose }: { path: string; line: number | undefined; onClose: () => void }) {
+/** ملف من مجلد المحادثة ينقرا وقت العرض. رابطه جاهز = url */
+function useSessionFile(path: string) {
   const scope = useContext(MediaScope)!;
   // إصدار جديد كل فتحة: الملف ممكن تغيّر
   const [rev] = useState(() => `view-${Date.now()}`);
@@ -108,14 +109,32 @@ function FileDialog({ path, line, onClose }: { path: string; line: number | unde
   // ضغط يفتحه: الملف الكبير ما ينتظر ضغطة ثانية
   const held = now?.state === "held";
   useEffect(() => { if (held) mediaStore.want(key); }, [held, key]);
+  const note = !now || held || now.state === "loading" ? tx("نقرأ الملف…", "Reading the file…") : now.state === "missing" ? tx("ما لقينا هذا الملف في مجلد المحادثة.", "This file isn’t in the chat’s folder.") : tx("ما قدرنا نعرض الملف هنا.", "The file can’t be shown here.");
+  return { url: now?.state === "ready" ? now.url : null, note };
+}
+
+/** ملف في صفحة «الملفات»: نص أو كود أو صورة أو PDF أو صوت وفيديو */
+export function FileContent({ path }: { path: string }) {
+  const { url, note } = useSessionFile(path);
+  const kind = viewType(path)?.kind;
+  if (!url) return <p className="sp-note" role="status">{note}</p>;
+  return (
+    <div className="doc-body media-doc">
+      {kind === "image" ? <img className="doc-image" src={url} alt={mediaName(path)} /> : kind === "video" ? <video controls src={url} /> : kind === "audio" ? <audio controls src={url} /> : kind === "pdf" ? <iframe src={url} title={mediaName(path)} /> : <DocBody url={url} path={path} />}
+    </div>
+  );
+}
+
+/** نافذة ملف كود ذكره الوكيل في رده: تقراه من مجلد المحادثة وقت الضغط */
+function FileDialog({ path, line, onClose }: { path: string; line: number | undefined; onClose: () => void }) {
+  const { url, note } = useSessionFile(path);
   const name = mediaName(path);
-  const url = now?.state === "ready" ? now.url : null;
   return (
     <Modal title={name} onClose={onClose} className="media-doc" actions={url && <button type="button" className="media-save" aria-label={tx(`تنزيل ${name}`, `Download ${name}`)} title={tx("تنزيل", "Download")} onClick={() => saveFile(url, name)}><Ms n="download" className="text-[20px]" /></button>}>
       <div className="doc-body">
         <bdi className="mono muted small-text" dir="ltr">{path}</bdi>
         {url ? <DocBody url={url} path={path} {...(line ? { line } : {})} />
-          : <p className="muted" role="status">{!now || held || now.state === "loading" ? tx("نقرأ الملف…", "Reading the file…") : now.state === "missing" ? tx("ما لقينا هذا الملف في مجلد المحادثة.", "This file isn’t in the chat’s folder.") : tx("ما قدرنا نعرض الملف هنا.", "The file can’t be shown here.")}</p>}
+          : <p className="muted" role="status">{note}</p>}
       </div>
     </Modal>
   );

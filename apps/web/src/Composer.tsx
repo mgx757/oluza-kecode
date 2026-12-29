@@ -96,7 +96,9 @@ export function Composer(props: {
   onSelectSession?: (id: string) => void;
   draft?: ComposerDraft;
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
-  onPickEngine: (engine: Engine) => void;
+  onPickEngine: (engine: Engine, model?: string) => void;
+  /** نماذج باقي المحرّكات، لقائمة المحرّك والنموذج */
+  modelsOf?: ((engine: Engine) => ModelChoice[]) | undefined;
   engines: EnginesInfo | null;
   /** نموذج الجلسة (بدون قيمة = الافتراضي) */
   model?: string;
@@ -552,7 +554,7 @@ export function Composer(props: {
           </button>}
         </div>
         <div className="composer-toolbar-center">
-          <EngineModelPicker needsKey={props.needsKey} engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
+          <EngineModelPicker needsKey={props.needsKey} engine={props.engine} engines={props.engines} model={current} models={props.models} modelsOf={props.modelsOf} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
             !sw && props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />
           } />
           {sw && props.onLoadEffort && props.onPickEffort && <EffortPicker levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />}

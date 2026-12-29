@@ -203,6 +203,8 @@ type ClientCommandBody =
   | { type: "get-changes"; sessionId: string }
   /** تبويب Git لمشروع الجلسة: الفرع والتغييرات والسجل (fetch = يجلب من GitHub أول)، ومحتوى التغييرات، وطلبات الدمج. الرد بنفس الاسم */
   | { type: "git-overview"; sessionId: string; skip?: number; fetch?: true }
+  /** أسماء ملفات مجلد المحادثة، لصفحة «الملفات» */
+  | { type: "session-files"; sessionId: string }
   | { type: "git-files"; sessionId: string; commit?: string }
   | { type: "git-pulls"; sessionId: string; all?: true }
   /** جزء من صورة أو فيديو في مجلد الجلسة، من offset؛ الرد media-chunk */
