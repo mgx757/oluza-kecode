@@ -67,6 +67,8 @@ export interface MemoryEntry {
   sessionId?: string;
   /** عدّله المستخدم بيده: الملخص التلقائي ما يكتب فوقه */
   edited?: boolean;
+  /** ملخص كتبه الوكيل بطلب المستخدم، وكم رسالة للمستخدم كانت وقتها: التلقائي يضيف تحته اللي بعدها */
+  agent?: { text: string; messages: number };
 }
 
 /** فحص مجلد قبل بدء جلسة فيه (رد على inspect-folder) */

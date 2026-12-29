@@ -233,6 +233,8 @@ type ClientCommandBody =
   /** بطاقة «الوكيل يقترح ملاحظة للذاكرة» (أداة memory_propose): accept = يتنفذ (إضافة أو تعديل أو حذف)، وإلا ينتجاهل */
   | { type: "resolve-memory-proposal"; sessionId: string; id: string; accept: boolean }
   | { type: "save-summary"; sessionId: string }
+  /** الوكيل يقرأ المحادثة ويكتب ملخصها. الحالة summary-run، والملخص مع memory */
+  | { type: "write-summary"; sessionId: string }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
   /** later = تنتظر دورها في القائمة بمرفقاتها. steer = وجّه الدور الشغّال الحين (المحرّك عنده caps.steer)؛ لو ما وصل ترجع الرسالة لقائمة الانتظار */
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string; steer?: boolean; later?: true }

@@ -301,6 +301,7 @@ export function reducer(state: State, action: Action): State {
     case "app-control":
     case "reminder":
     case "judge":
+    case "summary-run":
     case "pr-draft":
     case "pr-result":
     case "models":

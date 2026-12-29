@@ -29,6 +29,7 @@ import { acceptCheckFiles, autoChecksBlocked } from "./checkGuard.js";
 import { moveBase } from "./sessionUpdate.js";
 import { LARGE_READS_PROMPT } from "./fileReads.js";
 import { generalMemory, memoryPrompt, readMemory, removeChatMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
+import { sinceText } from "./sessionSummary.js";
 import type { Session } from "./session.js";
 
 /**
@@ -230,7 +231,11 @@ export function saveSessionSummary(s: Session, force = false) {
   });
   if (!summary) return null;
   const { scope, dir } = s.memory;
-  const entries = saveSummary(scope, dir ?? "", s.id, summary, { force });
+  // كتبه الوكيل: نضيف تحته اللي صار بعده بدل ما نمسحه. «احفظ ملخص الجلسة» بيد المستخدم يرجّعه للتلقائي
+  const agent = force ? undefined : readMemory(scope).find((e) => e.kind === "summary" && e.sessionId === s.id)?.agent;
+  const text = agent ? sinceText(agent, s.allEvents()) : summary;
+  if (!text) return null;
+  const entries = saveSummary(scope, dir ?? "", s.id, text, { force, ...(agent ? { agent } : {}) });
   if (entries) {
     s.log.info("تحدّث ملخص الجلسة في ذاكرة المشروع", { data: { chars: summary.length } });
     s.emitLive({ type: "memory", sessionId: s.id, scope, dir, entries });

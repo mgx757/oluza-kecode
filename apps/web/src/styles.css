@@ -892,7 +892,7 @@ html:lang(en) .path-end { text-align: left; }
 .memory-proposal-text del { color: var(--muted); }
 .memory-kinds button:is([aria-checked="true"], [aria-selected="true"]) { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
 .memory-kinds button:focus-visible { outline: 2px solid var(--seework); outline-offset: -2px; }
-.memory-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
+.memory-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-block-start: 12px; border-block-start: 1px solid var(--line); }
 .memory-foot bdi { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .memory-section h3 { display: flex; align-items: center; gap: 6px; margin: 4px 0 8px; font-size: 14px; }
 .memory-section h3 small { font-weight: 400; font-size: 12px; color: var(--muted); }

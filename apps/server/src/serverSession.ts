@@ -28,6 +28,7 @@ import { linkTask, TasksError, addTasks, deleteTask, readTasks, setTaskLimits, s
 import { moveSession } from "./sessionMove.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
 import { suggestMergeNotes } from "./mergeNotes.js";
+import { writeSummary } from "./sessionSummary.js";
 import { judgeAttempts } from "./judge.js";
 import { requireSafeEndpoint } from "./serverEngineChecks.js";
 import { normalizeModel, Session } from "./session.js";
@@ -531,6 +532,8 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ ...send(readMemory(scope)), error: err.message });
       }
     }
+    case "write-summary":
+      return writeSummary(ctx, s);
     case "resolve-memory-proposal": {
       try {
         const changed = resolveMemoryProposal(s, cmd.id, cmd.accept);

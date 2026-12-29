@@ -116,6 +116,8 @@ export type ServerEvent =
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
   /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
   | { type: "judge"; scope: string; taskId: string; running: boolean; error?: string }
+  /** الوكيل بدأ يكتب ملخص المحادثة أو خلص؛ الملخص يوصل مع memory */
+  | { type: "summary-run"; sessionId: string; running: boolean; error?: string }
   | { type: "pr-comment-result"; sessionId: string; id: string; ok: boolean; url?: string; error?: string }
   | { type: "pr-failures"; sessionId: string; failures: PrFailure[] }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[]; error?: string }

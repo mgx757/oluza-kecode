@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ClientCommand, MemoryEntry, MemoryKind } from "@seework/shared";
 import { Modal } from "./Modal";
 import { Ms } from "./seework/Ms";
 import { composerText as tx, serverText } from "./composerLocale";
+import { summaryStore } from "./summaryStore";
 import type { MemoryInfo } from "./useServer";
 
 /** أنواع الملاحظات اللي يكتبها المستخدم (الملخص يكتبه SeeWork) */
@@ -62,6 +63,7 @@ export function MemoryDialog(props: {
   // النافذة تركّز أول زر، وهنا المستخدم فتحها يكتب
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => field.current?.focus(), []);
+  const writing = useSyncExternalStore(summaryStore.subscribe, () => summaryStore.get(sessionId), () => summaryStore.get(sessionId));
   const memory = user ? props.general : props.memory;
   const entries = memory?.entries;
   const tabs = [
@@ -169,7 +171,7 @@ export function MemoryDialog(props: {
                         <span className="muted small-text">
                           {formatDate(e.at)}
                           {e.sessionId === sessionId ? ` · ${tx("هذي الجلسة", "this session")}` : ""}
-                          {e.kind === "summary" && e.edited ? ` · ${tx("معدّل يدوياً", "edited by hand")}` : ""}
+                          {e.kind === "summary" && e.edited ? ` · ${tx("معدّل يدوياً", "edited by hand")}` : e.agent ? ` · ${tx("كتبه الوكيل", "written by the agent")}` : ""}
                         </span>
                         <button type="button" className="icon-btn small" aria-label={tx("تعديل", "Edit")} title={tx("تعديل", "Edit")} disabled={offline} onClick={() => setEditing({ id: e.id, text: e.text })}>
                           <Ms n="edit" className="text-[18px]" />
@@ -185,8 +187,12 @@ export function MemoryDialog(props: {
             </ul>
           </section>
         ))}
+        {!user && writing.error && <p className="error-text" role="alert">{serverText(writing.error)}</p>}
         {!user && <footer className="memory-foot">
-          <button type="button" className="btn small" disabled={offline} title={tx("يكتب ملخص هذي الجلسة الحين (يتحدّث تلقائياً بعد كل دور)", "Writes this session's summary now (it also updates after every turn)")} onClick={() => send({ type: "save-summary", sessionId })}>
+          <button type="button" className="btn small" disabled={offline || writing.running} title={tx("الوكيل يقرأ المحادثة ويكتب ملخصها. يستهلك من اشتراكك", "The agent reads the chat and writes its summary. It uses your plan")} onClick={() => send({ type: "write-summary", sessionId })}>
+            {writing.running ? tx("الوكيل يكتب الملخص…", "The agent is writing…") : tx("خلّ الوكيل يكتب الملخص", "Let the agent write the summary")}
+          </button>
+          <button type="button" className="btn small" disabled={offline} title={tx("ملخص سريع بدون وكيل: أول طلب والملفات وآخر رد. يستبدل الملخص الحالي، ويتحدّث لحاله بعد كل دور", "A quick summary without an agent: first request, files and last reply. It replaces the current one and updates after every turn")} onClick={() => send({ type: "save-summary", sessionId })}>
             {tx("احفظ ملخص الجلسة", "Save session summary")}
           </button>
           {props.memory?.dir && <bdi dir="ltr" className="mono muted small-text" title={props.memory.dir}>{props.memory.dir}</bdi>}

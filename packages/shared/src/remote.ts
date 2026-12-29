@@ -217,6 +217,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "delete-memory": "remote",
   "resolve-memory-proposal": "remote",
   "save-summary": "remote",
+  "write-summary": "remote",
   prompt: "remote",
   "list-dir": "remote",
   // نافذة أصلية تنفتح على شاشة الكمبيوتر

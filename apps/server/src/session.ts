@@ -277,6 +277,8 @@ export class Session {
   mergeNotesRun: { abort: AbortController; done: Promise<unknown> } | null = null;
   /** سؤال الحَكَم اللي انطلب من هذي الجلسة (judge.ts) وهو يشتغل */
   readonly judgeRuns = new Set<{ abort: AbortController; done: Promise<unknown> }>();
+  /** الوكيل يكتب ملخص المحادثة (sessionSummary.ts) */
+  summaryRun: { abort: AbortController; done: Promise<unknown> } | null = null;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   releasers: (() => Promise<void>)[] = [];
   projectLaunchFn: ProjectLaunchFn | undefined;
@@ -333,8 +335,9 @@ export class Session {
     this.onRelease(async () => {
       this.mergeNotesRun?.abort.abort();
       for (const r of this.judgeRuns) r.abort.abort();
+      this.summaryRun?.abort.abort();
       await this.mergeNotesRun?.done;
-      await Promise.all([...this.judgeRuns].map((r) => r.done));
+      await Promise.all([...this.judgeRuns, ...(this.summaryRun ? [this.summaryRun] : [])].map((r) => r.done));
     });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;

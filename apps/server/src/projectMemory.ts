@@ -133,14 +133,15 @@ export function deleteMemory(scope: string, dir: string, id: unknown): MemoryEnt
 }
 
 /** ملخص الجلسة: مدخل واحد لكل جلسة يتحدّث بعد كل دور. لو المستخدم عدّله بيده ما نكتب فوقه */
-export function saveSummary(scope: string, dir: string, sessionId: string, text: string, opts: { force?: boolean } = {}): MemoryEntry[] | null {
+export function saveSummary(scope: string, dir: string, sessionId: string, text: string, opts: { force?: boolean; agent?: MemoryEntry["agent"] } = {}): MemoryEntry[] | null {
   const entries = readMemory(scope);
   const old = entries.find((x) => x.kind === "summary" && x.sessionId === sessionId);
   if (old?.edited && !opts.force) return null;
-  if (old && old.text === text) return null;
+  if (old && old.text === text && !!old.agent === !!opts.agent && !old.edited) return null;
+  const agent = opts.agent ? { agent: opts.agent } : {};
   const next = old
-    ? entries.map((x) => (x === old ? { id: x.id, kind: x.kind, text, at: Date.now(), sessionId } : x))
-    : prune([...entries, { id: randomUUID(), kind: "summary" as const, text, at: Date.now(), sessionId }]);
+    ? entries.map((x) => (x === old ? { id: x.id, kind: x.kind, text, at: Date.now(), sessionId, ...agent } : x))
+    : prune([...entries, { id: randomUUID(), kind: "summary" as const, text, at: Date.now(), sessionId, ...agent }]);
   writeMemory(scope, dir, next);
   return next;
 }

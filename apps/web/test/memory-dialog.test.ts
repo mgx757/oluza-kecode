@@ -5,6 +5,7 @@ import type { MemoryEntry } from "@seework/shared";
 import { buildMenu } from "../src/commands";
 import { groupMemory, MemoryDialog } from "../src/MemoryDialog";
 import { MemoryProposalCard } from "../src/MemoryProposal";
+import { summaryStore } from "../src/summaryStore";
 
 const at = Date.UTC(2026, 11, 4, 12);
 const entries: MemoryEntry[] = [
@@ -80,6 +81,17 @@ describe("نافذة ذاكرة المشروع", () => {
     expect(card({ action: "edit", before: "قديم" })).toMatch(/<del><bdi>قديم[\s\S]*جديد[\s\S]*احفظ التعديل/);
     expect(card({ action: "delete", before: "جديد" })).toMatch(/<del><bdi>جديد[\s\S]*احذفها/);
     expect(card({ action: "delete", state: "accepted" })).toContain("انحذفت");
+  });
+
+  it("ملخص الوكيل: الزر وحالته وسبب الفشل، وعلامة على المدخل", () => {
+    stubLang("ar");
+    expect(render()).toContain("خلّ الوكيل يكتب الملخص");
+    summaryStore.handle({ type: "summary-run", sessionId: "s1", running: true });
+    expect(render()).toMatch(/disabled=""[^>]*>الوكيل يكتب الملخص…/);
+    summaryStore.handle({ type: "summary-run", sessionId: "s1", running: false, error: "انلغى الملخص." });
+    expect(render()).toContain("انلغى الملخص.");
+    expect(render({ about: "user" })).not.toContain("خلّ الوكيل يكتب الملخص");
+    expect(render({ memory: { dir: null, at, entries: [{ ...entries[0]!, agent: { text: "x", messages: 1 } }] } })).toContain("كتبه الوكيل");
   });
 
   it("/memory في قائمة الأوامر بوصف حسب اللغة", () => {

@@ -7,6 +7,7 @@ import { terminalStore } from "./terminals";
 import { importStore } from "./seework/importStore";
 import { issuesStore } from "./seework/issuesStore";
 import { gitStore } from "./seework/gitStore";
+import { summaryStore } from "./summaryStore";
 import { engineSetupStore } from "./engineSetupStore";
 import { liveReplies } from "./liveReply";
 import { emitAppControl } from "./appControl";
@@ -514,6 +515,7 @@ export function createServerClient() {
         if (browserStore.handle(event)) return;
         if (issuesStore.handle(event)) return;
         if (gitStore.handle(event)) return;
+        if (summaryStore.handle(event)) return;
         if (importStore.handle(event)) return;
         // الرد وهو ينكتب: مخزن مستقل، فما ينرسم إلا سطره بدل المحادثة كاملة مع كل جزء
         if (liveReplies.handle(event)) return;
