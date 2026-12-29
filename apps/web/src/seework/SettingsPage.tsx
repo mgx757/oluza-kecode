@@ -21,6 +21,7 @@ import type { AlertSettings } from "../alerts";
 import type { Theme } from "../theme";
 import type { EnginesInfo } from "../useServer";
 import { VoiceSection } from "../VoiceButton";
+import { StartupSection } from "../StartupSection";
 import { Ms } from "./Ms";
 import { serverText } from "../composerLocale";
 import { AuditLog } from "./AuditLog";
@@ -129,6 +130,7 @@ export function SwSettings(props: {
             <div className={`border-t ${BOV}`}>
               <Legacy>
                 <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
+                <StartupSection />
                 {!isRemoteMode() && <VoiceSection />}
                 {isRemoteMode() && <PhonePushSection connected={props.connected} send={props.send} />}
               </Legacy>

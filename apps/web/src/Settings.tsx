@@ -21,6 +21,7 @@ import type { EnginesInfo } from "./useServer";
 import { IconListen } from "./icons";
 import { Ms } from "./seework/Ms";
 import { VoiceSection } from "./VoiceButton";
+import { StartupSection } from "./StartupSection";
 
 /** إجمالي تكلفة الجلسات؛ كل الجلسات بدون تكلفة ومحرّكاتها تعمل بالاشتراك: «ضمن اشتراكك» بدل «غير متوفر» */
 export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
@@ -377,6 +378,7 @@ export function SettingsDialog(props: {
         <ApprovalDefaultSection />
 
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
+        <StartupSection />
         {!isRemoteMode() && <VoiceSection />}
         {isRemoteMode() && <PhonePushSection connected={props.connected} send={props.send} />}
 

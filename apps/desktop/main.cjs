@@ -104,6 +104,16 @@ ipcMain.handle("seework:window-control", (event, action) => {
 // الاختصار يروح للنافذة اللي قدام، فما نرسله إلا ونافذتنا هي اللي عليها التركيز
 ipcMain.handle("seework:voice-typing", (event) => (fromOurWindow(event) && window.isFocused() ? openVoiceTyping() : false));
 
+// التشغيل بالخلفية ومع ويندوز من صفحة الإعدادات: نفس خيارات قائمة الأيقونة
+ipcMain.handle("seework:background-state", (event) => (fromOurWindow(event) && background ? background.state() : null));
+ipcMain.handle("seework:background-set", (event, name, value) => (fromOurWindow(event) && background && typeof value === "boolean" ? background.change(name, value) : null));
+// نسخة المتجر ومن وقّفه من إدارة المهام: التفعيل من صفحة ويندوز نفسها. عنوان ثابت، مو من الواجهة
+ipcMain.handle("seework:startup-settings", async (event) => {
+  if (!fromOurWindow(event) || process.platform !== "win32") return false;
+  await shell.openExternal("ms-settings:startupapps");
+  return true;
+});
+
 ipcMain.handle("seework:set-window-style", (event, style) => {
   if (!fromOurWindow(event) || !WINDOW_STYLES.has(style)) return false;
   if (style === savedWindowStyle()) return false;
@@ -179,6 +189,7 @@ async function start() {
     settingsFile: path.join(app.getPath("userData"), "desktop-settings.json"),
     iconPath: path.join(__dirname, "icon.ico"),
     showWindow: () => void showWindow(),
+    onChange: (state) => window && !window.isDestroyed() && window.webContents.send("seework:background-changed", state),
   });
   if (!fromStore) dropOldLoginItem(app);
   background.start();
