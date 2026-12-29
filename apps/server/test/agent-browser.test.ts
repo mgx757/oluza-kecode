@@ -18,6 +18,9 @@ const PAGE = `<!doctype html><title>shop</title><label>Name <input id=n></label>
 <button onclick="out.textContent=confirm('Sure?')?'deleted':'kept'">Delete</button><a href="https://example.com/x">Docs</a><button onclick="for(;;);">Hang</button><p id=out></p>
 <script>console.error('no price');fetch('/fail')</script>`;
 
+const MOUSE_PAGE = `<!doctype html><title>mouse</title><style>body{margin:0;height:3000px}</style><p id=out>-</p><div id=card draggable=true style="width:80px">Task</div><div id=done style="width:200px;height:60px;background:#eee">Done</div>
+<script>document.onclick=(e)=>{out.textContent+=" | point "+e.pageX+","+e.pageY};card.ondragstart=(e)=>e.dataTransfer.setData("text/plain","one");done.ondragover=(e)=>e.preventDefault();done.ondrop=(e)=>{e.preventDefault();out.textContent+=" | dropped "+e.dataTransfer.getData("text/plain")};onscroll=()=>{document.title="y "+Math.round(scrollY)}</script>`;
+
 /** أبعاد JPEG من مقطع SOF */
 function size(data: string) {
   const j = Buffer.from(data, "base64");
@@ -34,7 +37,7 @@ describe.skipIf(!findBrowser())("browser_page", () => {
   let b: BrowserManager;
   let events: ServerEvent[];
   beforeAll(async () => {
-    web = createServer((req, res) => (req.url === "/fail" ? res.writeHead(500).end("no table") : res.writeHead(200, { "content-type": "text/html" }).end(PAGE)));
+    web = createServer((req, res) => (req.url === "/fail" ? res.writeHead(500).end("no table") : res.writeHead(200, { "content-type": "text/html" }).end(req.url === "/mouse" ? MOUSE_PAGE : PAGE)));
     await new Promise<void>((r) => web.listen(0, "127.0.0.1", r));
     base = `http://127.0.0.1:${(web.address() as AddressInfo).port}`;
   });
@@ -92,6 +95,20 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     expect(failed.text).toContain("tried to open https://example.com/x");
     // الصورة بكثافة 1 مهما كانت كثافة المتصفح
     expect(size(sent.images![0]!.data)).toEqual([500, 700]);
+  }, 60_000);
+
+  it("ماوس الوكيل في اللوحة: النقطة على بكسلات الصورة حتى لو كثافة شاشة المستخدم أعلى، والسحب والتمرير", async () => {
+    setup();
+    await b.open(s.id, { url: `${base}/mouse`, width: 600, height: 500, scale: 2, mobile: false });
+    const r = await call({ steps: [{ action: "click", x: 440, y: 30 }, { action: "drag", target: "Task", to: "css=#done" }, { action: "scroll", direction: "down", amount: 200 }] });
+    expect(r.text).toContain("All 3 step(s) done.");
+    expect(size(r.images![0]!.data)).toEqual([600, 500]);
+    expect(r.text).toContain("point 440,30");
+    expect(r.text).toContain("dropped one");
+    expect(r.text).toContain('("y 200")');
+    // المستخدم يقدر يضغط بعدها: ما بقى زر مضغوط ولا سحب معترض
+    for (const event of ["down", "up"] as const) await b.act(s.id, { kind: "mouse", event, x: 100, y: 300, button: "left", clicks: 1, mods: 0, held: event === "down" });
+    expect((await call({})).text).toContain("point 100,500");
   }, 60_000);
 
   it("رسالة الصفحة: للوكيل وهو يشتغل، وللمستخدم بعدها", async () => {

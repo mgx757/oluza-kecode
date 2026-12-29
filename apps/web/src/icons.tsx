@@ -28,6 +28,8 @@ const paths = {
   compare: "M12 3v18M4 6h5v12H4zM15 6h5v12h-5z",
   pick: "M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M4 15v4a1 1 0 0 0 1 1h4M11 11l9 3.5-4 1.5-1.5 4z",
   globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18z", phone: "M7 2h10v20H7zM11 18.5h2",
+  tablet: "M4 2.5h16v19H4zM10.5 18.5h3", desktop: "M2.5 4h19v12.5h-19zM12 16.5V20m-4 0h8", fit: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
+  popOut: "M10 5H4v15h15v-6M14 4h6v6M20 4l-9 9",
   turnBack: "M19 12H5m6-6-6 6 6 6", turnForward: "M5 12h14m-6-6 6 6-6 6",
   search: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5", slash: "M5 19 19 5M7 5h.01M17 19h.01",
   compress: "M12 3v6m-3-3 3 3 3-3M4 12h16M12 21v-6m-3 3 3-3 3 3",
@@ -91,6 +93,10 @@ export const IconGlobe = icon("globe");
 export const IconCompare = icon("compare");
 export const IconPick = icon("pick");
 export const IconPhone = icon("phone");
+export const IconTablet = icon("tablet");
+export const IconDesktop = icon("desktop");
+export const IconFit = icon("fit");
+export const IconPopOut = icon("popOut");
 /** سهما المتصفح: شريط العنوان ltr دايماً، فما ينقلبون */
 export const IconTurnBack = icon("turnBack");
 export const IconTurnForward = icon("turnForward");

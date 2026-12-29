@@ -7,7 +7,7 @@ import type { MergeGuardSettings } from "./merge.ts";
 import type { ScheduleInput, TaskAfter } from "./tasks.ts";
 import type { DelegationMode, ReviewScope } from "./delegation.ts";
 import type { Preferences } from "./app.ts";
-import type { BrowserAct, BrowserSize } from "./browser.ts";
+import type { BrowserAct, BrowserSize, SearchEngine } from "./browser.ts";
 import type { PushCommand, RemoteCommand } from "./remote.ts";
 
 /**
@@ -287,7 +287,19 @@ type ClientCommandBody =
   /** يغيّر إعداداً عاماً (Preferences)؛ الخادم يبث preferences للجميع */
   | { type: "set-preference"; key: keyof Preferences; value: boolean | number | string }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
-  | ({ type: "browser-open"; sessionId: string; url: string } & BrowserSize)
+  | ({
+      type: "browser-open";
+      sessionId: string;
+      /** عنوان، أو كلام ينبحث عنه */
+      url: string;
+      search?: SearchEngine;
+      /** true = نافذة متصفح حقيقية، false = اللوحة، بدونها = مثل ما هي مفتوحة */
+      window?: boolean;
+    } & BrowserSize)
+  /** ملف العنصر المختار من مشروع المحادثة؛ file = واحد من النتائج اللي وصلت. الرد browser-source */
+  | { type: "browser-source"; sessionId: string; file?: string }
+  /** hash = بصمة الملف وقت ما انفتح: لو تغيّر بعدها ما نكتب فوقه */
+  | { type: "browser-source-save"; sessionId: string; file: string; hash: string; text: string }
   | { type: "browser-act"; sessionId: string; act: BrowserAct }
   /** الواجهة تعرض المتصفح (نبث صورته) أو أخفته */
   | { type: "browser-view"; sessionId: string; on: boolean }

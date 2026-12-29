@@ -1,16 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
-import type { BrowserAct, BrowserSize, ClientCommand } from "@seework/shared";
+import { BROWSER_DEVICES, SEARCH_ENGINES, type BrowserAct, type BrowserDevice, type BrowserSize, type ClientCommand } from "@seework/shared";
 import { BrowserCompare } from "./BrowserCompare";
 import { BrowserLog } from "./BrowserLog";
-import { PickLayer } from "./BrowserPick";
+import { BrowserMenu, deviceOf, savedSearch } from "./BrowserMenu";
+import { ElementCard, PickBox } from "./BrowserPick";
 import { browserStore, localLinks } from "./browserStore";
-import { IconClose, IconCompare, IconGlobe, IconPhone, IconPick, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
+import { IconClose, IconCompare, IconGlobe, IconPick, IconPopOut, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
 import { serverText, composerText as tx } from "./composerLocale";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 
-/** المتصفح المدمج: الصفحة تشتغل في متصفح بالخلفية، وهنا صورتها بس، والضغط والكتابة ينرسلون لها */
-
-const PHONE = { width: 390, height: 780 };
+/** المتصفح المدمج: الصفحة تشتغل في متصفح بالخلفية، وهنا صورتها بس، والضغط والكتابة ينرسلون لها. أو تنفتح في نافذة حقيقية */
 
 export const useBrowserView = (sessionId: string | undefined) => useSyncExternalStore(browserStore.subscribe, () => browserStore.get(sessionId), () => browserStore.get(sessionId));
 
@@ -22,6 +21,8 @@ export function typedText(e: { key: string; altKey: boolean; ctrlKey: boolean; m
   if ([...e.key].length !== 1 || e.metaKey || (e.ctrlKey && !e.altKey) || (e.altKey && !e.ctrlKey)) return undefined;
   return e.key;
 }
+
+const isLocal = (url: string) => /^https?:\/\/(?:localhost|[^/:]+\.localhost|127(?:\.\d+){3}|\[::1\])(?:[:/]|$)/i.test(url);
 
 function errorText(code: string): string {
   if (/CONNECTION_REFUSED|CONNECTION_RESET|EMPTY_RESPONSE/.test(code)) return tx("ما فيه خادم يرد على هذا العنوان. تأكد إنه شغّال.", "No server is answering at this address. Check that it’s running.");
@@ -35,7 +36,8 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   const view = useBrowserView(sessionId);
   const { state } = view;
   const [address, setAddress] = useState<string | null>(null);
-  const [phone, setPhone] = useState(state?.mobile ?? false);
+  const [device, setDevice] = useState<BrowserDevice | null>(() => deviceOf(state));
+  const [search, setSearch] = useState(savedSearch);
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [opening, setOpening] = useState(false);
   const [shooting, setShooting] = useState(false);
@@ -51,7 +53,9 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
     if (a.kind === "reload" || a.kind === "back" || a.kind === "forward") browserStore.patch(sessionId, { error: undefined, ...(state ? { address: state.url } : {}) });
     send({ type: "browser-act", sessionId, act: a });
   };
-  const size: BrowserSize = { ...(phone ? PHONE : area), scale: Math.min(2, Math.max(1, window.devicePixelRatio || 1)), mobile: phone };
+  const screen = device && BROWSER_DEVICES[device];
+  const inWindow = state?.window;
+  const size: BrowserSize = { width: screen?.width ?? area.width, height: screen?.height ?? area.height, scale: Math.min(2, Math.max(1, window.devicePixelRatio || 1)), mobile: !!screen?.mobile };
 
   // نافذة مخفية ما تحتاج صور
   useEffect(() => {
@@ -75,7 +79,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   }, []);
 
   useEffect(() => {
-    if (!live || size.width < 200) return;
+    if (!live || inWindow || size.width < 200) return;
     if (state!.width === size.width && state!.height === Math.max(200, size.height) && state!.mobile === size.mobile) return;
     const t = setTimeout(() => act({ kind: "resize", ...size }), 150);
     return () => clearTimeout(t);
@@ -139,12 +143,12 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   const move = useRef<BrowserAct | null>(null);
   const moveFrame = useRef(0);
 
-  const open = (url: string) => {
+  const open = (url: string, inNew?: boolean) => {
     if (!url.trim() || !props.connected) return;
     browserStore.patch(sessionId, { address: url.trim(), error: undefined });
     setAddress(null);
     if (!state) setOpening(true);
-    send({ type: "browser-open", sessionId, url: url.trim(), ...size, width: Math.max(200, size.width), height: Math.max(200, size.height) });
+    send({ type: "browser-open", sessionId, url: url.trim(), search, ...(inNew !== undefined ? { window: inNew } : {}), ...size, width: Math.max(200, size.width), height: Math.max(200, size.height) });
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>, event: "down" | "up") => {
@@ -176,20 +180,31 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   };
 
   // تحديد عنصر: الماوس يسأل عن العنصر بدل ما يوصل للصفحة
-  const clearPick = () => browserStore.patch(sessionId, { hover: null, picked: undefined });
+  const clearPick = () => browserStore.patch(sessionId, { hover: null, picked: undefined, source: undefined });
   const pickMode = (on: boolean) => {
     setPicking(on);
     clearPick();
     if (on) input.current?.focus();
   };
   useEffect(() => {
-    if (!live) setPicking(false);
-  }, [live]);
-  useEffect(() => () => browserStore.patch(sessionId, { hover: null, picked: undefined }), [sessionId]);
+    if (!live || inWindow) setPicking(false);
+  }, [live, inWindow]);
+  useEffect(() => () => browserStore.patch(sessionId, { hover: null, picked: undefined, source: undefined }), [sessionId]);
 
   const blocked = externalHref(state?.blocked);
-  const fit = phone && area.height ? Math.min(1, area.height / PHONE.height, area.width / PHONE.width) : 1;
-  const shape = phone ? { width: PHONE.width * fit, height: PHONE.height * fit } : { width: "100%", height: "100%" };
+  const fit = screen && area.height ? Math.min(1, area.height / screen.height, area.width / screen.width) : 1;
+  const shape = screen ? { width: screen.width * fit, height: screen.height * fit } : { width: "100%", height: "100%" };
+  const quote = (text: string) => {
+    props.onReport?.(text);
+    pickMode(false);
+    // المؤشر في آخر الرسالة: المستخدم يكتب طلبه على طول
+    requestAnimationFrame(() => {
+      const box = document.querySelector<HTMLTextAreaElement>("textarea[data-command-ui]");
+      box?.focus();
+      box?.setSelectionRange(box.value.length, box.value.length);
+      if (box) box.scrollTop = box.scrollHeight;
+    });
+  };
   const error = view.error ? serverText(view.error) : state?.error ? errorText(state.error) : null;
 
   return (
@@ -218,29 +233,37 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           inputMode="url"
           spellCheck={false}
           autoComplete="off"
-          aria-label={tx("عنوان الصفحة", "Page address")}
-          placeholder={tx("google.com أو localhost:3000", "google.com or localhost:3000")}
+          aria-label={tx("عنوان الصفحة أو كلام تبحث عنه", "Page address or search")}
+          placeholder={tx("ابحث أو اكتب عنوان", "Search or type an address")}
+          // الشريط ltr: البحث بالعربي يبقى من اليمين
+          dir={(address ?? view.address) ? "auto" : tx("rtl", "ltr")}
           value={address ?? view.address}
           onChange={(e) => setAddress(e.target.value)}
           onFocus={(e) => e.target.select()}
           onBlur={() => live && setAddress(null)}
         />
         {props.onReport && (
-          <button type="button" className={`icon-btn small ${picking ? "on" : ""}`} aria-pressed={picking} aria-label={tx("حدد عنصر وعلّق عليه", "Pick an element and comment")} title={tx("حدد عنصر وعلّق عليه", "Pick an element and comment")} disabled={!live || !!view.compare || !props.connected} onClick={() => pickMode(!picking)}>
+          <button type="button" className={`icon-btn small ${picking ? "on" : ""}`} aria-pressed={picking} aria-label={tx("حدد عنصر وشوف كوده", "Pick an element and see its code")} title={tx("حدد عنصر وشوف كوده", "Pick an element and see its code")} disabled={!live || !!inWindow || !!view.compare || !props.connected} onClick={() => pickMode(!picking)}>
             <IconPick size={16} />
           </button>
         )}
-        <button type="button" className={`icon-btn small ${view.compare ? "on" : ""}`} aria-label={tx("قارن قبل وبعد", "Compare before and after")} title={tx("قارن قبل وبعد", "Compare before and after")} disabled={!live || !!state!.agent || shooting || !props.connected} onClick={() => {
+        <button type="button" className={`icon-btn small ${view.compare ? "on" : ""}`} aria-label={tx("قارن قبل وبعد", "Compare before and after")} title={tx("قارن قبل وبعد", "Compare before and after")} disabled={!live || !!inWindow || !!state!.agent || shooting || !props.connected} onClick={() => {
           pickMode(false);
           shoot({ kind: "compare", reload: false });
         }}>
           <IconCompare size={16} />
         </button>
-        <button type="button" className={`icon-btn small ${phone ? "on" : ""}`} aria-pressed={phone} aria-label={tx("مقاس الجوال", "Phone size")} title={tx("مقاس الجوال", "Phone size")} onClick={() => setPhone(!phone)}>
-          <IconPhone size={16} />
-        </button>
-        <button type="button" className="icon-btn small" aria-label={tx("اقفل المتصفح", "Close browser")} title={tx("اقفل المتصفح", "Close browser")} onClick={() => {
-          send({ type: "browser-close", sessionId });
+        <BrowserMenu device={inWindow ? null : device} onDevice={setDevice} search={search} onSearch={setSearch} sizes={!inWindow} />
+        {!inWindow && (
+          <button type="button" className="icon-btn small" aria-label={tx("افتح في نافذة", "Open in a window")} title={tx("افتح في نافذة: دخولك فيها ينحفظ", "Open in a window: sign-ins there are kept")} disabled={!props.connected || opening || !!state?.agent} onClick={() => {
+            pickMode(false);
+            open(address?.trim() || view.address || new URL(SEARCH_ENGINES[search].url).origin, true);
+          }}>
+            <IconPopOut size={16} />
+          </button>
+        )}
+        <button type="button" className="icon-btn small" aria-label={inWindow ? tx("أخفِ اللوحة", "Hide the panel") : tx("اقفل المتصفح", "Close browser")} title={inWindow ? tx("أخفِ اللوحة، والنافذة تبقى", "Hide the panel; the window stays open") : tx("اقفل المتصفح", "Close browser")} onClick={() => {
+          if (!inWindow) send({ type: "browser-close", sessionId });
           props.onClose();
         }}>
           <IconClose size={16} />
@@ -255,7 +278,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
       {/* يبقى بعد الاختيار: اختفاؤه يغيّر مقاس الصفحة، فيتحرك العنصر من تحت مربعه */}
       {picking && (
         <div className="browser-note agent" role="status">
-          <span>{view.picked ? tx("اكتب تعليقك على العنصر المحدد.", "Write your comment on the selected element.") : tx("اضغط على العنصر اللي تبي تعلّق عليه. Esc للخروج.", "Click the element you want to comment on. Esc to exit.")}</span>
+          <span>{view.picked ? tx("هذا كود العنصر المحدد.", "This is the selected element’s code.") : tx("اضغط على العنصر اللي تبي كوده. Esc للخروج.", "Click the element whose code you want. Esc to exit.")}</span>
         </div>
       )}
       {(error || blocked) && (
@@ -272,7 +295,18 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
         <BrowserCompare before={view.compare.before} after={view.compare.after} busy={shooting} disabled={!props.connected || !!state!.agent} onCompare={(reload) => shoot({ kind: "compare", reload })} onKeep={() => shoot({ kind: "before" })} onClose={() => browserStore.patch(sessionId, { compare: undefined })} />
       )}
       <div className="browser-stage" ref={stage} {...{ inert: live && view.compare ? ("" as unknown as boolean) : undefined }}>
-        {live ? (
+        {live && inWindow ? (
+          <div className="browser-empty">
+            <IconPopOut size={28} />
+            <strong>{tx(`الصفحة مفتوحة في نافذة ${inWindow}`, `This page is open in a ${inWindow} window`)}</strong>
+            <span dir="auto">{state!.title || state!.url}</span>
+            <span>{tx("تسجيل دخولك في هذي النافذة ينحفظ، وهي منفصلة عن متصفحك. الوكيل يقدر يستخدمها حسب صلاحياته.", "Sign-ins in this window are kept, and it’s separate from your own browser. The agent can use it according to its permissions.")}</span>
+            <div className="browser-links">
+              <button type="button" className="btn small primary" disabled={!props.connected} onClick={() => act({ kind: "show" })}>{tx("اعرض النافذة", "Show the window")}</button>
+              <button type="button" className="btn small" disabled={!props.connected || !!state!.agent} onClick={() => open(state!.url, false)}>{tx("رجّعها للوحة", "Move it back here")}</button>
+            </div>
+          </div>
+        ) : live ? (
           <div className={`browser-page ${picking ? "picking" : ""}`} style={shape}>
             <canvas ref={canvas} role="img" aria-label={state!.title || state!.url} />
             {/* يستقبل الماوس والكتابة (وطرق الإدخال واللصق) بدل الصورة */}
@@ -334,21 +368,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
               }}
             />
             {picking && !state!.dialog && (
-              <PickLayer
-                url={state!.url}
-                width={state!.width}
-                height={state!.height}
-                hover={view.hover}
-                picked={view.picked}
-                onCancel={() => {
-                  clearPick();
-                  input.current?.focus();
-                }}
-                onAdd={(text) => {
-                  props.onReport?.(text);
-                  pickMode(false);
-                }}
-              />
+              <PickBox width={state!.width} height={state!.height} hover={view.hover} picked={view.picked} />
             )}
             {state!.dialog && <PageDialog key={state!.dialog.message} dialog={state!.dialog} onAnswer={(accept, text) => act({ kind: "dialog", accept, ...(text !== undefined ? { text } : {}) })} />}
           </div>
@@ -367,8 +387,26 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
             )}
           </div>
         )}
+        {live && picking && view.picked && (
+          <ElementCard
+            key={view.picked.selector}
+            sessionId={sessionId}
+            url={state!.url}
+            el={view.picked}
+            source={view.source}
+            low={view.picked.box.y + view.picked.box.height / 2 < state!.height / 2}
+            local={isLocal(state!.url)}
+            connected={props.connected}
+            send={send}
+            onQuote={quote}
+            onClose={() => {
+              clearPick();
+              input.current?.focus();
+            }}
+          />
+        )}
       </div>
-      {live && <BrowserLog url={state!.url} messages={view.messages} requests={view.requests} onReport={props.onReport} />}
+      {live && !inWindow && <BrowserLog url={state!.url} messages={view.messages} requests={view.requests} onReport={props.onReport} />}
     </aside>
   );
 }

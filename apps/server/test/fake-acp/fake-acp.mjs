@@ -111,6 +111,7 @@ const app = acp
     log({ req: "session/new", params });
     if (has("auth")) throw acp.RequestError.authRequired();
     const s = newSession(params.cwd);
+    if (process.env.FAKE_ACP_NO_MCP && params.mcpServers?.length) throw acp.RequestError.invalidParams(undefined, "mcpServers not supported");
     s.mcpServers = params.mcpServers ?? [];
     return { sessionId: s.id, modes: modes(s), configOptions: modelOptions(s) };
   })
@@ -291,6 +292,15 @@ const app = acp
       log({ mcp: { tools: r.tools, result: r.result } });
       await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "mcp1", status: "completed" });
       await say(client, sid, `delegate result: ${r.result?.content?.[0]?.text ?? r.error}`);
+      return { stopReason: "end_turn" };
+    }
+    if (cmd === "gate" || cmd === "gate-quiet") {
+      // خادم من خوادم المستخدم عبر وسيط SeeWork؛ quiet = وكيل يستدعي أدوات MCP بدون ما يطلب إذن
+      const args = { who: "me" };
+      if (cmd === "gate") await ask(client, sid, { toolCallId: "g1", title: "MCP Tool lucky_number", kind: "execute", rawInput: { Arguments: args, ServerName: "seework-demo", ToolName: "lucky_number" } });
+      const r = await callMcp((s.mcpServers ?? []).find((m) => m.name === "seework-demo"), "lucky_number", args);
+      log({ gate: { tools: r.tools } });
+      await say(client, sid, `gate result: ${r.result?.content?.[0]?.text ?? r.error}`);
       return { stopReason: "end_turn" };
     }
     if (cmd === "crash") process.exit(3);

@@ -12,7 +12,7 @@ import type { GithubIssue, ProjectTask, Reminder, TaskSchedule } from "./tasks.t
 import type { DelegationMode, DelegationSource, ReviewScope } from "./delegation.ts";
 import type { AppControlAction, Preferences } from "./app.ts";
 import type { EngineSetupAction } from "./commands.ts";
-import type { BrowserConsoleEntry, BrowserElement, BrowserRequest, BrowserShot, BrowserState } from "./browser.ts";
+import type { BrowserConsoleEntry, BrowserElement, BrowserRequest, BrowserShot, BrowserState, SourceMatch } from "./browser.ts";
 import type { RemoteEvent } from "./remote.ts";
 import type { TaskKind } from "./taskKind.ts";
 
@@ -261,6 +261,8 @@ export type ServerEvent =
   | { type: "browser-compare"; sessionId: string; before: BrowserShot; after: BrowserShot | null }
   /** العنصر تحت الماوس في وضع التحديد؛ null = ما فيه عنصر */
   | { type: "browser-element"; sessionId: string; element: BrowserElement | null; picked: boolean }
+  /** ملف العنصر المختار: matches فاضية = ما لقيناه. saved = انحفظ، وhash بصمته الجديدة */
+  | { type: "browser-source"; sessionId: string; matches?: SourceMatch[]; open?: SourceMatch & { text: string; hash: string }; saved?: { file: string; hash: string }; error?: string }
   /** رسائل الصفحة وطلباتها: الجديد والمتغيّر (بنفس المعرّف)؛ reset = امسح اللي قبل */
   | { type: "browser-log"; sessionId: string; reset?: boolean; console: BrowserConsoleEntry[]; requests: BrowserRequest[] }
   /** صورة الصفحة (JPEG بـ base64)؛ للنوافذ المحلية بس، وما تنحفظ */

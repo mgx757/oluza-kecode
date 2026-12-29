@@ -6,6 +6,8 @@ import { DEFAULT_WS_LIMITS, WsClient, type WsLimits } from "./wsClient.js";
 import { ReplayPool, type ReplayLimits } from "./replay.js";
 import { DelegationLock, folderKey } from "./delegationLock.js";
 import { DelegateEndpoint } from "./delegateEndpoint.js";
+import { McpGate } from "./mcpGate.js";
+import { launchMcp } from "./mcpServers.js";
 import type { DelegationDeps } from "./delegation.js";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -36,6 +38,9 @@ import { SessionStore, type SessionMeta } from "./store.js";
 import { adoptCliRuns } from "./cliRuns.js";
 import { taskFinished, TaskOutcomes } from "./taskChain.js";
 import { BrowserManager } from "./sessionBrowser.js";
+import { findSource, openSource, saveSource } from "./browserSource.js";
+import { previewUrlProblem } from "./agentPreview.js";
+import { countUnmerged } from "./sessionUnmerged.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns, readTurnLogs } from "./usage.js";
 import { engineStats, pruneStats } from "./engineStats.js";
@@ -278,6 +283,8 @@ export async function startServer({
   const store = new SessionStore(sessionsDir);
   // الطرفيات تُبث لكل النوافذ مثل أحداث الجلسات؛ رمز الاتصال ما ينتقل لبيئة الصدفة
   const browsers = new BrowserManager({ emit: (e) => broadcastLocal(e) });
+  /** خوادم MCP والتطبيقات المربوطة لوكلاء ACP وOpenCode */
+  const mcpGate = new McpGate();
   const terminals = new TerminalManager({ emit: (e) => broadcast(e), spawn: spawnPty, secrets: [token] });
   /** يضيف الجلسة للقائمة؛ طرفياتها تنقفل معها (وقبل حذف نسختها أو دمجها) */
   const addSession = (s: Session) => {
@@ -285,6 +292,8 @@ export async function startServer({
     s.browser = browsers;
     s.onRelease(() => terminals.closeSession(s.id));
     s.onRelease(() => browsers.close(s.id));
+    s.onRelease(async () => void sourceFiles.delete(s.id));
+    s.onRelease(() => mcpGate.closeSession(s.id));
   };
   let connSeq = 0;
   const clients = new Map<WebSocket, WsClient>();
@@ -385,7 +394,7 @@ export async function startServer({
   });
   let listeningPort: number | null = null;
   const loopbackHost = isLoopback(host);
-  const delegateEndpoint = new DelegateEndpoint({ port: () => listeningPort, timeoutMin: () => preferences.get().delegationTimeoutMin });
+  const delegateEndpoint = new DelegateEndpoint({ port: () => listeningPort, timeoutMin: () => preferences.get().delegationTimeoutMin, gate: mcpGate, gates: () => launchMcp().map((l) => l.name) });
 
   /** التفويض لمحرّك ثاني: قفل المجلد على مستوى الخادم، وبناء محوّل المحرّك الفرعي بعد التأكد إنه جاهز */
   const delegation: DelegationDeps = {
@@ -628,9 +637,9 @@ export async function startServer({
       if (cmd.type.startsWith("browser-")) {
         // اللي ينكتب في الصفحة ما يدخل السجل
         const b = cmd as BrowserCommand;
-        handleBrowser(b).catch((err) => {
+        handleBrowser(b, reply).catch((err) => {
           log.warn("رُفض أمر متصفح", { data: { command: b.type, reason: clip((err as Error).message, 200) } });
-          reply({ type: "browser-state", sessionId: String(b.sessionId), error: (err as Error).message });
+          reply({ type: b.type === "browser-source" || b.type === "browser-source-save" ? "browser-source" : "browser-state", sessionId: String(b.sessionId), error: (err as Error).message });
         });
         return;
       }
@@ -861,11 +870,30 @@ export async function startServer({
     }
   }
 
-  async function handleBrowser(cmd: BrowserCommand) {
+  /** ملفات العنصر المختار لكل محادثة: ما ينفتح ولا ينحفظ غيرها */
+  const sourceFiles = new Map<string, Set<string>>();
+
+  async function handleBrowser(cmd: BrowserCommand, reply: (e: ServerEvent) => void) {
     const problem = checkBrowserCommand(cmd as BrowserCommand & Record<string, unknown>);
     if (problem) throw new Error(problem);
     if (cmd.type === "browser-close") return browsers.close(cmd.sessionId);
-    if (!sessions.has(cmd.sessionId)) throw new Error("الجلسة غير موجودة");
+    const s = sessions.get(cmd.sessionId);
+    if (!s) throw new Error("الجلسة غير موجودة");
+    if (cmd.type === "browser-source" || cmd.type === "browser-source-save") {
+      if (cmd.file !== undefined) {
+        if (!sourceFiles.get(s.id)?.has(cmd.file)) throw new Error("ما نقدر نفتح هذا الملف.");
+        if (cmd.type === "browser-source") return reply({ type: "browser-source", sessionId: s.id, open: { file: cmd.file, line: 1, ...(await openSource(s.cwd, cmd.file)) } });
+        const hash = await saveSource(s.cwd, cmd.file, cmd.hash, cmd.text);
+        void countUnmerged(s);
+        return reply({ type: "browser-source", sessionId: s.id, saved: { file: cmd.file, hash } });
+      }
+      const picked = browsers.picked(s.id);
+      if (!picked) throw new Error("حدد العنصر من جديد.");
+      // موقع على النت: كوده مو في هذا المشروع
+      const matches = previewUrlProblem(picked.url) ? [] : await findSource(s.cwd, picked.element, s.workspace.originalDir ?? undefined);
+      sourceFiles.set(s.id, new Set(matches.map((m) => m.file)));
+      return reply({ type: "browser-source", sessionId: s.id, matches, ...(matches[0] ? { open: { ...matches[0], ...(await openSource(s.cwd, matches[0].file)) } } : {}) });
+    }
     if (cmd.type === "browser-open") return browsers.open(cmd.sessionId, cmd);
     if (cmd.type === "browser-view") return browsers.view(cmd.sessionId, cmd.on);
     return browsers.act(cmd.sessionId, cmd.act);
@@ -1087,7 +1115,7 @@ export async function startServer({
       offPreferences();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), browsers.closeAll(), remote.stop()));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), browsers.closeAll(), mcpGate.closeAll(), remote.stop()));
       sessions.clear();
       clones.cancelAll();
       for (const [ws, c] of clients) {

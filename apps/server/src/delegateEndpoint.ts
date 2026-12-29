@@ -6,13 +6,14 @@ import { fileURLToPath } from "node:url";
 import { callSeeWorkTool, seeworkToolList } from "./seeworkTools.js";
 import type { DelegateStdio, EngineAdapter } from "./engines/types.js";
 import { getLogger, scope } from "./log.js";
+import type { McpGate } from "./mcpGate.js";
 import type { Session } from "./session.js";
 
 const log = scope("server");
 
 export const DELEGATE_PATH = "/delegate";
 /** أقصى حجم لطلب التفويض */
-export const MAX_DELEGATE_BODY = 64 * 1024;
+export const MAX_DELEGATE_BODY = 1024 * 1024;
 
 /** مكان seework-mcp.mjs: جنب الكود اللي يشتغل (src في التطوير، وdist أو runtime بعد البناء)؛ null = ما انبنى معه */
 export function shimPath(): string | null {
@@ -39,7 +40,7 @@ interface Grant {
 export class DelegateEndpoint {
   private grants = new Map<string, Grant>();
 
-  constructor(private readonly opts: { port: () => number | null; timeoutMin: () => number }) {}
+  constructor(private readonly opts: { port: () => number | null; timeoutMin: () => number; gate?: McpGate; /** خوادم المستخدم الشغّالة الحين */ gates?: () => string[] }) {}
 
   /** أمر تشغيل الخادم المحلي لجلسة؛ رمز جديد يحل محل القديم لنفس الجلسة. null = ما يتوفر (ما انبنى الملف أو المنفذ ما انفتح) */
   stdio(s: Session): DelegateStdio | null {
@@ -63,6 +64,7 @@ export class DelegateEndpoint {
         ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}),
       },
       timeoutSec: this.opts.timeoutMin() * 60 + 120,
+      ...(this.opts.gate ? { gates: this.opts.gates?.() ?? [] } : {}),
     };
   }
 
@@ -133,6 +135,19 @@ export class DelegateEndpoint {
         return refuse(400, "json", "Invalid JSON.");
       }
       const s = grant.session;
+      const { server } = body as { server?: unknown };
+      if (server !== undefined) {
+        const { gate } = this.opts;
+        if (!gate || typeof server !== "string" || !/^[a-z0-9][\w-]{0,63}$/i.test(server)) return refuse(400, "server", "Unknown server.");
+        if (body?.op === "describe") return void gate.tools(s, server).then((tools) => send(200, { tools }));
+        const { tool } = body as { tool?: unknown };
+        if (body?.op !== "call" || typeof tool !== "string" || !tool || tool.length > 200) return refuse(400, "op", "Unknown operation.");
+        const ac = new AbortController();
+        res.on("close", () => {
+          if (!res.writableFinished) ac.abort();
+        });
+        return void gate.call(s, server, tool, body.args, ac.signal).then((result) => send(200, { result }));
+      }
       // describe: أدوات الجلسة الحين (تتغيّر مع الإعدادات ووضع التخطيط)
       if (body?.op === "describe") return send(200, { tools: seeworkToolList(s) });
       if (body?.op !== "call") return refuse(400, "op", "Unknown operation.");

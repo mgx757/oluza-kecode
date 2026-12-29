@@ -60,8 +60,8 @@ describe("قائمة أدوات SeeWork", () => {
     s.planning = true;
     expect(seeworkToolsFor(s)).toBeNull();
     s.planning = false;
-    // محرّك بدون caps.delegateTool
-    expect(seeworkToolsFor(setup({ engine: "gemini" }).s)).toBeNull();
+    // كل المحرّكات تاخذها
+    expect(seeworkToolsFor(setup({ engine: "gemini" }).s)!.tools.map((t) => t.name)).toContain("run_checks");
   });
 
   it("أداة غير معروفة أو غير متاحة، وفي التخطيط: خطأ للوكيل بدون رمي", async () => {

@@ -217,7 +217,7 @@ export interface EngineStartOptions {
    * وضع التخطيط ما يعرضها أبداً (القراءة فقط)، والوكيل الفرعي ما ياخذها (عمق واحد)
    */
   seeworkTools?: () => SeeWorkTools | null;
-  /** خوادم MCP اللي أضافها المستخدم (mcpServers.ts)؛ مو في التخطيط. Claude وCodex بس */
+  /** خوادم MCP اللي أضافها المستخدم (mcpServers.ts)؛ مو في التخطيط. Claude وCodex بس، والباقين عبر الوسيط (DelegateStdio.gates) */
   mcpServers?: () => McpLaunch[];
   /** أسرار المشروع اللي المستخدم سمح للوكيل فيها: تنضاف لبيئة عملية المحرّك عند كل تشغيل */
   projectEnv?: () => Record<string, string>;
@@ -284,6 +284,8 @@ export interface DelegateStdio {
   env: Record<string, string>;
   /** مهلة نتيجة الأداة بالثواني (مهلة التفويض + هامش) */
   timeoutSec: number;
+  /** خوادم MCP حقت المستخدم وتطبيقاته، بأسمائها بس: نفس الأمر مع SEEWORK_MCP_SERVER، وSeeWork هو اللي يتصل فيها (mcpGate.ts) */
+  gates?: string[];
 }
 
 /** تشغيل Claude بإعدادات مشروع موثوق (projectTrust.ts) */

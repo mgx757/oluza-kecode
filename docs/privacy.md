@@ -10,7 +10,7 @@ Nothing. SeeWork has no SeeWork account, no advertising, no analytics and no cra
 
 ## What stays on your computer
 
-Chats, project settings, project memory, tasks, uploaded files and logs are saved in SeeWork's data folder on your computer. API keys, project secrets and app sign-ins are saved in the Windows password store (Credential Manager). You can delete chats in the app. Removing SeeWork leaves its data folder in place; delete that folder to remove everything.
+Chats, project settings, project memory, tasks, uploaded files and logs are saved in SeeWork's data folder on your computer. API keys, project secrets and app sign-ins are saved in the Windows password store (Credential Manager). If you open a page in a separate browser window from SeeWork, that window's sign-ins, cookies and history are kept in SeeWork's data folder, apart from your own browser. You can delete chats in the app. Removing SeeWork leaves its data folder in place; delete that folder to remove everything.
 
 ## What is sent to others, and when
 
@@ -18,7 +18,7 @@ Chats, project settings, project memory, tasks, uploaded files and logs are save
 - **Apps you connect** (such as Google Drive, GitHub or Slack). Only if you connect them. What the agent reads from them is also sent to the provider of the agent you are using.
 - **GitHub.** When you clone a project, open a pull request or import issues. The version downloaded from GitHub also asks GitHub whether a newer version exists. The Microsoft Store version doesn't.
 - **Downloads you start.** Installing an agent contacts its publisher or npm. Turning on voice typing downloads a speech model from Hugging Face.
-- **Websites you open** in the built-in browser. An agent needs your approval before it opens or reads a website, unless you gave it full access.
+- **Websites you open** in the built-in browser. What you search for from its address bar goes to the search engine you choose (Bing by default). An agent needs your approval before it opens or reads a website, unless you gave it full access.
 
 ## Microphone
 

@@ -333,6 +333,7 @@ export function reducer(state: State, action: Action): State {
     case "browser-log":
     case "browser-compare":
     case "browser-element":
+    case "browser-source":
     case "issues":
     case "import-chats":
     case "terminal-opened":

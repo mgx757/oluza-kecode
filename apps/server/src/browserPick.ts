@@ -7,8 +7,10 @@ import { redactSecrets } from "./log.js";
  * قيم الخانات ما تنقرأ أبداً (ممكن تكون كلمة مرور).
  */
 
+const MAX_CODE = 20_000;
+
 /** يشتغل داخل الصفحة. نص مو دالة: أدوات البناء تضيف للدوال أسماء ما تعرفها الصفحة. x وy بإحداثيات الصورة اللي يشوفها المستخدم */
-const INSPECT = String.raw`(x, y) => {
+const INSPECT = String.raw`(x, y, full) => {
   const v = window.visualViewport ?? { scale: 1, offsetLeft: 0, offsetTop: 0 };
   const px = x / v.scale + v.offsetLeft, py = y / v.scale + v.offsetTop;
   let el = document.elementFromPoint(px, py);
@@ -49,12 +51,38 @@ const INSPECT = String.raw`(x, y) => {
       if (loc) source = loc.file + ":" + loc.line;
     }
   } catch {}
+  // كود العنصر واللي داخله، مرتب ومقصوص. بدون قيم الخانات ولا محتوى السكربتات
+  let code = "", left = 400;
+  const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const open = (e) => "<" + e.localName + [...e.attributes].filter((a) => a.name !== "value").slice(0, 30).map((a) => " " + a.name + (a.value ? '="' + a.value.slice(0, 300).replace(/"/g, "&quot;") + '"' : "")).join("") + ">";
+  const print = (e, pad) => {
+    if (--left < 0 || code.length > ${MAX_CODE}) return;
+    const n = e.localName, end = "</" + n + ">";
+    if (/^(area|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/.test(n)) return void (code += pad + open(e) + "\n");
+    if (/^(script|style|textarea|noscript|template)$/.test(n)) return void (code += pad + open(e) + (e.textContent.trim() ? "…" : "") + end + "\n");
+    const kids = [...e.childNodes].filter((c) => c.nodeType === 1 || (c.nodeType === 3 && c.data.trim()));
+    if (!kids.length) return void (code += pad + open(e) + end + "\n");
+    const words = (c) => esc(c.data.replace(/\s+/g, " ").trim().slice(0, 1000));
+    if (kids.length === 1 && kids[0].nodeType === 3) return void (code += pad + open(e) + words(kids[0]) + end + "\n");
+    code += pad + open(e) + "\n";
+    for (const c of kids) {
+      if (c.nodeType === 1) print(c, pad + "  ");
+      else code += pad + "  " + words(c) + "\n";
+      if (left < 0) break;
+    }
+    code += pad + end + "\n";
+  };
+  if (full) {
+    print(el, "");
+    if (left < 0) code += "…\n";
+  }
   const r = el.getBoundingClientRect(), s = getComputedStyle(el);
   const field = /^(input|textarea|select)$/.test(el.localName);
   return {
     tag: el.localName,
     html: "<" + el.localName + [...el.attributes].filter((a) => a.name !== "value").slice(0, 30).map((a) => " " + a.name + '="' + a.value.slice(0, 200) + '"').join("") + ">",
     text: field ? "" : (el.innerText ?? el.textContent ?? "").slice(0, 2000).replace(/\s+/g, " ").trim(),
+    code,
     selector: parts.join(" > "),
     components: names,
     source,
@@ -63,10 +91,13 @@ const INSPECT = String.raw`(x, y) => {
   };
 }`;
 
-export const inspectScript = (x: number, y: number) => `(${INSPECT})(${Number(x)}, ${Number(y)})`;
+export const inspectScript = (x: number, y: number, full = false) => `(${INSPECT})(${Number(x)}, ${Number(y)}, ${full})`;
 
 // eslint-disable-next-line no-control-regex
 const text = (v: unknown, max: number) => (typeof v === "string" ? redactSecrets(v.slice(0, 20_000).replace(/[\0-\x1f\x7f]+/g, " ").trim()).slice(0, max) : "");
+/** نفسها، والأسطر تبقى */
+// eslint-disable-next-line no-control-regex
+const lines = (v: unknown, max: number) => (typeof v === "string" ? redactSecrets(v.slice(0, max * 2).replace(/[\0-\x08\x0b-\x1f\x7f]+/g, " ").trimEnd()).slice(0, max) : "");
 const px = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(Math.max(-100_000, Math.min(100_000, v))) : 0);
 
 /** رد الصفحة بعد التحقق والقص؛ null = ما فيه عنصر أو الرد مو مفهوم */
@@ -78,6 +109,7 @@ export function cleanElement(raw: unknown): BrowserElement | null {
   return {
     tag: text(r.tag, 60),
     html: text(r.html, 400),
+    ...(r.code ? { code: lines(r.code, MAX_CODE) } : {}),
     text: text(r.text, 200),
     selector: text(r.selector, 400),
     components: Array.isArray(r.components) ? r.components.map((c) => text(c, 80)).filter(Boolean).slice(0, 3) : [],

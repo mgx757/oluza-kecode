@@ -1,13 +1,15 @@
 // خادم MCP محلي (stdio) فيه أدوات SeeWork (delegate وrun_checks وupdate_plan وproc_*)، للمحرّكات اللي تشغّل خوادم MCP بنفسها
 // (Codex ووكلاء ACP). ما يسوي شي بنفسه: القائمة وكل استدعاء من خادم SeeWork (POST على 127.0.0.1) بالرمز الخاص بالجلسة،
 // والجلسة تنفّذ الأداة وتعرض بطاقتها لو تحتاج موافقة.
-// بيئته متغيّران بس: SEEWORK_DELEGATE_URL وSEEWORK_DELEGATE_TOKEN. JSON-RPC يدوي بدون مكتبات (سطر لكل رسالة).
+// بيئته: SEEWORK_DELEGATE_URL وSEEWORK_DELEGATE_TOKEN. ومع SEEWORK_MCP_SERVER يعرض أدوات خادم من خوادم المستخدم بدل أدوات
+// SeeWork: الاتصال فيه ومفاتيحه عند SeeWork (mcpGate.ts)، وهنا الأسماء والنتائج بس. JSON-RPC يدوي بدون مكتبات (سطر لكل رسالة).
 import { createInterface } from "node:readline";
 
 const URL_ = process.env.SEEWORK_DELEGATE_URL ?? "";
 const TOKEN = process.env.SEEWORK_DELEGATE_TOKEN ?? "";
 // الرمز ما يبقى في بيئة أي عملية نشغّلها (ما نشغّل شي، بس احتياط)
 delete process.env.SEEWORK_DELEGATE_TOKEN;
+const SERVER = process.env.SEEWORK_MCP_SERVER || undefined;
 const PROGRESS_MS = 30_000;
 const VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -43,7 +45,7 @@ async function post(body, signal) {
 /** أدوات الجلسة من SeeWork؛ لو ما وصلنا له: قائمة فاضية (الوكيل ما يشوف أدوات ما تشتغل) */
 async function listTools() {
   try {
-    const d = await post({ op: "describe" });
+    const d = await post({ op: "describe", ...(SERVER ? { server: SERVER } : {}) });
     return Array.isArray(d.tools) ? d.tools.filter((t) => t && typeof t.name === "string" && t.inputSchema) : [];
   } catch {
     return [];
@@ -52,7 +54,7 @@ async function listTools() {
 
 async function call(id, params) {
   const name = params?.name;
-  if (typeof name !== "string" || !/^[a-z_]{1,40}$/.test(name)) return error(id, -32602, `Unknown tool: ${String(name)}`);
+  if (typeof name !== "string" || !(SERVER ? /^.{1,200}$/ : /^[a-z_]{1,40}$/).test(name)) return error(id, -32602, `Unknown tool: ${String(name)}`);
   const ac = new AbortController();
   running.set(id, ac);
   const token = params?._meta?.progressToken;
@@ -63,7 +65,8 @@ async function call(id, params) {
     write({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: n, message: "Still working." } });
   }, PROGRESS_MS);
   try {
-    const r = await post({ op: "call", tool: name, args: params.arguments ?? {} }, ac.signal);
+    const r = await post({ op: "call", tool: name, args: params.arguments ?? {}, ...(SERVER ? { server: SERVER } : {}) }, ac.signal);
+    if (SERVER) return result(id, r.result ?? { content: [], isError: true });
     const images = Array.isArray(r.images)
       ? r.images.filter((i) => i && typeof i.data === "string" && (i.mimeType === "image/png" || i.mimeType === "image/jpeg")).map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }))
       : [];
@@ -86,7 +89,7 @@ async function handle(msg) {
       return result(id, {
         protocolVersion: VERSIONS.includes(asked) ? asked : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "seework", version: "1.0.0" },
+        serverInfo: { name: SERVER ? `seework-${SERVER}` : "seework", version: "1.0.0" },
       });
     }
     case "ping":

@@ -39,7 +39,7 @@ describe("الوكيل المضاف في قائمة المحرّكات", () => {
   it("setCustomEngines يضيفه لـ ENGINES بقدرات ACP، والمنتقي يعرضه بحالته، والحذف يشيله", () => {
     setCustomEngines([agent]);
     expect(ENGINES.find((e) => e.id === agent.id)?.label).toBe("My Agent");
-    expect(engineCaps(agent.id)).toEqual({ planMode: true, effort: "dynamic" });
+    expect(engineCaps(agent.id)).toEqual({ planMode: true, effort: "dynamic", delegateTool: true });
     const info = { statuses: [{ engine: "claude-code", state: "ready" }, { engine: agent.id, state: "ready" }], checkedAt: 0 } as unknown as EnginesInfo;
     expect(pickerEntries(info, "claude-code").find((e) => e.id === agent.id)).toMatchObject({ selectable: true });
     // تحديث ثاني يستبدل القائمة (ما يكرر) والمحرّكات المعروفة ما تتغير

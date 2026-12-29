@@ -21,11 +21,28 @@ describe("خطوات المعاينة: التحقق", () => {
       { action: "type", target: "Name", text: "" },
     ]);
     for (const [bad, why] of [
-      [[], "non-empty"], ["x", "non-empty"], [[{ action: "hover", target: "x" }], "Step 1: action"], [[{ action: "click", target: "a" }, { action: "click" }], "Step 2: click needs a target"],
+      [[], "non-empty"], ["x", "non-empty"], [[{ action: "fly", target: "x" }], "Step 1: action"], [[{ action: "click", target: "a" }, { action: "click" }], "Step 2: click needs a target"],
       [[{ action: "type", target: "a" }], "needs text"], [[{ action: "press", text: "F5" }], "press supports"], [[{ action: "wait_for", text: " " }], "needs text"],
       [[{ action: "click", target: "a".repeat(301) }], "too long"], [Array.from({ length: MAX_STEPS + 1 }, () => ({ action: "press", text: "Tab" })), "Up to"],
     ] as const) expect(parseSteps(bad), JSON.stringify(bad).slice(0, 80)).toContain(why);
     expect(stepText({ action: "type", target: "Name", text: "Sara" })).toBe('type "Sara" into "Name"');
+  });
+
+  it("خطوات الماوس: عنصر أو نقطة، وكل خطوة سطرها واضح في البطاقة", () => {
+    const good = parseSteps([
+      { action: "click", x: 10, y: 20.5 }, { action: "hover", target: "Menu" }, { action: "drag", target: "Card", to: "Done" }, { action: "drag", x: 1, y: 2, to_x: 3, to_y: 4, accept_dialog: true },
+      { action: "scroll", direction: "down" }, { action: "scroll", target: "List", direction: "up", amount: 300 }, { action: "scroll", target: "Footer" },
+    ]);
+    if (typeof good === "string") throw new Error(good);
+    expect(good.map(stepText)).toEqual([
+      "click the point (10, 20.5)", 'hover over "Menu"', 'drag "Card" to "Done"', "drag the point (1, 2) to the point (3, 4) (accept the dialog it opens)",
+      "scroll down", 'scroll up 300px over "List"', 'scroll to "Footer"',
+    ]);
+    for (const [bad, why] of [
+      [{ action: "click", x: 1 }, "x and y must both"], [{ action: "click", x: -1, y: 2 }, "x and y must both"], [{ action: "click", x: "1", y: 2 }, "x and y must both"], [{ action: "hover", x: 1, y: 2, target: "a" }, "not both"], [{ action: "hover" }, "hover needs a target"],
+      [{ action: "drag", target: "a" }, "drag needs to"], [{ action: "drag", target: "a", to: "b", to_x: 1, to_y: 1 }, "not both"], [{ action: "drag", target: "a", to: "b".repeat(301) }, "too long"],
+      [{ action: "scroll" }, "scroll needs a direction"], [{ action: "scroll", x: 1, y: 1 }, "scroll needs a direction"], [{ action: "scroll", direction: "in" }, "direction must be"], [{ action: "scroll", direction: "down", amount: 0 }, "amount must be"],
+    ] as const) expect(parseSteps([bad]), JSON.stringify(bad).slice(0, 80)).toContain(why);
   });
 });
 
@@ -38,6 +55,19 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>shop</title>
 <div id="card">Plain card</div><a href="/next">Next page</a><a href="OTHER">Other app</a><p id="out"></p>
 <script>const out=document.getElementById("out");f.onsubmit=(e)=>{e.preventDefault();out.textContent="Hello "+n.value+" "+d.value+" "+document.querySelector("select").value};
 document.getElementById("card").addEventListener("click",()=>{out.textContent="card clicked"});setTimeout(()=>{late.hidden=false},700);late.onclick=()=>{out.textContent="late ok"}</script>`;
+
+/** لوحة سحب بـ draggable، وسحب بالماوس، وقائمة تظهر بالمرور، ورسم canvas، وقائمة تتمرر لحالها، وإطار من موقع ثاني */
+const MOUSE_PAGE = `<!doctype html><meta charset="utf-8"><title>mouse</title><style>body{margin:0;height:5000px}#menu{display:none}#m:hover #menu{display:block}</style>
+<p id="out">-</p><canvas id="c" width="200" height="60" style="position:absolute;left:300px;top:0"></canvas>
+<div id="m" style="width:120px"><button>Menu</button><div id="menu"><button onclick="say('settings opened')">Settings</button></div></div>
+<div id="card" draggable="true" style="width:80px">Task one</div><div id="done" style="width:200px;height:60px;background:#eee">Done</div>
+<div id="knob" style="position:absolute;left:300px;top:100px;width:20px;height:20px;background:red"></div><input id="vol" type="range" value="0" style="position:absolute;left:300px;top:140px;width:200px">
+<div id="list" style="position:absolute;left:600px;top:0;width:200px;height:200px;overflow:auto"><div style="height:1000px">Rows</div></div>
+<iframe src="OTHER" style="position:absolute;left:600px;top:220px;width:200px;height:100px"></iframe><div style="position:absolute;top:4000px" id="foot">Footer</div>
+<script>const say=(t)=>{out.textContent+=" | "+t};c.onclick=(e)=>say("canvas "+e.offsetX+","+e.offsetY);
+card.ondragstart=(e)=>e.dataTransfer.setData("text/plain","one");card.ondragend=(e)=>say("dragend");done.ondragover=(e)=>e.preventDefault();done.ondrop=(e)=>{e.preventDefault();say("dropped "+e.dataTransfer.getData("text/plain"))};
+let from=null,moves=0;knob.onpointerdown=(e)=>{from=e.clientX;moves=0;knob.setPointerCapture(e.pointerId)};knob.onpointermove=(e)=>{if(from!==null)moves++};knob.onpointerup=(e)=>{say("knob "+(e.clientX-from)+(moves>5?" smooth":" jump"));from=null};
+vol.onchange=()=>say("volume "+vol.value);list.onscroll=()=>{list.dataset.y=list.scrollTop};onscroll=()=>{document.title="y "+Math.round(scrollY)}</script>`;
 
 describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقيقي", () => {
   let web: Server;
@@ -52,7 +82,7 @@ describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقي
   const at = (s: Server) => `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
   beforeAll(async () => {
     other = await listen(() => "<title>other</title><button>Danger</button>");
-    web = await listen((u) => (u === "/next" ? "<title>next</title><input aria-label='City' onkeydown=\"if(event.key==='Enter')document.title='city '+this.value\">" : PAGE.replace("OTHER", at(other))));
+    web = await listen((u) => (u === "/next" ? "<title>next</title><input aria-label='City' onkeydown=\"if(event.key==='Enter')document.title='city '+this.value\">" : (u === "/mouse" ? MOUSE_PAGE : PAGE).replace("OTHER", at(other))));
     base = at(web);
   });
   afterAll(() => {
@@ -128,6 +158,49 @@ describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقي
     expect(row!.text).toContain("2 elements are named like this");
     expect(nope!.text).toMatch(/nothing visible on the page matches it\. Visible controls: .*"send"/);
     for (const r of results) expect(r.images).toHaveLength(1);
+  }, 90_000);
+
+  it("الماوس: مرور يفتح قائمة، وضغط نقطة في canvas، وسحب draggable وسحب بالماوس وشريط", async () => {
+    const { shot } = setup();
+    const r = await shot([
+      { action: "hover", target: "Menu" },
+      { action: "click", target: "Settings" },
+      { action: "click", x: 340, y: 30 },
+      { action: "drag", target: "Task one", to: "css=#done" },
+      { action: "drag", target: "css=#knob", to_x: 460, to_y: 110 },
+      { action: "drag", x: 305, y: 148, to_x: 500, to_y: 148 },
+    ], `${base}/mouse`);
+    expect(r.text).toMatch(/^All 6 step\(s\) done\./);
+    for (const t of ["settings opened", "canvas 40,30", "dropped one", "dragend", "knob 150 smooth", "volume 100"]) expect(r.text).toContain(t);
+    expect(r.text.match(/dropped one/g)).toHaveLength(1);
+    expect(r.text).toContain('Step 3 clicked <canvas id="c">.');
+    expect(r.text).toContain("Step 5 dropped on <body>.");
+    // السحب خلص فعلاً: الضغط بعده يشتغل عادي
+    const after = await shot([{ action: "drag", target: "Task one", to: "css=#done" }, { action: "click", x: 340, y: 30 }], `${base}/mouse`);
+    expect(after.text).toContain("canvas 40,30");
+  }, 90_000);
+
+  it("التمرير: الصفحة، وقائمة داخلها، وعنصر بعيد، ويقول إذا ما تحرّك شي", async () => {
+    const { shot } = setup();
+    const page = await shot([{ action: "scroll", direction: "down", amount: 700 }], `${base}/mouse`);
+    expect(page.text).toContain('("y 700")');
+    expect(page.text).not.toContain("did not scroll");
+    const list = await shot([{ action: "scroll", target: "css=#list", direction: "down", amount: 300 }, { action: "wait_for", text: "-" }], `${base}/mouse`);
+    expect(list.text).toContain('("mouse")');
+    expect(list.text).not.toContain("did not scroll");
+    const foot = await shot([{ action: "scroll", target: "Footer" }], `${base}/mouse`);
+    expect(Number(/"y (\d+)"/.exec(foot.text)?.[1])).toBeGreaterThan(3000);
+    expect((await shot([{ action: "scroll", direction: "up" }], `${base}/mouse`)).text).toContain("Step 1 did not scroll anything");
+  }, 90_000);
+
+  it("الماوس يوقف عند نقطة برّا الشاشة، وإطار من موقع ثاني، وطرف سحب مو ظاهر", async () => {
+    const { shot } = setup();
+    const out = await shot([{ action: "click", x: 3000, y: 10 }], `${base}/mouse`);
+    expect(out.text).toContain("the point is outside the screen");
+    const frame = await shot([{ action: "click", x: 620, y: 240 }], `${base}/mouse`);
+    expect(frame.text).toContain("inside a frame from another site");
+    const far = await shot([{ action: "drag", x: 10, y: 10, to: "Footer" }], `${base}/mouse`);
+    expect(far.text).toContain("the end of the drag: it is outside the visible part");
   }, 90_000);
 
   it("confirm ينرفض إلا لو طلبت الخطوة قبوله، والخطوات ما تكمل في عنوان ثاني", async () => {

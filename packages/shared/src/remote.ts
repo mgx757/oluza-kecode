@@ -242,6 +242,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   // يفتح برنامجاً على الجهاز ويوصل لخدماته المحلية
   "browser-open": "local-only",
   "browser-act": "local-only",
+  "browser-source": "local-only",
+  "browser-source-save": "local-only",
   "browser-view": "local-only",
   "browser-close": "local-only",
   "terminal-open": "local-only",
