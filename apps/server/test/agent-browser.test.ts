@@ -123,7 +123,7 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     await b.act(s.id, { kind: "dialog", accept: false });
   }, 60_000);
 
-  it("الموافقة: كل مرة مع «يسأل دائماً»، ومرة لكل عنوان مع الجزئي، والقراءة بدون سؤال", async () => {
+  it("الموافقة: مرة لكل عنوان مع الجزئي، والقراءة بدون سؤال", async () => {
     setup("partial");
     await call({ url: base });
     expect(cards()).toHaveLength(0);
@@ -138,11 +138,6 @@ describe.skipIf(!findBrowser())("browser_page", () => {
     expect(cards()).toHaveLength(1);
     // متصفح اللقطات موافقته لحالها
     expect(s.previewOrigins.size).toBe(0);
-    s.approvalMode = "partial";
-    const again = call({ steps });
-    await vi.waitFor(() => expect(cards()).toHaveLength(2));
-    s.reject(cards()[1]!.request.id);
-    expect((await again).text).toContain("did not approve");
   }, 60_000);
 
   it("الموقع الخارجي: ما ينفتح للوكيل ولا يقراه إلا بموافقة، ومرة لكل موقع مع الجزئي", async () => {

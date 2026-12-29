@@ -226,14 +226,13 @@ describe.skipIf(!findBrowser())("خطوات المعاينة بمتصفح حقي
     }
   }, 60_000);
 
-  it("الموافقة: «يسأل دائماً» كل مرة، و«وصول جزئي» مرة لكل عنوان، والرفض ما يفتح المتصفح", async () => {
+  it("الموافقة: مرة لكل عنوان في الجزئي، والرفض ما ينحفظ وما يفتح المتصفح", async () => {
     const steps = [{ action: "press", text: "Tab" }];
     const ask = setup("partial");
     for (let i = 1; i <= 2; i++) {
       const r = ask.shot(steps);
       await until(() => ask.cards().length === i);
       expect(ask.cards()[i - 1]!.request).toMatchObject({ tool: "PreviewSteps", input: { url: base, steps: ["1. press Tab"] } });
-      expect(JSON.stringify(ask.cards()[i - 1]!.request)).not.toContain("also covers");
       ask.s.reject(ask.cards()[i - 1]!.request.id);
       expect(await r).toMatchObject({ isError: true, text: expect.stringContaining("did not approve") });
     }
