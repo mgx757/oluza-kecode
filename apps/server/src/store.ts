@@ -398,10 +398,13 @@ export class SessionStore {
       throw err;
     }
     try {
-      const { size, mtimeMs, ino } = await file.stat();
+      // bigint: رقم الملف على ويندوز أكبر من دقة number، فملفين مختلفين يطلعون أحياناً بنفس الرقم
+      const info = await file.stat({ bigint: true });
+      const { ino, mtimeNs } = info;
+      const size = Number(info.size);
       let known = this.turns.get(id);
-      if (known && known.size === size && known.mtimeMs === mtimeMs && known.ino === ino) return known.all;
-      if (mtimeMs < since) return [];
+      if (known && known.size === size && known.mtimeNs === mtimeNs && known.ino === ino) return known.all;
+      if (Number(info.mtimeMs) < since) return [];
       // انحط مكانه ملف ثاني، أو انقص، أو تعدّل بدون ما يزيد: من أوله
       if (known && (known.ino !== ino || size <= known.size)) known = undefined;
       const done = known ? [...known.done] : [];
@@ -420,7 +423,7 @@ export class SessionStore {
       // آخر سطر لو ما اكتمل نرجع له المرة الجاية، ولو كان سليماً ينحسب من الحين
       const last = turnsIn(rest);
       const all = last.length ? [...done, ...last] : done;
-      this.turns.set(id, { size: at, mtimeMs, ino, read: at - rest.length, done, all });
+      this.turns.set(id, { size: at, mtimeNs, ino, read: at - rest.length, done, all });
       return all;
     } finally {
       await file.close();
@@ -451,8 +454,8 @@ export interface TurnRecord {
 interface TurnCache {
   /** حجم الملف ووقته وهويته وقت القراءة */
   size: number;
-  mtimeMs: number;
-  ino: number;
+  mtimeNs: bigint;
+  ino: bigint;
   /** نهاية آخر سطر مكتمل */
   read: number;
   /** أدوار الأسطر المكتملة، ومعها all دور آخر سطر لو سليم وما بعده سطر جديد */

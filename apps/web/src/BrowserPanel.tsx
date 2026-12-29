@@ -33,7 +33,7 @@ function errorText(code: string): string {
 
 const sizes: Record<"browser" | "device", BrowserDevice | null> = { browser: null, device: "phone" };
 
-export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand) => void; connected: boolean; chatText: () => string; onReport?: (text: string) => void; onClose: () => void; /** صفحتها في القائمة اليسار: «المتصفح» يبدأ بملء اللوحة و«الجهاز» بالجوال، وكل وحدة تتذكر مقاسها */ page?: "browser" | "device" }) {
+export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand) => void; connected: boolean; chatText: () => string; /** عدد عناصر المحادثة: روابطها تنقرا من جديد لما تتحمّل */ chatSize: number; onReport?: (text: string) => void; onClose: () => void; /** صفحتها في القائمة اليسار: «المتصفح» يبدأ بملء اللوحة و«الجهاز» بالجوال، وكل وحدة تتذكر مقاسها */ page?: "browser" | "device" }) {
   const { sessionId, send } = props;
   const view = useBrowserView(sessionId);
   const { state } = view;
@@ -52,7 +52,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   const canvas = useRef<HTMLCanvasElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const links = useMemo(() => (state ? [] : localLinks(props.chatText())), [!state]); // eslint-disable-line react-hooks/exhaustive-deps
+  const links = useMemo(() => (state ? [] : localLinks(props.chatText())), [!state, props.chatSize]); // eslint-disable-line react-hooks/exhaustive-deps
   const live = !!state;
 
   const act = (a: BrowserAct) => {
@@ -398,7 +398,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           </div>
         )}
         {/* المتصفح انقفل وفيه تعديل ما انحفظ: المحرر يبقى ظاهر لين يقرر المستخدم */}
-        {view.picked && (live ? picking : unsaved(view.source)) && (
+        {view.picked && (live ? picking : !!view.source?.open) && (
           <ElementCard
             key={view.picked.selector}
             sessionId={sessionId}

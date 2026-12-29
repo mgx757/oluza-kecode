@@ -110,11 +110,41 @@ function useSessionFile(path: string) {
   const held = now?.state === "held";
   useEffect(() => { if (held) mediaStore.want(key); }, [held, key]);
   const note = !now || held || now.state === "loading" ? tx("نقرأ الملف…", "Reading the file…") : now.state === "missing" ? tx("ما لقينا هذا الملف في مجلد المحادثة.", "This file isn’t in the chat’s folder.") : tx("ما قدرنا نعرض الملف هنا.", "The file can’t be shown here.");
-  return { url: now?.state === "ready" ? now.url : null, note };
+  return { url: now?.state === "ready" ? now.url : null, note, state: now?.state };
 }
 
-/** ملف في صفحة «الملفات»: نص أو كود أو صورة أو PDF أو صوت وفيديو */
+/** ملف ما ينعرض (zip أو Word): ما نقراه إلا لما يطلبه المستخدم */
+function DownloadOnly({ path }: { path: string }) {
+  /** رقم المحاولة، و0 = ما طلبه */
+  const [want, setWant] = useState(0);
+  return (
+    <div className="sp-empty">
+      <p className="sp-note">{tx("هذا النوع ما ينعرض هنا. نزّله وافتحه في برنامجه.", "This type can’t be shown here. Download it and open it in its own app.")}</p>
+      {want ? <Fetched key={want} path={path} onDone={() => setWant(0)} onRetry={() => setWant(want + 1)} /> : <button type="button" className="btn small" onClick={() => setWant(1)}>{tx("نزّل الملف", "Download the file")}</button>}
+    </div>
+  );
+}
+function Fetched({ path, onDone, onRetry }: { path: string; onDone: () => void; onRetry: () => void }) {
+  const { url, note, state } = useSessionFile(path);
+  useEffect(() => {
+    if (!url) return;
+    saveFile(url, mediaName(path));
+    onDone();
+  }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <p className="sp-note" role="status">{state === "large" ? tx("الملف أكبر من 200 ميجا. افتحه من مجلده على الجهاز.", "This file is larger than 200 MB. Open it from its folder on the computer.") : note}</p>
+      {(state === "failed" || state === "missing") && <button type="button" className="btn small" onClick={onRetry}>{tx("جرّب مرة ثانية", "Try again")}</button>}
+    </>
+  );
+}
+
+/** ملف في صفحة «الملفات»: نص أو كود أو صورة أو PDF أو صوت وفيديو، والباقي للتنزيل */
 export function FileContent({ path }: { path: string }) {
+  return viewType(path)?.kind === "file" ? <DownloadOnly path={path} /> : <ShownFile path={path} />;
+}
+
+function ShownFile({ path }: { path: string }) {
   const { url, note } = useSessionFile(path);
   const kind = viewType(path)?.kind;
   if (!url) return <p className="sp-note" role="status">{note}</p>;

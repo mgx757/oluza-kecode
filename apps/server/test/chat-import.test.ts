@@ -287,6 +287,10 @@ describe("الاستيراد", () => {
     a.host.onTurnDone({ isError: true, errorMessage: "x" });
     await s.send("ثالثة");
     expect(a.prompts[2]).toBe("ثالثة");
+    // وفشلها بدون رد ما يرجّع سياق وصل من قبل
+    a.host.onTurnDone({ isError: true, errorMessage: "x" });
+    await s.send("رابعة");
+    expect(a.prompts[3]).toBe("رابعة");
     expect(readFileSync(f).equals(original)).toBe(true);
     expect(await importChats(ctx, { type: "import-chats", chats: [{ engine: "opencode", id: O }] })).toMatchObject({ failed: 1 });
   });

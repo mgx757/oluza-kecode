@@ -85,6 +85,15 @@ describe("ARTK1: القائمة اليسار", () => {
     expect(sidePanelStore.get().active).toBe("home");
   });
 
+  it("صفحة محفوظة ما تنفع لهذي المحادثة: الرئيسية هي المختارة، والعرض ياخذ قيمة الفاصل", () => {
+    stubLang("en");
+    sidePanelStore.open("browser");
+    const html = renderToStaticMarkup(createElement(ArtkInspector, { page: "home", pages: ["env", "files"], onClose: noop, slotRef: noop }));
+    expect(html).toMatch(/aria-selected="true"[^>]*>[\s\S]*?Home/);
+    expect(html).toContain("flex:var(--panel-size, 0 1 300px)");
+    sidePanelStore.close("browser");
+  });
+
   it("محادثة بدون مشروع أو من جهاز بعيد: بدون الصفحات اللي ما تنفع لها", () => {
     expect(pagesFor({ workspace: { mode: "direct", originalDir: "D:/c", git: false, scratch: true } }, false)).toEqual(["env", "browser", "files", "device"]);
     expect(pagesFor({ workspace: { mode: "direct", originalDir: "D:/p", git: true } }, true)).toEqual(["env", "files", "diff", "pr", "linked"]);

@@ -131,7 +131,7 @@
   .composer-toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 6px 6px; }
   .composer-toolbar-start, .composer-toolbar-end { gap: 0; flex: none; }
   .composer-toolbar-center { display: flex; flex: 1; justify-content: center; gap: 0; min-inline-size: 0; }
-  .composer-engine, .composer-model, .composer-approval { flex: 0 1 auto; min-inline-size: 0; }
+  .composer-engine, .composer-approval { flex: 0 1 auto; min-inline-size: 0; }
   /* المحرّك والنموذج ووضع الموافقات أيقونات بس (الاسم في aria-label وفي القائمة) */
   .composer-selector-label { display: none; }
   .composer-selector { inline-size: auto; min-inline-size: 44px; padding-inline: 8px; }

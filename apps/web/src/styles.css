@@ -1025,12 +1025,12 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .doc-body { flex: 1; min-block-size: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 14px 20px; }
 .doc-body > p { margin: 0; }
 .doc-raw { align-self: flex-start; flex: none; }
-.media-doc .doc-body pre { flex: none; padding: 0; overflow: visible; }
+:is(.media-doc .doc-body, .doc-body.media-doc) pre { flex: none; padding: 0; overflow: visible; }
 .doc-md { max-inline-size: 760px; }
 .doc-code { display: flex; align-items: flex-start; gap: 14px; font: 13px/1.7 var(--mono, monospace); }
 .doc-lines { flex: none; display: grid; color: var(--muted); text-align: end; user-select: none; }
 .doc-lines .on { color: var(--ink); background: color-mix(in srgb, var(--signal) 28%, transparent); border-radius: 4px; }
-:root .modal.media-doc .doc-body .doc-code pre, :root .modal.media-doc .doc-body .doc-code code { padding: 0; border: 0; background: none; white-space: pre; font: inherit; tab-size: 2; }
+:root .modal.media-doc .doc-body .doc-code pre, :root .modal.media-doc .doc-body .doc-code code, :root .sp-page .doc-body.media-doc .doc-code :is(pre, code) { padding: 0; border: 0; background: none; white-space: pre; font: inherit; tab-size: 2; }
 :root .file-link.inline-code { font-family: var(--mono, monospace); font-weight: inherit; }
 .file-link { border: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 .file-link:hover { color: var(--seework); }

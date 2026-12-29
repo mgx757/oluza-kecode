@@ -134,6 +134,22 @@ describe("حد المهام على الوكيل الواحد", () => {
   });
 });
 
+it("انربطت بمهمة ثانية وهي تنتظر: الطلب الجديد ياخذ مكان القديم", async () => {
+  const { q, run, started, ids, sessions } = setup(1);
+  await run(0);
+  const ask = (valid: () => boolean) => q.run({ type: "start-session", cwd: dir, engine: "codex", task: { id: ids[1]! } }, undefined, { valid });
+  let first = true;
+  await ask(() => first);
+  first = false;
+  await ask(() => true);
+  expect(q.list()).toHaveLength(1);
+  [...sessions.values()][0]!.status = "idle";
+  q.wake();
+  await settle();
+  expect(started().at(-1)).toBe("B:codex");
+  q.stop();
+});
+
 it("مهمة فُك ربطها وهي تنتظر: ما تبدأ لحالها", async () => {
   const { q, run, started, scope, ids, sessions } = setup(1);
   await run(0);

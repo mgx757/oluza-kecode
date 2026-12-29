@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, utimesSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { HistoryEvent } from "@seework/shared";
@@ -198,6 +198,25 @@ describe("سجل الأدوار لصفحة الاستهلاك", () => {
     store.remove(id);
     expect(await store.turnLog(id)).toEqual([]);
   });
+
+  it("ملفين رقمهم متقارب ما ينخلطون (رقم الملف أكبر من دقة number على ويندوز)", async () => {
+    // ملفين نفس الرقم بعد التقريب، ولو ما لقينا (نظام ثاني) أي ملفين
+    const seen = new Map<number, string>();
+    let pair = [`${file}.0`, `${file}.1`];
+    for (let i = 0; i < 400; i++) {
+      const f = `${file}.${i}`;
+      writeFileSync(f, "");
+      const same = seen.get(statSync(f).ino);
+      if (same) { pair = [same, f]; break; }
+      seen.set(statSync(f).ino, f);
+    }
+    writeFileSync(pair[0]!, line(7));
+    writeFileSync(pair[1]!, line(8) + line(9));
+    renameSync(pair[0]!, file);
+    expect(totals(await store.turnLog(id))).toEqual([7]);
+    renameSync(pair[1]!, file);
+    expect(totals(await store.turnLog(id))).toEqual([8, 9]);
+  }, 60_000);
 
   it("جلسة ما اشتغلت من قبل الأسبوع ما تنقرأ، والأرقام نفسها", async () => {
     const now = Date.now();

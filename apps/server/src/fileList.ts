@@ -19,6 +19,8 @@ export async function sessionFiles(cwd: string): Promise<{ files: string[]; more
 
 async function walk(root: string): Promise<string[]> {
   const out: string[] = [];
+  // المجلد نفسه ما ينقرا: خطأ يوصل للمستخدم بدل «فاضي»
+  await readdir(root);
   const queue = [{ dir: "", depth: 0 }];
   for (let at = 0; at < queue.length && out.length <= MAX_SESSION_FILES; at++) {
     const { dir, depth } = queue[at]!;
@@ -26,7 +28,7 @@ async function walk(root: string): Promise<string[]> {
     for (const e of await readdir(path.join(root, dir), { withFileTypes: true }).catch(() => [])) {
       const rel = dir ? `${dir}/${e.name}` : e.name;
       if (e.isDirectory() && depth < MAX_DEPTH && !SKIP.test(e.name)) queue.push({ dir: rel, depth: depth + 1 });
-      else if (e.isFile()) out.push(rel);
+      else if (e.isFile() && !isSensitivePath(rel)) out.push(rel);
     }
   }
   return out.sort();

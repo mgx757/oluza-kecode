@@ -207,12 +207,15 @@ describe("سقف التكلفة والوقت", () => {
     expect(before).toBeGreaterThanOrEqual(100);
     await sleep(150);
     expect(t.s.info().workMs).toBe(before);
+    // الجهاز المضغوط يطوّل النوم، فنقارن بالوقت اللي مر فعلاً: المهم إن انتظار الموافقة (150) ما انحسب
+    const resumed = Date.now();
     t.s.setStatus("running");
     await sleep(60);
     t.done();
+    const ran = Date.now() - resumed;
     const total = t.s.info().workMs!;
     expect(total).toBeGreaterThan(before);
-    expect(total).toBeLessThan(before + 140);
+    expect(total).toBeLessThanOrEqual(before + ran + 20);
     await t.s.send("كمّل");
     await sleep(40);
     t.done();

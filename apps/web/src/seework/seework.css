@@ -137,12 +137,12 @@
   .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-center { grid-column: 2 / 4; }
 }
 @container composer-stage (max-width: 440px) {
-  .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar :is(.composer-engine, .composer-approval) .composer-selector-label { display: none; }
+  .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar :is(.em-engine, .em-sep, .composer-approval .composer-selector-label) { display: none; }
 }
 /* الاستدلال بدون غلاف، فعرضه 100% كان ياخذ سطر كامل ويكسر الأدوات 3 أسطر */
 .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-center > .composer-selector { inline-size: auto; }
 .sw-root .sw-chat .command-composer .composer-sw-info { grid-column: 3 / 4; grid-row: 2 / 3; padding: 4px 4px 0; justify-self: end; white-space: nowrap; }
-.sw-root .sw-chat .command-composer .composer-toolbar :is(.composer-anchor, .composer-engine, .composer-model, .composer-approval) { display: inline-flex; flex: none; width: auto; }
+.sw-root .sw-chat .command-composer .composer-toolbar :is(.composer-anchor, .composer-engine, .composer-approval) { display: inline-flex; flex: none; width: auto; }
 .sw-root .sw-chat .command-composer :is(.composer-status, .composer-command-row) { grid-column: 1 / -1; }
 .sw-root .sw-chat .command-composer :is(.composer-tool, .composer-submit) { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-width: 0; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--muted); }
 .sw-root .sw-chat .command-composer .composer-toolbar-end :is(.composer-tool, .composer-submit) { width: 32px; height: 32px; }
@@ -150,9 +150,9 @@
 .sw-root .sw-chat .command-composer .composer-tool[aria-pressed]:has(.composer-selector-label) { width: auto; padding: 4px 8px; font-size: 11px; line-height: 16px; font-weight: 500; }
 .sw-root .sw-chat .command-composer .composer-selector { display: inline-flex; align-items: center; gap: 4px; height: auto; min-height: 0; padding: 4px 8px; border: 0; border-radius: 4px; background: transparent; color: var(--muted); font-size: 11px; line-height: 16px; font-weight: 500; box-shadow: none; }
 /* الاسم الطويل ينقص بنقاط بدل ما يكسر سطر الأدوات */
-.sw-root .sw-chat .command-composer .composer-toolbar .composer-model { min-width: 0; flex: 0 1 auto; max-inline-size: 13rem; }
-.sw-root .sw-chat .command-composer .composer-model > .composer-selector { min-width: 0; max-inline-size: 100%; }
-.sw-root.sw-root .sw-chat .command-composer .composer-model > .composer-selector .composer-selector-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sw-root .sw-chat .command-composer .composer-toolbar .composer-engine { min-width: 0; flex: 0 1 auto; max-inline-size: 19rem; }
+.sw-root .sw-chat .command-composer .composer-engine > .composer-selector { min-width: 0; max-inline-size: 100%; }
+.sw-root.sw-root .sw-chat .command-composer .composer-engine > .composer-selector .em-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sw-root .sw-chat .command-composer .composer-selector:hover:not(:disabled) { background: var(--panel); color: var(--ink); }
 .sw-root .sw-chat .command-composer .composer-selector svg { width: 14px; height: 14px; }
 .sw-root .sw-chat .command-composer :is(.composer-submit.send, .composer-submit.stop) { background: var(--ink); color: var(--surface); }
@@ -178,8 +178,7 @@
   border-radius: min(var(--composer-r, 8px), 16px);
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
 }
-.sw-root .sw-chat .composer-toolbar .composer-engine { --pop-w: 248px; }
-.sw-root .sw-chat .composer-toolbar :is(.composer-model, .composer-approval) { --pop-w: 312px; }
+.sw-root .sw-chat .composer-toolbar .composer-approval { --pop-w: 312px; }
 .sw-root .sw-chat .composer-toolbar .composer-effort-pick { --pop-w: 208px; }
 .sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover > .composer-menu-list { flex: 0 1 auto; max-block-size: none; scrollbar-width: auto; scrollbar-color: auto; }
 .sw-root:not(.sw-phone) .sw-chat .composer-popover > .composer-menu-list::-webkit-scrollbar { width: 6px; }

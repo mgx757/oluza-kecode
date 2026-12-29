@@ -66,8 +66,11 @@ export class TaskQueue {
     const { scope } = boardAt(cmd.cwd);
     if (!this.full(engine) && !this.items.some((x) => x.engine === engine)) return this.launch(engine, cmd, context);
     if (!readTasks(scope).some((t) => t.id === id)) throw new Error("المهمة غير موجودة في لوحة هذا المشروع.");
+    const same = this.items.find((x) => x.scope === scope && x.id === id && x.engine === engine);
+    // طلب قديم ما عاد له داعي (انربطت بمهمة ثانية وهي تنتظر): الجديد ياخذ مكانه
+    if (same && same.on.valid?.() === false) this.items[this.items.indexOf(same)] = { ...same, cmd, context, on };
     // نفس المهمة على نفس المحرّك مرتين: ضغطة مكررة
-    if (!this.items.some((x) => x.scope === scope && x.id === id && x.engine === engine)) {
+    else if (!same) {
       this.items.push({ scope, id, engine, at: Date.now(), cmd, context, on });
       log.info("المهمة تنتظر دورها", { data: { engine, waiting: this.items.length, max: this.limit() } });
       this.changed();

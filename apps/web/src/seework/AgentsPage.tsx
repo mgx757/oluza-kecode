@@ -77,13 +77,13 @@ export function SwAgents(props: {
           const setup = st ? setupActionFor(st) : null;
           return (
             <li key={e.id} className="flex items-center gap-gutter-xs pe-gutter-sm">
-              <button type="button" aria-label={L.settingsFor(e.label)} onClick={() => setOpenFor(e.id)} className={`flex-1 min-w-0 flex items-center gap-gutter-md px-gutter-md py-gutter-sm text-start ${HV}`}>
+              <button type="button" aria-label={L.settingsFor(e.label)} aria-describedby={`agent-info-${e.id} agent-state-${e.id}`} onClick={() => setOpenFor(e.id)} className={`flex-1 min-w-0 flex items-center gap-gutter-md px-gutter-md py-gutter-sm text-start ${HV}`}>
                 <EngineIcon engine={e.id} size={22} />
                 <span className="flex-1 min-w-0">
                   <span className={`block font-label text-label-lg ${TS} truncate`}><bdi>{e.label}</bdi></span>
-                  <span className={`block font-label text-label-sm ${TV} truncate`}>{on || !st ? <>{L.agentChats(total)}{active > 0 && ` · ${L.runningNow(active)}`}</> : serverText(st.message) ?? stateLabel(st.state)}</span>
+                  <span id={`agent-info-${e.id}`} className={`block font-label text-label-sm ${TV} truncate`}>{on || !st ? <>{L.agentChats(total)}{active > 0 && ` · ${L.runningNow(active)}`}</> : serverText(st.message) ?? stateLabel(st.state)}</span>
                 </span>
-                {on ? <span className={OK}>{L.connected}</span> : <span className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? L.disconnected : L.checking}</span>}
+                {on ? <span id={`agent-state-${e.id}`} className={OK}>{L.connected}</span> : <span id={`agent-state-${e.id}`} className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? L.disconnected : L.checking}</span>}
                 <Ms n="chevron_left" className={`text-[16px] ms-flip ${TV}`} />
               </button>
               {!on && setup && (
