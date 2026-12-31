@@ -29,10 +29,12 @@ function navKeys(e: React.KeyboardEvent<HTMLElement>) {
 export function ModelColumn(props: { models: ModelChoice[]; current: string; onPick: (m: string) => void; disabled?: string | undefined; label?: string }) {
   const known = !props.current || props.models.some((m) => m.value === props.current);
   const list = (known ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models]).map(localModel);
+  // محرّك ثاني ما فيه مختار: أول نموذج هو اللي يوصله Tab
+  const stop = list.find((m) => m.value === props.current)?.value ?? list[0]?.value;
   return (
     <div className="em-models" role="group" aria-label={props.label ?? tx("النموذج", "Model")}>
       {list.map((m) => (
-        <button key={m.value} type="button" role="menuitemradio" data-nav aria-checked={m.value === props.current} tabIndex={m.value === props.current ? 0 : -1} disabled={!!props.disabled} title={props.disabled ?? (m.paid ? tx("مدفوع وخارج اشتراكك، يحتاج إلى رصيد إضافي", "Paid, outside your plan. Needs extra credits") : undefined)} className="composer-menu-item" onClick={() => props.onPick(m.value)}>
+        <button key={m.value} type="button" role="menuitemradio" data-nav aria-checked={m.value === props.current} tabIndex={m.value === stop ? 0 : -1} disabled={!!props.disabled} title={props.disabled ?? (m.paid ? tx("مدفوع وخارج اشتراكك، يحتاج إلى رصيد إضافي", "Paid, outside your plan. Needs extra credits") : undefined)} className="composer-menu-item" onClick={() => props.onPick(m.value)}>
           <span className="composer-menu-text">
             {m.label}
                       </span>

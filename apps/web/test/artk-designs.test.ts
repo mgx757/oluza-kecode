@@ -234,7 +234,12 @@ describe("أنماط ARTK2 وARTK3", () => {
     // بدون اختيار: لون التصميم الأساسي وقتها
     expect(from(["seework.design", "artk2"])[0]).toBe("ocean");
     expect(from(["seework.design", "artk3"])[0]).toBe("purple");
-    expect(from()[0]).toBe("clay");
+    expect(from()).toEqual(["clay", "clay"]);
+    // ما اختار لون وبدّل التصميم وأعاد الفتح: نفس اللون
+    const { store: later } = stub();
+    storedPalette();
+    later.set("seework.design", "artk2");
+    expect(storedPalette()).toBe("clay");
     // اختيار جديد يغلب القديم
     expect(from([PALETTE_KEY, "black"], ["seework.design", "artk3"], ["seework.artk3.palette", "gold"])[0]).toBe("black");
   });

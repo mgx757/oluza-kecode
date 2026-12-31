@@ -42,6 +42,8 @@ export function PanelTabs({ page: active, pages, onClose }: { page: PanelTab; pa
   const { tabs } = useSidePanel();
   const usable = tabs.filter((t) => t === "home" || pages.includes(t));
   const shown = usable.includes(active) ? usable : [...usable, active];
+  // «الرئيسية» اللي طلعت بدل صفحة ما تنفع لهذي المحادثة مو تبويب محفوظ، فما لها إقفال
+  const closes = (t: PanelTab) => shown.length > 1 && tabs.includes(t);
   const list = useRef<HTMLDivElement>(null);
   // بأقواس: scrollIntoView ترجّع Promise في Chrome الجديد، وReact يحسبه دالة تنظيف
   useEffect(() => {
@@ -51,9 +53,9 @@ export function PanelTabs({ page: active, pages, onClose }: { page: PanelTab; pa
     <div className="sp-bar">
       <div className="sp-tabs" role="tablist" aria-label={tx("صفحات القائمة", "Panel pages")} ref={list}>
         {shown.map((t) => (
-          <span key={t} className={shown.length > 1 ? "sp-tab-wrap" : "sp-tab-wrap one"}>
+          <span key={t} className={closes(t) ? "sp-tab-wrap" : "sp-tab-wrap one"}>
             <button type="button" role="tab" aria-selected={active === t} className="sp-tab" title={tabLabel(t)} onClick={() => sidePanelStore.open(t)}>{t === "home" && <Ms n="home" className="text-icon-md" />}<span className="sp-label">{tabLabel(t)}</span></button>
-            {shown.length > 1 && <button type="button" className="sp-x" aria-label={tx(`أغلق ${tabLabel(t)}`, `Close ${tabLabel(t)}`)} onClick={() => sidePanelStore.close(t)}><IconClose size={12} /></button>}
+            {closes(t) && <button type="button" className="sp-x" aria-label={tx(`أغلق ${tabLabel(t)}`, `Close ${tabLabel(t)}`)} onClick={() => sidePanelStore.close(t)}><IconClose size={12} /></button>}
           </span>
         ))}
       </div>

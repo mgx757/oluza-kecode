@@ -77,10 +77,9 @@ export function SchedulesPanel(props: {
       )}
     </>
   );
-  if (!rows.length && !errors.length) return forms;
-  return (
+  // النوافذ في مكان ثابت برا القسم: أول جدولة توصل من جهاز ثاني ما تمسح اللي ينكتب
+  const list = (rows.length > 0 || errors.length > 0) && (
     <section aria-label={L.schedules} className="space-y-gutter-sm">
-      {forms}
       <h2 className={`font-title text-title-md ${TS}`}>{L.schedules}</h2>
       {errors.map((e) => <p key={e} role="alert" className="font-body text-body-sm text-error">{e}</p>)}
       {rows.map(({ s, p }) => {
@@ -119,6 +118,7 @@ export function SchedulesPanel(props: {
       })}
     </section>
   );
+  return <>{forms}{list}</>;
 }
 
 /** الساعة الجاية كاملة: بداية معقولة للتذكير */

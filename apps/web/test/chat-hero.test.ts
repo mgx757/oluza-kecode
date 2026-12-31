@@ -19,13 +19,15 @@ it("الجاهزين بس، ووكيل المحادثة مختار ويبقى ظ
   stubLang("en");
   const engines = { git: null, statuses: [{ engine: "claude-code", state: "needs-login" }, { engine: "codex", state: "ready" }, { engine: "opencode", state: "ready" }, { engine: "kiro", state: "not-installed" }] } as never;
   const html = (engine: "codex" | "claude-code", disabled = false, info = engines) => renderToStaticMarkup(createElement(ChatHero, { engine, engines: info, disabled, onPick: vi.fn() }));
-  const names = (h: string) => [...h.matchAll(/role="radio"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+  const names = (h: string) => [...h.matchAll(/aria-pressed="[^"]+"[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
   expect(names(html("codex"))).toEqual(["Codex · Ready", "OpenCode · Ready"]);
-  expect(html("codex")).toMatch(/aria-checked="true" aria-label="Codex · Ready"/);
+  expect(html("codex")).toMatch(/aria-pressed="true" aria-label="Codex · Ready"/);
   const signedOut = html("claude-code");
   expect(names(signedOut)).toHaveLength(3);
-  expect(signedOut).toMatch(/aria-checked="true" aria-label="Claude · [^"]+" data-off="true"/);
+  expect(signedOut).toMatch(/aria-pressed="true" aria-label="Claude · [^"]+" data-off="true"/);
   expect(html("codex", true)).toMatch(/aria-label="OpenCode · Ready"[^>]*disabled=""/);
+  // وكيل مضاف انحذف: يبقى ظاهر بمعرّفه
+  expect(names(html("my-agent" as never))[0]).toMatch(/^my-agent ·/);
   // قبل ما يخلص الفحص: وكيل المحادثة بس
   expect(names(html("codex", false, null as never))).toEqual(["Codex · Checking…"]);
 });

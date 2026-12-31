@@ -15,23 +15,24 @@ export const arcSlot = (i: number, count: number) => i - (count - 1) / 2;
  */
 export function ChatHero(props: { engine: Engine; engines: EnginesInfo | null; disabled?: boolean; onPick: (engine: Engine) => void }) {
   const [over, setOver] = useState<Engine | null>(null);
-  const list = ENGINES.flatMap((e) => {
+  // وكيل مضاف بيد المستخدم وانحذف: يبقى اسمه المعرّف لين يختار غيره
+  const known = ENGINES.some((e) => e.id === props.engine) ? ENGINES : [{ id: props.engine, label: props.engine, available: false }, ...ENGINES];
+  const list = known.flatMap((e) => {
     const status = props.engines?.statuses.find((s) => s.engine === e.id);
     if (e.id !== props.engine && (!e.available || status?.state !== "ready")) return [];
     return { id: e.id, name: e.label, ready: status?.state === "ready", state: status ? (status.state === "ready" ? tx("جاهز", "Ready") : stateLabel(status.state)) : tx("جارٍ الفحص…", "Checking…"), known: !!status };
   });
   const named = list.find((e) => e.id === (over ?? props.engine));
   return (
-    <div className="session-empty chat-hero">
-      <div className="hero-arc" role="radiogroup" aria-label={tx("وكيل المحادثة", "Chat agent")} onPointerLeave={() => setOver(null)}>
+    <div className="session-empty chat-hero" style={{ "--n": list.length } as React.CSSProperties}>
+      <div className="hero-arc" role="group" aria-label={tx("وكيل المحادثة", "Chat agent")} onPointerLeave={() => setOver(null)}>
         {list.map((e, i) => {
           const on = e.id === props.engine;
           return (
             <button
               key={e.id}
               type="button"
-              role="radio"
-              aria-checked={on}
+              aria-pressed={on}
               aria-label={`${e.name} · ${e.state}`}
               data-off={(e.known && !e.ready) || undefined}
               disabled={props.disabled && !on}

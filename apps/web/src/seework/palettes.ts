@@ -37,9 +37,10 @@ function fromOldChoice(): PaletteId | undefined {
 export function storedPalette(): PaletteId {
   const saved = lsGet(PALETTE_KEY);
   if (saved !== null) return known(saved) ?? PALETTES[0]!.id;
-  const old = fromOldChoice();
-  if (old) lsSet(PALETTE_KEY, old);
-  return old ?? PALETTES[0]!.id;
+  // ينحفظ حتى لو ما اختار شي: وإلا يتغيّر اللون بعد إعادة الفتح لو بدّل التصميم
+  const first = fromOldChoice() ?? PALETTES[0]!.id;
+  lsSet(PALETTE_KEY, first);
+  return first;
 }
 
 let current: PaletteId | null = null;

@@ -104,6 +104,7 @@ describe("ARTK1: القائمة اليسار", () => {
     sidePanelStore.open("browser");
     const html = renderToStaticMarkup(createElement(ArtkInspector, { page: "home", pages: ["env", "files"], onClose: noop, slotRef: noop, look: "" }));
     expect(html).toMatch(/aria-selected="true"[^>]*>[\s\S]*?Home/);
+    expect(html).not.toContain('aria-label="Close Home"');
     expect(html).toContain("flex:var(--panel-size, 0 1 300px)");
     sidePanelStore.close("browser");
   });

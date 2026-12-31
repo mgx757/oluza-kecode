@@ -27,6 +27,7 @@ import { serverText } from "../composerLocale";
 import { AuditLog } from "./AuditLog";
 import type { AuditLogData } from "../useServer";
 import { L } from "./strings";
+import { useMobile } from "../mobile";
 import { useGlass } from "./glass";
 import { DEFAULT_DESIGN, DESIGN_NAMES, type Design, DESIGNS } from "./design";
 import { hasPalettes } from "./palettes";
@@ -78,6 +79,8 @@ export function SwSettings(props: {
 }) {
   const [current, setCurrent] = useState<string>(CATEGORIES[0].id);
   const [glass, setGlass] = useGlass();
+  // زوايا الجوال ثابتة (seework.css)، فالشريط ما له أثر هناك
+  const mobile = useMobile();
   const lang = activeLang();
   const git = props.engines?.git;
   const go = (id: string) => {
@@ -124,7 +127,7 @@ export function SwSettings(props: {
                   <PaletteSwatches />
                 </Row>
               )}
-              {hasPalettes(props.design) && (
+              {hasPalettes(props.design) && !mobile && (
                 <Row title={L.corners} setting="corners">
                   <CornersSlider design={props.design} />
                 </Row>

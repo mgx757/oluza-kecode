@@ -101,7 +101,7 @@
  * المحادثة الفاضية: قوس الوكلاء فوق السؤال (ChatHero.tsx). كل شعار ثابت في مكانه (--at من الوسط)، والمختار يكبر ويرتفع،
  * واللي تحت المؤشر يكبر وجيرانه يكبرون شوي معه.
  */
-.sw-root .chat-hero { --tile: 50px; --gap: 70px; --bend: 4px; position: relative; isolation: isolate; inline-size: 100%; margin-block: auto; }
+.sw-root .chat-hero { --tile: 50px; --gap: min(70px, calc(540px / max(var(--n) - 1, 1))); --bend: calc(16px / max(var(--n) - 1, 4));  position: relative; isolation: isolate; inline-size: 100%; margin-block: auto; }
 :root[data-skin="seework"] .sw-root .chat-hero::before { content: none; }
 .sw-root .chat-col:has(> .chat-hero) { min-block-size: 100%; }
 .sw-root .chat-hero > strong { font-size: clamp(22px, 3vw, 30px); font-weight: 700; text-wrap: balance; }
@@ -112,11 +112,11 @@
 .hero-pick > i { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border: 1px solid var(--line); border-radius: calc(14px * var(--corner, 1)); background: var(--raised); box-shadow: 0 6px 16px -8px var(--shadow-ink); transition: scale .32s cubic-bezier(.16, 1, .3, 1), translate .32s cubic-bezier(.16, 1, .3, 1), border-color .2s, box-shadow .3s, opacity .2s; }
 .hero-pick[data-off] > i { opacity: .5; box-shadow: none; }
 .hero-pick[data-off] > i > * { filter: grayscale(1); }
-.hero-pick[aria-checked="true"] { z-index: 2; }
-.hero-pick[aria-checked="true"] > i { scale: 1.3; translate: 0 -5px; border-color: var(--artk1-accent, var(--seework)); box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--artk1-accent, var(--seework)) 70%, transparent); }
+.hero-pick[aria-pressed="true"] { z-index: 2; }
+.hero-pick[aria-pressed="true"] > i { scale: 1.3; translate: 0 -5px; border-color: var(--artk1-accent, var(--seework)); box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--artk1-accent, var(--seework)) 70%, transparent); }
 .hero-pick:not(:disabled):hover, .hero-pick:focus-visible { z-index: 3; }
-.hero-pick:not([aria-checked="true"], :disabled):is(:hover, :focus-visible) > i { scale: 1.2; translate: 0 -5px; opacity: 1; border-color: var(--line-strong); }
-.hero-pick:not([aria-checked="true"], :disabled):is(:hover, :focus-visible) > i > * { filter: none; }
+.hero-pick:not([aria-pressed="true"], :disabled):is(:hover, :focus-visible) > i { scale: 1.2; translate: 0 -5px; opacity: 1; border-color: var(--line-strong); }
+.hero-pick:not([aria-pressed="true"], :disabled):is(:hover, :focus-visible) > i > * { filter: none; }
 .hero-pick:active > i { scale: 1.06; }
 .hero-pick:focus-visible { outline: none; }
 .hero-pick:focus-visible > i { outline: 2px solid var(--artk1-accent, var(--seework)); outline-offset: 3px; }
@@ -242,4 +242,4 @@
 }
 
 /* الجوال: القوس يتسع بعرض الشاشة */
-.sw-root.sw-phone .chat-hero { --tile: 40px; --gap: min(56px, (100vw - 80px) / 6); --bend: 3px; }
+.sw-root.sw-phone .chat-hero { --gap: min(56px, calc((100vw - 90px) / max(var(--n) - 1, 1))); --tile: min(40px, calc(var(--gap) * .9)); }
