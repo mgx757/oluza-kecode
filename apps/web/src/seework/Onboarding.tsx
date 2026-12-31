@@ -49,8 +49,8 @@ export function SwOnboarding(props: {
   const sourceCard = (id: StartSource, icon: "create_new_folder" | "cloud_download" | "bolt", title: string, sub: string) => (
     <button type="button" aria-pressed={source === id} onClick={() => setSource(id)} className={`rounded-sm border p-gutter-md text-start space-y-gutter-xs ${source === id ? ON : OFF}`}>
       <div className="flex items-center justify-between">
-        <Ms n={icon} className={`text-[16px] ${TS}`} />
-        {source === id && <Ms n="check_circle" className="text-[15px] text-success" />}
+        <Ms n={icon} className={`text-icon-md ${TS}`} />
+        {source === id && <Ms n="check_circle" className="text-icon-md text-success" />}
       </div>
       <p className={`font-label text-label-lg ${TS}`}>{title}</p>
       <p className={`font-body text-body-sm ${TV}`}>{sub}</p>
@@ -130,7 +130,7 @@ export function SwOnboarding(props: {
           <button type="button" onClick={props.onSkip} className={`font-label text-label-sm ${TV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>{L.skipForNow}</button>
           <button type="button" disabled={!props.connected || !engine} title={engine ? undefined : L.noAgentReady} onClick={() => engine && props.onStart(source, engine)} className="h-8 inline-flex items-center gap-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
             <span>{L.startInSeeWork}</span>
-            <Ms n="arrow_back" className="text-[14px] ms-flip" />
+            <Ms n="arrow_back" className="text-icon-sm ms-flip" />
           </button>
         </div>
       </div>

@@ -77,6 +77,7 @@ export function OutboxBubbles(props: { sessionId: string; onRestore: (item: Outb
 
 /** مؤشر حالة الاتصال: متصل (نقطة صغيرة)، يعيد الاتصال (مع العدّ وزر الحين)، منقطع (بدون شبكة) */
 /** inline: على الجوال نقطة «متصل» داخل الشريط العلوي (slot من MobileShell) بدل ما تلصق بزاوية الشاشة؛ ما ترسم لين يجهز المكان */
+/** inline: نقطة «متصل» داخل مكانها في الهيكل (slot من connSlot)، والهيكل اللي ما يعطي مكان ما تطلع فيه. بدونه: ثابتة في زاوية الشاشة (قبل الإعداد الأول) */
 export function ConnectionStatus(props: { connection: ConnectionState; onRetryNow: () => void; onRelink?: () => void; inline?: boolean; slot?: HTMLElement | null }) {
   const { connection } = props;
   const [now, setNow] = useState(() => Date.now());

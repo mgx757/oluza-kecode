@@ -51,11 +51,11 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
   const link = (label: string, href: string, text = href.replace("https://github.com/", "")) => (
     <div className="about-row">
       <dt className={`font-label text-label-lg ${TS}`}>{label}</dt>
-      <dd className="m-0 min-w-0"><a href={externalHref(href)} target="_blank" rel={EXTERNAL_REL} dir="ltr" className={`inline-flex items-center gap-gutter-xs font-label text-label-lg ${TS} hover:underline`}><span className="truncate" dir="auto">{text}</span><Ms n="open_in_new" className="text-[15px]" /></a></dd>
+      <dd className="m-0 min-w-0"><a href={externalHref(href)} target="_blank" rel={EXTERNAL_REL} dir="ltr" className={`inline-flex items-center gap-gutter-xs font-label text-label-lg ${TS} hover:underline`}><span className="truncate" dir="auto">{text}</span><Ms n="open_in_new" className="text-icon-md" /></a></dd>
     </div>
   );
-  const check = <button type="button" className="about-main" disabled={off || info?.checking} onClick={() => send({ type: "check-updates" })}><Ms n="sync" className={`text-[17px]${info?.checking ? " animate-spin" : ""}`} />{tx("تحقق الآن", "Check now")}</button>;
-  const go = (run: () => void, icon: "download" | "sync", label: string) => <button type="button" data-go="" className="about-main" disabled={busy} onClick={run}><Ms n={icon} className="text-[17px]" />{label}</button>;
+  const check = <button type="button" className="about-main" disabled={off || info?.checking} onClick={() => send({ type: "check-updates" })}><Ms n="sync" className={`text-icon-lg${info?.checking ? " animate-spin" : ""}`} />{tx("تحقق الآن", "Check now")}</button>;
+  const go = (run: () => void, icon: "download" | "sync", label: string) => <button type="button" data-go="" className="about-main" disabled={busy} onClick={run}><Ms n={icon} className="text-icon-lg" />{label}</button>;
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
@@ -66,14 +66,14 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
           <div>
             <p className={`m-0 font-title text-title-lg ${TS}`}><bdi dir="ltr">SeeWork {info?.current ?? ""}</bdi></p>
             <p className="about-status" role="status">
-              {good && <Ms n="check" className="text-[16px] text-success" />}
+              {good && <Ms n="check" className="text-icon-md text-success" />}
               {status}{percent !== null && <bdi dir="ltr">{percent}%</bdi>}
             </p>
             {phase === "error" && <p className="error-text" role="alert">{updateErrorText(updater.error)}</p>}
             {phase === "ready" && props.running > 0 && <p className="about-status">{tx(`فيه ${props.running} محادثة شغّالة بتوقف.`, `${props.running} running chat${props.running === 1 ? "" : "s"} will stop.`)}</p>}
           </div>
           {info?.store ? null : !latest ? check
-            : !bridge || !latest.sha256 ? <a data-go="" className="about-main" href={externalHref(latest.url)} target="_blank" rel={EXTERNAL_REL}><Ms n="download" className="text-[17px]" />{tx("تنزيل", "Download")}</a>
+            : !bridge || !latest.sha256 ? <a data-go="" className="about-main" href={externalHref(latest.url)} target="_blank" rel={EXTERNAL_REL}><Ms n="download" className="text-icon-lg" />{tx("تنزيل", "Download")}</a>
             : phase === "ready" ? go(() => void bridge.install(), "sync", L.updateNow)
             : go(() => void bridge.download(latest.version, latest.sha256!), "download", phase === "error" ? tx("جرّب مرة ثانية", "Try again") : tx("نزّل التحديث", "Download update"))}
           {phase === "downloading" && <progress max={100} value={percent ?? undefined} aria-label={tx("تنزيل التحديث", "Update download")} />}

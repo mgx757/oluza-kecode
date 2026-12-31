@@ -12,11 +12,6 @@
   --sw-r-md: 14px;
   --sw-r-lg: 16px;
   --sw-r-xl: 24px;
-  --radius-sm: 8px;
-  --radius: 12px;
-  --radius-md: 14px;
-  --radius-lg: 16px;
-  --radius-xl: 24px;
 }
 
 :root[data-design="artk2"][data-skin="seework"],
@@ -26,7 +21,7 @@
 }
 
 /* الإنجليزي: نفس الخط للغتين */
-:root[data-design="artk2"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "SeeWork Text", sans-serif; }
+:root[data-design="artk2"][data-skin="seework"]:lang(en) .sw-root :is(.font-headline, .font-title, .font-body, .font-label) { font-family: "SeeWork Text", sans-serif; }
 
 /* ===== تدرّج النمط: الصفحة المفتوحة وزر الإرسال، والكتابة فوقه بلون --on-seework ===== */
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-dock] [aria-current="page"] { background: var(--a2-grad); color: var(--on-seework); }
@@ -64,5 +59,5 @@
 /* ===== اللون الرئيسي يتغيّر مع النمط، فاللي معناه «تمام» ياخذ الأخضر عشان يتميّز ===== */
 :root[data-design="artk2"][data-skin="seework"] .conn-status.connected,
 :root[data-design="artk2"][data-skin="seework"] .engine-state.ready i { background: var(--success); border-color: var(--success); }
-:root[data-design="artk2"][data-skin="seework"] :is(.engine-state.ready, .state-badge.ready, .ws-result.ok, .task-status.done),
+:root[data-design="artk2"][data-skin="seework"] :is(.engine-state.ready, .ws-result.ok, .task-status.done),
 :root[data-design="artk2"][data-skin="seework"] .checks-list li.ok .checks-mark { color: var(--success); }

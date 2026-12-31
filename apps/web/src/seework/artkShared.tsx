@@ -1,4 +1,4 @@
-/** أجزاء مشتركة بين هياكل ARTK2 وARTK4: السلوك هنا، والشكل من كلاسات كل تصميم */
+/** أجزاء مشتركة بين هياكل ARTK1 وARTK2 وARTK3: السلوك هنا، والشكل من كلاسات كل تصميم */
 import { useEffect, useLayoutEffect, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { SessionInfo } from "@seework/shared";
@@ -12,7 +12,7 @@ import { isSearchKey } from "../shortcuts";
 import { DEFAULT_DESIGN } from "./design";
 import { DesignRow } from "./DesignRow";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
-import { MENU_ROW, Notifications, openNotice, useRowMenu, type ShellProps, type SwPage } from "./Shell";
+import { HIDDEN_PAGES, MENU_ROW, Notifications, openNotice, useRowMenu, type ShellProps, type SwPage } from "./Shell";
 
 export { HOVER, INK, LINE, MUTED };
 
@@ -25,6 +25,14 @@ export const ARTK_NAV: NavItem[] = [
   { page: "usage", icon: "data_usage", get label() { return L.envUsage; } },
   { page: "settings", icon: "settings", get label() { return L.settings; } },
 ];
+
+/**
+ * أقسام مخفية مؤقتاً من ARTK1 (المحادثات، ومساحة العمل، والمراجعة وGit): الصفحات نفسها باقية،
+ * تشيلها من هنا وترجع للقائمة والبحث. المحادثة نفسها تنفتح من المثبّتة والمحادثات والبحث.
+ */
+export const ARTK_HIDDEN_PAGES: readonly SwPage[] = ["chat", "workspace", "git"];
+/** ظاهرة في ARTK1: مو مخفية هنا ولا مخفية مؤقتاً في كل الواجهات (HIDDEN_PAGES). دالة مو ثابت: Shell وهياكل ARTK يستوردون بعض */
+export const artkShown = (page: SwPage) => !ARTK_HIDDEN_PAGES.includes(page) && !HIDDEN_PAGES.includes(page);
 
 export const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
 
@@ -44,8 +52,8 @@ export function useSearchKey(): [boolean, (open: boolean) => void] {
   return [open, setOpen];
 }
 
-/** زر التنبيهات وقائمته */
-export function NoticeBell(props: ShellProps & { className: string }) {
+/** زر التنبيهات وقائمته (الثلاثة تصاميم). iconClass مقاس الأيقونة، وبدونه text-icon-lg */
+export function NoticeBell(props: ShellProps & { className: string; iconClass?: string }) {
   const [open, setOpen] = useState(false);
   const [readIds, setReadIds] = useState<string[]>([]);
   const unread = props.notices.some((n) => !readIds.includes(n.id));
@@ -53,8 +61,9 @@ export function NoticeBell(props: ShellProps & { className: string }) {
     <div className="relative">
       <button type="button" title={L.notifications} aria-label={L.notifications} aria-expanded={open} className={props.className} onClick={() => setOpen((v) => !v)}>
         <span className="relative inline-flex">
-          <Ms n="notifications" className="text-[17px]" />
-          {unread && <span className="absolute -top-0.5 -end-0.5 size-2 rounded-full bg-warning" aria-hidden="true" />}
+          <Ms n="notifications" className={props.iconClass ?? "text-icon-lg"} />
+          {/* برا رسمة الجرس في زاويتها الفاضية، عشان ما تغطيها */}
+          {unread && <span data-unread="" className="absolute -top-1 -end-1 size-2 rounded-full bg-warning" aria-hidden="true" />}
         </span>
       </button>
       {open && (
@@ -79,8 +88,8 @@ export function NoticeBell(props: ShellProps & { className: string }) {
   );
 }
 
-const MENU_BOX = `absolute z-50 w-56 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-lg p-gutter-xs`;
-const MENU_ICON = `text-[15px] ${MUTED}`;
+const MENU_BOX = `absolute z-modal w-56 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-lg p-gutter-xs`;
+const MENU_ICON = `text-icon-md ${MUTED}`;
 
 /** إصدار جديد: يطلع فوق «المزيد»، وبعد التحديث يرجع سطر داخله */
 export function UpdateButton(props: Pick<ShellProps, "update"> & { className: string; wide?: boolean }) {
@@ -89,7 +98,7 @@ export function UpdateButton(props: Pick<ShellProps, "update"> & { className: st
   const label = L.updateButton(u.version, u.percent);
   return (
     <button type="button" title={label} aria-label={label} className={`sw-update ${props.className}`} onClick={u.run}>
-      <Ms n="download" className={`text-[18px]${u.percent === null ? "" : " motion-safe:animate-pulse"}`} />
+      <Ms n="download" className={`text-icon-lg${u.percent === null ? "" : " motion-safe:animate-pulse"}`} />
       {props.wide && <span className="font-label text-label-lg">{label}</span>}
     </button>
   );
@@ -231,7 +240,7 @@ export function ChatMenu(props: ShellProps & { session: SessionInfo; className: 
             </button>
           )}
           <button type="button" role="menuitem" disabled={locked} className={`${MENU_ROW} !text-light-error dark:!text-dark-error disabled:opacity-50 disabled:cursor-not-allowed`} onClick={() => choose(() => props.onDeleteSession(s))}>
-            <Ms n="delete" className="text-[15px]" /> {L.deleteChat}
+            <Ms n="delete" className="text-icon-md" /> {L.deleteChat}
           </button>
         </>
       )}
@@ -241,7 +250,7 @@ export function ChatMenu(props: ShellProps & { session: SessionInfo; className: 
   return (
     <div ref={wrap} className="relative shrink-0">
       <button ref={trigger} type="button" title={L.optionsFor(title)} aria-label={L.optionsFor(title)} aria-haspopup="menu" aria-expanded={menu} className={props.className} onClick={() => setMenu((v) => !v)}>
-        <Ms n="more_horiz" className="text-[16px]" />
+        <Ms n="more_horiz" className="text-icon-md" />
       </button>
       {menu && (layer?.current ? createPortal(list, layer.current) : list)}
     </div>

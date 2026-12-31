@@ -47,7 +47,7 @@ export function EffortPicker({ levels, value, disabled, onLoad, onPick }: Parame
         if (!open && !levels) onLoad();
         setOpen(!open);
       }}>
-        <Ms n="psychology" className="text-[15px]" />
+        <Ms n="psychology" className="text-icon-md" />
         <span className="composer-selector-label">{tx(`الاستدلال: ${selected}`, `Effort: ${selected}`)}</span>
       </button>
       {open && !disabled && (

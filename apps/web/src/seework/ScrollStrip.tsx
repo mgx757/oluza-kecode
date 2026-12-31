@@ -1,5 +1,5 @@
 /**
- * شريط محادثات يتمرّر بالعرض (تبويبات ARTK2 وبطاقات ARTK4). لو زادت عن العرض يطلع سهمين على طرفيه،
+ * شريط محادثات يتمرّر بالعرض (تبويبات ARTK2 وبطاقات ARTK3). لو زادت عن العرض يطلع سهمين على طرفيه،
  * ويتمرّر بعد بعجلة الماوس وبالسحب. scrollLeft في العربي سالب، فنحسب المسافة بقيمته المطلقة.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -29,7 +29,7 @@ export function ScrollStrip(props: {
   className: string;
   buttonClass: string;
   /** اسم خاصية data للأنماط */
-  mark: "data-artk2-tabs" | "data-artk4-cards";
+  mark: "data-artk2-tabs" | "data-artk3-cards";
   children: ReactNode;
 }) {
   const { strip } = props;
@@ -76,7 +76,7 @@ export function ScrollStrip(props: {
   };
   const arrow = (dir: 1 | -1, label: string, off: boolean) => (
     <button type="button" title={label} aria-label={label} disabled={off} className={props.buttonClass} onClick={() => step(dir)}>
-      <Ms n={dir === 1 ? "chevron_left" : "chevron_right"} className="text-[16px] ms-flip" />
+      <Ms n={dir === 1 ? "chevron_left" : "chevron_right"} className="text-icon-md ms-flip" />
     </button>
   );
   return (

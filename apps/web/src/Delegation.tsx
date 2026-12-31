@@ -82,7 +82,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
       <section className={`${SW_CARD} sw-bidi`} aria-label={status.text}>
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
-            <Ms n={icon} className={`text-[15px] ${iconClass}`} />
+            <Ms n={icon} className={`text-icon-md ${iconClass}`} />
             <EngineIcon engine={item.engine} size={15} />
             <h3 className={`${SW_TITLE} truncate`}>{status.text}</h3>
           </div>
@@ -90,12 +90,12 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
             <span className={SW_CHIP}>{item.mode === "review" ? tx("مراجعة · قراءة فقط", "review · read-only") : tx("تنفيذ", "execute")}</span>
             {running && (
               <button type="button" className={SW_ICON_BTN} disabled={!!lock} aria-label={tx("أوقف الوكيل الفرعي", "Stop the sub-agent")} title={lock ?? tx("أوقف الوكيل الفرعي", "Stop the sub-agent")} onClick={() => props.send({ type: "cancel-delegation", sessionId: props.sessionId })}>
-                <Ms n="stop" className="text-[15px]" />
+                <Ms n="stop" className="text-icon-md" />
               </button>
             )}
             {props.items.length > 0 && (
               <button type="button" className={SW_ICON_BTN} aria-controls={bodyId} aria-expanded={shown} disabled={pending} aria-label={shown ? tx("إخفاء خطوات الوكيل الفرعي", "Hide sub-agent steps") : tx("عرض خطوات الوكيل الفرعي", "Show sub-agent steps")} title={shown ? tx("إخفاء الخطوات", "Hide steps") : tx("عرض الخطوات", "Show steps")} onClick={() => setOpen(!shown)}>
-                <Ms n={shown ? "expand_more" : "chevron_left"} className="text-[14px] ms-flip" />
+                <Ms n={shown ? "expand_more" : "chevron_left"} className="text-icon-sm ms-flip" />
               </button>
             )}
           </div>

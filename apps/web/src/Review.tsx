@@ -69,7 +69,7 @@ export function ReviewCard({ item, sessionId, running, send }: { item: Extract<F
   );
 }
 
-/** زر «راجعها بـ…» تحت آخر دور، ووقت المراجعة: المحرّك وزر الإلغاء. المراجعة تفويض بوضع review (قراءة فقط) */
+/** زر «مراجعة بمحرّك ثاني» تحت آخر دور، ووقت المراجعة: المحرّك وزر الإلغاء. المراجعة تفويض بوضع review (قراءة فقط) */
 export function ReviewBar(props: { running?: DelegationRunning; disabled: string | null; onOpen: () => void; onCancel: () => void }) {
   const lock = useContext(ActionLock);
   // تفويض تنفيذ شغّال: كتلته في المحادثة فيها الإلغاء
@@ -87,7 +87,7 @@ export function ReviewBar(props: { running?: DelegationRunning; disabled: string
   const why = lock ?? props.disabled;
   return (
     <button type="button" className="btn small" disabled={!!why} title={why ?? tx("مراجعة التغييرات بمحرّك ثاني (قراءة فقط)", "Review the changes with another engine (read-only)")} onClick={props.onOpen}>
-      {tx("راجعها بـ…", "Review with…")}
+      {tx("مراجعة بمحرّك ثاني", "Review with another engine")}
     </button>
   );
 }
@@ -97,7 +97,7 @@ export function ReviewDialog(props: { sessionId: string; engines: Engine[]; work
   const [engine, setEngine] = useState<Engine | undefined>(props.engines[0]);
   const [scope, setScope] = useState<ReviewScope>("turn");
   return (
-    <Modal title={tx("راجعها بـ…", "Review with…")} onClose={props.onClose} className="review-dialog">
+    <Modal title={tx("مراجعة بمحرّك ثاني", "Review with another engine")} onClose={props.onClose} className="review-dialog">
       <form
         onSubmit={(e) => {
           e.preventDefault();

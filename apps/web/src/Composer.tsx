@@ -550,7 +550,7 @@ export function Composer(props: {
             </ComposerPopover>}
           </div>
           {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={props.planMode ? tx("تخطيط: الوكيل يقرأ ويخطط بس. اضغط للتعديل", "Plan: the agent only reads and plans. Select to edit") : tx("تعديل: الوكيل يعدّل الملفات. اضغط للتخطيط", "Edit: the agent changes files. Select to plan")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
-            {sw ? <Ms n={props.planMode ? "lightbulb" : "edit"} className="text-[16px]" /> : <IconBrain size={16} />}
+            {sw ? <Ms n={props.planMode ? "lightbulb" : "edit"} className="text-icon-md" /> : <IconBrain size={16} />}
           </button>}
         </div>
         <div className="composer-toolbar-center">
@@ -567,27 +567,27 @@ export function Composer(props: {
             // إملاء ويندوز يكتب في الحقل اللي عليه المؤشر
             inputRef.current?.focus();
             void systemVoice().catch(() => false).then((ok) => { if (!ok) setNotice(tx("ما انفتح الإملاء. اضغط Win+H وأنت في مربع الكتابة.", "Voice typing didn't open. Press Win+H while in the message box.")); });
-          }}>{sw ? <Ms n="mic" className="text-[17px]" /> : <IconMic size={17} />}</button>}
+          }}>{sw ? <Ms n="mic" className="text-icon-lg" /> : <IconMic size={17} />}</button>}
           {!ownVoice && voice.available && <button type="button" className="composer-tool" aria-pressed={voice.active} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي", "Voice dictation")} disabled={!canAttach} onClick={() => {
             setNotice(null);
             inputRef.current?.focus();
             void voice.toggle();
-          }}>{sw ? <Ms n="mic" className="text-[17px]" /> : <IconMic size={17} />}</button>}
+          }}>{sw ? <Ms n="mic" className="text-icon-lg" /> : <IconMic size={17} />}</button>}
           {showStop && queueing && (text.trim() || files.length > 0) && (
-            <button type="button" className="composer-submit send queue" title={`${tx("إرسال", "Send")} (${shortcutLabel("send")}): ${tx("تنتظر دورها، وتوصل للوكيل بعد ما يخلص", "waits its turn and reaches the agent when it finishes")}`} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
+            <button type="button" className="composer-submit send queue" title={`${tx("إرسال", "Send")} (${shortcutLabel("send")}): ${tx("تنتظر دورها، وتوصل للوكيل بعد ما يخلص", "waits its turn and reaches the agent when it finishes")}`} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-icon-md" /> : <IconSend size={16} />}</button>
           )}
           {/* SeeWork: زر واحد مثل التصميم؛ وقت الدور مع نص مكتوب ينعرض الإرسال بس، والإيقاف يرجع لما ينمسح النص */}
           {sw && showStop && queueing && (text.trim() || files.length > 0) ? null : showStop ? (
-            <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}>{sw ? <Ms n="stop" className="text-[15px]" /> : <IconStop size={16} />}</button>
+            <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}>{sw ? <Ms n="stop" className="text-icon-md" /> : <IconStop size={16} />}</button>
           ) : (
-            <button type="button" className="composer-submit send" title={`${props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال", "Offline: sent once the connection is back") : queueing ? tx("أضف للانتظار", "Queue") : tx("إرسال", "Send")} (${shortcutLabel("send")})`} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
+            <button type="button" className="composer-submit send" title={`${props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال", "Offline: sent once the connection is back") : queueing ? tx("أضف للانتظار", "Queue") : tx("إرسال", "Send")} (${shortcutLabel("send")})`} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-icon-md" /> : <IconSend size={16} />}</button>
           )}
         </div>
         {sw && selectedProject !== null && (
           // معلومات الجذر، لما يكون للمحادثة مشروع بس
           <div className="composer-sw-info flex items-center gap-gutter-sm font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <span className="inline-flex items-center gap-gutter-xs" title={props.cwd}>
-              <Ms n="folder_open" className="text-[15px]" />
+              <Ms n="folder_open" className="text-icon-md" />
               <span>{tx("الجذر:", "Root:")}</span>
               <span dir="ltr" className="max-w-[9rem] truncate font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">{workspaceLabel}</span>
             </span>

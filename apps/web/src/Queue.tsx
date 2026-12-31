@@ -72,17 +72,17 @@ export function QueueList(props: {
                 <p className="queue-text font-body text-body-md" dir="auto">{q.text}</p>
                 {q.files?.length ? (
                   <p className="queue-files muted small-text">
-                    {q.files.map((f, n) => <span key={n}><Ms n="attach_file" className="text-[13px]" /> <bdi>{f.name}</bdi></span>)}
+                    {q.files.map((f, n) => <span key={n}><Ms n="attach_file" className="text-icon-sm" /> <bdi>{f.name}</bdi></span>)}
                   </p>
                 ) : null}
                 {props.modelSupported && q.model && q.model !== (props.model ?? "default") && <p className="muted small-text">{tx("بنموذج ", "With ")}<bdi>{label(q.model)}</bdi></p>}
               </div>
               {props.paused && i === 0 ? (
                 <button type="button" className="queue-resume" disabled={off} title={props.disabled ?? tx("توقف الإرسال. اضغط عشان يكمّل", "Sending is paused. Select to resume")} aria-label={tx("كمّل إرسال الرسائل المنتظرة", "Resume sending the waiting messages")} onClick={() => props.send({ type: "queue-resume", sessionId: props.sessionId })}>
-                  <Ms n="play_arrow" className="text-[20px]" />
+                  <Ms n="play_arrow" className="text-icon-xl" />
                 </button>
               ) : (
-                <span className="queue-wait" role="img" aria-label={waits} title={waits}><Ms n="schedule" className="text-[18px]" /></span>
+                <span className="queue-wait" role="img" aria-label={waits} title={waits}><Ms n="schedule" className="text-icon-lg" /></span>
               )}
               <span className="queue-tools">
               <button type="button" className="icon-btn small" aria-label={tx(`تعديل: ${q.text.slice(0, 40)}`, `Edit: ${q.text.slice(0, 40)}`)} disabled={off} onClick={() => setEditing({ id: q.id, text: q.text, model: q.model ?? props.model ?? props.models[0]?.value ?? "" })}>

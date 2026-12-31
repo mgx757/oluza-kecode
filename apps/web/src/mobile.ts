@@ -66,3 +66,18 @@ export function useKeyboardInset(enabled: boolean) {
     };
   }, [enabled]);
 }
+
+/** true لما ينطبق الاستعلام (مثل "(max-width: 1099px)")، ويتحدّث مع تغيير حجم النافذة */
+export function useMediaQuery(query: string): boolean {
+  const read = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(query).matches;
+  const [on, setOn] = useState(read);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(query);
+    const change = () => setOn(mq.matches);
+    change();
+    mq.addEventListener("change", change);
+    return () => mq.removeEventListener("change", change);
+  }, [query]);
+  return on;
+}

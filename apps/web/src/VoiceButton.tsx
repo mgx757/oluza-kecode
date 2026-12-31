@@ -93,7 +93,7 @@ export function VoiceButton(props: { owner: string; sw: boolean; disabled: boole
   return (
     <>
       <button type="button" className="composer-tool voice-btn" aria-pressed={recording} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={recording ? tx("خلصت الكلام", "Finish speaking") : tx("تكلم ونكتب لك", "Speak and we write it")} disabled={!recording && (props.disabled || phase !== "idle" || state.state === "installing")} onClick={press}>
-        {props.sw ? <Ms n="mic" className="text-[17px]" /> : <IconMic size={17} />}
+        {props.sw ? <Ms n="mic" className="text-icon-lg" /> : <IconMic size={17} />}
       </button>
       {asking && info && (
         <Modal title={tx("تجهيز المايك", "Set up the microphone")} onClose={() => setAsking(false)} className="review-dialog">

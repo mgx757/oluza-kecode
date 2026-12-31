@@ -13,7 +13,7 @@ export function AlertMark({ label, open: startOpen = false, children }: { label:
   return (
     <div className="alert-mark">
       <button type="button" className="msg-failed" aria-expanded={open} aria-controls={open ? id : undefined} title={label} aria-label={label} onClick={() => setOpen((v) => !v)}>
-        <Ms n="error" className="text-[20px]" />
+        <Ms n="error" className="text-icon-xl" />
       </button>
       <span className="sr-only" role="alert">{label}</span>
       {open && <div ref={why} id={id} className="msg-failed-why" role="status">{children}</div>}

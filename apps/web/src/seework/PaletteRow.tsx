@@ -29,7 +29,7 @@ export function PaletteSwatches(props: { design: PaletteDesign; menu?: boolean }
   );
 }
 
-/** «الألوان» داخل «التصميم» في قائمة ARTK2 وARTK4 */
+/** «الألوان» داخل «التصميم» في قائمة ARTK2 وARTK3 */
 export function PaletteRow(props: { design: PaletteDesign }) {
   const palette = usePalette(props.design);
   const on = PALETTES[props.design].find((p) => p.id === palette)!;

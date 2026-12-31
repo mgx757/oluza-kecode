@@ -591,7 +591,7 @@ export const L = catalog({
   /* تصميم ARTK1 */
   design: ["التصميم", "Design"],
   palette: ["الألوان", "Colors"],
-  /* ARTK2 وARTK4 */
+  /* ARTK2 وARTK3 */
   openChats: ["المحادثات المفتوحة", "Open chats"],
   closeTab: (name: string) => tx(`إقفال تبويب ${name}`, `Close tab ${name}`),
   allChats: ["كل المحادثات", "All chats"],
@@ -608,7 +608,7 @@ export const L = catalog({
   failedTurn: ["فيها خطأ", "Failed"],
   ready: ["جاهزة", "Ready"],
   newChatIn: (name: string) => tx(`محادثة جديدة في ${name}`, `New chat in ${name}`),
-  /* ARTK4 */
+  /* ARTK3 */
   projectRail: ["شريط المشاريع", "Project rail"],
   looseChats: ["محادثات بدون مشروع", "Chats without a project"],
   chatsOf: (name: string) => tx(`محادثات ${name}`, `Chats in ${name}`),
@@ -633,6 +633,7 @@ export const L = catalog({
   startShort: ["بدء", "Start"],
   openShort: ["فتح", "Open"],
   envTitle: ["البيئة", "Environment"],
+  envEmpty: ["هنا يطلع السياق وملخص الدور والملفات اللي عدّلها الوكيل، أول ما تبدأ المحادثة.", "Context, the turn summary and the files the agent edits show up here once the chat starts."],
   envBranch: ["الفرع", "Branch"],
   envMode: ["الوضع", "Mode"],
   envModeWorktree: ["نسخة مستقلة", "Worktree"],

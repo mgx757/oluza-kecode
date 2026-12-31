@@ -51,10 +51,10 @@ import { ClaudeSection } from "./Settings";
 import { CodexSection } from "./CodexAccount";
 import { OpenCodeSection } from "./OpenCodeKey";
 import { useShortcuts } from "./shortcuts";
-import { hidesConnDot, useDesign } from "./seework/design";
+import { useDesign } from "./seework/design";
 import "./seework/artk1.css";
 import "./seework/artk2.css";
-import "./seework/artk4.css";
+import "./seework/artk3.css";
 import "./seework/palettes.css";
 import "./seework/seework.css";
 import "./seework/glass.css";
@@ -457,7 +457,7 @@ export function App() {
 
   return (
     <div className="app">
-      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={(mobile || hidesConnDot(design)) && !showOnboarding} slot={connSlot} />
+      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={!showOnboarding} slot={connSlot} />
       <RemoteIndicator />
       <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />

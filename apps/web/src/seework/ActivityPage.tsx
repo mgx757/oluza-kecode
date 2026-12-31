@@ -91,7 +91,7 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
       key: `${s.id}:merged`,
       category: "git",
       session: s,
-      icon: <Ms n="commit" className="text-[15px]" />,
+      icon: <Ms n="commit" className="text-icon-md" />,
       iconTone: TS,
       title: L.saveAndMergeTitle(titleOf(s)),
       meta: [{ text: project }, ...(s.workspace.branch ? [{ text: `${s.workspace.branch}${s.workspace.baseBranch ? ` → ${s.workspace.baseBranch}` : ""}`, mono: true }] : [])],
@@ -105,7 +105,7 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
       key: `${s.id}:pr`,
       category: "git",
       session: s,
-      icon: <Ms n="cloud_upload" className="text-[15px]" />,
+      icon: <Ms n="cloud_upload" className="text-icon-md" />,
       iconTone: TS,
       title: L.openPullRequest,
       meta: [{ text: project }, { text: s.workspace.pr.url.replace(/^https?:\/\//, ""), mono: true }],
@@ -121,7 +121,7 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
         key: `${s.id}:${it.key}`,
         category: "files",
         session: s,
-        icon: <Ms n="edit_document" className="text-[15px]" />,
+        icon: <Ms n="edit_document" className="text-icon-md" />,
         iconTone: TV,
         title: files.length > 1 ? L.filesChangedTitle(files.length) : L.fileChangeTitle(added, baseName(it.edit.filePath)),
         meta: [{ text: project }, { text: files.map((f) => baseName(f.filePath)).join(L.listSep), mono: true }],
@@ -135,7 +135,7 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
         key: `${s.id}:${it.key}`,
         category: "approvals",
         session: s,
-        icon: <Ms n="verified_user" className="text-[15px]" />,
+        icon: <Ms n="verified_user" className="text-icon-md" />,
         iconTone: it.state === "approved" ? "text-success" : it.state === "pending" ? "text-warning" : "text-light-error dark:text-dark-error",
         title: L.requestTitle(it.state, it.request.tool, engine),
         meta: [{ text: project }, ...(target ? [{ text: target, mono: true }] : [])],
@@ -194,7 +194,7 @@ export function SwActivity(props: {
           <div className="flex items-center gap-gutter-xs">
             <span className={`font-label text-label-sm ${TV} tabular-nums`}>{shown.length} {L.eventWord(shown.length)}</span>
             <button type="button" title={L.refreshLog} aria-label={L.refreshLog} onClick={load} className={`inline-flex size-8 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change`}>
-              <Ms n="sync" className="text-[15px]" />
+              <Ms n="sync" className="text-icon-md" />
             </button>
           </div>
         </div>
@@ -225,7 +225,7 @@ export function SwActivity(props: {
                     {a.badge && <span className={a.badge.cls}>{a.badge.text}</span>}
                     {a.at !== undefined && <span className={`font-label text-label-sm ${TV} tabular-nums`}>{timeLabel(a.at, now)}</span>}
                     <button type="button" title={L.open} aria-label={L.openItem(a.title)} onClick={() => props.onOpen(a.open.page, a.open.session ? a.session.id : undefined)} className={`inline-flex size-7 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-                      <Ms n="open_in_new" className="text-[15px]" />
+                      <Ms n="open_in_new" className="text-icon-md" />
                     </button>
                   </div>
                 </article>

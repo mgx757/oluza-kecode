@@ -45,7 +45,7 @@ export function ReplyBlock({ lang, text }: { lang: string; text: string }) {
   useIsoLayoutEffect(() => () => leave.current(), []);
   const name = draft ? tx("نص", "Text") : lang || tx("كود", "Code");
   const button = (icon: Parameters<typeof Ms>[0]["n"], label: string, onClick: () => void) => (
-    <button type="button" aria-label={label} title={label} onClick={onClick}><Ms n={icon} className="text-[16px]" /></button>
+    <button type="button" aria-label={label} title={label} onClick={onClick}><Ms n={icon} className="text-icon-md" /></button>
   );
   const field = {
     ref: (el: HTMLElement | null) => { box.current = el; },

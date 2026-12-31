@@ -5,7 +5,8 @@ import type { SessionInfo, TaskSchedule } from "@seework/shared";
 import { Artk2Shell } from "../src/seework/Artk2Shell";
 import { fileTree, PANEL_PAGES, sidePanelStore } from "../src/sidePanelStore";
 import { pagesFor } from "../src/SidePanel";
-import { ArtkInspector, ArtkPageInspector, ArtkQuickSearch, ArtkSidebar } from "../src/seework/ArtkShell";
+import { ArtkInspector, ArtkPageInspector, ArtkShell, ArtkSidebar } from "../src/seework/ArtkShell";
+import { ArtkQuickSearch } from "../src/seework/ArtkQuickSearch";
 import { SwChangesInspector } from "../src/seework/ChangesInspector";
 import { lastRunText, ScheduleForm, SchedulesPanel } from "../src/seework/SchedulesPanel";
 import type { ShellProps } from "../src/seework/Shell";
@@ -52,7 +53,7 @@ describe("ARTK1: لوحة البيئة", () => {
     for (const html of panels()) expect(visible(html)).toMatch(/Environment|Changes 1 file/);
   });
 
-  it("الاستهلاك في زر «!» داخل المحادثة، مو في اللوحة؛ وما يطلع قبل أول استهلاك", () => {
+  it("الاستهلاك في زر داخل المحادثة، مو في اللوحة؛ وما يطلع قبل أول استهلاك", () => {
     stubLang("ar");
     const cells = (s: SessionInfo) => usageRows(s)?.map((r) => [r.label, r.value]);
     expect(cells(session(1))).toEqual([["الإدخال", "1.2k"], ["الإخراج", "30"], ["الكاش", "500"], ["التكلفة", "$0.00"]]);
@@ -103,6 +104,25 @@ describe("ARTK1: القائمة اليسار", () => {
     const t = fileTree(["a.md", "src/a.ts", "src/ui/b.ts"]);
     expect([t.files.map((f) => f.path), t.dirs.map((d) => d.name)]).toEqual([["a.md"], ["src"]]);
     expect([t.dirs[0]!.files.map((f) => f.name), t.dirs[0]!.dirs[0]!.files[0]!.path]).toEqual([["a.ts"], "src/ui/b.ts"]);
+  });
+});
+
+describe("ARTK1: النافذة الضيقة", () => {
+  const render = (narrow: boolean) => {
+    const mq = (q: string) => ({ matches: narrow && q.includes("1099px"), addEventListener: noop, removeEventListener: noop });
+    vi.stubGlobal("window", { matchMedia: mq, addEventListener: noop, removeEventListener: noop, location: { protocol: "http:" } });
+    const s = session(1);
+    return renderToStaticMarkup(createElement(ArtkShell, shellProps({ page: "chat", sessions: [s], activeId: s.id, chatTools: { changes: true, onChanges: noop } })));
+  };
+  it("لوحة البيئة المفتوحة تخفي القائمة الجانبية تحت 1100px، عشان المحادثة ما تنضغط لعمود ضيق", () => {
+    const wide = render(false);
+    expect(wide).toContain(`aria-label="${L.unifiedSidebar}"`);
+    expect(wide).toContain(`aria-label="${L.environmentPanel}"`);
+    const narrow = render(true);
+    expect(narrow).not.toContain(`aria-label="${L.unifiedSidebar}"`);
+    expect(narrow).toContain(`aria-label="${L.environmentPanel}"`);
+    // زر القائمة يبيّن إنها مقفلة، وضغطه يفتحها ويقفل اللوحة
+    expect(narrow).toMatch(new RegExp(`aria-label="${L.toggleSidebar}"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*aria-label="${L.toggleSidebar}"`));
   });
 });
 

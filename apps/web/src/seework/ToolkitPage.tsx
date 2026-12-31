@@ -145,7 +145,7 @@ export function SwToolkit(props: {
                   </>
                 ))}
                 {canEdit && editable(i.kind) && (
-                  <button type="button" className={EDIT} disabled={!connected} title={L.toolkitEdit} aria-label={`${L.toolkitEdit} ${i.name}`} onClick={() => setDialog({ kind: i.kind as ToolkitEditable, item: i })}><Ms n="edit" className="text-[18px]" /></button>
+                  <button type="button" className={EDIT} disabled={!connected} title={L.toolkitEdit} aria-label={`${L.toolkitEdit} ${i.name}`} onClick={() => setDialog({ kind: i.kind as ToolkitEditable, item: i })}><Ms n="edit" className="text-icon-lg" /></button>
                 )}
               </li>
             ))}

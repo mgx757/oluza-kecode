@@ -11,7 +11,7 @@ import { DiffView, diffCounts } from "../DiffView";
 import { Modal } from "../Modal";
 import { costLabel } from "../cost";
 import { formatElapsed } from "../turnTimer";
-import { isEnglish, serverText } from "../composerLocale";
+import { serverText } from "../composerLocale";
 import { EngineIcon } from "../icons";
 import { engineLabel } from "../sidebarModel";
 import { activeWorktree, num } from "../sessionUi";
@@ -79,7 +79,7 @@ function JudgeBox(props: { judge?: JudgeProps | undefined; verdict: ReturnType<t
   const pick = v?.pick ? props.attempts.find((s) => s.id === v.pick) : undefined;
   return (
     <div role="status" className={`flex items-start gap-gutter-sm rounded-md px-gutter-sm py-gutter-xs font-label text-label-md bg-light-surface-container dark:bg-dark-surface-container ${TS}`}>
-      <Ms n="rate_review" className="text-[16px] mt-0.5" />
+      <Ms n="rate_review" className="text-icon-md mt-0.5" />
       <div className="flex-1 min-w-0 space-y-0.5">
         {v && (
           <>
@@ -106,8 +106,8 @@ function ChecksCell(props: { s: SessionInfo }) {
   const c = s.lastChecks;
   if (!c) return <span className={TV}>{L.checksNotRun}</span>;
   return c.ok
-    ? <span className="inline-flex items-center gap-1 text-success"><Ms n="check_circle" className="text-[14px]" />{L.checksPassed}</span>
-    : <span className="inline-flex items-center gap-1 text-light-error dark:text-dark-error"><Ms n="error" className="text-[14px]" />{L.checksFailedOf(c.failed, c.total)}</span>;
+    ? <span className="inline-flex items-center gap-1 text-success"><Ms n="check_circle" className="text-icon-sm" />{L.checksPassed}</span>
+    : <span className="inline-flex items-center gap-1 text-light-error dark:text-dark-error"><Ms n="error" className="text-icon-sm" />{L.checksFailedOf(c.failed, c.total)}</span>;
 }
 
 export function AttemptCompare(props: {
@@ -158,7 +158,7 @@ export function AttemptCompare(props: {
         <p className={`font-body text-body-sm ${TV}`}>{L.compareHint}</p>
         {merged && leftover.length > 0 && (
           <div role="status" className="flex flex-wrap items-center gap-gutter-sm rounded-md bg-success-container text-on-success-container px-gutter-sm py-gutter-xs font-label text-label-md">
-            <Ms n="check_circle" className="text-[16px]" />
+            <Ms n="check_circle" className="text-icon-md" />
             <span className="flex-1 min-w-0">{confirming ? L.removeLeftoverConfirm(leftover.length, lostFiles) : L.mergedPickCleanup(engineLabel(merged), leftover.length)}</span>
             {confirming ? (
               <>
@@ -167,7 +167,7 @@ export function AttemptCompare(props: {
               </>
             ) : (
               <button type="button" disabled={!countsReady} onClick={() => setConfirming(true)} className="h-7 inline-flex items-center gap-1 rounded-lg border border-current/30 px-gutter-sm hover:bg-black/5 disabled:opacity-40">
-                <Ms n="delete" className="text-[14px]" />
+                <Ms n="delete" className="text-icon-sm" />
                 {L.removeLeftover(leftover.length)}
               </button>
             )}
@@ -175,7 +175,7 @@ export function AttemptCompare(props: {
         )}
         {best && (
           <div role="status" className={`flex items-start gap-gutter-sm rounded-md px-gutter-sm py-gutter-xs font-label text-label-md ${best.kind === "pick" ? "bg-success-container text-on-success-container" : `bg-light-surface-container dark:bg-dark-surface-container ${TS}`}`}>
-            <Ms n={best.kind === "pick" ? "check_circle" : "info"} className="text-[16px] mt-0.5" />
+            <Ms n={best.kind === "pick" ? "check_circle" : "info"} className="text-icon-md mt-0.5" />
             <span className="flex-1 min-w-0">
               {bestText(best, props.attempts)}
               {best.kind !== "none" && <span className="block text-label-sm opacity-80">{L.suggestHint}</span>}
@@ -233,7 +233,7 @@ export function AttemptCompare(props: {
                       return (
                         <li key={f.path} className="min-w-0">
                           <button type="button" aria-expanded={shown} aria-label={L.showFileDiff(f.path)} disabled={!f.plain} onClick={() => setOpen(shown ? null : { id: s.id, path: f.path })} className={`w-full flex items-center gap-gutter-xs min-w-0 rounded-sm px-0.5 font-mono text-mono-sm text-start hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:hover:bg-transparent`}>
-                            <Ms n={shown ? "expand_less" : "expand_more"} className={`text-[14px] shrink-0 ${TV}`} />
+                            <Ms n={shown ? "expand_less" : "expand_more"} className={`text-icon-sm shrink-0 ${TV}`} />
                             <span className={`truncate ${TS}`} dir="ltr" title={f.path}>{f.path}</span>
                             {(touched.get(f.path) ?? 0) === 1 && props.attempts.length > 1 && <span className={`shrink-0 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-1 font-label text-label-sm ${TV}`}>{L.onlyHere}</span>}
                             <bdi dir="ltr" className="ms-auto shrink-0"><span className="text-success">+{f.added}</span> <span className="text-light-error dark:text-dark-error">−{f.removed}</span></bdi>
@@ -251,12 +251,12 @@ export function AttemptCompare(props: {
                 )}
                 <div className="mt-auto flex flex-wrap justify-end gap-gutter-xs pt-gutter-xs">
                   <button type="button" onClick={() => props.onOpen(s.id)} className={`h-7 inline-flex items-center gap-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm font-label text-label-sm ${TS} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
-                    <Ms n="open_in_new" className="text-[13px]" />
+                    <Ms n="open_in_new" className="text-icon-sm" />
                     {L.openShort}
                   </button>
                   {activeWorktree(s) && (
                     <button type="button" aria-label={L.mergeAttemptOf(engineLabel(s))} disabled={!canMerge} onClick={() => props.onMerge(s)} className="h-7 inline-flex items-center gap-1 rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
-                      <Ms n="commit" className="text-[13px]" />
+                      <Ms n="commit" className="text-icon-sm" />
                       {L.mergeAttempt}
                     </button>
                   )}

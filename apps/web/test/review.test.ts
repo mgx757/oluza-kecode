@@ -45,7 +45,7 @@ describe("مراجعة بمحرّك ثاني في الواجهة", () => {
 
   it("الزر والنافذة: وقت المراجعة إلغاء، وبدون محرّك جاهز رسالة وزر البدء معطّل", () => {
     stubLang("en");
-    expect(renderToStaticMarkup(createElement(ReviewBar, { disabled: null, onOpen: () => {}, onCancel: () => {} }))).toContain("Review with…");
+    expect(renderToStaticMarkup(createElement(ReviewBar, { disabled: null, onOpen: () => {}, onCancel: () => {} }))).toContain("Review with another engine");
     expect(renderToStaticMarkup(createElement(ReviewBar, { disabled: "Wait", onOpen: () => {}, onCancel: () => {} }))).toMatch(/disabled=""/);
     const running = renderToStaticMarkup(createElement(ReviewBar, { running: { id: "d1", engine: "opencode", mode: "review", source: "ui", startedAt: 1 }, disabled: null, onOpen: () => {}, onCancel: () => {} }));
     expect(running).toContain("OpenCode is reviewing…");

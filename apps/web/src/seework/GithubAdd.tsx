@@ -133,15 +133,15 @@ export function GithubAdd(props: CloneTools) {
         <form onSubmit={(e) => { e.preventDefault(); if (!id) start(); }} onKeyDown={(e) => { if (e.key === "Escape" && !id) cancel(); }} className="gh-form">
           <input ref={input} type="text" inputMode="url" dir="ltr" autoComplete="off" spellCheck={false} aria-label={L.githubLink} placeholder="https://github.com/owner/repo" value={url} disabled={!!id} aria-invalid={!!problem} aria-describedby={problem || note ? "github-add-note" : undefined} onChange={(e) => { setUrl(e.target.value); setError(null); }} className={`gh-input font-mono text-mono-sm ${INK}`} />
           {staged ? (
-            <button type="button" title={tx("اختر المجلد", "Choose the folder")} aria-label={tx("اختر المجلد", "Choose the folder")} disabled={pickAt > 0} onClick={() => { setError(null); pick(); }} className={GREEN}><Ms n="folder_open" className="text-[17px]" /></button>
+            <button type="button" title={tx("اختر المجلد", "Choose the folder")} aria-label={tx("اختر المجلد", "Choose the folder")} disabled={pickAt > 0} onClick={() => { setError(null); pick(); }} className={GREEN}><Ms n="folder_open" className="text-icon-lg" /></button>
           ) : !busy && (
-            <button type="submit" title={tx("نزّل المشروع", "Download the project")} aria-label={tx("نزّل المشروع", "Download the project")} disabled={!url.trim() || !connected} className={GREEN}><Ms n="download" className="text-[17px]" /></button>
+            <button type="submit" title={tx("نزّل المشروع", "Download the project")} aria-label={tx("نزّل المشروع", "Download the project")} disabled={!url.trim() || !connected} className={GREEN}><Ms n="download" className="text-icon-lg" /></button>
           )}
           {id && st?.state !== "placing" && (
-            <button type="button" title={staged ? tx("احذف التنزيل", "Discard the download") : tx("أوقف التنزيل", "Stop the download")} aria-label={staged ? tx("احذف التنزيل", "Discard the download") : tx("أوقف التنزيل", "Stop the download")} onClick={cancel} className={QUIET}><Ms n={staged ? "delete" : "stop"} className="text-[17px]" /></button>
+            <button type="button" title={staged ? tx("احذف التنزيل", "Discard the download") : tx("أوقف التنزيل", "Stop the download")} aria-label={staged ? tx("احذف التنزيل", "Discard the download") : tx("أوقف التنزيل", "Stop the download")} onClick={cancel} className={QUIET}><Ms n={staged ? "delete" : "stop"} className="text-icon-lg" /></button>
           )}
           {(problem || note) && (
-            <div id="github-add-note" role={problem ? "alert" : "status"} className={`absolute top-full start-0 z-20 mt-1 w-72 max-w-full rounded-lg border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs shadow-lg font-label text-label-sm [overflow-wrap:anywhere] ${problem ? "text-light-error dark:text-dark-error" : MUTED}`}>
+            <div id="github-add-note" role={problem ? "alert" : "status"} className={`absolute top-full start-0 z-bar mt-1 w-72 max-w-full rounded-lg border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs shadow-lg font-label text-label-sm [overflow-wrap:anywhere] ${problem ? "text-light-error dark:text-dark-error" : MUTED}`}>
               {problem ? serverText(problem) : (
                 <>
                   <span className="flex justify-between gap-gutter-sm">{note}{pct !== null && <bdi dir="ltr" className="tabular-nums">{pct}%</bdi>}</span>

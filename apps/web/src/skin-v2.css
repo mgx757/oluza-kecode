@@ -289,7 +289,7 @@
   transition: opacity var(--speed), translate var(--speed);
 }
 
-:root[data-skin="seework"] :is(.menu-row, .menu-item) {
+:root[data-skin="seework"] .menu-row {
   border-radius: 6px;
 }
 
@@ -300,7 +300,7 @@
   }
 }
 
-:root[data-skin="seework"] :is(.topbar, .panel) {
+:root[data-skin="seework"] .panel {
   background: var(--panel);
 }
 
@@ -854,6 +854,8 @@
 
 :root[data-skin="seework"] .welcome-sec .engine-cards {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
+  /* كل بطاقة بطول محتواها: اللي تحتاج تثبيت ما تمدّ جاراتها وتخلّيها فاضية */
+  align-items: start;
 }
 
 :root[data-skin="seework"] .welcome-sec .engine-card {
@@ -878,14 +880,28 @@
   border-color: var(--line-strong);
 }
 
+/* التلميح نص عادي داخل البطاقة (بدون صندوق ثاني)، والأمر صندوقه الوحيد على سطر كامل، والأزرار جنب بعض تحته */
 :root[data-skin="seework"] .welcome-sec .engine-hint {
-  padding: 9px 12px;
-  background: var(--canvas-inset);
-  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 4px;
+  padding: 0;
+  background: none;
+}
+
+:root[data-skin="seework"] .welcome-sec .engine-hint > :not(button, .cmd-row) {
+  flex-basis: 100%;
 }
 
 :root[data-skin="seework"] .welcome-sec .cmd-row {
-  flex-wrap: wrap;
+  display: contents;
+}
+
+:root[data-skin="seework"] .welcome-sec .cmd-row code {
+  flex-basis: 100%;
+  overflow-wrap: break-word;
 }
 
 :root[data-skin="seework"] .welcome-sec .recent {
@@ -1442,5 +1458,5 @@
 
 /* New-project menu (open folder / clone) */
 .new-project-menu { position: relative; display: inline-flex; }
-.new-project-pop { position: fixed; z-index: 40; min-width: 220px; padding: 4px; }
+.new-project-pop { position: fixed; z-index: var(--z-overlay); min-width: 220px; padding: 4px; }
 .new-project-pop .menu-row { gap: 8px; }

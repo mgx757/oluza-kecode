@@ -71,7 +71,7 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
         disabled={props.disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        {sw ? <Ms n="verified_user" className={`text-[15px] ${props.mode === "full" ? "text-light-error dark:text-dark-error" : "text-success"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
+        {sw ? <Ms n="verified_user" className={`text-icon-md ${props.mode === "full" ? "text-light-error dark:text-dark-error" : "text-success"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
         <span className="composer-selector-label">{sw ? swModeLabel(props.mode) : label}</span>
         {!sw && <IconChevron size={14} />}
       </button>

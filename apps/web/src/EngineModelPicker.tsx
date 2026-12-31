@@ -132,7 +132,7 @@ export function EngineModelPicker(props: {
                 items?.[0]?.click();
               }
             }} />
-            <button type="button" className="engine-settings" title={tx("إعدادات المحرّكات", "Engine settings")} aria-label={tx("إعدادات المحرّكات", "Engine settings")} onClick={() => settings()}><Ms n="settings" className="text-[16px]" /></button>
+            <button type="button" className="engine-settings" title={tx("إعدادات المحرّكات", "Engine settings")} aria-label={tx("إعدادات المحرّكات", "Engine settings")} onClick={() => settings()}><Ms n="settings" className="text-icon-md" /></button>
           </div>
           <div className="em-list" role="menu" aria-label={tx("المحرّك والنموذج", "Engine and model")} onKeyDown={navKeys}>
             {rows.map((r) => (

@@ -11,7 +11,18 @@
   --sw-on-success-container: 22 70 43;
 }
 
-/* ===== الزوايا: lg (8px) للأزرار والحقول، xl (10px) للبطاقات والنوافذ ===== */
+/*
+ * ===== الزوايا =====
+ * كلاسات Tailwind (rounded-*) تاخذ زواياها من --sw-r-* بس: sm 6px وrounded 8px، وmd 10px داخل اللوح الأوسط
+ * والنوافذ والقوائم (برّاها الافتراضي 6px)، وlg وxl الافتراضي (8 و10px).
+ * مكوّنات skin-seework.css (.btn و.input و.modal…) تاخذها من --radius-*: الأزرار والحقول 8px والنوافذ 12px.
+ * ARTK1 الوحيد اللي قيمه للاثنين مختلفة، فيعطيها هنا. باقي التصاميم --radius-* تطلع من --sw-r-* (seework.css).
+ */
+:root[data-design="artk1"] .sw-root {
+  --sw-r-sm: 6px;
+  --sw-r-default: 8px;
+}
+:root[data-design="artk1"] .sw-root :is([data-artk1-main], [role="dialog"], [role="menu"]) { --sw-r-md: 10px; }
 :root[data-design="artk1"] {
   --radius-sm: 6px;
   --radius: 8px;
@@ -19,9 +30,6 @@
   --radius-lg: 10px;
   --radius-xl: 12px;
 }
-:root[data-design="artk1"] .sw-root .rounded-sm { border-radius: 6px; }
-:root[data-design="artk1"] .sw-root .rounded { border-radius: 8px; }
-:root[data-design="artk1"] .sw-root :is([data-artk1-main], [role="dialog"], [role="menu"]) .rounded-md { border-radius: 10px; }
 
 /* ===== الصفحات: أشرطة التصفية كمجموعة أزرار (segmented) ===== */
 :root[data-design="artk1"] .sw-root [data-artk1-main] [role="tablist"] {

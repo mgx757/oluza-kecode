@@ -63,7 +63,7 @@ describe("تأثير الزجاج: وش يلمس", () => {
         expect(tag, f).not.toMatch(/awaitingYou|role="(?:menu|dialog)"|shadow-lg|SW_CARD/);
       }
     }
-    expect(marked.sort()).toEqual(["AboutPage", "ActivityPage", "Artk2Shell", "Artk4Shell", "ArtkShell", "ChatsPage", "EngineResults", "GitPage", "MobileShell", "Onboarding", "Overview", "ProjectGit", "ProjectPage", "Projects", "SettingsPage", "Shell", "TasksPage", "WorkspacePage"].map((n) => `seework/${n}.tsx`));
+    expect(marked.sort()).toEqual(["AboutPage", "ActivityPage", "Artk2Shell", "Artk3Shell", "ArtkShell", "ChatsPage", "EngineResults", "GitPage", "MobileShell", "Onboarding", "Overview", "ProjectGit", "ProjectPage", "Projects", "SettingsPage", "Shell", "TasksPage", "WorkspacePage"].map((n) => `seework/${n}.tsx`));
   });
 
   it("العناصر المتكررة (article) بدون blur، والـ blur على ::before بس", () => {
@@ -126,11 +126,11 @@ const THEMES = [
   { name: "الفاتح", tokens: tokens(LIGHT), skin: ':root[data-skin="seework"][data-theme="light"]', text: { ink: hex("#2c2a28"), muted: hex("#57534e") } },
 ].map((t) => ({ ...t, vars: Object.fromEntries(VARS.map((v) => [v, skinVar(t.skin, v)])) }));
 
-/** ARTK4 والأنماط المشتركة مع ARTK2 يغيّرون ألوان الزجاج والنص في ملفاتهم: نفس الفحص بألوانهم */
-const DESIGN_THEMES = ["artk4", ...PALETTES.artk2.map((p) => `palettes:${p.id}`)].flatMap((design) => {
+/** ARTK3 والأنماط المشتركة مع ARTK2 يغيّرون ألوان الزجاج والنص في ملفاتهم: نفس الفحص بألوانهم */
+const DESIGN_THEMES = ["artk3", ...PALETTES.artk2.map((p) => `palettes:${p.id}`)].flatMap((design) => {
   const [base, pal] = design.split(":");
   const sheet = readFileSync(path.join(src, "seework", `${base}.css`), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  const root = pal ? `:root:is([data-design="artk2"], [data-design="artk4"])[data-skin="seework"][data-palette="${pal}"]` : `:root[data-design="${base}"][data-skin="seework"]`;
+  const root = pal ? `:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="${pal}"]` : `:root[data-design="${base}"][data-skin="seework"]`;
   return ([["الداكن", root, "dark"], ["الفاتح", `${root}[data-theme="light"]`, "light"]] as const).map(([name, selector, mode]) => {
     const value = (re: string) => {
       const m = sheet.split("}").filter((b) => b.includes(`${selector} {`)).map((b) => new RegExp(re).exec(b.split(`${selector} {`)[1]!)).find(Boolean);

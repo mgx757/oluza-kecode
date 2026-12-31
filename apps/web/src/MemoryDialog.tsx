@@ -115,7 +115,7 @@ export function MemoryDialog(props: {
             <div role="radiogroup" aria-label={tx("النوع", "Type")} className="memory-kinds">
               {NOTE_KINDS.map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>
-                  <Ms n={KIND_ICON[k]} className="text-[18px]" />
+                  <Ms n={KIND_ICON[k]} className="text-icon-lg" />
                   {kindLabel(k)}
                 </button>
               ))}
@@ -141,7 +141,7 @@ export function MemoryDialog(props: {
 
         {groups.map((group) => (
           <section key={group.kind} aria-label={sectionTitle(group.kind)} className="memory-section">
-            <h3><Ms n={KIND_ICON[group.kind]} className="text-[18px]" />{sectionTitle(group.kind)}<small>{group.items.length}</small></h3>
+            <h3><Ms n={KIND_ICON[group.kind]} className="text-icon-lg" />{sectionTitle(group.kind)}<small>{group.items.length}</small></h3>
             <ul className="memory-list">
               {group.items.map((e) => (
                 <li key={e.id} className="memory-item">
@@ -174,10 +174,10 @@ export function MemoryDialog(props: {
                           {e.kind === "summary" && e.edited ? ` · ${tx("معدّل يدوياً", "edited by hand")}` : e.agent ? ` · ${tx("كتبه الوكيل", "written by the agent")}` : ""}
                         </span>
                         <button type="button" className="icon-btn small" aria-label={tx("تعديل", "Edit")} title={tx("تعديل", "Edit")} disabled={offline} onClick={() => setEditing({ id: e.id, text: e.text })}>
-                          <Ms n="edit" className="text-[18px]" />
+                          <Ms n="edit" className="text-icon-lg" />
                         </button>
                         <button type="button" className="icon-btn small" aria-label={tx("حذف", "Delete")} title={tx("حذف", "Delete")} disabled={offline} onClick={() => send({ type: "delete-memory", sessionId, ...g, id: e.id })}>
-                          <Ms n="delete" className="text-[18px]" />
+                          <Ms n="delete" className="text-icon-lg" />
                         </button>
                       </div>
                     </>

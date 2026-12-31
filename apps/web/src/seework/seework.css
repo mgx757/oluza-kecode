@@ -4,6 +4,20 @@
  * - إعادة ضبط محصورة داخل .sw-root بأقل أولوية (:where) بدل preflight حق Tailwind.
  */
 
+/*
+ * الزوايا من مصدر واحد: كل تصميم (والمحادثة في chat.css) يعطي --sw-r-* بس، وهي زوايا كلاسات Tailwind (rounded-*).
+ * مكوّنات skin-seework.css (.btn و.input و.modal…) تاخذ --radius-* من نفس القيم هنا.
+ * ARTK1 الوحيد اللي يعطي --radius-* لحاله (artk1.css)، لأن أزراره ونوافذه زواياها غير كلاساته.
+ */
+:root:is([data-design="artk2"], [data-design="artk3"])[data-skin="seework"],
+:root[data-skin="seework"][data-design] .sw-root :is(.sw-chat, .env-live) {
+  --radius-sm: var(--sw-r-sm);
+  --radius: var(--sw-r-default);
+  --radius-md: var(--sw-r-md);
+  --radius-lg: var(--sw-r-lg);
+  --radius-xl: var(--sw-r-xl);
+}
+
 /* إعادة ضبط محصورة (نفس أثر preflight على markup التصميم)، بأولوية صفر عشان أي كلاس يغلبها */
 :where(.sw-root) *, :where(.sw-root) ::before, :where(.sw-root) ::after { box-sizing: border-box; border-width: 0; border-style: solid; border-color: currentColor; }
 :where(.sw-root) :is(h1, h2, h3, h4, h5, h6, p, pre, ol, ul, figure, blockquote) { margin: 0; }
@@ -52,7 +66,7 @@
 .sw-root .sw-prose a { color: var(--ink); text-decoration: underline; }
 
 /* جسم بطاقة الموافقة: الأمر أو المسار بسطر mono، والـ diff بإطار رفيع (نفس card-action) */
-.sw-root .sw-approval-body :is(.approval-files, .command-line, pre) { font-family: "Red Hat Mono", monospace; font-size: 12px; line-height: 18px; }
+.sw-root .sw-approval-body :is(.approval-files, pre) { font-family: "Red Hat Mono", monospace; font-size: 12px; line-height: 18px; }
 .sw-root .sw-approval-body .approval-files { list-style: none; margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--canvas-inset); display: flex; flex-direction: column; gap: 2px; }
 .sw-root .sw-approval-details .diff-body { border: 1px solid var(--line); border-radius: 4px; background: var(--canvas-inset); font-family: "Red Hat Mono", monospace; font-size: 12px; line-height: 18px; }
 .sw-root .sw-chat [data-arming] { opacity: 0.6; }
@@ -212,7 +226,7 @@
 .sw-root .sw-term .term-xterm .xterm-viewport { background-color: var(--term-bg) !important; }
 
 /* الإنجليزي: نفس خط الواجهة (خصوصية أعلى من أدوات Tailwind) */
-html:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label),
+html:lang(en) .sw-root :is(.font-headline, .font-title, .font-body, .font-label),
 html:lang(en) .sw-root .sw-legacy :is(h3, legend) { font-family: "SeeWork Text", sans-serif; }
 
 /* ===== الجوال (design/stitch-phone): تحت 760px، فوق قواعد mobile.css (v2) بخصوصية أعلى ===== */

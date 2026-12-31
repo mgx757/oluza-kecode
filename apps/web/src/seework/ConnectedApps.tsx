@@ -116,11 +116,11 @@ export function ConnectedApps(props: { apps: AppConnectorState[] | null; connect
                 </>
               ) : (
                 <>
-                  {state === "on" && <Ms n="check" className="text-[18px] text-success" />}
+                  {state === "on" && <Ms n="check" className="text-icon-lg text-success" />}
                   {state === "on" && <span className="sr-only">{tx("مربوط", "Connected")}</span>}
                   {state === "off" && s?.error && !("setup" in a) && <button type="button" className={BTN} onClick={() => setSetup(a.id)}>{tx("بيانات عميل", "Use my client")}</button>}
-                  {state !== "on" && <button type="button" className={ICON} disabled={!connected || !apps} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} ${a.label}`} onClick={start}><Ms n="link" className="text-[18px]" /></button>}
-                  {state !== "off" && <button type="button" className={ICON} disabled={!connected} title={tx("افصل", "Disconnect")} aria-label={`${tx("افصل", "Disconnect")} ${a.label}`} onClick={() => setRemoving(a.id)}><Ms n="link_off" className="text-[18px]" /></button>}
+                  {state !== "on" && <button type="button" className={ICON} disabled={!connected || !apps} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} ${a.label}`} onClick={start}><Ms n="link" className="text-icon-lg" /></button>}
+                  {state !== "off" && <button type="button" className={ICON} disabled={!connected} title={tx("افصل", "Disconnect")} aria-label={`${tx("افصل", "Disconnect")} ${a.label}`} onClick={() => setRemoving(a.id)}><Ms n="link_off" className="text-icon-lg" /></button>}
                 </>
               )}
             </li>
@@ -130,8 +130,8 @@ export function ConnectedApps(props: { apps: AppConnectorState[] | null; connect
           <span className="shrink-0 inline-flex"><AppLogo id="figma" label="Figma" /></span>
           <p className={`min-w-28 flex-1 font-label text-label-md ${TS}`}><bdi>Figma</bdi></p>
           {props.figma.on
-            ? <><Ms n="check" className="text-[18px] text-success" /><span className="sr-only">{tx("مربوط", "Connected")}</span></>
-            : <button type="button" className={ICON} disabled={!connected} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} Figma`} onClick={props.figma.add}><Ms n="link" className="text-[18px]" /></button>}
+            ? <><Ms n="check" className="text-icon-lg text-success" /><span className="sr-only">{tx("مربوط", "Connected")}</span></>
+            : <button type="button" className={ICON} disabled={!connected} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} Figma`} onClick={props.figma.add}><Ms n="link" className="text-icon-lg" /></button>}
         </li>
       </ul>
       {setup && <ClientDialog id={setup} onClose={() => setSetup(null)} onSubmit={(clientId, clientSecret) => { send({ type: "connect-app", id: setup, ...(clientId ? { clientId } : {}), ...(clientSecret ? { clientSecret } : {}) }); setSetup(null); }} />}

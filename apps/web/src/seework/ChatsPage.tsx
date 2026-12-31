@@ -81,7 +81,7 @@ export function SwChats(props: {
           </div>
           <div className="flex items-center gap-gutter-xs">
             <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNew} className="gh-connect">
-              <span className={`gh-connect-in gh-only ${ACCENT}`}><Ms n="add" className="text-[22px]" /></span>
+              <span className={`gh-connect-in gh-only ${ACCENT}`}><Ms n="add" className="text-icon-2xl" /></span>
             </button>
           </div>
         </div>

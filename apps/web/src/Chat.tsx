@@ -1,7 +1,7 @@
 import { appRequestText } from "./appControl";
 import { createContext, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@seework/shared";
-import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, currentActivity, feedWindowStart, foldActivity, isFailedCommand, isPendingApproval, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeActivity, type Block, type RequestItem, type ToolItem } from "./chatModel";
+import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, currentActivity, feedWindowStart, foldActivity, isFailedCommand, isPendingApproval, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeActivity, type Block, type RequestItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconCompress, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, SeeWorkMark } from "./icons";
 import { ariaShortcut, shortcutLabel } from "./shortcuts";
@@ -503,12 +503,12 @@ export function ApprovalFrame(props: {
         <header className="px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
             <span className={`inline-flex size-6 items-center justify-center rounded-md shrink-0 ${danger ? "bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container" : "bg-warning-container/80 text-on-warning-container"}`} aria-hidden="true">
-              <Ms n="shield" className="text-[14px]" />
+              <Ms n="shield" className="text-icon-sm" />
             </span>
             <h3 className="min-w-0 font-label text-label-lg text-light-on-surface dark:text-dark-on-surface [overflow-wrap:anywhere]" data-approval-head="">{props.head}</h3>
             {props.details && (
-              <button type="button" aria-controls={detailsId} aria-expanded={artkOpen} onClick={() => setExpanded(!artkOpen)} title={artkOpen ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")} aria-label={artkOpen ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")} className="inline-flex items-center gap-1 rounded-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors shrink-0">
-                <Ms n={artkOpen ? "expand_less" : "expand_more"} className="text-[13px]" />
+              <button type="button" aria-controls={detailsId} aria-expanded={artkOpen} onClick={() => setExpanded(!artkOpen)} title={artkOpen ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")} aria-label={artkOpen ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")} className="inline-flex items-center gap-1 rounded-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 font-mono text-mono-xs text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors shrink-0">
+                <Ms n={artkOpen ? "expand_less" : "expand_more"} className="text-icon-sm" />
               </button>
             )}
           </div>
@@ -516,13 +516,13 @@ export function ApprovalFrame(props: {
             <div className="flex items-center gap-gutter-xs shrink-0" data-decision-row="compact">
               <button type="button" disabled={disabled} aria-disabled={arming ? true : undefined} data-arming={arming ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onReject)} className="h-7 inline-flex items-center gap-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
                 <span>{tx("رفض", "Reject")}</span>
-                <kbd className="font-mono text-[10px] opacity-65" dir="ltr">{shortcutLabel("reject")}</kbd>
+                <kbd className="font-mono text-mono-2xs opacity-65" dir="ltr">{shortcutLabel("reject")}</kbd>
               </button>
               {!noApprove && (
                 <button type="button" disabled={disabled} aria-disabled={arming ? true : undefined} data-arming={arming ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onApprove)} className={`h-7 inline-flex items-center gap-1 rounded-lg px-gutter-sm font-label text-label-sm hover:opacity-90 transition-opacity duration-state-change ${danger ? "bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error" : "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary"}`}>
-                  <Ms n="check" className="text-[13px]" />
+                  <Ms n="check" className="text-icon-sm" />
                   <span>{approveText}</span>
-                  {!danger && <kbd className="font-mono text-[10px] opacity-80" dir="ltr">{shortcutLabel("approve")}</kbd>}
+                  {!danger && <kbd className="font-mono text-mono-2xs opacity-80" dir="ltr">{shortcutLabel("approve")}</kbd>}
                 </button>
               )}
             </div>
@@ -575,7 +575,7 @@ export function ApprovalFrame(props: {
       >
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
-            <Ms n="shield" className={`text-[15px] ${danger ? "text-light-error dark:text-dark-error" : "text-warning"}`} />
+            <Ms n="shield" className={`text-icon-md ${danger ? "text-light-error dark:text-dark-error" : "text-warning"}`} />
             {/* بدون قصّ: العنوان فيه اسم الأداة (أداة MCP اسمها طويل) */}
             <h3 className="min-w-0 font-title text-title-md text-light-on-surface dark:text-dark-on-surface [overflow-wrap:anywhere]" data-approval-head="">{props.head}</h3>
           </div>
@@ -601,7 +601,7 @@ export function ApprovalFrame(props: {
             </span>
             {props.details && (
               <button type="button" aria-controls={detailsId} aria-expanded={showDetails} onClick={() => setExpanded(!showDetails)} className="inline-flex size-7 items-center justify-center rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container" aria-label={showDetails ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")}>
-                <Ms n={showDetails ? "expand_more" : "chevron_left"} className="text-[14px] ms-flip" />
+                <Ms n={showDetails ? "expand_more" : "chevron_left"} className="text-icon-sm ms-flip" />
               </button>
             )}
           </div>
@@ -1026,7 +1026,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
                   </label>
                 ) : (
                   <button key={o.label} type="button" className={`${on ? SW_OPTION.on : SW_OPTION.off} q-choice`} aria-pressed={on} onClick={() => update(qi, toggleOption(q, drafts[qi], o.label), instant)}>
-                    <Ms n={on ? "check_circle" : "radio_button_unchecked"} className="mt-[2px] text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+                    <Ms n={on ? "check_circle" : "radio_button_unchecked"} className="mt-[2px] text-icon-md text-light-on-surface-variant dark:text-dark-on-surface-variant" />
                     {text}
                   </button>
                 );
@@ -1062,7 +1062,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
                         fileInput.current?.click();
                       }}
                     >
-                      <Ms n="attach_file" className="text-[15px]" />
+                      <Ms n="attach_file" className="text-icon-md" />
                     </button>
                   )}
                 </div>
@@ -1070,11 +1070,11 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
                   <ul className="flex flex-wrap gap-gutter-xs" aria-label={tx("المرفقات", "Attachments")}>
                     {activeFiles(q, drafts[qi]).map(({ id, file }) => (
                       <li key={id} className={`${SW_CHIP} max-w-full`} title={file.name}>
-                        <Ms n="attach_file" className="text-[13px]" />
+                        <Ms n="attach_file" className="text-icon-sm" />
                         <bdi className="truncate">{file.name}</bdi>
                         <span dir="ltr">{formatSize(file.size)}</span>
                         <button type="button" className="inline-flex rounded-sm hover:text-light-on-surface dark:hover:text-dark-on-surface" aria-label={tx(`إزالة ${file.name}`, `Remove ${file.name}`)} onClick={() => update(qi, removeDraftFile(drafts[qi], id))}>
-                          <Ms n="close" className="text-[13px]" />
+                          <Ms n="close" className="text-icon-sm" />
                         </button>
                       </li>
                     ))}
@@ -1098,7 +1098,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
       }} />;
       return (
         <>
-          <p id={`card-${item.key}`} className="q-docked muted small-text"><Ms n="help" className="text-[15px] text-warning" />{dock.key === item.key ? tx("الوكيل سألك: جاوب من النافذة فوق مربع الكتابة", "The agent asked you something: answer in the panel above the message box") : tx("سؤال ثاني من الوكيل يطلع بعد ما تجاوب الأول", "Another question appears after you answer the first one")}</p>
+          <p id={`card-${item.key}`} className="q-docked muted small-text"><Ms n="help" className="text-icon-md text-warning" />{dock.key === item.key ? tx("الوكيل سألك: جاوب من النافذة فوق مربع الكتابة", "The agent asked you something: answer in the panel above the message box") : tx("سؤال ثاني من الوكيل يطلع بعد ما تجاوب الأول", "Another question appears after you answer the first one")}</p>
           {dock.key === item.key && createPortal(
             <QuestionPanel
               panelRef={ref}
@@ -1124,7 +1124,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
       <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={`${SW_CARD} sw-bidi`} data-arming={pending && !armed ? "" : undefined}>
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
-            <Ms n="help" className="text-[15px] text-warning" />
+            <Ms n="help" className="text-icon-md text-warning" />
             <h3 className={`${SW_TITLE} truncate`}>{title}</h3>
           </div>
           <span className={pending ? SW_BADGE.pending : item.state === "approved" ? SW_BADGE.done : SW_BADGE.neutral} role="status">{tx(...QUESTION_STATE_TEXT[item.state])}</span>
@@ -1648,25 +1648,25 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
           <div className="flex flex-wrap gap-gutter-xs pt-gutter-xs">
             {item.files.map((f, i) => (
               <span key={i} className={`inline-flex items-center gap-gutter-xs ${artk ? "rounded-md py-1" : "rounded-sm py-gutter-xs"} border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant`} dir="ltr" title={f.missing ? tx("المرفق غير متوفر", "Attachment unavailable") : undefined}>
-                <Ms n="attach_file" className="text-[13px]" /> {f.name}
+                <Ms n="attach_file" className="text-icon-sm" /> {f.name}
               </span>
             ))}
           </div>
         ) : null}
         {item.checkpoint && (
           <button type="button" disabled={props.running} onClick={props.onRewind} title={props.running ? tx("أوقف الدور الحالي أول", "Stop the current turn first") : tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} aria-label={tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} className="absolute -bottom-3 end-2 hidden group-hover:inline-flex size-6 items-center justify-center rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            <Ms n="history" className="text-[13px]" />
+            <Ms n="history" className="text-icon-sm" />
           </button>
         )}
       </div>
       {failure && (
         <button type="button" className="msg-failed" aria-expanded={why} aria-controls={why ? whyId : undefined} title={tx("ما وصل رد على هذي الرسالة. اضغط لتشوف السبب.", "This message got no reply. Select to see why.")} aria-label={tx("ما وصل رد على هذي الرسالة: عرض السبب", "This message got no reply: show why")} onClick={() => setWhy((v) => !v)}>
-          <Ms n="error" className="text-[20px]" />
+          <Ms n="error" className="text-icon-xl" />
         </button>
       )}
       {!failure && warnings && (
         <button type="button" className="msg-failed warn" aria-expanded={why} aria-controls={why ? whyId : undefined} title={tx("فيه تنبيه على هذي الرسالة. اضغط لتقراه.", "There’s a note about this message. Select to read it.")} aria-label={tx("تنبيه على هذي الرسالة: عرضه", "A note about this message: show it")} onClick={() => setWhy((v) => !v)}>
-          <Ms n="error" className="text-[20px]" />
+          <Ms n="info" className="text-icon-xl" />
         </button>
       )}
     </div>

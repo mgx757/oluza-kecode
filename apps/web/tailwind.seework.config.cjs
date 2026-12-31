@@ -7,7 +7,7 @@
  */
 /**
  * كل لون متغيّر بقيمة احتياطية هي لون SeeWork نفسه: ARTK1 وSeeWork ما يعرّفون المتغيّر فيبقون مثل ما هم،
- * وARTK2 وARTK4 يعرّفونه في ملفاتهم (artk2.css وartk4.css) كثلاثي "R G B". نفس الفكرة للزوايا والخطوط.
+ * وARTK2 وARTK3 يعرّفونه في ملفاتهم (artk2.css وartk3.css) كثلاثي "R G B". نفس الفكرة للزوايا والخطوط.
  */
 const token = (name, hex) => {
   const n = parseInt(hex.slice(1), 16);
@@ -113,6 +113,18 @@ theme: {
         'xl': 'var(--sw-r-xl, 10px)',
         'full': '9999px',
       },
+      // طبقات z-index من src/tokens.css (z-raised و z-modal…). أرقام Tailwind (z-10…) ممنوعة في المكوّنات
+      zIndex: {
+        'raised': 'var(--z-raised)',
+        'bar': 'var(--z-bar)',
+        'popover': 'var(--z-popover)',
+        'overlay': 'var(--z-overlay)',
+        'sheet': 'var(--z-sheet)',
+        'scrim': 'var(--z-scrim)',
+        'modal': 'var(--z-modal)',
+        'float': 'var(--z-float)',
+        'top': 'var(--z-top)',
+      },
       spacing: {
         'gutter-xs': '4px',
         'gutter-sm': '8px',
@@ -141,6 +153,17 @@ theme: {
         'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
         'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
         'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        // اختصارات الكيبورد والشارات الصغيرة بخط الكود: الحجم بس
+        'mono-xs': '11px',
+        // اختصار الكيبورد داخل زر صغير (موافقة/رفض)
+        'mono-2xs': '10px',
+        // مقاسات الأيقونات (<Ms className="text-icon-md" />): الحجم بس، بدون ارتفاع سطر ولا وزن
+        'icon-xs': '12px',
+        'icon-sm': '14px',
+        'icon-md': '16px',
+        'icon-lg': '18px',
+        'icon-xl': '20px',
+        'icon-2xl': '24px',
       },
       transitionDuration: {
         'state-change': '100ms',

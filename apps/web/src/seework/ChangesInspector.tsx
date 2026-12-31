@@ -20,7 +20,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
   const ready = !!props.changes && !props.changes.error && !props.loading;
   const local = props.session.workspace?.mode !== "worktree";
   return (
-    <aside aria-label={L.agentEdits} data-empty={files.length || props.changes?.error ? undefined : ""} className={props.docked ? "env-changes w-full flex flex-col gap-gutter-sm" : "absolute top-4 end-4 z-10 w-60 rounded shadow-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col overflow-hidden"}>
+    <aside aria-label={L.agentEdits} data-empty={files.length || props.changes?.error ? undefined : ""} className={props.docked ? "env-changes w-full flex flex-col gap-gutter-sm" : "absolute top-4 end-4 z-raised w-60 rounded shadow-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col overflow-hidden"}>
       {props.docked ? (
         // ARTK1 (stitch_/_1 changes): العنوان وعدد الملفات بالأخضر، وكل ملف بطاقة
         <>
@@ -33,12 +33,12 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
       ) : (
       <header className="h-9 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm flex items-center justify-between gap-gutter-xs">
         <div className="flex items-center gap-gutter-xs min-w-0">
-          <Ms n="analytics" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+          <Ms n="analytics" className="text-icon-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" />
           <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">{L.agentEdits}</h2>
           <span className="rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs py-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{local ? L.local : L.isolatedCopy}</span>
         </div>
         <button type="button" title={L.hideAgentEdits} aria-label={L.hideAgentEdits} onClick={props.onClose} className="inline-flex items-center gap-gutter-xs rounded-sm px-gutter-xs py-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface">
-          <Ms n="visibility_off" className="text-[14px]" />
+          <Ms n="visibility_off" className="text-icon-sm" />
           <span>{L.hide}</span>
         </button>
       </header>
@@ -46,7 +46,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
       <div className={props.docked ? "env-scroll space-y-gutter-sm" : "p-gutter-sm space-y-gutter-sm max-h-80 overflow-y-auto"}>
         <div className={props.docked ? "hidden" : "flex items-center justify-between gap-gutter-sm px-gutter-xs"}>
           <div className="flex items-center gap-gutter-xs">
-            <Ms n={ready ? "check_circle" : "pending"} className={`text-[14px] ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`} />
+            <Ms n={ready ? "check_circle" : "pending"} className={`text-icon-sm ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`} />
             <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
               {props.changes?.error ? L.changesFailed : !props.changes || props.loading ? L.updating : files.length ? L.filesReady(files.length) : L.noEditsYet}
             </span>
@@ -69,7 +69,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
               <div key={f.path} className={props.docked ? "rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface shadow-sm overflow-hidden" : "rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden"}>
                 <button type="button" aria-expanded={expanded} title={f.path} onClick={() => setOpen(expanded ? "" : f.path)} className="w-full px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs text-start hover:bg-light-surface-container dark:hover:bg-dark-surface-container" dir="ltr">
                   <div className="flex items-center gap-gutter-xs min-w-0">
-                    <Ms n={expanded ? "expand_more" : "chevron_right"} className="text-[13px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+                    <Ms n={expanded ? "expand_more" : "chevron_right"} className="text-icon-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" />
                     <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate">{name}</span>
                   </div>
                   {s && (
@@ -100,7 +100,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
         <footer className={props.docked ? "shrink-0 space-y-gutter-xs" : "space-y-gutter-xs p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container"}>
           {props.onOpenFull && (
             <button type="button" onClick={props.onOpenFull} disabled={!files.length} className="w-full h-7 inline-flex items-center justify-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40">
-              <Ms n="rate_review" className="text-[13px]" />
+              <Ms n="rate_review" className="text-icon-sm" />
               <span>{L.fullReview}</span>
             </button>
           )}

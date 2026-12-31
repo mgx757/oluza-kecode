@@ -1,8 +1,8 @@
 import { MS_PATHS, type MsName } from "./icons.gen";
 
 /**
- * أيقونة Material Symbols بنفس طريقة التصميم: الحجم من font-size (مثل text-[15px])، واللون من color.
- * markup التصميم: <span class="material-symbols-outlined text-[15px]">home</span> ← <Ms n="home" className="text-[15px]" />
+ * أيقونة Material Symbols بنفس طريقة التصميم: الحجم من font-size بسلّم الأيقونات (text-icon-xs لين text-icon-2xl في tailwind.seework.config.cjs)، واللون من color.
+ * markup التصميم: <span class="material-symbols-outlined text-[15px]">home</span> ← <Ms n="home" className="text-icon-md" />
  */
 export function Ms(props: { n: MsName; className?: string; title?: string }) {
   return (

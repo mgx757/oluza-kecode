@@ -160,7 +160,7 @@ function FileDialog({ path, line, onClose }: { path: string; line: number | unde
   const { url, note } = useSessionFile(path);
   const name = mediaName(path);
   return (
-    <Modal title={name} onClose={onClose} className="media-doc" actions={url && <button type="button" className="media-save" aria-label={tx(`تنزيل ${name}`, `Download ${name}`)} title={tx("تنزيل", "Download")} onClick={() => saveFile(url, name)}><Ms n="download" className="text-[20px]" /></button>}>
+    <Modal title={name} onClose={onClose} className="media-doc" actions={url && <button type="button" className="media-save" aria-label={tx(`تنزيل ${name}`, `Download ${name}`)} title={tx("تنزيل", "Download")} onClick={() => saveFile(url, name)}><Ms n="download" className="text-icon-xl" /></button>}>
       <div className="doc-body">
         <bdi className="mono muted small-text" dir="ltr">{path}</bdi>
         {url ? <DocBody url={url} path={path} {...(line ? { line } : {})} />

@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ENGINES, isMerged, type SessionInfo } from "@seework/shared";
 import { activeLang, selectLang } from "../locale";
 import { lsGet, lsSet } from "../sessionUi";
-import { relTime } from "../sidebarModel";
+import { groupProjects, relTime } from "../sidebarModel";
 import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { taskStatus } from "../Tasks";
 import { Ms } from "./Ms";
@@ -26,17 +26,23 @@ import { useBrowserView } from "../BrowserPanel";
 import { browserStore } from "../browserStore";
 import { ArtkUi, DEFAULT_DESIGN } from "./design";
 import { DesignRow } from "./DesignRow";
-import { bridge, HIDDEN_PAGES, MENU_ROW, navOn, Notifications, openNotice, searchPages, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
-import { groupProjects } from "../sidebarModel";
-import { composerText as tx, serverText } from "../composerLocale";
+import { bridge, MENU_ROW, navOn, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
+import { composerText as tx } from "../composerLocale";
 import { isRemoteMode } from "../deviceAuth";
-import { ChatMenu, RenameField, UpdateButton } from "./artkShared";
+import { useMediaQuery } from "../mobile";
+import { ARTK_HIDDEN_PAGES, artkShown, HOVER, INK, MUTED, NoticeBell, UpdateButton } from "./artkShared";
+import { IconButton, iconLook } from "./artkUi";
+import { ArtkQuickSearch } from "./ArtkQuickSearch";
 
 /* ===== كلاسات التصميم (ARTK1) ===== */
-const HDR_BTN = "inline-flex size-8 items-center justify-center rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
-const PILL_BTN = "inline-flex size-7 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent";
-const PILL_BTN_ON = "inline-flex size-7 items-center justify-center rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change";
-const HIST_BTN = "inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
+/** تحويم ARTK1: الغامق يرتفع درجة واحدة بس (surface-container) */
+const A1_HOVER = "transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
+/** أزرار الشريط العلوي: شكلها ما يتغيّر لما تنضغط (القائمة الجانبية ظاهرة قدامك) */
+const HDR = (() => { const l = iconLook("size-8 rounded-lg", `${MUTED} ${A1_HOVER}`, ""); return { off: l.off, on: l.off }; })();
+/** أدوات المحادثة داخل الكبسولة */
+const PILL = iconLook("size-7 rounded-md", `${MUTED} ${HOVER}`, `bg-light-surface-container-high dark:bg-dark-surface-container-high ${INK} transition-colors duration-state-change`);
+/** السابق والتالي داخل كبسولة السجل */
+const HIST = iconLook("size-6 rounded-md", `${MUTED} ${HOVER}`, "");
 const PILL_GROUP = "flex items-center gap-0.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-0.5";
 /** التنقل أيقونات بس، والاسم في التلميح ولقارئ الشاشة */
 const NAV_ROW = "w-full h-9 px-gutter-sm flex items-center gap-gutter-sm rounded-lg border font-label text-label-lg text-start transition-colors duration-state-change";
@@ -44,21 +50,14 @@ const NAV_ROW_OFF = `${NAV_ROW} border-transparent text-light-on-surface-variant
 const NAV_ROW_ON = `${NAV_ROW} border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shadow-sm`;
 const PANEL = "rounded-xl bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/60 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col overflow-hidden";
 const HAIR = "border-light-outline-variant/60 dark:border-dark-outline-variant/60";
-const ROW = "w-full flex items-center gap-gutter-sm rounded-lg px-gutter-sm py-1.5 text-start text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors";
-const ROW_ON = "w-full flex items-center gap-gutter-sm rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm py-1 text-start shadow-sm";
 const MENU_ITEM = "w-full px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-sm text-start text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high focus:outline-none transition-colors";
 const SECTION_LABEL = "font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const SEP = "h-4 w-px bg-light-outline-variant dark:bg-dark-outline-variant";
 
 const INSPECTOR_KEY = "artk1.inspector";
+/** تحت هالعرض القائمة ولوحة البيئة ما يتسعون مع المحادثة (256 + 260 + المحادثة)، فيطلع واحد منهم بس */
+const ONE_PANEL_QUERY = "(max-width: 1099px)";
 
-/**
- * أقسام مخفية مؤقتاً من ARTK1 (المحادثات، ومساحة العمل، والمراجعة وGit): الصفحات نفسها باقية،
- * تشيلها من هنا وترجع للقائمة والبحث. المحادثة نفسها تنفتح من المثبّتة والمحادثات والبحث.
- */
-export const ARTK_HIDDEN_PAGES: readonly SwPage[] = ["chat", "workspace", "git"];
-/** ظاهرة في ARTK1: مو مخفية هنا ولا مخفية مؤقتاً في كل الواجهات (HIDDEN_PAGES). دالة مو ثابت: Shell وArtkShell يستوردون بعض */
-const artkShown = (page: SwPage) => !ARTK_HIDDEN_PAGES.includes(page) && !HIDDEN_PAGES.includes(page);
 /** أحدث المحادثات في القائمة، والباقي في صفحة المحادثات */
 const SIDEBAR_CHATS = 40;
 
@@ -116,13 +115,23 @@ export function ArtkShell(props: ShellProps) {
   }, [wantsBrowser, onChat, active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const onBrowserPage = inspector && page === "browser";
   const chatTools = tools?.onBrowser ? { ...tools, browser: onBrowserPage, onBrowser: () => (onBrowserPage ? tools.onChanges() : showPage("browser")) } : tools;
+  // النافذة الضيقة: لوح جانبي واحد. لوحة البيئة المفتوحة تخفي القائمة (وترجع لما تنقفل)، وفتح القائمة يقفل اللوحة،
+  // عشان المحادثة ما تنضغط لعمود ضيق حرف بسطر
+  const narrow = useMediaQuery(ONE_PANEL_QUERY);
+  const showSide = sideOpen && !(narrow && inspector);
+  const toggleSide = () => {
+    if (!showSide && narrow && inspector) {
+      toggleInspector?.();
+      setSideOpen(true);
+    } else setSideOpen((v) => !v);
+  };
 
   return (
     <div className="sw-root">
       <div data-sw-canvas="" data-artk1="" className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-light-surface-container dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-body">
-        <ArtkTitleBar {...props} {...(chatTools ? { chatTools } : {})} sideOpen={sideOpen} onToggleSide={() => setSideOpen((v) => !v)} inspector={inspector} onToggleInspector={toggleInspector} />
+        <ArtkTitleBar {...props} {...(chatTools ? { chatTools } : {})} sideOpen={showSide} onToggleSide={toggleSide} inspector={inspector} onToggleInspector={toggleInspector} />
         <div className="flex-1 flex min-h-0 px-gutter-sm pb-gutter-sm gap-gutter-sm">
-          {sideOpen && <ArtkSidebar {...props} onSearch={() => setSearchOpen(true)} />}
+          {showSide && <ArtkSidebar {...props} onSearch={() => setSearchOpen(true)} />}
           <main data-artk1-main="" className="flex-1 min-w-0 flex flex-col rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface shadow-sm overflow-hidden">
             <ArtkUi.Provider value={true}>
               <PanelPageContext.Provider value={page}>
@@ -147,69 +156,43 @@ export function ArtkShell(props: ShellProps) {
 
 function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () => void; inspector: boolean; onToggleInspector?: () => void }) {
   const frameless = !!bridge()?.frameless;
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [readIds, setReadIds] = useState<string[]>([]);
-  const unread = props.notices.some((n) => !readIds.includes(n.id));
   const tools = props.chatTools;
   return (
     <header data-sw-glass="bar" className={`h-12 shrink-0 px-gutter-md flex items-center justify-between gap-gutter-md${frameless ? " sw-drag" : ""}`}>
       {/* يمين: طي القائمة الجانبية، وسجل التنقل */}
       <div className="flex items-center gap-gutter-xs">
-        <button type="button" aria-label={L.toggleSidebar} aria-pressed={props.sideOpen} className={HDR_BTN} onClick={props.onToggleSide}>
-          <Ms n="dock_to_right" className="text-[16px] ms-flip" />
-        </button>
+        <IconButton look={HDR} kind="toggle" label={L.toggleSidebar} on={props.sideOpen} onClick={props.onToggleSide}>
+          <Ms n="dock_to_right" className="text-icon-md ms-flip" />
+        </IconButton>
         <div className="flex items-center gap-0.5 rounded-lg bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/70 p-0.5 border border-light-outline-variant/60 dark:border-dark-outline-variant/60" aria-label={L.navHistory}>
-          <button type="button" aria-label={L.back} disabled={!props.canBack} className={props.canBack ? HIST_BTN : `${HIST_BTN} opacity-40 cursor-not-allowed`} onClick={props.onBack}>
-            <Ms n="chevron_right" className="text-[15px] ms-flip" />
-          </button>
-          <button type="button" aria-label={L.forward} disabled={!props.canForward} className={props.canForward ? HIST_BTN : `${HIST_BTN} opacity-40 cursor-not-allowed`} onClick={props.onForward}>
-            <Ms n="chevron_left" className="text-[15px] ms-flip" />
-          </button>
+          <IconButton look={HIST} label={L.back} disabled={!props.canBack} onClick={props.onBack}>
+            <Ms n="chevron_right" className="text-icon-md ms-flip" />
+          </IconButton>
+          <IconButton look={HIST} label={L.forward} disabled={!props.canForward} onClick={props.onForward}>
+            <Ms n="chevron_left" className="text-icon-md ms-flip" />
+          </IconButton>
         </div>
       </div>
       {/* يسار: مجموعة أدوات المحادثة، والتنبيهات، والمظهر، وأزرار النافذة */}
       <div className="flex items-center gap-gutter-sm">
         <div className={PILL_GROUP} role="group" aria-label={L.chatTools}>
           {!ARTK_HIDDEN_PAGES.includes("git") && (
-            <button type="button" title={L.reviewGit} aria-label={L.reviewGit} aria-pressed={props.page === "git"} className={props.page === "git" ? PILL_BTN_ON : PILL_BTN} onClick={() => props.onPage("git")}>
-              <Ms n="commit" className="text-[15px]" />
-            </button>
+            <IconButton look={PILL} kind="toggle" label={L.reviewGit} on={props.page === "git"} onClick={() => props.onPage("git")}>
+              <Ms n="commit" className="text-icon-md" />
+            </IconButton>
           )}
           {tools?.onBrowser && (
-            <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? PILL_BTN_ON : PILL_BTN} onClick={tools.onBrowser}>
-              <IconGlobe size={15} />
-            </button>
+            <IconButton look={PILL} kind="toggle" label={L.browser} on={!!tools.browser} onClick={tools.onBrowser}>
+              <IconGlobe size={16} />
+            </IconButton>
           )}
-          <button type="button" title={L.environmentPanel} aria-label={L.environmentPanel} aria-pressed={props.inspector} className={props.inspector ? PILL_BTN_ON : PILL_BTN} disabled={!props.onToggleInspector} onClick={props.onToggleInspector}>
-            <Ms n="dock_to_right" className="text-[15px]" />
-          </button>
+          <IconButton look={PILL} kind="toggle" label={L.environmentPanel} on={props.inspector} disabled={!props.onToggleInspector} onClick={props.onToggleInspector}>
+            <Ms n="dock_to_right" className="text-icon-md" />
+          </IconButton>
         </div>
-        <div className="flex items-center gap-0.5">
-          <div className="relative">
-            <button type="button" aria-label={L.notifications} aria-expanded={notifOpen} className={`relative ${HDR_BTN}`} onClick={() => setNotifOpen((v) => !v)}>
-              <Ms n="notifications" className="text-[16px]" />
-              {unread && <span className="absolute top-1.5 start-1.5 size-1.5 rounded-full bg-warning" aria-hidden="true" />}
-            </button>
-            {notifOpen && (
-              <Notifications
-                notices={props.notices}
-                readIds={readIds}
-                onReadAll={() => setReadIds(props.notices.map((n) => n.id))}
-                onOpen={(n) => {
-                  setNotifOpen(false);
-                  setReadIds((ids) => [...ids, n.id]);
-                  openNotice(props, n);
-                  props.onPage("chat");
-                }}
-                onActivity={() => {
-                  setNotifOpen(false);
-                  props.onPage("activity");
-                }}
-                onClose={() => setNotifOpen(false)}
-              />
-            )}
-          </div>
-        </div>
+        {/* نقطة «متصل» هنا بدل زاوية الشاشة (كانت تغطي الجرس وأزرار النافذة). ARTK2 وARTK3 ما يعرضونها */}
+        <span ref={props.connSlot} className="inline-flex items-center px-gutter-xs empty:hidden" />
+        <NoticeBell {...props} className={HDR.off} iconClass="text-icon-md" />
         {frameless && <div className={SEP} />}
         <WindowControls bare />
       </div>
@@ -217,7 +200,7 @@ function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () 
   );
 }
 
-const MENU_ICON = "text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant";
+const MENU_ICON = "text-icon-sm text-light-on-surface-variant dark:text-dark-on-surface-variant";
 
 /** صف محادثة في القائمة الجانبية: الزر الأيمن (أو Shift+F10) يفتح قائمة (تثبيت، إعادة تسمية، حذف). الحذف يمر بنافذة التأكيد المعتادة */
 function ChatRow(props: {
@@ -250,7 +233,7 @@ function ChatRow(props: {
             setRenaming(false);
           }}
         >
-          <Ms n={icon} className="text-[13px] shrink-0" />
+          <Ms n={icon} className="text-icon-sm shrink-0" />
           <input
             name="name"
             aria-label={L.chatName(title)}
@@ -266,14 +249,14 @@ function ChatRow(props: {
         </form>
       ) : (
         <button ref={trigger} type="button" data-session={props.session.id} aria-current={on ? "page" : undefined} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
-          {on ? <span className="size-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true" /> : <Ms n={icon} className={`text-[13px] shrink-0${icon === "push_pin" ? " text-light-primary dark:text-dark-primary" : ""}`} />}
+          {on ? <span className="size-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true" /> : <Ms n={icon} className={`text-icon-sm shrink-0${icon === "push_pin" ? " text-light-primary dark:text-dark-primary" : ""}`} />}
           <span className={on ? "flex-1 truncate font-body text-body-sm font-medium text-light-on-surface dark:text-dark-on-surface" : "flex-1 truncate font-body text-body-sm"}>{title}</span>
           {props.project && <span className="shrink-0 max-w-[72px] truncate font-label text-label-sm opacity-70"><bdi>{props.project}</bdi></span>}
           {hasUnmerged(props.session) && <UnmergedMark />}
         </button>
       )}
       {menu && (
-        <div role="menu" aria-label={L.optionsFor(title)} className="absolute top-full end-0 mt-gutter-xs z-50 w-48 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
+        <div role="menu" aria-label={L.optionsFor(title)} className="absolute top-full end-0 mt-gutter-xs z-modal w-48 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onPin)}>
             <Ms n="push_pin" className={MENU_ICON} /> {props.pinned ? L.unpin : L.pinChat}
           </button>
@@ -284,7 +267,7 @@ function ChatRow(props: {
             <Ms n="send" className={MENU_ICON} /> {L.shareChat}
           </button>
           <button type="button" role="menuitem" disabled={deleteDisabled} className={`${MENU_ROW} !text-light-error dark:!text-dark-error disabled:opacity-50 disabled:cursor-not-allowed`} onClick={() => choose(props.onDelete)}>
-            <Ms n="delete" className="text-[14px]" /> {L.deleteChat}
+            <Ms n="delete" className="text-icon-sm" /> {L.deleteChat}
           </button>
         </div>
       )}
@@ -298,14 +281,14 @@ function ProjectRow(props: { name: string; dir: string; pinned: boolean; onOpen:
   return (
     <div ref={wrap} className="group relative flex items-center gap-1 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors ps-gutter-sm pe-1 py-1">
       <button type="button" title={props.dir} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
-        <Ms n="folder" className="text-[13px] shrink-0 text-light-primary dark:text-dark-primary" />
+        <Ms n="folder" className="text-icon-sm shrink-0 text-light-primary dark:text-dark-primary" />
         <span className="flex-1 truncate font-body text-body-sm"><bdi>{props.name}</bdi></span>
       </button>
       <button ref={trigger} type="button" title={L.optionsFor(props.name)} aria-label={L.optionsFor(props.name)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100 bg-light-surface-container-high dark:bg-dark-surface-container-high" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} shrink-0 inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-all`}>
-        <Ms n="more_horiz" className="text-[14px]" />
+        <Ms n="more_horiz" className="text-icon-sm" />
       </button>
       {menu && (
-        <div role="menu" aria-label={L.optionsFor(props.name)} className="absolute top-full end-0 mt-gutter-xs z-50 w-48 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
+        <div role="menu" aria-label={L.optionsFor(props.name)} className="absolute top-full end-0 mt-gutter-xs z-modal w-48 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onNewChat)}>
             <Ms n="add" className={MENU_ICON} /> {L.newChatInProject}
           </button>
@@ -330,9 +313,9 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
   const recent = [...chats.map((s) => ({ s, project: undefined as string | undefined })), ...projects.flatMap((p) => p.sessions.map((s) => ({ s, project: p.name as string | undefined })))].sort((a, b) => b.s.lastActivity - a.s.lastActivity);
   const nav = (key: string, icon: MsName, label: string, run: () => void, on = false, search?: true) => (
     <button key={key} type="button" aria-current={on ? "page" : undefined} {...(search ? { "aria-keyshortcuts": ariaShortcut("search") } : {})} className={on ? NAV_ROW_ON : NAV_ROW_OFF} onClick={run}>
-      <Ms n={icon} className="text-[18px] shrink-0" />
+      <Ms n={icon} className="text-icon-lg shrink-0" />
       <span className="flex-1 min-w-0 truncate">{label}</span>
-      {search && <kbd dir="ltr" className="shrink-0 font-mono text-[11px] opacity-60">{shortcutLabel("search")}</kbd>}
+      {search && <kbd dir="ltr" className="shrink-0 font-mono text-mono-xs opacity-60">{shortcutLabel("search")}</kbd>}
     </button>
   );
   const row = (s: SessionInfo, icon: MsName, project?: string) => (
@@ -434,7 +417,7 @@ function UserMenu(props: ShellProps) {
   const item = (icon: MsName, label: string, run: () => void, side?: ReactNode) => (
     <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => choose(run)}>
       <span className="inline-flex items-center gap-gutter-sm">
-        <Ms n={icon} className="text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+        <Ms n={icon} className="text-icon-md text-light-on-surface-variant dark:text-dark-on-surface-variant" />
         <span className="font-label text-label-lg">{label}</span>
       </span>
       {side}
@@ -444,7 +427,7 @@ function UserMenu(props: ShellProps) {
   return (
     <div ref={wrap} className={`relative p-gutter-xs border-t ${HAIR}`}>
       {open && (
-        <div role="menu" aria-label={L.userMenu} className="absolute bottom-full inset-x-gutter-xs mb-1.5 z-40 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-xl py-1 space-y-0.5">
+        <div role="menu" aria-label={L.userMenu} className="absolute bottom-full inset-x-gutter-xs mb-1.5 z-overlay rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-xl py-1 space-y-0.5">
           {item("tune", L.toolkit, () => props.onPage("toolkit"))}
           {item("settings", L.settings, () => props.onPage("settings"))}
           {item("data_usage", L.usage, () => props.onPage("usage"), <UsageMini plans={props.plans} />)}
@@ -464,7 +447,7 @@ function UserMenu(props: ShellProps) {
             <span className="truncate font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.userMenuSub}</span>
           </span>
         </span>
-        <Ms n="expand_less" className="text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" />
+        <Ms n="expand_less" className="text-icon-md text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" />
       </button>
     </div>
   );
@@ -500,13 +483,13 @@ export function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; on
       <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{title}</span>
       {close ? (
         <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className="inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">
-          <Ms n="close" className="text-[14px]" />
+          <Ms n="close" className="text-icon-sm" />
         </button>
       ) : side}
     </div>
   );
   const chip = (text: string, tone: "success" | "warning" | "plain" = "plain") => (
-    <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[11px] ${tone === "success" ? "bg-success-container text-on-success-container" : tone === "warning" ? "bg-warning-container text-on-warning-container" : "bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>{text}</span>
+    <span className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-mono-xs ${tone === "success" ? "bg-success-container text-on-success-container" : tone === "warning" ? "bg-warning-container text-on-warning-container" : "bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>{text}</span>
   );
   const rowBox = "rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-xs shadow-sm";
   const hair = <div className={`border-t ${HAIR}`} />;
@@ -589,106 +572,5 @@ export function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; on
         </section>
       </div>
     </aside>
-  );
-}
-
-type SearchKind = "all" | "chat" | "project" | "page";
-
-/** البحث السريع (Ctrl+K) بشكل ARTK1: تصفية حسب النوع، وأيقونة ونوع لكل نتيجة، والأسهم وEnter للاختيار */
-export function ArtkQuickSearch(props: ShellProps & { onClose: () => void }) {
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState<SearchKind>("all");
-  const [sel, setSel] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
-  const layer = useRef<HTMLDivElement>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  /** نتيجة نقل محادثة، تحت صفها */
-  const [note, setNote] = useState<{ id: string; text: string; bad?: true } | null>(null);
-  useEffect(() => input.current?.focus(), []);
-  const move = async (s: SessionInfo, dir: string, name: string) => {
-    setNote(null);
-    const error = await props.onMoveSession?.(s, dir);
-    setNote(error ? { id: s.id, text: error, bad: true } : { id: s.id, text: L.movedTo(name) });
-  };
-  const term = q.trim().toLowerCase();
-  const pinned = (s: SessionInfo) => !!props.sessionPreferences[s.id]?.pinned;
-  const all = [
-    ...props.sessions.map((s) => ({ key: `s:${s.id}`, session: s, kind: "chat" as const, icon: (pinned(s) ? "push_pin" : "chat_bubble") as MsName, title: props.titleOf(s), sub: s.workspace?.scratch ? L.chat : (s.workspace?.originalDir ?? s.cwd).split(/[\\/]/).filter(Boolean).pop() ?? "", ltr: false, run: () => { props.onSelectSession(s.id); props.onPage("chat"); } })),
-    ...groupProjects(props.sessions).map((p) => ({ key: `p:${p.key}`, session: null, kind: "project" as const, icon: "folder_open" as MsName, title: props.projectPreferences[p.key]?.name ?? p.name, sub: p.dir, ltr: true, run: () => { const first = p.sessions[0]; if (first) props.onSelectSession(first.id); props.onPage("chat"); } })),
-    ...searchPages().filter((p) => artkShown(p.page)).map((p) => ({ key: `g:${p.page}`, session: null, kind: "page" as const, icon: "view_quilt" as MsName, title: p.title, sub: p.sub, ltr: false, run: () => props.onPage(p.page) })),
-  ];
-  const items = all.filter((i) => (kind === "all" || i.kind === kind) && (!term || i.title.toLowerCase().includes(term) || i.sub.toLowerCase().includes(term))).slice(0, 40);
-  const current = Math.min(sel, Math.max(0, items.length - 1));
-  const pick = (i: (typeof items)[number] | undefined) => {
-    if (!i) return;
-    i.run();
-    props.onClose();
-  };
-  const kindLabel = { chat: L.chatKind, project: L.projectKind, page: L.pageKind } as const;
-  const filters: Array<[SearchKind, string]> = [["all", L.all], ["chat", L.chats], ["project", L.projects], ["page", L.pagesLabel]];
-  return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center pt-20 p-gutter-md" ref={layer} onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => {
-      // Esc يقفل القائمة أو حقل الاسم أول، وبعدها النافذة
-      if (e.key === "Escape" && !renaming && !e.currentTarget.querySelector("[data-chat-menu]")) props.onClose();
-    }}>
-      <div role="dialog" aria-modal="true" aria-label={L.quickSearch} className="w-full max-w-xl max-h-[min(804px,calc(100dvh-6rem))] flex flex-col rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden shadow-xl">
-        <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-gutter-sm bg-light-surface dark:bg-dark-surface">
-          <Ms n="search" className="text-[18px] text-light-primary dark:text-dark-primary shrink-0" />
-          <input
-            ref={input}
-            type="text"
-            value={q}
-            onChange={(e) => { setQ(e.target.value); setSel(0); setNote(null); }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") pick(items[current]);
-              else if (e.key === "ArrowDown") { e.preventDefault(); setSel((current + 1) % Math.max(1, items.length)); }
-              else if (e.key === "ArrowUp") { e.preventDefault(); setSel((current - 1 + items.length) % Math.max(1, items.length)); }
-            }}
-            placeholder={L.searchPlaceholder}
-            aria-label={L.quickSearch}
-            style={{ outline: "none" }}
-            className="flex-1 bg-transparent border-0 p-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:outline-none"
-          />
-          <button type="button" onClick={props.onClose} className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant px-2 py-0.5 font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container" dir="ltr">ESC</button>
-        </div>
-        <div className={`px-gutter-md py-gutter-xs border-b ${HAIR} flex items-center gap-1 flex-wrap`}>
-          {filters.map(([k, label]) => (
-            <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setSel(0); input.current?.focus(); }} className={kind === k ? "rounded-md bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant px-2.5 py-1 font-label text-label-sm text-light-on-surface dark:text-dark-on-surface shadow-sm" : "rounded-md border border-transparent px-2.5 py-1 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface"}>{label}</button>
-          ))}
-        </div>
-        <div className="flex-1 min-h-0 p-gutter-sm space-y-1 overflow-y-auto">
-          {items.length === 0 && <p className="px-gutter-sm py-2 font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.noResults}</p>}
-          {items.map((i, n) => {
-            const s = i.session;
-            const icon = <Ms n={i.icon} className={`text-[16px] shrink-0 ${i.kind === "chat" && i.icon === "chat_bubble" ? "text-light-primary dark:text-dark-primary" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`} />;
-            return (
-              <div key={i.key} onMouseEnter={() => setSel(n)} className={`rounded-lg transition-colors ${n === current ? "bg-light-surface-container-high dark:bg-dark-surface-container" : ""}`}>
-                <div className="flex items-center">
-                  {s && renaming === s.id ? (
-                    <span className="flex-1 min-w-0 flex items-center gap-gutter-sm px-gutter-sm py-2">
-                      {icon}
-                      <RenameField title={i.title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => { setRenaming(null); input.current?.focus(); }} className="w-full h-8 rounded-md border border-light-primary dark:border-dark-primary bg-light-surface dark:bg-dark-surface px-gutter-sm font-label text-label-lg text-light-on-surface dark:text-dark-on-surface focus:outline-none" />
-                    </span>
-                  ) : (
-                    <button type="button" onClick={() => pick(i)} className="flex-1 min-w-0 text-start flex items-center justify-between gap-gutter-sm rounded-lg px-gutter-sm py-2">
-                      <span className="flex items-center gap-gutter-sm min-w-0">
-                        {icon}
-                        <span className="min-w-0">
-                          <span className="block truncate font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" dir="auto">{i.title}</span>
-                          <span className={`block truncate ${i.ltr ? "font-mono text-mono-sm" : "font-body text-body-sm"} text-light-on-surface-variant dark:text-dark-on-surface-variant`} dir={i.ltr ? "ltr" : "auto"}>{s?.workspaceOp === "moving" ? L.movingChat : i.sub}</span>
-                        </span>
-                      </span>
-                      <span className="rounded-md bg-light-surface-container dark:bg-dark-surface-container px-2 py-0.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">{kindLabel[i.kind]}</span>
-                    </button>
-                  )}
-                  {s && <ChatMenu {...props} session={s} layer={layer} onRename={() => setRenaming(s.id)} onMove={(dir, name) => void move(s, dir, name)} className="me-gutter-xs size-8 inline-flex items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest hover:text-light-on-surface dark:hover:text-dark-on-surface" />}
-                </div>
-                {s && note?.id === s.id && <p role={note.bad ? "alert" : "status"} className={`ps-8 pe-gutter-sm pb-2 font-body text-body-sm ${note.bad ? "text-light-error dark:text-dark-error" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>{note.bad ? serverText(note.text) : note.text}</p>}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
   );
 }

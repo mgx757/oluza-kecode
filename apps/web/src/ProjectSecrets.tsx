@@ -52,7 +52,7 @@ export function ProjectSecrets(props: { dir: string; info: FolderInfo | null; co
                 disabled={off}
                 onClick={() => window.confirm(tx(`حذف ${s.name}؟ قيمته ما ترجع.`, `Delete ${s.name}? Its value can't be recovered.`)) && props.send({ type: "delete-secret", path: props.dir, name: s.name })}
               >
-                <Ms n="delete" className="text-[18px]" />
+                <Ms n="delete" className="text-icon-lg" />
               </button>
             </li>
           ))}

@@ -52,7 +52,7 @@ export function PanelTabs({ page: active, pages, onClose }: { page: "home" | Pan
   return (
     <div className="sp-bar">
       <div className="sp-tabs" role="tablist" aria-label={tx("صفحات القائمة", "Panel pages")} ref={list}>
-        <button type="button" role="tab" aria-selected={active === "home"} className="sp-tab" onClick={() => sidePanelStore.open("home")}><Ms n="home" className="text-[15px]" />{tx("الرئيسية", "Home")}</button>
+        <button type="button" role="tab" aria-selected={active === "home"} className="sp-tab" onClick={() => sidePanelStore.open("home")}><Ms n="home" className="text-icon-md" />{tx("الرئيسية", "Home")}</button>
         {shown.map((t) => (
           <span key={t} className="sp-tab-wrap">
             <button type="button" role="tab" aria-selected={active === t} className="sp-tab" title={PAGES[t].label()} onClick={() => sidePanelStore.open(t)}><span className="sp-label">{PAGES[t].label()}</span></button>
@@ -61,7 +61,7 @@ export function PanelTabs({ page: active, pages, onClose }: { page: "home" | Pan
         ))}
       </div>
       <div className="sp-add" ref={menu}>
-        <button type="button" className="sp-btn" aria-haspopup="menu" aria-expanded={adding} aria-label={tx("افتح صفحة", "Open a page")} title={tx("افتح صفحة", "Open a page")} disabled={!rest.length} onClick={() => setAdding(!adding)}><Ms n="add" className="text-[17px]" /></button>
+        <button type="button" className="sp-btn" aria-haspopup="menu" aria-expanded={adding} aria-label={tx("افتح صفحة", "Open a page")} title={tx("افتح صفحة", "Open a page")} disabled={!rest.length} onClick={() => setAdding(!adding)}><Ms n="add" className="text-icon-lg" /></button>
         {adding && (
           <div role="menu" className="sp-menu">
             {rest.map((p) => (
@@ -112,7 +112,7 @@ export function FilesPage({ sessionId, send, connected, stamp }: { sessionId: st
     return (
       <div className="sp-page">
         <div className="sp-head">
-          <button type="button" className="sp-btn" autoFocus aria-label={tx("رجوع للملفات", "Back to files")} onClick={() => setFile(null)}><Ms n="chevron_right" className="text-[17px] ms-flip" /></button>
+          <button type="button" className="sp-btn" autoFocus aria-label={tx("رجوع للملفات", "Back to files")} onClick={() => setFile(null)}><Ms n="chevron_right" className="text-icon-lg ms-flip" /></button>
           <bdi className="sp-path mono" dir="ltr" title={file}>{file}</bdi>
         </div>
         <FileContent key={file} path={file} />
@@ -121,7 +121,7 @@ export function FilesPage({ sessionId, send, connected, stamp }: { sessionId: st
   }
   const row = (path: string, name: string) => {
     const can = !!viewType(path);
-    return <button key={path} type="button" className="sp-file" dir="ltr" disabled={!can} title={can ? path : `${path} · ${tx("ما ينعرض هنا", "Can’t be shown here")}`} onClick={() => setFile(path)}><Ms n={/\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(name) ? "image" : "description"} className="text-[14px]" /><span>{name}</span></button>;
+    return <button key={path} type="button" className="sp-file" dir="ltr" disabled={!can} title={can ? path : `${path} · ${tx("ما ينعرض هنا", "Can’t be shown here")}`} onClick={() => setFile(path)}><Ms n={/\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(name) ? "image" : "description"} className="text-icon-sm" /><span>{name}</span></button>;
   };
   return (
     <div className="sp-page">
@@ -148,7 +148,7 @@ function Dir({ node, row, top }: { node: TreeNode; row: (path: string, name: str
   if (top) return inside;
   return (
     <div>
-      <button type="button" className="sp-file sp-dir" aria-expanded={open} onClick={() => setOpen(!open)}><Ms n={open ? "folder_open" : "folder"} className="text-[14px]" /><span>{node.name}</span></button>
+      <button type="button" className="sp-file sp-dir" aria-expanded={open} onClick={() => setOpen(!open)}><Ms n={open ? "folder_open" : "folder"} className="text-icon-sm" /><span>{node.name}</span></button>
       {open && <div className="sp-kids">{inside}</div>}
     </div>
   );

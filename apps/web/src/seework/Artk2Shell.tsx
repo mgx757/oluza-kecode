@@ -7,22 +7,22 @@ import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@seework/shared";
 import { Ms } from "./Ms";
 import { IconGlobe, SeeWorkIcon } from "../icons";
-import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { ariaShortcut, shortcutLabel } from "../shortcuts";
 import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
-import { ArtkQuickSearch } from "./ArtkShell";
+import { ArtkQuickSearch } from "./ArtkQuickSearch";
 import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
 import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
+import { IconButton, iconLook } from "./artkUi";
 import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
 import { RailHover } from "./RailHover";
 import { UsageButton } from "./UsageButton";
 import { ScrollStrip, tabWidth } from "./ScrollStrip";
 
-const ROUND = `inline-flex size-9 shrink-0 items-center justify-center rounded-full ${MUTED} ${HOVER} disabled:opacity-40 disabled:pointer-events-none`;
-const ROUND_ON = "inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container";
+/** أزرار الشريط العلوي دائرية */
+const ROUND = iconLook("size-9 rounded-full", `${MUTED} ${HOVER}`, "bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container");
 const DOT: Record<ChatState, string> = {
   // هالة حولها: لونها قريب من «يعمل» في ألوان Mocha، فما يكفي اللون لحاله
   waiting: "bg-warning shadow-[0_0_0_3px_rgb(var(--sw-warning)/0.35)]",
@@ -109,14 +109,14 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
   };
   const shown = tabs.flatMap((id) => props.sessions.find((s) => s.id === id) ?? []);
   return (
-    <header data-sw-glass="bar" className={`relative z-20 h-14 shrink-0 px-gutter-md flex items-center gap-gutter-sm${frameless ? " sw-drag" : ""}`}>
+    <header data-sw-glass="bar" className={`relative z-bar h-14 shrink-0 px-gutter-md flex items-center gap-gutter-sm${frameless ? " sw-drag" : ""}`}>
       <button type="button" aria-label={L.allProjects} title={L.allProjects} data-artk2-logo="" onClick={() => props.onPage("projects")} className="size-9 shrink-0 inline-flex items-center justify-center"><SeeWorkIcon size={34} label="" /></button>
       <div className="flex items-center" role="group" aria-label={L.navHistory}>
-        <button type="button" title={L.back} aria-label={L.back} disabled={!props.canBack} className={ROUND} onClick={props.onBack}><Ms n="chevron_right" className="text-[18px] ms-flip" /></button>
-        <button type="button" title={L.forward} aria-label={L.forward} disabled={!props.canForward} className={ROUND} onClick={props.onForward}><Ms n="chevron_left" className="text-[18px] ms-flip" /></button>
+        <IconButton look={ROUND} label={L.back} disabled={!props.canBack} onClick={props.onBack}><Ms n="chevron_right" className="text-icon-lg ms-flip" /></IconButton>
+        <IconButton look={ROUND} label={L.forward} disabled={!props.canForward} onClick={props.onForward}><Ms n="chevron_left" className="text-icon-lg ms-flip" /></IconButton>
       </div>
       <div className="flex-1 min-w-0 flex items-center gap-gutter-xs [container-type:inline-size]">
-      <ScrollStrip strip={strip} label={L.openChats} mark="data-artk2-tabs" buttonClass={ROUND} className="flex items-center gap-gutter-xs">
+      <ScrollStrip strip={strip} label={L.openChats} mark="data-artk2-tabs" buttonClass={ROUND.off} className="flex items-center gap-gutter-xs">
         {shown.map((s) => {
           const on = onChat && s.id === activeId;
           const title = props.titleOf(s);
@@ -133,45 +133,42 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
                 </button>
               )}
               <button type="button" title={L.closeTab(title)} aria-label={L.closeTab(title)} onClick={() => close(s.id)} className={`size-6 shrink-0 inline-flex items-center justify-center rounded-full ${TAB_CLOSE}`}>
-                <Ms n="close" className="text-[13px]" />
+                <Ms n="close" className="text-icon-sm" />
               </button>
             </div>
           );
         })}
       </ScrollStrip>
       {chatMenu.menu}
-      <button type="button" title={L.newChat} aria-label={L.newChat} className={ROUND} onClick={props.onNewChat}><Ms n="add" className="text-[19px]" /></button>
+      <IconButton look={ROUND} label={L.newChat} onClick={props.onNewChat}><Ms n="add" className="text-icon-xl" /></IconButton>
       </div>
       <ChatTools {...props} />
-      <NoticeBell {...props} className={ROUND} />
+      <NoticeBell {...props} className={ROUND.off} />
       <WindowControls bare />
     </header>
   );
 }
 
-/** الطرفية ولوحة البيئة، جنب التنبيهات. تطلع مع المحادثة بس */
+/** المتصفح ولوحة البيئة، جنب التنبيهات. تطلع مع المحادثة بس */
 function ChatTools(props: ShellProps & { inspector: boolean }) {
   const tools = props.chatTools;
   if (!tools) return null;
-  const tool = (icon: MsName, label: string, on: boolean, run: (() => void) | undefined, off?: string | null) => (
-    <button type="button" title={off ?? label} aria-label={label} aria-pressed={on} disabled={!run || (!!off && !on)} className={on ? ROUND_ON : ROUND} onClick={run}>
-      <Ms n={icon} className="text-[18px]" />
-    </button>
-  );
   return (
     <div role="group" aria-label={L.chatTools} data-artk2-tools="" className="flex shrink-0 items-center gap-gutter-xs">
       {tools.onBrowser && (
-        <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? ROUND_ON : ROUND} onClick={tools.onBrowser}>
+        <IconButton look={ROUND} kind="toggle" label={L.browser} on={!!tools.browser} onClick={tools.onBrowser}>
           <IconGlobe size={18} />
-        </button>
+        </IconButton>
       )}
-      {tool("difference", L.environmentPanel, props.inspector, tools.onChanges)}
+      <IconButton look={ROUND} kind="toggle" label={L.environmentPanel} on={props.inspector} disabled={!tools.onChanges} onClick={tools.onChanges}>
+        <Ms n="difference" className="text-icon-lg" />
+      </IconButton>
     </div>
   );
 }
 
-const DOCK_BTN = `h-10 min-w-10 inline-flex items-center justify-center gap-gutter-sm rounded-full px-2.5 font-label text-label-lg ${MUTED} ${HOVER} disabled:opacity-40 disabled:pointer-events-none`;
-const DOCK_ON = "size-10 inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary";
+/** أزرار الشريط العائم: دائرة 40px، وتتمدّد لو فيها نص (الاستهلاك والتحديث) */
+const DOCK = iconLook("h-10 min-w-10 gap-gutter-sm rounded-full px-2.5 font-label text-label-lg", `${MUTED} ${HOVER}`, "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary");
 
 /** الشريط العائم على الجنب: كل المحادثات والبحث، والصفحات (أيقونات، والاسم في التلميح)، وتحت الاستهلاك والمزيد */
 function Dock(props: ShellProps & { onSearch: () => void }) {
@@ -179,27 +176,29 @@ function Dock(props: ShellProps & { onSearch: () => void }) {
   const page = (n: (typeof ARTK_NAV)[number]) => {
     const on = navOn(props.page, n.page);
     return (
-      <button key={n.page} type="button" title={n.label} aria-label={n.label} aria-current={on ? "page" : undefined} className={on ? DOCK_ON : DOCK_BTN} onClick={() => props.onPage(n.page)}>
-        <Ms n={n.icon} className="text-[18px]" />
-      </button>
+      <IconButton key={n.page} look={DOCK} kind="page" label={n.label} on={on} onClick={() => props.onPage(n.page)}>
+        <Ms n={n.icon} className="text-icon-lg" />
+      </IconButton>
     );
   };
   return (
-    <RailHover className="relative z-10 shrink-0 ps-gutter-md pe-gutter-xs pb-gutter-md flex items-center">
+    <RailHover className="relative z-raised shrink-0 ps-gutter-md pe-gutter-xs pb-gutter-md flex items-center">
       <nav aria-label={L.sections} data-artk2-dock="" className={`flex flex-col items-center gap-0.5 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container p-1.5`}>
-        <button type="button" title={`${L.allChats} (${shortcutLabel("search")})`} aria-label={L.allChats} aria-haspopup="dialog" aria-keyshortcuts={ariaShortcut("search")} data-artk2-search="" className={DOCK_BTN} onClick={props.onSearch}>
-          <Ms n="search" className="text-[18px]" />
-        </button>
+        <IconButton look={DOCK} label={L.allChats} title={`${L.allChats} (${shortcutLabel("search")})`} aria-haspopup="dialog" aria-keyshortcuts={ariaShortcut("search")} data-artk2-search="" onClick={props.onSearch}>
+          <Ms n="search" className="text-icon-lg" />
+        </IconButton>
         {sep}
         {ARTK_NAV.filter((n) => n.page !== "usage").map(page)}
         {sep}
-        <UsageButton plans={props.plans} current={navOn(props.page, "usage")} className={navOn(props.page, "usage") ? DOCK_ON : DOCK_BTN} onClick={() => props.onPage("usage")} />
-        <UpdateButton update={props.update} className={DOCK_BTN} />
-        <MoreMenu {...props} beside className={DOCK_BTN}><Ms n="menu" className="text-[18px]" /></MoreMenu>
+        <UsageButton plans={props.plans} current={navOn(props.page, "usage")} className={navOn(props.page, "usage") ? DOCK.on : DOCK.off} onClick={() => props.onPage("usage")} />
+        <UpdateButton update={props.update} className={DOCK.off} />
+        <MoreMenu {...props} beside className={DOCK.off}><Ms n="menu" className="text-icon-lg" /></MoreMenu>
       </nav>
     </RailHover>
   );
 }
+
+const SHEET_CLOSE = iconLook("size-7 rounded-full", `${MUTED} ${HOVER}`, "");
 
 /** ورقة البيئة: الاستهلاك والمشروع والفرع، وتحتها ملخص الدور وتعديلات الوكيل */
 function EnvSheet(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
@@ -208,9 +207,11 @@ function EnvSheet(props: { session: SessionInfo; onClose: () => void; slotRef: (
       <div className="flex-1 min-h-0 flex flex-col gap-gutter-md overflow-y-auto p-gutter-md">
         <div className="shrink-0 flex items-center justify-between">
           <h2 className={`m-0 font-title text-title-md ${INK}`}>{L.envTitle}</h2>
-          <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className={`inline-flex size-7 items-center justify-center rounded-full ${MUTED} ${HOVER}`}><Ms n="close" className="text-[15px]" /></button>
+          <IconButton look={SHEET_CLOSE} label={L.closeEnvironment} onClick={props.onClose}><Ms n="close" className="text-icon-md" /></IconButton>
         </div>
-        <div ref={props.slotRef} className="env-live empty:hidden" />
+        <div ref={props.slotRef} className="env-live peer empty:hidden" />
+        {/* لوحة فاضية (محادثة جديدة): جملة تشرح وش بيطلع هنا بدل لوحة بيضاء */}
+        <p data-env-empty="" className={`m-0 hidden peer-empty:block font-body text-body-sm ${MUTED}`}>{L.envEmpty}</p>
       </div>
     </aside>
   );

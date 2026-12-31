@@ -51,7 +51,7 @@ export function MediaView({ media, alt, caption }: { media: MediaRef; alt?: stri
   const saveName = mediaName(path) || `${kind}-${path.slice(-12).replace(/[^\w.]/g, "")}`;
   const saveButton = now?.state === "ready" && (
     <button type="button" className="media-save" aria-label={tx(`تنزيل ${name}`, `Download ${name}`)} title={tx("تنزيل", "Download")} onClick={() => saveFile(now.url, saveName)}>
-      <Ms n="download" className="text-[20px]" />
+      <Ms n="download" className="text-icon-xl" />
     </button>
   );
   let body: React.ReactNode;
@@ -122,7 +122,7 @@ function ImageViewer({ first, onClose }: { first: MediaRef; onClose: () => void 
       <button type="button" className="btn small" disabled={at === list.length - 1} onClick={() => go(1)}>{tx("التالية", "Next")}</button>
     </span>
   );
-  const save = url && <button type="button" className="media-save" aria-label={tx(`تنزيل ${name}`, `Download ${name}`)} title={tx("تنزيل", "Download")} onClick={() => saveFile(url, name)}><Ms n="download" className="text-[20px]" /></button>;
+  const save = url && <button type="button" className="media-save" aria-label={tx(`تنزيل ${name}`, `Download ${name}`)} title={tx("تنزيل", "Download")} onClick={() => saveFile(url, name)}><Ms n="download" className="text-icon-xl" /></button>;
   return (
     <Modal title={name} onClose={onClose} className={`media-zoom${real ? " real" : ""}`} actions={<>{nav}{save}</>}>
       {url ? (
@@ -161,12 +161,12 @@ function FileCard({ name, path, kind, now, onWant }: { name: string; path: strin
   const loading = now?.state === "loading" || !now;
   const save = (
     <button type="button" className="media-save" disabled={!!gone || loading} aria-label={tx(`تنزيل ${name}`, `Download ${name}`)} title={tx("تنزيل", "Download")} onClick={() => act("save")}>
-      <Ms n="download" className="text-[20px]" />
+      <Ms n="download" className="text-icon-xl" />
     </button>
   );
   const facts = (
     <>
-      <Ms n={FILE_ICON[kind as keyof typeof FILE_ICON] ?? "description"} className="text-[22px]" />
+      <Ms n={FILE_ICON[kind as keyof typeof FILE_ICON] ?? "description"} className="text-icon-2xl" />
       <span className="media-file-text">
         <bdi title={path}>{name}</bdi>
         <small role="status">{gone ?? (loading ? tx("تحميل…", "Loading…") : now?.state === "failed" ? tx("ما تحمّل. اضغط لتجرّب مرة ثانية", "Couldn’t load. Select to try again") : size !== null ? <bdi dir="ltr">{fileSize(size)}</bdi> : "")}</small>

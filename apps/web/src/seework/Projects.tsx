@@ -6,7 +6,7 @@ import { useContext, useMemo, useState } from "react";
 import type { SessionInfo } from "@seework/shared";
 import type { TasksInfo } from "../useServer";
 import { groupProjects, isScratch, projectKey, type Project } from "../sidebarModel";
-import { avatarColors, initials, LOOSE_KEY } from "./artk4Projects";
+import { avatarColors, initials, LOOSE_KEY } from "./artk3Projects";
 import { Ms } from "./Ms";
 import { L } from "./strings";
 import { ArtkUi } from "./design";
@@ -73,19 +73,19 @@ export function SwProjects(props: {
           <div className="flex flex-wrap items-center gap-gutter-xs">
             {props.onImport && (
               <button type="button" title={L.importChats} aria-label={L.importChats} onClick={props.onImport} className="gh-connect">
-                <span className="gh-connect-in"><Ms n="download" className="text-[17px]" /><span>{L.importShort}</span></span>
+                <span className="gh-connect-in"><Ms n="download" className="text-icon-lg" /><span>{L.importShort}</span></span>
               </button>
             )}
             {props.clone ? <GithubAdd {...props.clone} /> : (
               <button type="button" title={L.githubLink} aria-label={L.githubLink} onClick={props.onClone} className={ICON_BTN}>
-                <Ms n="link" className="text-[16px]" />
+                <Ms n="link" className="text-icon-md" />
               </button>
             )}
             <button type="button" title={L.cloneRepo} aria-label={L.cloneRepo} onClick={props.onClone} className={ICON_BTN}>
-              <Ms n="cloud_download" className="text-[16px]" />
+              <Ms n="cloud_download" className="text-icon-md" />
             </button>
             <button type="button" title={L.addLocalFolder} aria-label={L.addLocalFolder} onClick={props.onAddFolder} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
-              <Ms n="create_new_folder" className="text-[16px]" />
+              <Ms n="create_new_folder" className="text-icon-md" />
             </button>
           </div>
         </div>
@@ -116,10 +116,10 @@ function ProjectCard(props: { project: Project; color: string; tasks: number | u
         </div>
         <p className={`m-0 mt-0.5 truncate font-label text-label-md ${TV}`}>{L.chatCount(p.sessions.length)}{tasks ? ` · ${L.taskCount(tasks)}` : ""}{github ? <span className="sr-only"> · GitHub</span> : null}</p>
       </div>
-      <div className="relative z-10 flex shrink-0 items-center gap-gutter-xs">
-        <PinButton pinned={props.pinned} onClick={() => props.onPin(p.key)} className={CARD_BTN} iconClass="text-[17px]" />
+      <div className="relative z-raised flex shrink-0 items-center gap-gutter-xs">
+        <PinButton pinned={props.pinned} onClick={() => props.onPin(p.key)} className={CARD_BTN} iconClass="text-icon-lg" />
         <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={() => props.onSettings(p.dir)} className={`inline-flex items-center justify-center ${CARD_BTN} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-          <Ms n="settings" className="text-[18px]" />
+          <Ms n="settings" className="text-icon-lg" />
         </button>
       </div>
     </article>
@@ -136,7 +136,7 @@ export function PinButton(props: { pinned: boolean; onClick: () => void; classNa
     : `${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`;
   return (
     <button type="button" aria-pressed={props.pinned} title={label} aria-label={label} onClick={props.onClick} className={`inline-flex items-center justify-center ${props.className} ${tone} transition-colors duration-state-change`}>
-      <Ms n="push_pin" className={props.iconClass ?? "text-[14px]"} />
+      <Ms n="push_pin" className={props.iconClass ?? "text-icon-sm"} />
     </button>
   );
 }
@@ -174,7 +174,7 @@ function ArtkProjects(props: {
           <div className="flex flex-wrap items-center gap-gutter-xs">
             {props.onImport && (
               <button type="button" title={L.importChats} aria-label={L.importChats} onClick={props.onImport} className="gh-connect">
-                <span className="gh-connect-in"><Ms n="download" className="text-[17px]" /><span>{L.importShort}</span></span>
+                <span className="gh-connect-in"><Ms n="download" className="text-icon-lg" /><span>{L.importShort}</span></span>
               </button>
             )}
             {props.clone ? <GithubAdd {...props.clone} /> : (
@@ -183,7 +183,7 @@ function ArtkProjects(props: {
               </button>
             )}
             <button type="button" title={L.newProject} aria-label={L.newProject} onClick={props.onAddFolder} className={PRIMARY_BTN}>
-              <Ms n="create_new_folder" className="text-[15px]" />
+              <Ms n="create_new_folder" className="text-icon-md" />
             </button>
           </div>
         </div>
