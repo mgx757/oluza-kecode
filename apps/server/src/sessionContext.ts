@@ -35,8 +35,8 @@ export function autoCompact(s: Session): boolean {
   // مرة لكل دور: لو ما نفع الضغط ما نعيده لين يخلص دور جديد
   s.compactReady = false;
   const pct = Math.min(100, Math.round((c.used / c.window) * 100));
-  s.log.info("السياق وصل الحد؛ نضغطه", { data: { used: c.used, window: c.window } });
-  s.publish({ type: "notice", sessionId: s.id, compact: true, text: `السياق وصل ${pct}%، فالوكيل يلخّص المحادثة الحين ويكمل من الملخّص.` });
+  s.log.info("وصل السياق إلى الحد؛ جارٍ ضغطه", { data: { used: c.used, window: c.window } });
+  s.publish({ type: "notice", sessionId: s.id, compact: true, text: `وصل السياق إلى ${pct}%، فيلخّص الوكيل المحادثة الآن ويكمل من الملخّص.` });
   s.compacting = true;
   s.turnStartedAt = Date.now();
   s.setStatus("running");
@@ -56,7 +56,7 @@ export function autoCompact(s: Session): boolean {
 export function compactDone(s: Session, error?: string) {
   s.compacting = false;
   s.turnStartedAt = null;
-  if (error && !s.stopRequested) s.publish({ type: "notice", sessionId: s.id, compact: true, text: `ما انضغط السياق: ${error}` });
+  if (error && !s.stopRequested) s.publish({ type: "notice", sessionId: s.id, compact: true, text: `لم يُضغط السياق: ${error}` });
   s.setStatus("idle");
   s.drainQueue();
 }

@@ -26,12 +26,12 @@ export function conflictPrompt(branch: string, files: readonly string[], marked:
     ].join("\n\n");
   }
   return [
-    `دمجت آخر ${branch} داخل نسخة هذي الجلسة، ووقف git على تعارض.`,
-    ...(marked.length ? [`ملفات فيها علامات تعارض (HEAD هو شغل هذي الجلسة، والجهة الثانية ${branch}):\n${list(marked)}`] : []),
-    ...(plain.length ? [`ملفات بدون علامات، لأنها انحذفت في جهة أو لأنها ثنائية. قرر أي نسخة تبقى:\n${list(plain)}`] : []),
-    `حلها بحيث يبقى قصد شغل الجلسة وقصد تغيير ${branch} شغّالين مع بعض، وشيل كل العلامات. اقرأ الكود حول كل تعارض أولاً. لو الجهتين متناقضتين وما تعرف الصح، اسألني.`,
+    `دُمج آخر ${branch} داخل نسخة هذه الجلسة، وتوقف git عند تعارض.`,
+    ...(marked.length ? [`ملفات فيها علامات تعارض (HEAD هو عمل هذه الجلسة، والجهة الأخرى ${branch}):\n${list(marked)}`] : []),
+    ...(plain.length ? [`ملفات بدون علامات، لأنها حُذفت في إحدى الجهتين أو لأنها ثنائية. قرر أي نسخة تبقى:\n${list(plain)}`] : []),
+    `احلّها بحيث يبقى هدف عمل الجلسة وهدف تغيير ${branch} يعملان معاً، وأزل كل العلامات. اقرأ الكود حول كل تعارض أولاً. إذا كانت الجهتان متناقضتين ولا تعرف الصحيح، فاسألني.`,
     "لا تشغّل git commit ولا git merge ولا git reset ولا git checkout: أنا أراجع النتيجة وأحفظها.",
-    "لما تخلص، قل لي باختصار وش اخترت في كل ملف.",
+    "عندما تنتهي، أخبرني باختصار بما اخترته في كل ملف.",
   ].join("\n\n");
 }
 
@@ -45,7 +45,7 @@ export interface UpdateReply {
 function guard(s: Session) {
   s.guardWorkspaceOp();
   const others = s.sharers().length;
-  if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها حدّث النسخة.`);
+  if (others) throw new Error(`هذه النسخة تعمل عليها ${others === 1 ? "جلسة أخرى" : `${others} جلسات أخرى`} (بعد /clear). احذف الجلسات الأخرى أولاً، ثم حدّث النسخة.`);
 }
 
 /** النسخة صارت على بداية ثانية: الرجوع لنقطة قبلها كان بيشيل شغل الفرع الأصلي، فتنتهي النقاط القديمة */
@@ -76,14 +76,14 @@ export async function updateFromBase(s: Session, opts: { review?: MergeReviewRep
       const checksOk = !!s.checksSeen && !(await autoChecksBlocked(s));
       const first = s.store?.readEvents(s.id).find((e) => e.type === "user-text");
       const r = await updateWorktree(ws, suggestTitle(first?.type === "user-text" ? first.text : undefined, ws.branch ?? ""), opts.review);
-      if (r.state === "current") return { ok: true, message: `نسخة الجلسة فيها آخر ${ws.baseBranch}، وما فيه شي جديد.` };
+      if (r.state === "current") return { ok: true, message: `نسخة الجلسة فيها آخر ${ws.baseBranch}، ولا يوجد جديد.` };
       moveBase(s, r.base);
       delete ws.resolved;
       if (r.files.length) ws.conflicts = r.files;
       if (checksOk) await acceptCheckFiles(s);
       s.saveMeta();
       s.log.info("تحدّثت نسخة الجلسة من الفرع الأصلي", { data: { from: ws.baseBranch, conflicts: r.files.length } });
-      const text = r.files.length ? `تحدّثت نسخة الجلسة من ${ws.baseBranch}، وفيه تعارض في ${r.files.length === 1 ? "ملف واحد" : `${r.files.length} ملفات`}. مشروعك ما تغيّر.` : `تحدّثت نسخة الجلسة من ${ws.baseBranch} بدون تعارض. مشروعك ما تغيّر.`;
+      const text = r.files.length ? `تحدّثت نسخة الجلسة من ${ws.baseBranch}، ويوجد تعارض في ${r.files.length === 1 ? "ملف واحد" : `${r.files.length} ملفات`}. لم يتغيّر مشروعك.` : `تحدّثت نسخة الجلسة من ${ws.baseBranch} بدون تعارض. لم يتغيّر مشروعك.`;
       s.publish({ type: "notice", sessionId: s.id, text });
       if (!r.files.length) return { ok: true, message: text };
     } catch (err) {
@@ -95,7 +95,7 @@ export async function updateFromBase(s: Session, opts: { review?: MergeReviewRep
     }
   }
   await askAgent(s, !!opts.en);
-  return { ok: true, message: "الوكيل يحل التعارض داخل نسخة الجلسة. راجع النتيجة لما يخلص.", conflict: ws.conflicts ?? [] };
+  return { ok: true, message: "الوكيل يحل التعارض داخل نسخة الجلسة. راجع النتيجة عندما ينتهي.", conflict: ws.conflicts ?? [] };
 }
 
 /** ما بقت علامات: الملفات تنعرض أول المراجعة، والدمج ينفتح. يرجع اللي باقي */
@@ -106,13 +106,13 @@ async function settle(s: Session): Promise<string[]> {
   if (base) {
     moveBase(s, base);
     delete ws.conflicts;
-    s.publish({ type: "notice", sessionId: s.id, text: `انلغى تحديث النسخة من ${ws.baseBranch}، فالتعارض بيرجع مع الدمج.` });
+    s.publish({ type: "notice", sessionId: s.id, text: `أُلغي تحديث النسخة من ${ws.baseBranch}، فسيعود التعارض مع الدمج.` });
   } else {
     const left = conflictsLeft(ws);
     if (left.length) return left;
     ws.resolved = ws.conflicts;
     delete ws.conflicts;
-    s.publish({ type: "notice", sessionId: s.id, text: "انحل التعارض في نسخة الجلسة. راجع الملفات اللي كان فيها قبل ما تدمج." });
+    s.publish({ type: "notice", sessionId: s.id, text: "حُلّ التعارض في نسخة الجلسة. راجع الملفات التي كان فيها قبل أن تدمج." });
   }
   s.saveMeta();
   s.emitLive({ type: "session", session: s.info() });
@@ -123,7 +123,7 @@ async function settle(s: Session): Promise<string[]> {
 export async function settleAfterTurn(s: Session): Promise<void> {
   try {
     const left = await settle(s);
-    if (left.length) s.publish({ type: "notice", sessionId: s.id, text: `باقي تعارض ما انحل في نسخة الجلسة: ${left.slice(0, 10).join("، ")}` });
+    if (left.length) s.publish({ type: "notice", sessionId: s.id, text: `ما زال هناك تعارض لم يُحل في نسخة الجلسة: ${left.slice(0, 10).join("، ")}` });
     else if (!s.closed) s.autoChecks();
   } catch (err) {
     s.log.warn("تعذّر فحص حالة التعارض", { err });
@@ -134,8 +134,8 @@ export async function settleAfterTurn(s: Session): Promise<void> {
 export async function markResolved(s: Session): Promise<UpdateReply> {
   guard(s);
   const left = await settle(s);
-  if (left.length) return { ok: false, message: `باقي تعارض ما انحل في نسخة الجلسة: ${left.slice(0, 10).join("، ")}`, conflict: left };
-  return { ok: true, message: "ما بقى تعارض في نسخة الجلسة." };
+  if (left.length) return { ok: false, message: `ما زال هناك تعارض لم يُحل في نسخة الجلسة: ${left.slice(0, 10).join("، ")}`, conflict: left };
+  return { ok: true, message: "لم يبقَ تعارض في نسخة الجلسة." };
 }
 
 export async function cancelUpdate(s: Session): Promise<UpdateReply> {
@@ -147,7 +147,7 @@ export async function cancelUpdate(s: Session): Promise<UpdateReply> {
     delete s.workspace.conflicts;
     delete s.workspace.resolved;
     s.saveMeta();
-    const text = "انلغى تحديث النسخة، ورجعت مثل ما كانت قبله.";
+    const text = "أُلغي تحديث النسخة، وعادت كما كانت قبله.";
     s.publish({ type: "notice", sessionId: s.id, text });
     return { ok: true, message: text };
   } finally {

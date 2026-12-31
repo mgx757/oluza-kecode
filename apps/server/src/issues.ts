@@ -40,7 +40,7 @@ export async function listIssues(dir: string, search: unknown, gh: GhRunner): Pr
   const q = typeof search === "string" ? search.replace(/\s+/g, " ").trim().slice(0, 200) : "";
   // --search= بنفس الوسيط: نص يبدأ بـ - ما يصير خياراً
   const r = await gh(["issue", "list", "--repo", repo, "--state", "open", "--limit", String(MAX_ISSUES), "--json", FIELDS, ...(q ? [`--search=${q}`] : [])], { cwd: dir });
-  if (r.code !== 0) throw new PrError(`ما قدرت أجيب الـ Issues من ${repo}: ${errorLines(r.stderr)}`);
+  if (r.code !== 0) throw new PrError(`تعذّر جلب الـ Issues من ${repo}: ${errorLines(r.stderr)}`);
   const list = json(r.stdout);
   return { repo, issues: (Array.isArray(list) ? list : []).map(parse).filter((x) => x !== null).map(({ url: _, ...x }) => x) };
 }
@@ -58,7 +58,7 @@ export async function addIssues(scope: string, dir: string, numbers: unknown, gh
   for (let i = 0; i < missing.length; i += 5) {
     const got = await Promise.all(missing.slice(i, i + 5).map((n) => gh(["issue", "view", String(n), "--repo", repo, "--json", `${FIELDS},body`], { cwd: dir })));
     for (const r of got) {
-      if (r.code !== 0) throw new PrError(`ما قدرت أجيب الـ Issues من ${repo}: ${errorLines(r.stderr)}`);
+      if (r.code !== 0) throw new PrError(`تعذّر جلب الـ Issues من ${repo}: ${errorLines(r.stderr)}`);
       const raw = json(r.stdout);
       const it = parse(raw);
       if (!it) throw new PrError("رد gh على الـ Issues غير مفهوم.");

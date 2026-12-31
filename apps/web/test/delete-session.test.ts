@@ -27,7 +27,7 @@ const render = (props: Partial<Parameters<typeof DeleteSessionDialog>[0]> & { se
 describe("نافذة حذف الجلسة", () => {
   it("فيه ملفات ما اندمجت: العدد والقائمة وثلاثة أزرار (حفظ ودمج أولًا، احذف نهائيًا، إلغاء)", () => {
     const html = render({ session: session("a", "D:\p"), files: [file("src/a.ts"), file("b.txt", "added")] });
-    expect(html).toContain("فيه 2 ملفات ما اندمجت، بتضيع لو حذفت");
+    expect(html).toContain("يوجد 2 ملفات لم تُدمج، ستضيع إذا حذفت");
     expect(html).toContain("src/a.ts");
     expect(html).toContain("b.txt");
     expect(html).toContain("احذف نهائيًا");
@@ -37,16 +37,16 @@ describe("نافذة حذف الجلسة", () => {
   });
 
   it("ملف واحد: صيغة المفرد", () => {
-    expect(render({ session: session("a", "D:\p"), files: [file("x.ts")] })).toContain("فيه 1 ملف ما اندمج، بتضيع لو حذفت");
+    expect(render({ session: session("a", "D:\p"), files: [file("x.ts")] })).toContain("يوجد 1 ملف لم يُدمج، ستضيع إذا حذفت");
   });
 
   it("عدد الخادم هو المرجع لو اختلف عن قائمتنا", () => {
-    expect(render({ session: session("a", "D:\p"), files: [file("x.ts")], count: 4 })).toContain("فيه 4 ملفات ما اندمجت");
+    expect(render({ session: session("a", "D:\p"), files: [file("x.ts")], count: 4 })).toContain("يوجد 4 ملفات لم تُدمج");
   });
 
   it("نسخة مستقلة بدون تعديلات: «تحذف هذي الجلسة؟» مع حذف وإلغاء فقط", () => {
     const html = render({ session: session("a", "D:\p"), files: [] });
-    expect(html).toContain("تحذف هذي الجلسة");
+    expect(html).toContain("حذف هذه الجلسة");
     expect(html).not.toContain("حفظ ودمج أولًا");
     expect(html).not.toContain("احذف نهائيًا");
     expect(html).toMatch(/>حذف</);
@@ -55,13 +55,13 @@ describe("نافذة حذف الجلسة", () => {
 
   it("جلسة بدون نسخة: نفس التأكيد البسيط", () => {
     const html = render({ session: session("a", "D:\p", { workspace: { mode: "direct", originalDir: "D:\p", git: false } }) });
-    expect(html).toContain("تحذف هذي الجلسة");
+    expect(html).toContain("حذف هذه الجلسة");
     expect(html).not.toContain("حفظ ودمج أولًا");
   });
 
   it("لسا نفحص تعديلات النسخة: زر الحذف معطّل حتى نعرف وش بيضيع", () => {
     const html = render({ session: session("a", "D:\p"), loading: true });
-    expect(html).toContain("جاري فحص التعديلات");
+    expect(html).toContain("جارٍ فحص التعديلات");
     expect(html).toMatch(/<button[^>]*class="btn danger-solid"[^>]*disabled=""/);
   });
 });
@@ -116,6 +116,6 @@ describe("حذف الجلسة مع انقطاع الاتصال", () => {
   });
 
   it("رسالة واضحة إن الحذف ما تأكد", () => {
-    expect(DELETE_UNCONFIRMED_MESSAGE).toContain("قبل ما يأكّد الخادم");
+    expect(DELETE_UNCONFIRMED_MESSAGE).toContain("قبل أن يؤكد الخادم");
   });
 });

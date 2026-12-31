@@ -19,7 +19,7 @@ export function PackageList({ packages }: { packages: readonly PackageFinding[] 
         ))}
       </ul>
       <small>
-        {tx("ألغِ، واطلب من الوكيل يحدّث الحزمة لنسخة سليمة، ثم جرّب مرة ثانية.", "Cancel, ask the agent to update the package to a safe version, then try again.")}
+        {tx("ألغِ، واطلب من الوكيل تحديث الحزمة إلى نسخة سليمة، ثم حاول مرة أخرى.", "Cancel, ask the agent to update the package to a safe version, then try again.")}
       </small>
     </div>
   );

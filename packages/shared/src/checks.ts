@@ -38,16 +38,16 @@ export function checksFailurePrompt(results: readonly CheckRun[], english: boole
   const t = (ar: string, en: string) => (english ? en : ar);
   const tail = (s: string) => (s.length > FAILURE_OUTPUT_CHARS ? `…\n${s.slice(s.length - FAILURE_OUTPUT_CHARS)}` : s);
   const parts = results
-    .filter((r) => !r.ok && !r.message?.startsWith("ما انشغّل"))
+    .filter((r) => !r.ok && !r.message?.startsWith("لم يُشغَّل"))
     .map((r) => {
-      const status = r.code !== undefined ? t(`الكود ${r.code}`, `exit code ${r.code}`) : (r.message ?? t("فشل", "failed"));
+      const status = r.code !== undefined ? t(`الرمز ${r.code}`, `exit code ${r.code}`) : (r.message ?? t("فشل", "failed"));
       return `$ ${r.command} (${status})\n\`\`\`\n${tail(r.output.trim()) || t("(بدون مخرجات)", "(no output)")}\n\`\`\``;
     });
   const head = auto
     ? t(
-        "فشلت فحوص المشروع بعد التغييرات. صلّح السبب، ولا تحذف الاختبارات أو تعطّلها عشان تنجح. SeeWork بيعيد الفحص بعد ما تخلص:",
+        "فشلت فحوص المشروع بعد التغييرات. أصلح السبب، ولا تحذف الاختبارات أو تعطّلها لكي تنجح. سيعيد SeeWork الفحص بعد أن تنتهي:",
         "The project checks failed after the changes. Fix the cause, and don’t delete or disable tests to make them pass. SeeWork will run the checks again when you finish:",
       )
-    : t("فشلت فحوص المشروع بعد التغييرات. صلّحها وشغّلها مرة ثانية للتأكد:", "The project checks failed after the changes. Please fix them, then run them again to confirm:");
+    : t("فشلت فحوص المشروع بعد التغييرات. أصلحها وشغّلها مرة أخرى للتأكد:", "The project checks failed after the changes. Please fix them, then run them again to confirm:");
   return `${head}\n\n${parts.join("\n\n")}`;
 }

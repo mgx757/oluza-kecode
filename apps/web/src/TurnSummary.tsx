@@ -135,7 +135,7 @@ export function summaryLine(s: TurnSummary): string {
   if (s.files.length) parts.push(tx(`غيّر ${plural(s.files.length, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `changed ${s.files.length === 1 ? "1 file" : `${s.files.length} files`}`));
   if (s.commands) parts.push(tx(`نفّذ ${plural(s.commands, "أمراً", "أمرين", "أوامر", "أمراً")}`, `ran ${s.commands === 1 ? "1 command" : `${s.commands} commands`}`));
   if (s.rejected) parts.push(tx(`رفضت ${plural(s.rejected, "طلباً", "طلبين", "طلبات", "طلباً")}`, `you rejected ${s.rejected === 1 ? "1 request" : `${s.rejected} requests`}`));
-  if (s.checks !== undefined) parts.push(s.checks ? tx("الفحوص نجحت", "checks passed") : tx("الفحوص فشلت", "checks failed"));
+  if (s.checks !== undefined) parts.push(s.checks ? tx("نجحت الفحوص", "checks passed") : tx("فشلت الفحوص", "checks failed"));
   return parts.join(" · ");
 }
 
@@ -178,7 +178,7 @@ export function TurnSummaryCard({ summary, cwd, docked, note }: { summary: TurnS
                 {f.added !== undefined && f.removed !== undefined && <DiffStats added={f.added} removed={f.removed} />}
               </li>
             ))}
-            {more > 0 && <li className="muted">{tx(`و${plural(more, "ملف ثاني", "ملفين ثانيين", "ملفات ثانية", "ملفاً ثانياً")}`, `and ${more} more`)}</li>}
+            {more > 0 && <li className="muted">{tx(`و${plural(more, "ملف آخر", "ملفين آخرين", "ملفات أخرى", "ملفاً آخر")}`, `and ${more} more`)}</li>}
           </ul>
         </FilesFold>}
       </div>

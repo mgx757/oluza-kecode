@@ -13,8 +13,8 @@ export function validateRepoUrl(raw: string): { ok: true; url: string } | { ok: 
   const bad = (error: string) => ({ ok: false as const, error });
   if (!url) return bad("اكتب رابط المستودع.");
   if (url.length > MAX_REPO_URL) return bad("رابط المستودع طويل جداً.");
-  if (url.startsWith("-")) return bad("رابط المستودع ما يبدأ بشرطة.");
-  if (/[\s\x00-\x1f\x7f]/.test(url)) return bad("رابط المستودع فيه مسافات أو رموز غير مسموحة.");
+  if (url.startsWith("-")) return bad("لا يجوز أن يبدأ رابط المستودع بشرطة.");
+  if (/[\s\x00-\x1f\x7f]/.test(url)) return bad("يحتوي رابط المستودع على مسافات أو رموز غير مسموحة.");
   if (/^ext::/i.test(url) || url.includes("::")) return bad("هذا النوع من الروابط غير مسموح (ext::).");
   if (/^file:/i.test(url)) return bad("الاستنساخ من ملفات محلية (file://) غير مسموح.");
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url)?.[1]?.toLowerCase();
@@ -26,8 +26,8 @@ export function validateRepoUrl(raw: string): { ok: true; url: string } | { ok: 
     } catch {
       return bad("رابط المستودع غير صالح.");
     }
-    if (!u.hostname || u.hostname.startsWith("-")) return bad("رابط المستودع ما فيه اسم خادم صالح.");
-    if (u.pathname.replace(/\/+/g, "") === "") return bad("رابط المستودع ما فيه مسار المستودع.");
+    if (!u.hostname || u.hostname.startsWith("-")) return bad("لا يحتوي رابط المستودع على اسم خادم صالح.");
+    if (u.pathname.replace(/\/+/g, "") === "") return bad("لا يحتوي رابط المستودع على مسار المستودع.");
     return { ok: true, url };
   }
   // صيغة scp لـ ssh: user@host:path (بدون //)، والمستخدم والخادم بحروف آمنة فقط
@@ -70,12 +70,12 @@ const WIN_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
 export function checkCloneFolderName(name: string): string | null {
   const n = String(name ?? "");
   if (!n.trim()) return "اكتب اسم المجلد.";
-  if (n !== n.trim()) return "اسم المجلد ما يبدأ ولا ينتهي بمسافة.";
+  if (n !== n.trim()) return "لا يجوز أن يبدأ اسم المجلد أو ينتهي بمسافة.";
   if (n.length > 200) return "اسم المجلد طويل جداً.";
   if (n === "." || n === "..") return "اسم المجلد غير صالح.";
-  if (n.startsWith("-")) return "اسم المجلد ما يبدأ بشرطة.";
-  if (/[<>:"/\\|?*\x00-\x1f]/.test(n)) return "اسم المجلد فيه رموز غير مسموحة (مثل / \\ : * ? \" < > |).";
-  if (/[. ]$/.test(n)) return "اسم المجلد ما ينتهي بنقطة أو مسافة.";
+  if (n.startsWith("-")) return "لا يجوز أن يبدأ اسم المجلد بشرطة.";
+  if (/[<>:"/\\|?*\x00-\x1f]/.test(n)) return "يحتوي اسم المجلد على رموز غير مسموحة (مثل / \\ : * ? \" < > |).";
+  if (/[. ]$/.test(n)) return "لا يجوز أن ينتهي اسم المجلد بنقطة أو مسافة.";
   if (WIN_RESERVED.test(n)) return "هذا الاسم محجوز في ويندوز.";
   return null;
 }

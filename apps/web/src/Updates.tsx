@@ -78,7 +78,7 @@ export function UpdatePanel(props: {
 
         <section aria-labelledby="update-notes" className="field">
           <h3 id="update-notes">{tx("ملاحظات الإصدار", "Release notes")}</h3>
-          {latest.notes ? <pre className="release-notes" dir="auto">{latest.notes}</pre> : <p className="muted small-text">{tx("ما فيه ملاحظات لهذا الإصدار.", "No notes for this release.")}</p>}
+          {latest.notes ? <pre className="release-notes" dir="auto">{latest.notes}</pre> : <p className="muted small-text">{tx("لا توجد ملاحظات لهذا الإصدار.", "No notes for this release.")}</p>}
         </section>
 
         {latest.sha256 && (
@@ -152,7 +152,7 @@ export function UpdatePanel(props: {
           ) : (
             inApp && (
               <button type="button" className="btn primary" disabled={busy} onClick={() => void inApp.updater.download(latest.version, inApp.sha256)}>
-                {state.phase === "error" ? tx("جرّب مرة ثانية", "Try again") : tx("نزّل التحديث", "Download update")}
+                {state.phase === "error" ? tx("حاول مرة أخرى", "Try again") : tx("نزّل التحديث", "Download update")}
               </button>
             )
           )}
@@ -174,12 +174,12 @@ export function UpdateProgress({ state, running }: { state: UpdaterState; runnin
       </div>
     );
   }
-  if (state.phase === "verifying") return <p role="status">{tx("نتحقق من الملف وتوقيعه…", "Checking the file and its signature…")}</p>;
-  if (state.phase === "installing") return <p role="status">{tx("يقفل SeeWork وتطلع نافذة التقدّم، ويفتح لحاله لما يخلص…", "SeeWork is closing. A progress window shows the update, and SeeWork opens again when it's done…")}</p>;
+  if (state.phase === "verifying") return <p role="status">{tx("جارٍ التحقق من الملف وتوقيعه…", "Checking the file and its signature…")}</p>;
+  if (state.phase === "installing") return <p role="status">{tx("يُغلق SeeWork وتظهر نافذة التقدّم، ويفتح تلقائياً عند الانتهاء…", "SeeWork is closing. A progress window shows the update, and SeeWork opens again when it's done…")}</p>;
   return (
     <p role="status">
-      {tx("التحديث جاهز. بيقفل SeeWork ويتحدّث ويفتح لحاله.", "The update is ready. SeeWork will close, update and open again.")}
-      {running > 0 && <strong> {tx(`فيه ${running} محادثة شغّالة بتوقف.`, `${running} running chat${running === 1 ? "" : "s"} will stop.`)}</strong>}
+      {tx("التحديث جاهز. سيُغلق SeeWork ويتحدّث ويفتح تلقائياً.", "The update is ready. SeeWork will close, update and open again.")}
+      {running > 0 && <strong> {tx(`توجد ${running} محادثة قيد التشغيل ستتوقف.`, `${running} running chat${running === 1 ? "" : "s"} will stop.`)}</strong>}
     </p>
   );
 }

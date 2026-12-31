@@ -16,8 +16,8 @@ import { statusLetter, statusName } from "./Workspace";
 
 const SPLIT_KEY = "seework.diffSplit";
 
-export const fileCount = (n: number) => tx(plural(n, "ملف واحد", "ملفين", "ملفات", "ملف"), n === 1 ? "1 file" : `${n} files`);
-const noteCount = (n: number) => tx(plural(n, "ملاحظة واحدة", "ملاحظتين", "ملاحظات", "ملاحظة"), n === 1 ? "1 comment" : `${n} comments`);
+export const fileCount = (n: number) => tx(plural(n, "ملف واحد", "ملفان", "ملفات", "ملف"), n === 1 ? "1 file" : `${n} files`);
+const noteCount = (n: number) => tx(plural(n, "ملاحظة واحدة", "ملاحظتان", "ملاحظات", "ملاحظة"), n === 1 ? "1 comment" : `${n} comments`);
 
 /** الملفات المتعارضة أول القائمة: هي اللي تحتاج عين المستخدم قبل غيرها */
 export function orderFiles(files: readonly ChangedFile[], first: readonly string[] = []): ChangedFile[] {
@@ -74,9 +74,9 @@ export function ChangesReviewDialog(props: {
         {props.changes?.error ? (
           <p className="form-error" role="alert">{serverText(props.changes.error)}</p>
         ) : !props.changes ? (
-          <p className="muted" role="status">{tx("جاري حساب التغييرات…", "Counting changes…")}</p>
+          <p className="muted" role="status">{tx("جارٍ حساب التغييرات…", "Counting changes…")}</p>
         ) : !files.length ? (
-          <p className="muted">{tx("ما فيه تغييرات بعد.", "No changes yet.")}</p>
+          <p className="muted">{tx("لا توجد تغييرات بعد.", "No changes yet.")}</p>
         ) : (
           <>
             <nav className="changes-review-files" aria-label={tx("الملفات المتغيّرة", "Changed files")}>
@@ -89,7 +89,7 @@ export function ChangesReviewDialog(props: {
                       <button type="button" aria-current={f === file ? "true" : undefined} title={f.path} onClick={() => setPicked(f.path)}>
                         <span className={`file-letter ${f.status}`} title={statusName(f.status)} aria-label={statusName(f.status)}>{statusLetter(f.status)}</span>
                         <span className="path-end mono" dir="rtl"><bdi dir="ltr">{f.path}</bdi></span>
-                        {conflicts?.includes(f.path) && <span className="changes-review-tag">{tx("كان فيه تعارض", "Had a conflict")}</span>}
+                        {conflicts?.includes(f.path) && <span className="changes-review-tag">{tx("كان هناك تعارض", "Had a conflict")}</span>}
                         {n > 0 && <span className="changes-review-tag" aria-label={noteCount(n)}>{n}</span>}
                         {s && <DiffStats {...s} />}
                       </button>
@@ -105,7 +105,7 @@ export function ChangesReviewDialog(props: {
                   <span className="changes-review-tools">
                     <button type="button" className="btn small" disabled={at === 0} onClick={() => go(-1)}>{tx("السابق", "Previous")}</button>
                     <button type="button" className="btn small" disabled={at >= files.length - 1} onClick={() => go(1)}>{tx("التالي", "Next")}</button>
-                    <button type="button" className="btn small changes-review-split" aria-pressed={split} onClick={() => setSplit(!split)}>{tx("جنب بعض", "Side by side")}</button>
+                    <button type="button" className="btn small changes-review-split" aria-pressed={split} onClick={() => setSplit(!split)}>{tx("جنباً إلى جنب", "Side by side")}</button>
                     <button type="button" className="icon-btn small" aria-label={tx("تحديث التغييرات", "Refresh changes")} title={tx("تحديث", "Refresh")} disabled={props.loading} onClick={props.onRefresh}>
                       <IconRetry size={16} />
                     </button>
@@ -118,7 +118,7 @@ export function ChangesReviewDialog(props: {
                   </div>
                 ))}
                 {file.binary ? (
-                  <p className="card-note">{tx("ملف ثنائي: ما ينعرض محتواه.", "Binary file: its content can't be shown.")}</p>
+                  <p className="card-note">{tx("ملف ثنائي: لا يُعرض محتواه.", "Binary file: its content can't be shown.")}</p>
                 ) : file.truncated ? (
                   <p className="card-note">{tx("الملف أكبر من حد العرض. افتحه من مجلد النسخة لمراجعته.", "This file is too large to show. Open it from the copy's folder to review it.")}</p>
                 ) : (
@@ -138,8 +138,8 @@ export function ChangesReviewDialog(props: {
       <footer className="modal-foot changes-review-foot">
         <span className="muted small-text" role="status">
           {notes.length
-            ? tx(`${noteCount(notes.length)} جاهزة للإرسال${lost.length ? ` (${lost.length} على ملفات رجعت لأصلها)` : ""}`, `${noteCount(notes.length)} ready to send${lost.length ? ` (${lost.length} on files that are no longer changed)` : ""}`)
-            : tx("اضغط رقم أي سطر عشان تعلّق عليه.", "Click a line number to comment on it.")}
+            ? tx(`${noteCount(notes.length)} جاهزة للإرسال${lost.length ? ` (${lost.length} على ملفات عادت إلى أصلها)` : ""}`, `${noteCount(notes.length)} ready to send${lost.length ? ` (${lost.length} on files that are no longer changed)` : ""}`)
+            : tx("اضغط رقم أي سطر للتعليق عليه.", "Click a line number to comment on it.")}
         </span>
         <button type="button" className="btn" onClick={props.onClose}>{tx("إغلاق", "Close")}</button>
         <button
@@ -153,7 +153,7 @@ export function ChangesReviewDialog(props: {
             props.onClose();
           }}
         >
-          {props.queued ? tx("أضفها للانتظار", "Add to queue") : tx("أرسلها للوكيل", "Send to the agent")}
+          {props.queued ? tx("أضفها إلى الانتظار", "Add to queue") : tx("أرسلها إلى الوكيل", "Send to the agent")}
         </button>
       </footer>
     </Modal>

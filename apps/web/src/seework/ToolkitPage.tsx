@@ -21,11 +21,11 @@ const kindLabel = (k: ToolkitKind) => ({ skill: L.toolkitSkills, agent: L.toolki
 
 /** وش هذا النوع ومتى يفيد، سطر واحد */
 const kindHint = (k: ToolkitKind) => ({
-  skill: tx("خبرة جاهزة يستخدمها الوكيل من نفسه لما تناسب الطلب، مثل طريقة كتابة ملاحظات الإصدار.", "Know-how the agent uses by itself when it fits the request, such as how you write release notes."),
-  agent: tx("مساعد له تعليماته ونموذجه، يسلّمه وكيل المحادثة جزء من الشغل، مثل مراجع كود.", "A helper with its own instructions and model that the chat's agent hands part of the work to, such as a code reviewer."),
-  command: tx("رسالة جاهزة تشغّلها بيدك من مربع الكتابة باسمها، مثل /release-notes.", "A ready message you run yourself from the message box by name, such as /release-notes."),
-  mcp: tx("خدمة خارجية تعطي الوكيل أدوات زيادة. كل أداة تمر على موافقتك.", "An outside service that gives the agent more tools. Each tool needs your approval."),
-  plugin: tx("حزمة مركّبة في Claude ممكن فيها مهارات وأوامر ووكلاء.", "A package set up in Claude that can hold skills, commands and agents."),
+  skill: tx("خبرة جاهزة يستخدمها الوكيل من تلقاء نفسه عندما تناسب الطلب، مثل طريقة كتابة ملاحظات الإصدار.", "Know-how the agent uses by itself when it fits the request, such as how you write release notes."),
+  agent: tx("مساعد له تعليماته ونموذجه، يسلّمه وكيل المحادثة جزءاً من العمل، مثل مراجع كود.", "A helper with its own instructions and model that the chat's agent hands part of the work to, such as a code reviewer."),
+  command: tx("رسالة جاهزة تشغّلها بنفسك من مربع الكتابة باسمها، مثل /release-notes.", "A ready message you run yourself from the message box by name, such as /release-notes."),
+  mcp: tx("خدمة خارجية تعطي الوكيل أدوات إضافية. كل أداة تمر على موافقتك.", "An outside service that gives the agent more tools. Each tool needs your approval."),
+  plugin: tx("حزمة مثبّتة في Claude قد تحتوي على مهارات وأوامر ووكلاء.", "A package set up in Claude that can hold skills, commands and agents."),
 })[k];
 
 const editable = (k: ToolkitKind): k is ToolkitEditable => k === "skill" || k === "agent" || k === "command";

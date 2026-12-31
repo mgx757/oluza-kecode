@@ -60,7 +60,7 @@ export function ShortcutsPanel() {
       </div>
       {changed && (
         <div className="px-gutter-md py-gutter-xs flex justify-end">
-          <button type="button" title={tx("رجّع الاختصارات الأصلية", "Restore the default shortcuts")} aria-label={tx("رجّع الاختصارات الأصلية", "Restore the default shortcuts")} onClick={() => { start(null); resetShortcuts(); }} className={ICON}><Ms n="undo" className="text-icon-md" /></button>
+          <button type="button" title={tx("استعادة الاختصارات الأصلية", "Restore the default shortcuts")} aria-label={tx("استعادة الاختصارات الأصلية", "Restore the default shortcuts")} onClick={() => { start(null); resetShortcuts(); }} className={ICON}><Ms n="undo" className="text-icon-md" /></button>
         </div>
       )}
     </div>

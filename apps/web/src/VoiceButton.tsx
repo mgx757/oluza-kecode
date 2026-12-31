@@ -8,10 +8,10 @@ import { voiceRecorder, type VoiceProblem } from "./voiceRecorder";
 
 function problemText(p: VoiceProblem): string {
   if (typeof p === "object") return serverText(p.message);
-  if (p === "blocked") return tx("ويندوز مانع المايك. افتح إعدادات ويندوز ← الخصوصية والأمان ← الميكروفون، واسمح لتطبيقات سطح المكتب.", "Windows is blocking the microphone. Open Windows Settings, Privacy & security, Microphone, and allow desktop apps.");
-  if (p === "no-mic") return tx("ما لقينا مايك. وصّل واحد وحاول مرة ثانية.", "No microphone found. Connect one and try again.");
-  if (p === "silent") return tx("ما سمعنا كلام. تأكد إن المايك الصحيح مختار ومو مكتوم.", "We didn't hear any speech. Check that the right microphone is selected and not muted.");
-  return tx("ما قدرنا نسجّل الصوت. حاول مرة ثانية.", "Couldn't record audio. Try again.");
+  if (p === "blocked") return tx("ويندوز يمنع الميكروفون. افتح إعدادات ويندوز ← الخصوصية والأمان ← الميكروفون، واسمح لتطبيقات سطح المكتب.", "Windows is blocking the microphone. Open Windows Settings, Privacy & security, Microphone, and allow desktop apps.");
+  if (p === "no-mic") return tx("لم نعثر على ميكروفون. وصّل واحداً وحاول مرة أخرى.", "No microphone found. Connect one and try again.");
+  if (p === "silent") return tx("لم نسمع كلاماً. تأكد من اختيار الميكروفون الصحيح وأنه غير مكتوم.", "We didn't hear any speech. Check that the right microphone is selected and not muted.");
+  return tx("تعذّر تسجيل الصوت. حاول مرة أخرى.", "Couldn't record audio. Try again.");
 }
 
 const clock = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
@@ -21,8 +21,8 @@ const known = (s: VoiceState): Known | null => (s.state === "unsupported" ? null
 const mb = (bytes: number) => Math.round(bytes / 1e6);
 const modelText = (m: VoiceModel) =>
   m === "fast"
-    ? { label: tx("السريع", "Fast"), hint: tx("يكتب بسرعة، ويغلط أحياناً في العربي وأسماء البرمجة.", "Writes quickly, and sometimes gets Arabic and code names wrong.") }
-    : { label: tx("الأدق", "More accurate"), hint: tx("نموذج أكبر وأدق، بس بطيء: ممكن ياخذ دقيقة أو أكثر لكل تسجيل حسب معالج جهازك.", "A larger, more accurate model, but slow: it can take a minute or more per recording, depending on your processor.") };
+    ? { label: tx("السريع", "Fast"), hint: tx("يكتب بسرعة، ويخطئ أحياناً في العربية وأسماء البرمجة.", "Writes quickly, and sometimes gets Arabic and code names wrong.") }
+    : { label: tx("الأدق", "More accurate"), hint: tx("نموذج أكبر وأدق، لكنه بطيء: قد يستغرق دقيقة أو أكثر لكل تسجيل حسب معالج جهازك.", "A larger, more accurate model, but slow: it can take a minute or more per recording, depending on your processor.") };
 
 /** السريع أو الأدق، مع الباقي للتنزيل */
 function ModelChoice(props: { name: string; state: Known; value: VoiceModel; disabled?: boolean; onChange: (m: VoiceModel) => void }) {
@@ -34,7 +34,7 @@ function ModelChoice(props: { name: string; state: Known; value: VoiceModel; dis
         return (
           <label key={m} className="voice-model">
             <input type="radio" name={props.name} checked={props.value === m} disabled={props.disabled} onChange={() => props.onChange(m)} />
-            <span><strong>{t.label}</strong> <small className="muted">{installed && !bytes ? tx("جاهز", "Ready") : tx(`تنزيل ${mb(bytes)} ميجا`, `${mb(bytes)} MB download`)}</small><br /><span className="muted small-text">{t.hint}</span></span>
+            <span><strong>{t.label}</strong> <small className="muted">{installed && !bytes ? tx("جاهز", "Ready") : tx(`تنزيل ${mb(bytes)} ميجابايت`, `${mb(bytes)} MB download`)}</small><br /><span className="muted small-text">{t.hint}</span></span>
           </label>
         );
       })}
@@ -56,11 +56,11 @@ export function VoiceStatus({ owner }: { owner: string }) {
     const t = setInterval(() => setNow(Date.now()), 500);
     return () => clearInterval(t);
   }, [recording, writing]);
-  if (recording) return <div className="composer-status voice-live" role="status"><i aria-hidden="true" />{tx("نسمعك… اضغط المايك لما تخلص", "Listening… select the microphone when you finish")} <bdi aria-hidden="true">{clock(Math.max(0, now - startedAt))}</bdi></div>;
+  if (recording) return <div className="composer-status voice-live" role="status"><i aria-hidden="true" />{tx("نستمع إليك… اضغط الميكروفون عندما تنتهي", "Listening… select the microphone when you finish")} <bdi aria-hidden="true">{clock(Math.max(0, now - startedAt))}</bdi></div>;
   // النموذج الأدق ممكن ياخذ دقيقة: الوقت يبيّن إنه شغّال، والإلغاء يفك المايك
-  if (writing) return <div className="composer-status" role="status">{tx("نكتب كلامك…", "Writing what you said…")} {now - startedAt >= 3000 && <><bdi aria-hidden="true">{clock(now - startedAt)}</bdi> <button type="button" className="btn small" onClick={voiceRecorder.cancelWriting}>{tx("إلغاء", "Cancel")}</button></>}</div>;
+  if (writing) return <div className="composer-status" role="status">{tx("جارٍ كتابة كلامك…", "Writing what you said…")} {now - startedAt >= 3000 && <><bdi aria-hidden="true">{clock(now - startedAt)}</bdi> <button type="button" className="btn small" onClick={voiceRecorder.cancelWriting}>{tx("إلغاء", "Cancel")}</button></>}</div>;
   const download = known(state)?.download;
-  if (download) return <div className="composer-status" role="status">{tx("ننزّل تحويل الصوت لنص:", "Downloading speech to text:")} <bdi>{download.percent}%</bdi> <button type="button" className="btn small" onClick={voiceRecorder.cancelInstall}>{tx("إلغاء", "Cancel")}</button></div>;
+  if (download) return <div className="composer-status" role="status">{tx("جارٍ تنزيل تحويل الصوت إلى نص:", "Downloading speech to text:")} <bdi>{download.percent}%</bdi> <button type="button" className="btn small" onClick={voiceRecorder.cancelInstall}>{tx("إلغاء", "Cancel")}</button></div>;
   return null;
 }
 
@@ -79,7 +79,7 @@ export function VoiceButton(props: { owner: string; sw: boolean; disabled: boole
   useEffect(() => {
     if (!waiting.current || known(state)?.download) return;
     waiting.current = false;
-    if (state.state === "ready") onNotice(tx("المايك جاهز. اضغطه وتكلم.", "The microphone is ready. Select it and speak."));
+    if (state.state === "ready") onNotice(tx("الميكروفون جاهز. اضغطه وتكلم.", "The microphone is ready. Select it and speak."));
     else if (known(state)?.error) onNotice(serverText(known(state)!.error!));
   }, [state, onNotice]);
   useEffect(() => () => voiceRecorder.cancel(props.owner), [props.owner]);
@@ -92,15 +92,15 @@ export function VoiceButton(props: { owner: string; sw: boolean; disabled: boole
   const info = known(state);
   return (
     <>
-      <button type="button" className="composer-tool voice-btn" aria-pressed={recording} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={recording ? tx("خلصت الكلام", "Finish speaking") : tx("تكلم ونكتب لك", "Speak and we write it")} disabled={!recording && (props.disabled || phase !== "idle" || state.state === "installing")} onClick={press}>
+      <button type="button" className="composer-tool voice-btn" aria-pressed={recording} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={recording ? tx("انتهيت من الكلام", "Finish speaking") : tx("تكلم وسنكتب لك", "Speak and we write it")} disabled={!recording && (props.disabled || phase !== "idle" || state.state === "installing")} onClick={press}>
         {props.sw ? <Ms n="mic" className="text-icon-lg" /> : <IconMic size={17} />}
       </button>
       {asking && info && (
-        <Modal title={tx("تجهيز المايك", "Set up the microphone")} onClose={() => setAsking(false)} className="review-dialog">
+        <Modal title={tx("تجهيز الميكروفون", "Set up the microphone")} onClose={() => setAsking(false)} className="review-dialog">
           <div className="modal-body">
-            <p>{tx("ينزّل SeeWork برنامج whisper.cpp المفتوح ونموذجه مرة وحدة. تقدر تبدّل النموذج بعدين من الإعدادات.", "SeeWork downloads the open-source whisper.cpp program and its model once. You can switch the model later in Settings.")}</p>
+            <p>{tx("يُنزّل SeeWork برنامج whisper.cpp المفتوح ونموذجه مرة واحدة. يمكنك تبديل النموذج لاحقاً من الإعدادات.", "SeeWork downloads the open-source whisper.cpp program and its model once. You can switch the model later in Settings.")}</p>
             <ModelChoice name={group} state={info} value={model} onChange={setModel} />
-            <p className="muted">{tx("صوتك يتحوّل لنص على جهازك، وما يطلع لأي خدمة.", "Your voice becomes text on your computer and isn't sent to any service.")}</p>
+            <p className="muted">{tx("يتحوّل صوتك إلى نص على جهازك، ولا يُرسل إلى أي خدمة.", "Your voice becomes text on your computer and isn't sent to any service.")}</p>
           </div>
           <footer className="modal-foot">
             <button type="button" className="btn" onClick={() => setAsking(false)}>{tx("إلغاء", "Cancel")}</button>
@@ -135,11 +135,11 @@ export function VoiceSection() {
       <h3 id="set-voice">{tx("الإملاء الصوتي", "Voice dictation")}</h3>
       <ModelChoice name={group} state={s} value={value} disabled={!!s.download} onChange={pick} />
       {s.download
-        ? <div className="row" role="status">{tx("ننزّل النموذج:", "Downloading the model:")} <bdi>{s.download.percent}%</bdi> <button type="button" className="btn small" onClick={voiceRecorder.cancelInstall}>{tx("إلغاء", "Cancel")}</button></div>
-        : !ready && <div className="row"><button type="button" className="btn small primary" onClick={() => voiceRecorder.install(value)}>{tx(`نزّل ${modelText(value).label} (${mb(bytes)} ميجا)`, `Download ${modelText(value).label} (${mb(bytes)} MB)`)}</button></div>}
+        ? <div className="row" role="status">{tx("جارٍ تنزيل النموذج:", "Downloading the model:")} <bdi>{s.download.percent}%</bdi> <button type="button" className="btn small" onClick={voiceRecorder.cancelInstall}>{tx("إلغاء", "Cancel")}</button></div>
+        : !ready && <div className="row"><button type="button" className="btn small primary" onClick={() => voiceRecorder.install(value)}>{tx(`نزّل ${modelText(value).label} (${mb(bytes)} ميجابايت)`, `Download ${modelText(value).label} (${mb(bytes)} MB)`)}</button></div>}
       {!s.download && s.error && <p className="error-text" role="alert">{serverText(s.error)}</p>}
       {!s.download && spare && value !== spare && <div className="row"><button type="button" className="btn small" onClick={() => voiceRecorder.remove(spare)}>{tx(`احذف ${modelText(spare).label} من الجهاز`, `Delete ${modelText(spare).label} from this computer`)}</button></div>}
-      <p className="muted small-text">{tx("صوتك يتحوّل لنص على جهازك، وما يطلع لأي خدمة.", "Your voice becomes text on your computer and isn't sent to any service.")}</p>
+      <p className="muted small-text">{tx("يتحوّل صوتك إلى نص على جهازك، ولا يُرسل إلى أي خدمة.", "Your voice becomes text on your computer and isn't sent to any service.")}</p>
     </section>
   );
 }

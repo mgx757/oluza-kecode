@@ -32,7 +32,7 @@ function checksFailure(events: HistoryEvent[]): "passed" | "unknown" | string[] 
   const result = last(events, "checks-result", (e) => !e.agent);
   if (!result) return null;
   if (result.ok) return "passed";
-  const bad = result.results.filter((r) => !r.ok && !/ما انشغّل|أُوقف/.test(r.message ?? ""));
+  const bad = result.results.filter((r) => !r.ok && !/لم يُشغَّل|لم تُشغَّل|أُوقف/.test(r.message ?? ""));
   return bad.length ? bad.map((r) => `$ ${r.command}\n${r.output.trim().slice(-1500)}`) : "unknown";
 }
 

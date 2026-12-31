@@ -30,11 +30,11 @@ export function checkAnswers(questions: AskQuestion[], answers: unknown): Record
   if (!answers || typeof answers !== "object" || Array.isArray(answers)) throw new Error("الجواب غير صالح.");
   const given = answers as Record<string, unknown>;
   const asked = new Set(questions.map((q) => q.question));
-  if (Object.keys(given).some((k) => !asked.has(k))) throw new Error("الجواب فيه سؤال ما انسأل.");
+  if (Object.keys(given).some((k) => !asked.has(k))) throw new Error("الجواب فيه سؤال لم يُطرح.");
   const out: Record<string, string> = {};
   for (const q of questions) {
     const a = given[q.question];
-    if (!str(a)) throw new Error("جاوب على كل الأسئلة أولاً.");
+    if (!str(a)) throw new Error("أجب عن كل الأسئلة أولاً.");
     if (a.length > MAX_ANSWER_CHARS) throw new Error("الجواب أطول من المسموح.");
     out[q.question] = a.trim();
   }
@@ -51,7 +51,7 @@ export function checkAnswerAttachments(questions: AskQuestion[], raw: unknown): 
   if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("المرفقات غير صالحة.");
   const given = raw as Record<string, unknown>;
   const asked = new Set(questions.map((q) => q.question));
-  if (Object.keys(given).some((k) => !asked.has(k))) throw new Error("المرفقات فيها سؤال ما انسأل.");
+  if (Object.keys(given).some((k) => !asked.has(k))) throw new Error("المرفقات فيها سؤال لم يُطرح.");
   const out: { question: string; attachment: Attachment; size: number }[] = [];
   for (const q of questions) {
     const list = given[q.question];

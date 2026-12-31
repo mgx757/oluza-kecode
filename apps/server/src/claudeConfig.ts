@@ -49,7 +49,7 @@ export function ensureClaudeDir(): string {
       const run = (exe: string, args: string[]) => execFileSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", exe), args, { encoding: "utf8", windowsHide: true, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] });
       // بالمعرّف (SID) مو بالاسم: الاسم ممكن يتكرر بين الجهاز والدومين
       const sid = /S-1-[\d-]+/.exec(run("whoami.exe", ["/user", "/fo", "csv", "/nh"]))?.[0];
-      if (!sid) throw new Error("ما انعرف معرّف المستخدم الحالي");
+      if (!sid) throw new Error("تعذّر تحديد معرّف المستخدم الحالي");
       run("icacls.exe", [dir, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`, "/q"]);
       // ‎/inheritance:r يشيل الموروث بس: صلاحيات صريحة على المجلد (SYSTEM والمدراء مثلاً على حساب مدير) تبقى، فنشيلها
       const others = otherTrustees(dir, sid, run);
@@ -183,7 +183,7 @@ function wantedFiles(root: string): string[] {
     for (const name of readdirSync(path.join(root, dir))) {
       const files = filesOf(root, path.join(dir, name));
       if (files) for (const f of files) out.add(f);
-      else log.warn("ما نسخنا عنصراً من إعدادات Claude لأنه أكبر من الحد", { data: { item: `${dir}/${name}` } });
+      else log.warn("لم يُنسخ عنصر من إعدادات Claude لأنه أكبر من الحد", { data: { item: `${dir}/${name}` } });
     }
   }
   return [...out];
@@ -326,7 +326,7 @@ export function importTranscript(id: string): boolean {
     } finally {
       rmSync(tmp, { force: true });
     }
-    log.info("نُسخت محادثة جلسة قديمة لمجلد Claude الخاص بـ SeeWork", { data: { engineSessionId: id } });
+    log.info("نُسخت محادثة جلسة قديمة إلى مجلد Claude الخاص بـ SeeWork", { data: { engineSessionId: id } });
     return true;
   } catch (err) {
     log.warn("تعذّر نسخ محادثة جلسة قديمة", { err, data: { engineSessionId: id } });

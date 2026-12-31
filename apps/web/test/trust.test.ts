@@ -31,8 +31,8 @@ describe("نافذة الثقة بالمجلد", () => {
     expect(html).toContain("https://example.com/mcp");
     expect(html).toContain("TOKEN");
     expect(html).toContain("تغيّر أمره بعد موافقتك");
-    expect(html).toContain("الأوامر المضمّنة (!) في الـ Skills معطّلة في المجلدات الموثوقة.");
-    expect(html).toContain("4 مفاتيح بتنحذف");
+    expect(html).toContain("الأوامر المضمّنة (!) في المهارات معطّلة في المجلدات الموثوقة.");
+    expect(html).toContain("4 مفاتيح ستُحذف");
     expect(html).toContain("أثق بهذا المجلد");
     expect(html).toContain("افتح بدون إعدادات المشروع");
   });
@@ -42,7 +42,7 @@ describe("نافذة الثقة بالمجلد", () => {
       { key: "1", event: "PostToolUse", matcher: "Write|Edit", command: "node .claude/hooks/f.cjs --all", files: [".claude/hooks/f.cjs"], state: "changed" },
       { key: "2", event: "Stop", command: "npm test", files: ["package.json"], state: "approved" },
     ], unsupportedHooks: 2 }));
-    for (const t of ["بعد كل أداة", "Write|Edit", "node .claude/hooks/f.cjs --all", "تغيّر بعد موافقتك", "لما يخلص الوكيل دوره", "2 من الـ hooks نوعها ما يشغّله SeeWork.", "الـ hooks اللي توافق عليها تحت"]) expect(html).toContain(t);
+    for (const t of ["بعد كل أداة", "Write|Edit", "node .claude/hooks/f.cjs --all", "تغيّر بعد موافقتك", "عندما ينهي الوكيل دوره", "2 من الـ hooks نوعها لا يشغّله SeeWork.", "الـ hooks التي توافق عليها أدناه"]) expect(html).toContain(t);
     const boxes = html.match(/<input type="checkbox"[^>]*>/g)!;
     expect(boxes.map((b) => b.includes("checked"))).toEqual([false, true]);
   });
@@ -57,7 +57,7 @@ describe("نافذة الثقة بالمجلد", () => {
   it("سكل أكبر من الحد يظهر اسمه، وبدون مفاتيح محذوفة ما يطلع سطرها", () => {
     const html = render(info({ oversize: ["huge"], strippedKeys: 0 }));
     expect(html).toContain("أكبر من الحد: huge");
-    expect(html).not.toContain("بتنحذف");
+    expect(html).not.toContain("ستُحذف");
   });
 });
 

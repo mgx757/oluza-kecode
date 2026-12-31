@@ -30,7 +30,7 @@ try {
   // الإغلاق مرة وحدة مهما تكررت الإشارات: نوقف الخادم (يقفل الجلسات)، ثم نقتل أي عملية محرّك بقيت وننتظر taskkill
   const stopAll = once(async () => {
     await server.stop().catch((err) => log.error("تعذّر إيقاف الخادم بشكل منظّم", { err }));
-    await killTrackedProcesses().catch((err) => log.error("تعذّر قتل عمليات المحرّكات", { err }));
+    await killTrackedProcesses().catch((err) => log.error("تعذّر إنهاء عمليات المحرّكات", { err }));
   });
   const shutdown = (signal: string) => {
     log.info("وصلت إشارة إيقاف", { data: { signal } });
@@ -48,7 +48,7 @@ try {
   if (code === "EADDRINUSE" || code === "EACCES") {
     console.error(`SeeWork: المنفذ ${PORT} مستخدم أو محجوز من النظام.`);
     console.error(`  لمعرفة من يستخدمه: netstat -ano | findstr ${PORT}`);
-    console.error(`  أو جرّب منفذ ثاني: SEEWORK_PORT=7431 وVITE_SEEWORK_WS=ws://127.0.0.1:7431`);
+    console.error(`  أو جرّب منفذاً آخر: SEEWORK_PORT=7431 وVITE_SEEWORK_WS=ws://127.0.0.1:7431`);
     log.error("فشل التشغيل: المنفذ مستخدم أو محجوز", { err, data: { port: PORT } });
   } else log.error("فشل تشغيل الخادم", { err });
   process.exit(1);

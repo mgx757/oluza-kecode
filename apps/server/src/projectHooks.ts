@@ -100,7 +100,7 @@ export function readProjectHooks(dir: string): ProjectHooks {
     if (statSync(file).size > MAX_SETTINGS_BYTES) throw new Error("size");
     raw = (JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) as { hooks?: unknown } | null)?.hooks;
   } catch {
-    return { hooks: [], unsupported: 0, error: "تعذّرت قراءة ‎.claude/settings.json، فما شغّلنا hooks المشروع." };
+    return { hooks: [], unsupported: 0, error: "تعذّرت قراءة ‎.claude/settings.json، فلم تُشغَّل hooks المشروع." };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { hooks: [], unsupported: 0 };
   const found = new Map<string, HookDef>();
@@ -242,12 +242,12 @@ export function hookMatchers(hooks: readonly HookDef[], cwd: string, onNotice: (
       // نقرأ السكربت من جديد: الموافقة على محتواه وقتها، مو على اسمه
       const now = sha([hook.id, hook.timeoutSec, hook.background, ...Object.values(scriptsOf(hook.command, cwd))]);
       if (now !== hook.key) {
-        tell(hook.id, `تغيّر السكربت اللي يشغّله hook المشروع بعد موافقتك، فما شغّلناه: ${short(hook.command)}`);
+        tell(hook.id, `تغيّر السكربت الذي يشغّله hook المشروع بعد موافقتك، فلم يُشغَّل: ${short(hook.command)}`);
         return {};
       }
       const run = runCommand(hook, input, cwd, signal).then((r) => {
-        log.info("اشتغل hook من المشروع", { data: { event: hook.event, code: r.code ?? "none", timedOut: !!r.timedOut } });
-        if (r.code !== 0 && r.code !== 2 && !signal.aborted) tell(hook.id, `فشل hook المشروع (${r.timedOut ? "تعدّى وقته" : r.code ?? "ما اشتغل"}): ${short(hook.command)}`);
+        log.info("عمل hook من المشروع", { data: { event: hook.event, code: r.code ?? "none", timedOut: !!r.timedOut } });
+        if (r.code !== 0 && r.code !== 2 && !signal.aborted) tell(hook.id, `فشل hook المشروع (${r.timedOut ? "تجاوز وقته" : r.code ?? "لم يعمل"}): ${short(hook.command)}`);
         return r;
       });
       return hook.background ? {} : hookOutput(hook.event, await run);

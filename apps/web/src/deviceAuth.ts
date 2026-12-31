@@ -121,7 +121,7 @@ export async function pollPairing(requestId: string): Promise<PollStatus> {
 /** البروتوكولات الفرعية لاتصال جديد: challenge جديد من الخادم موقّع بمفتاح الجهاز */
 export async function deviceProtocols(): Promise<string[]> {
   const device = await loadDevice();
-  if (!device?.deviceId) throw new Error(tx2("هذا الجهاز مو مربوط.", "This device isn't linked."));
+  if (!device?.deviceId) throw new Error(tx2("هذا الجهاز غير مربوط.", "This device isn't linked."));
   const res = await fetch(REMOTE_API.challenge, { cache: "no-store", credentials: "omit" });
   if (!res.ok) throw new Error(tx2(`تعذّر بدء الاتصال (${res.status})`, `Couldn't start the connection (${res.status})`));
   const { challenge } = (await res.json()) as { challenge: string };

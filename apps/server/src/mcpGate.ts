@@ -71,11 +71,11 @@ export class McpGate {
       return await this.fresh(s, name, async (e) => e.tools);
     } catch (err) {
       const reason = clip(redactSecrets((err as Error).message), 200);
-      log.warn("ما اتصل خادم MCP", { sessionId: s.id, data: { server: name, reason } });
+      log.warn("لم يتصل خادم MCP", { sessionId: s.id, data: { server: name, reason } });
       const key = `${s.id}/${name}`;
       if (!this.told.has(key) && !s.closed) {
         this.told.add(key);
-        s.publish({ type: "notice", sessionId: s.id, text: `ما قدرنا نتصل بـ ${name}، فالوكيل يكمّل بدون أدواته. (${reason})` });
+        s.publish({ type: "notice", sessionId: s.id, text: `تعذّر الاتصال بـ ${name}، فسيكمل الوكيل بدون أدواته. (${reason})` });
       }
       return [];
     }

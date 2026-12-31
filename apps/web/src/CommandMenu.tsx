@@ -35,7 +35,7 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
   return (
     <div className="composer-popover composer-slash" data-command-ui>
       <div className="composer-menu-list" id={props.id} role="listbox" aria-label={tx("الأوامر", "Slash commands")} aria-busy={props.loading}>
-      {props.items.length === 0 && !props.loading && props.error === null && <p className="cmd-empty muted" role="status">{tx("ما فيه أمر يطابق.", "No matching commands.")}</p>}
+      {props.items.length === 0 && !props.loading && props.error === null && <p className="cmd-empty muted" role="status">{tx("لا يوجد أمر مطابق.", "No matching commands.")}</p>}
       {COMMAND_GROUPS.map((group) => {
         const rows = indexed.filter(({ command }) => command.group === group);
         if (!rows.length) return null;
@@ -71,7 +71,7 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
           </div>
         );
       })}
-      {props.loading && <p className="cmd-foot muted" role="status">{tx(`جاري جلب أوامر ${props.engineLabel}…`, `Loading ${props.engineLabel} commands…`)}</p>}
+      {props.loading && <p className="cmd-foot muted" role="status">{tx(`جارٍ جلب أوامر ${props.engineLabel}…`, `Loading ${props.engineLabel} commands…`)}</p>}
       </div>
       {props.error !== null && <div className="cmd-foot muted" role="status">
         <EngineErrorMessage message={props.error} engine={props.engine} context={tx("تعذّر تحميل قائمة الأوامر.", "Couldn’t load the command list.")} />

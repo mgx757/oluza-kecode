@@ -704,7 +704,7 @@ describe("CodexAdapter: الأوامر والسكلز", () => {
   it("skills/list غير مدعوم (إصدار أقدم): يرجع /compact بس بدون ما يطيح", async () => {
     const t = setup({ flags: ["--no-skills"] });
     expect((await t.session.loadCommands()).map((c) => c.name)).toEqual(["compact"]);
-    expect(logRecords().some((r) => r.level === "warn" && r.msg === "تعذّر جلب Skills Codex")).toBe(true);
+    expect(logRecords().some((r) => r.level === "warn" && r.msg === "تعذّر جلب مهارات Codex")).toBe(true);
   });
 
   it("/اسم-سكل: تنرسل كعنصر skill مع إشارة $الاسم بدل نص /الاسم", async () => {
@@ -723,7 +723,7 @@ describe("CodexAdapter: الأوامر والسكلز", () => {
     const t = setup();
     await t.session.loadCommands();
     const file = { name: "a.png", mime: "image/png", dataBase64: Buffer.from("png").toString("base64") };
-    await expect(t.session.send("/project-map اشرح", [file])).rejects.toThrow("سكل Codex (/project-map) ما ينرسل مع مرفقات");
+    await expect(t.session.send("/project-map اشرح", [file])).rejects.toThrow("لا يمكن إرسال مهارة Codex (/project-map) مع مرفقات");
     // ما انكتبت الرسالة ولا انرسل دور
     expect(t.of("user-text")).toEqual([]);
     expect(t.requests("turn/start")).toEqual([]);

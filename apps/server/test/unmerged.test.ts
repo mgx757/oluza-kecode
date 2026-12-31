@@ -97,7 +97,7 @@ describe("التعديلات اللي ما انضمت للمشروع", () => {
     writeFileSync(path.join(t.copy, "a.txt"), "changed\n");
     writeFileSync(path.join(t.copy, "new.txt"), "new\n");
     await t.turn();
-    await waitFor(() => t.session().unmerged === 2, "ملفين");
+    await waitFor(() => t.session().unmerged === 2, "ملفان");
     // المستخدم رجّع ملف وحذف الثاني بنفسه: يبان لما يفتح الجلسة
     writeFileSync(path.join(t.copy, "a.txt"), "one\ntwo\n");
     rmSync(path.join(t.copy, "new.txt"));
@@ -139,7 +139,7 @@ describe("الدمج انرفض بسبب نهايات الأسطر", () => {
       writeFileSync(path.join(repo, "b.txt"), "one\r\ntwo\r\n");
     });
     expect(t.result).toMatchObject({ ok: false, files: ["a.txt", "b.txt"], lineEndings: { count: 2, attributes: false } });
-    expect(t.result.message).toContain("git يشوف 2 من ملفات المجلد الأصلي معدّلة");
+    expect(t.result.message).toContain("يرى git أن 2 من ملفات المجلد الأصلي معدّلة");
     expect(toEnglish(t.result.message)).toBe("The merge stopped. Files in the original folder that git sees as changed: 2.\n• a.txt\n• b.txt");
     // الأمر نفسه اللي ينعرض للمستخدم، بعلامات التنصيص اللي فيه
     const args = [...t.result.lineEndings!.command!.matchAll(/'([^']*)'|(\S+)/g)].map((m) => m[1] ?? m[2]);

@@ -57,7 +57,7 @@ export function answer(s: Session, id: string, answers: unknown, attachments?: u
   if (!w?.questions) return;
   const clean = checkAnswers(w.questions, answers);
   const files = checkAnswerAttachments(w.questions, attachments);
-  if (w.saving) throw new Error("جاري حفظ مرفقات الجواب.");
+  if (w.saving) throw new Error("جارٍ حفظ مرفقات الجواب.");
   if (!files.length) return s.finishAnswer(id, w, clean);
   w.saving = true;
   return (async () => {

@@ -159,9 +159,9 @@ const API_KEY_SOURCE = "ANTHROPIC_API_KEY";
 /** المصدر اللي يبلّغ عنه init لما الاتصال بتسجيل دخول claude.ai (بدون أي مفتاح) */
 const LOGIN_SOURCE = "none";
 
-export const AUTH_MISMATCH_MESSAGE = "أوقفنا الجلسة: SeeWork مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.";
+export const AUTH_MISMATCH_MESSAGE = "أُوقفت الجلسة: SeeWork مضبوط على «مفتاح API» لكن Claude عمل بمصدر مصادقة آخر. تأكد من المفتاح في الإعدادات وحاول مرة أخرى.";
 
-export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: SeeWork مضبوط على «تسجيل دخول Claude» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في إعدادات Claude). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
+export const LOGIN_MISMATCH_MESSAGE = "أُوقفت الجلسة: SeeWork مضبوط على «تسجيل دخول Claude» لكن Claude عمل بمفتاح أو مصدر مصادقة آخر (مثل apiKeyHelper في إعدادات Claude). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
 
 /** محوّل Claude عبر Claude Agent SDK */
 export class ClaudeAdapter implements EngineAdapter {
@@ -359,14 +359,14 @@ export class ClaudeAdapter implements EngineAdapter {
           this.log.info("تغيّر النموذج", { data: { model: model ?? DEFAULT_MODEL } });
         } catch (err) {
           modelApplied = false;
-          this.log.warn("تعذّر تغيير النموذج؛ الرسالة تكمل بالنموذج السابق", { err, data: { model } });
+          this.log.warn("تعذّر تغيير النموذج؛ ستكمل الرسالة بالنموذج السابق", { err, data: { model } });
           // ما نكمّل بنموذج ثاني بصمت: الاسم في الشريط يرجع للي يرد فعلاً، والسبب عند الرسالة
           if (q === this.q) {
             if (this.model === model) this.model = applied;
             const [from, to] = [this.nameOf(model), this.nameOf(applied)];
             this.host.onModelReplaced?.(applied ?? DEFAULT_MODEL, NEEDS_CREDITS.test(err instanceof Error ? err.message : String(err))
-              ? `${from} مدفوع وخارج اشتراكك في Claude، فكمّلت المحادثة بـ ${to}. يشتغل لو عندك رصيد استخدام إضافي في حسابك.`
-              : `ما قدرت أشغّل ${from}، فكمّلت المحادثة بـ ${to}.`);
+              ? `${from} مدفوع وخارج اشتراكك في Claude، فأُكملت المحادثة بـ ${to}. يعمل إذا كان لديك رصيد استخدام إضافي في حسابك.`
+              : `تعذّر تشغيل ${from}، فأُكملت المحادثة بـ ${to}.`);
           }
         }
       }
@@ -466,7 +466,7 @@ export class ClaudeAdapter implements EngineAdapter {
     const until = Math.min(opts.deadline ?? Infinity, Date.now() + CLOSE_GRACE_MS);
     return waitOrKill(exited, until, pid).then((quiet) => {
       if (quiet) this.log.info("خرجت عملية Claude بهدوء", { data: { pid } });
-      else this.log.info("ما خرجت عملية Claude خلال المهلة؛ أُنهيت هي وأبناؤها", { data: { pid, graceMs: CLOSE_GRACE_MS } });
+      else this.log.info("لم تخرج عملية Claude خلال المهلة؛ أُنهيت هي والعمليات التابعة لها", { data: { pid, graceMs: CLOSE_GRACE_MS } });
     });
   }
 
@@ -504,7 +504,7 @@ export class ClaudeAdapter implements EngineAdapter {
   private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID, agentID, mcpServer }) => {
     // أدوات خادمنا داخل العملية بالضبط (المصدر sdk ما يقدر يسجّله إلا SeeWork): اللي يحتاج موافقة يطلع بطاقته من الجلسة نفسها
     if (toolName.startsWith(SEEWORK_PREFIX) && this.seeworkToolNames.has(toolName.slice(SEEWORK_PREFIX.length)) && agentID === undefined && mcpServer?.name === "seework" && mcpServer.source === "sdk") {
-      this.log.info("سماح تلقائي لأداة SeeWork (البطاقة، لو تحتاج، من SeeWork)", { data: { tool: toolName } });
+      this.log.info("سماح تلقائي لأداة SeeWork (البطاقة، إن لزمت، من SeeWork)", { data: { tool: toolName } });
       return { behavior: "allow", updatedInput: input };
     }
     const decision = await this.host.requestApproval({
@@ -638,7 +638,7 @@ export class ClaudeAdapter implements EngineAdapter {
     if (pid && exited) await waitOrKill(exited, Date.now() + CLOSE_GRACE_MS, pid);
     // ننتظر نهاية التدفّق (يجهّز طابوراً جديداً ويصفّر q) قبل ما نقبل رسالة
     await consuming;
-    this.log.info("أُعيد تشغيل عملية Claude؛ الرسالة الجاية تشتغل بالإعدادات الجديدة");
+    this.log.info("أُعيد تشغيل عملية Claude؛ ستعمل الرسالة التالية بالإعدادات الجديدة");
   }
 
   private async consume(q: Query) {
@@ -747,7 +747,7 @@ export class ClaudeAdapter implements EngineAdapter {
         if (this.rawCommands.length) this.host.onCommands?.(this.commandList());
       }
       this.reportSessionId(msg.session_id);
-      if (this.q) void this.fetchModels(this.q).catch((err) => this.log.warn("تعذّر جلب قائمة النماذج؛ نعرض القائمة الاحتياطية", { err }));
+      if (this.q) void this.fetchModels(this.q).catch((err) => this.log.warn("تعذّر جلب قائمة النماذج؛ تُعرض القائمة الاحتياطية", { err }));
       return null;
     }
 

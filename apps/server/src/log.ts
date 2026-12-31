@@ -226,7 +226,7 @@ export class Logger {
     const raw = process.env.SEEWORK_LOG_LEVEL?.trim().toLowerCase();
     const level = isLogLevel(raw) ? raw : "info";
     const logger = new Logger({ dir: logsDir(), level, console: process.env.SEEWORK_LOG_CONSOLE !== "0" });
-    if (raw && !isLogLevel(raw)) logger.write("warn", "server", `قيمة SEEWORK_LOG_LEVEL غير صالحة (${clip(raw, 20)})؛ نستخدم info`);
+    if (raw && !isLogLevel(raw)) logger.write("warn", "server", `قيمة SEEWORK_LOG_LEVEL غير صالحة (${clip(raw, 20)})؛ يُستخدم info`);
     return logger;
   }
 
@@ -337,7 +337,7 @@ export class Logger {
       if (!this.fileFailing) {
         this.fileFailing = true;
         try {
-          console.error(`SeeWork: تعذّرت الكتابة في ملف السجل (${(err as Error).message})؛ نكمل بدون ملف.`);
+          console.error(`SeeWork: تعذّرت الكتابة في ملف السجل (${(err as Error).message})؛ سنكمل بدون ملف.`);
         } catch {
           // لا شي
         }

@@ -55,16 +55,16 @@ describe("ربط المهام", () => {
 
   it("يرفض الحلقات والوصول الكامل ومهمة بدأت أو خلصت", () => {
     const [a, b, c] = board();
-    expect(() => link(a, after(a))).toThrow(/بدون نهاية/);
+    expect(() => link(a, after(a))).toThrow(/بلا نهاية/);
     link(b, after(a));
     link(c, after(b));
-    expect(() => link(a, after(c))).toThrow(/بدون نهاية/);
+    expect(() => link(a, after(c))).toThrow(/بلا نهاية/);
     expect(() => link(b, after("missing"))).toThrow();
     expect(() => link(b, after(a, { approvalMode: "full" }))).toThrow(/الوصول الكامل/);
     expect(() => link(b, after(a, { engine: "nope" }))).toThrow();
     updateTask(S, "C:/p", a, { sessionId: "sa" });
-    expect(() => link(b, after(a), { live: () => true, merged: (id) => id === "sa" })).toThrow(/خلصت/);
-    expect(() => link(a, after(b), { live: (id) => id === "sa", merged: () => false })).toThrow(/بدأت أو خلصت/);
+    expect(() => link(b, after(a), { live: () => true, merged: (id) => id === "sa" })).toThrow(/انتهت/);
+    expect(() => link(a, after(b), { live: (id) => id === "sa", merged: () => false })).toThrow(/بدأت المهمة أو انتهت/);
   });
 
   it("شرط النجاح والفشل ينحفظ، والشرط الغلط ينرفض، ونجاحها يشيل انتظار الفشل", () => {
@@ -176,7 +176,7 @@ describe("البدء التلقائي عبر الخادم", () => {
 
     // الأولى اندمجت وجلستها مستمرة: خلصت، فما ينفع تنتظرها مهمة
     send({ type: "link-task", sessionId: anchor, id: c, after: after(a) });
-    await waitFor(() => got.some((e) => e.type === "tasks" && !!e.error?.includes("خلصت")));
+    await waitFor(() => got.some((e) => e.type === "tasks" && !!e.error?.includes("انتهت")));
   });
 
   it("نجاح المهمة يبدأ اللي تنتظر نجاحها بدون دمج ومعها النتيجة، وفشلها يبدأ الثانية", async () => {

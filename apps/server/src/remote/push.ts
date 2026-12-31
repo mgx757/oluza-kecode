@@ -97,7 +97,7 @@ export class PushNotifier {
 
   /** أوامر الجوال نفسه: كل جهاز يدير اشتراكه بس */
   async command(cmd: PushCommand, deviceId: string | undefined): Promise<ServerEvent> {
-    if (!deviceId) throw new Error("إشعارات الجوال تتفعّل من الجوال المربوط نفسه.");
+    if (!deviceId) throw new Error("تُفعَّل إشعارات الجوال من الجوال المربوط نفسه.");
     const data = this.load();
     if (this.unsaved) this.save();
     if (cmd.type === "push-subscribe") {
@@ -107,14 +107,14 @@ export class PushNotifier {
       for (const [id, d] of Object.entries(data.devices)) if (d.endpoint === sub.endpoint) delete data.devices[id];
       data.devices[deviceId] = { ...sub, lang: cmd.lang === "en" ? "en" : "ar", actions: cmd.actions === true };
       this.save();
-      log.info("تفعّلت إشعارات جوال", { data: { deviceId, service: new URL(sub.endpoint).hostname, actions: cmd.actions === true } });
+      log.info("فُعّلت إشعارات جوال", { data: { deviceId, service: new URL(sub.endpoint).hostname, actions: cmd.actions === true } });
     } else if (cmd.type === "push-unsubscribe") {
       this.forget(deviceId);
     } else if (cmd.type === "push-test") {
       const sub = data.devices[deviceId];
-      if (!sub) throw new Error("فعّل الإشعارات أول.");
-      const r = await this.deliver(deviceId, sub, { title: "SeeWork", body: sub.lang === "en" ? "Notifications work on this phone." : "الإشعارات شغّالة على هذا الجوال.", tag: "seework-test", test: true }, { ttlSec: 60, urgent: true });
-      if (!r) throw new Error("ما انرسل الإشعار. تأكد إن الكمبيوتر متصل بالإنترنت، ثم أطفئ الإشعارات وشغّلها.");
+      if (!sub) throw new Error("فعّل الإشعارات أولاً.");
+      const r = await this.deliver(deviceId, sub, { title: "SeeWork", body: sub.lang === "en" ? "Notifications work on this phone." : "الإشعارات مفعّلة على هذا الجوال.", tag: "seework-test", test: true }, { ttlSec: 60, urgent: true });
+      if (!r) throw new Error("لم يُرسل الإشعار. تأكد من أن الكمبيوتر متصل بالإنترنت، ثم عطّل الإشعارات وفعّلها.");
     }
     const mine = data.devices[deviceId];
     return { type: "push-info", publicKey: data.vapid.publicKey, subscribed: !!mine, actions: mine?.actions ?? false };
@@ -131,7 +131,7 @@ export class PushNotifier {
     } catch {
       // انكتب في السجل. الجهاز انحذف من الذاكرة، والسحب أو الإرسال اللي نادانا ما يوقف
     }
-    log.info("انطفت إشعارات جوال", { data: { deviceId } });
+    log.info("عُطّلت إشعارات جوال", { data: { deviceId } });
   }
 
   /** زر في الإشعار. الرمز لمرة وحدة، والطلب لازم يكون لسا ينتظر والجهاز لسا مقترن */
@@ -148,7 +148,7 @@ export class PushNotifier {
       await (approve ? s.approve(a.requestId) : s.reject(a.requestId));
       return true;
     } catch (err) {
-      log.warn("ما تنفّذ قرار إشعار الجوال", { sessionId: a.sessionId, err });
+      log.warn("لم يُنفَّذ قرار إشعار الجوال", { sessionId: a.sessionId, err });
       return false;
     }
   }
@@ -200,8 +200,8 @@ export class PushNotifier {
       if (token) this.actions.set(token, { deviceId, sessionId: info.id, requestId, expires: Date.now() + pushTiming.actionTtlMs, canApprove: d.complete });
       return {
         ...this.base(info),
-        body: `${event.type === "question-request" ? (sub.lang === "en" ? "Needs your answer" : "ينتظر جوابك") : sub.lang === "en" ? "Needs your approval" : "يحتاج موافقتك"}\n${d.text}`,
-        ...(token ? { action: { token, ...(d.complete ? { approve: sub.lang === "en" ? "Approve" : "موافقة" } : {}), reject: sub.lang === "en" ? "Reject" : "رفض", failed: sub.lang === "en" ? "Your decision didn’t go through. Open SeeWork to decide." : "ما وصل قرارك. افتح SeeWork وقرر منه." } } : {}),
+        body: `${event.type === "question-request" ? (sub.lang === "en" ? "Needs your answer" : "ينتظر جوابك") : sub.lang === "en" ? "Needs your approval" : "يحتاج إلى موافقتك"}\n${d.text}`,
+        ...(token ? { action: { token, ...(d.complete ? { approve: sub.lang === "en" ? "Approve" : "موافقة" } : {}), reject: sub.lang === "en" ? "Reject" : "رفض", failed: sub.lang === "en" ? "Your decision didn’t go through. Open SeeWork to decide." : "لم يصل قرارك. افتح SeeWork واتخذ القرار منه." } } : {}),
       };
     });
   }
@@ -215,7 +215,7 @@ export class PushNotifier {
       if (entry.timer) clearTimeout(entry.timer);
       entry.timer = null;
       const quiet = !!s.quietSince;
-      if (quiet && !entry.quiet) this.toAll({ ttlSec: 3600, urgent: true }, (sub) => ({ ...this.base(s), body: sub.lang === "en" ? "May be stuck: nothing from the agent for a while." : "ممكن يكون معلّق: ما وصل شي من الوكيل لفترة." }));
+      if (quiet && !entry.quiet) this.toAll({ ttlSec: 3600, urgent: true }, (sub) => ({ ...this.base(s), body: sub.lang === "en" ? "May be stuck: nothing from the agent for a while." : "قد يكون معلّقاً: لم يصل شيء من الوكيل منذ فترة." }));
       entry.quiet = quiet;
       this.work.set(s.id, entry);
       return;
@@ -263,7 +263,7 @@ export class PushNotifier {
     const r = await this.send(sub, payload, this.load().vapid, opts);
     if (r.ok) return true;
     // عنوان الاشتراك سر للجهاز، فما ينكتب في السجل
-    log.warn("ما انرسل إشعار الجوال", { data: { deviceId, status: r.status ?? 0, gone: r.gone } });
+    log.warn("لم يُرسل إشعار الجوال", { data: { deviceId, status: r.status ?? 0, gone: r.gone } });
     // الاشتراك ممكن تجدّد ونحن نرسل: نحذف نفسه بس
     if (r.gone && this.load().devices[deviceId]?.endpoint === sub.endpoint) this.forget(deviceId);
     return false;
@@ -304,7 +304,7 @@ export class PushNotifier {
 function finishedText(s: SessionInfo, lang: Lang): string {
   const t = (ar: string, en: string) => (lang === "en" ? en : ar);
   if (s.status === "error") return t("توقف بخطأ.", "Stopped with an error.");
-  if (s.limitHit) return t("وقف عند سقف التكلفة أو الوقت.", "Stopped at the cost or time limit.");
-  if (s.lastChecks && !s.lastChecks.ok) return t("خلص، وفيه فحوص فاشلة.", "Finished, with failing checks.");
-  return t("خلص وينتظرك.", "Finished and waiting for you.");
+  if (s.limitHit) return t("توقف عند سقف التكلفة أو الوقت.", "Stopped at the cost or time limit.");
+  if (s.lastChecks && !s.lastChecks.ok) return t("انتهى، وفيه فحوص فاشلة.", "Finished, with failing checks.");
+  return t("انتهى وينتظرك.", "Finished and waiting for you.");
 }

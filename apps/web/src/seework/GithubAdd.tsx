@@ -81,7 +81,7 @@ export function GithubAdd(props: CloneTools) {
     if (nativeFolder.path) {
       saveCloneParent(nativeFolder.path);
       send({ type: "place-clone", cloneId: id, parent: nativeFolder.path });
-    } else if (nativeFolder.error) setError(tx("ما قدرنا نفتح نافذة اختيار المجلد. حاول مرة ثانية", "Couldn't open the folder picker. Try again"));
+    } else if (nativeFolder.error) setError(tx("تعذّر فتح نافذة اختيار المجلد. حاول مرة أخرى", "Couldn't open the folder picker. Try again"));
   }, [nativeFolder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const start = () => {
@@ -120,9 +120,9 @@ export function GithubAdd(props: CloneTools) {
   }, [open, id]);
 
   const pct = st?.state === "running" ? st.percent : null;
-  const note = st?.state === "running" ? `${serverText(st.phase) || tx("ينزّل…", "Downloading…")}`
-    : st?.state === "placing" ? tx("ننقله للمجلد…", "Moving it to the folder…")
-    : staged ? (pickAt ? tx("نزل. اختر وين تحفظه", "Downloaded. Choose where to save it") : tx("نزل، وباقي تختار وين تحفظه", "Downloaded. You still need to choose where to save it")) : null;
+  const note = st?.state === "running" ? `${serverText(st.phase) || tx("جارٍ التنزيل…", "Downloading…")}`
+    : st?.state === "placing" ? tx("جارٍ نقله إلى المجلد…", "Moving it to the folder…")
+    : staged ? (pickAt ? tx("نزل. اختر أين تحفظه", "Downloaded. Choose where to save it") : tx("نزل، وبقي أن تختار أين تحفظه", "Downloaded. You still need to choose where to save it")) : null;
   const problem = (staged && st !== seen && st.error) || error;
   return (
     <div ref={box} className="gh-box">

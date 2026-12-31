@@ -25,7 +25,7 @@ export async function importChats(ctx: Ctx, cmd: Extract<ClientCommand, { type: 
   let error: string | undefined;
   for (const c of cmd.chats) {
     try {
-      if (!IMPORT_ENGINES.includes(c?.engine)) throw new Error("نستورد من Claude وCodex وOpenCode بس.");
+      if (!IMPORT_ENGINES.includes(c?.engine)) throw new Error("يتم الاستيراد من Claude وCodex وOpenCode فقط.");
       if (knownChats(ctx).has(c.id)) throw new Error("المحادثة موجودة في SeeWork من قبل.");
       const chat = await readImportable(c.engine, c.id);
       const id = randomUUID();
@@ -59,6 +59,6 @@ export async function importChats(ctx: Ctx, cmd: Extract<ClientCommand, { type: 
       log.warn("تعذّر استيراد محادثة", { err });
     }
   }
-  log.info("انستوردت محادثات", { data: { done: done.length, failed } });
+  log.info("استُوردت محادثات", { data: { done: done.length, failed } });
   return { done, failed, ...(error ? { error } : {}) };
 }

@@ -90,7 +90,7 @@ export function AcpAgentsSection(props: {
             <li key={a.id} className="box">
               <div className="row">
                 <strong className="grow">{a.label}</strong>
-                {a.needsConfirm && <span className="small-text accent">{tx("يحتاج تأكيد", "Needs confirmation")}</span>}
+                {a.needsConfirm && <span className="small-text accent">{tx("يحتاج إلى تأكيد", "Needs confirmation")}</span>}
               </div>
               <bdi dir="ltr" className="mono small-text" title={a.command}>
                 {[a.command, ...a.args].join(" ")}
@@ -137,7 +137,7 @@ export function AcpAgentsSection(props: {
           className="box acp-agent-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!prepared.command.label || !prepared.command.command) return setError(tx("الاسم والأمر مطلوبين.", "Name and command are required."));
+            if (!prepared.command.label || !prepared.command.command) return setError(tx("الاسم والأمر مطلوبان.", "Name and command are required."));
             if (prepared.needsConfirm) return setConfirming(true);
             submit();
           }}
@@ -180,7 +180,7 @@ export function AcpAgentsSection(props: {
             </button>
             <p className="muted small-text">
               {tx(
-                "مفاتيح المزوّدين الثانيين (Anthropic وOpenAI) ومتغيرات SEEWORK_ ما توصل لأي وكيل ACP. القيم ما ترجع للواجهة بعد الحفظ.",
+                "مفاتيح المزوّدين الآخرين (Anthropic وOpenAI) ومتغيرات SEEWORK_ لا تصل إلى أي وكيل ACP. لا تعود القيم إلى الواجهة بعد الحفظ.",
                 "Other providers' keys (Anthropic, OpenAI) and SEEWORK_ variables never reach an ACP agent. Values aren't shown again after saving.",
               )}
             </p>
@@ -202,7 +202,7 @@ export function AcpAgentsSection(props: {
           <strong id="acp-confirm-title">{tx("تأكيد أمر تشغيل الوكيل", "Confirm the agent's launch command")}</strong>
           <p className="small-text">
             {tx(
-              "SeeWork بيشغّل هذا الأمر على جهازك بصلاحياتك كل ما بدأت جلسة بهذا الوكيل (وعند فحص المحرّكات). تأكد إنه من مصدر تثق فيه.",
+              "سيشغّل SeeWork هذا الأمر على جهازك بصلاحياتك كلما بدأت جلسة بهذا الوكيل (وعند فحص المحرّكات). تأكد من أنه من مصدر تثق به.",
               "SeeWork will run this command on your computer with your permissions whenever a session with this agent starts (and when engines are checked). Make sure it comes from a source you trust.",
             )}
           </p>

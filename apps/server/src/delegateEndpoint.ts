@@ -47,7 +47,7 @@ export class DelegateEndpoint {
     const port = this.opts.port();
     const file = shimPath();
     if (!port || !file) {
-      log.warn("خادم التفويض المحلي غير متوفر؛ الأداة ما تنعرض لهذا المحرّك", { sessionId: s.id, data: { shim: !!file, port: !!port } });
+      log.warn("خادم التفويض المحلي غير متوفر؛ لن تُعرض الأداة لهذا المحرّك", { sessionId: s.id, data: { shim: !!file, port: !!port } });
       return null;
     }
     this.prune();

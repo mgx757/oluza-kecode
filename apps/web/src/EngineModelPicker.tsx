@@ -35,7 +35,7 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
         <button key={m.value} type="button" role="menuitemradio" data-nav aria-checked={m.value === props.current} tabIndex={m.value === props.current ? 0 : -1} disabled={!!props.disabled} title={props.disabled} className="composer-menu-item" onClick={() => props.onPick(m.value)}>
           <span className="composer-menu-text">
             {m.label}
-            {m.paid && <small className="model-paid">{tx("مدفوع وخارج اشتراكك، يحتاج رصيد إضافي", "Paid, outside your plan. Needs extra credits")}</small>}
+            {m.paid && <small className="model-paid">{tx("مدفوع وخارج اشتراكك، يحتاج إلى رصيد إضافي", "Paid, outside your plan. Needs extra credits")}</small>}
             {m.description && <small className="muted model-desc"><bdi>{m.description}</bdi></small>}
           </span>
           <span className="menu-check">{m.paid && <span className="engine-warn"><IconWarn size={16} /></span>}{m.value === props.current && <IconCheck />}</span>
@@ -99,7 +99,7 @@ export function EngineModelPicker(props: {
     const name = ENGINES.find((e) => e.id === id)?.label ?? id;
     const named = !q || name.toLowerCase().includes(q);
     const on = id === props.engine;
-    const state = !status ? tx("جاري الفحص…", "Checking…") : ready ? tx("شغّال", "Ready") : stateLabel(status.state);
+    const state = !status ? tx("جارٍ الفحص…", "Checking…") : ready ? tx("يعمل", "Ready") : stateLabel(status.state);
     const supported = on ? props.modelSupported : !!ENGINES.find((e) => e.id === id)?.models;
     const known = supported ? (on ? props.models : props.modelsOf?.(id) ?? []) : [];
     // نموذج محفوظ برا القائمة ينلقى بالبحث مثل غيره
@@ -143,16 +143,16 @@ export function EngineModelPicker(props: {
                 </span>
                 {r.selectable ? (
                   <div className="em-side">
-                    <ModelColumn label={r.name} models={r.models} current={r.on && r.models.some((m) => m.value === model) ? model : ""} disabled={!r.on && props.engineDisabled ? tx("انتظر الوكيل يخلص، وبعدها بدّل المحرّك.", "Wait for the agent to finish, then switch engines.") : undefined} onPick={(m) => {
+                    <ModelColumn label={r.name} models={r.models} current={r.on && r.models.some((m) => m.value === model) ? model : ""} disabled={!r.on && props.engineDisabled ? tx("انتظر حتى ينتهي الوكيل، ثم بدّل المحرّك.", "Wait for the agent to finish, then switch engines.") : undefined} onPick={(m) => {
                       close();
                       if (r.on) props.onPickModel(m);
                       else props.onPickEngine(r.id, m);
                     }} />
-                    {r.rest > 0 && <button type="button" data-nav tabIndex={-1} className="em-more" onClick={() => setWhole(r.id)}>{tx(`${r.rest} نموذج ثاني`, `${r.rest} more`)}</button>}
+                    {r.rest > 0 && <button type="button" data-nav tabIndex={-1} className="em-more" onClick={() => setWhole(r.id)}>{tx(`${r.rest} نموذج آخر`, `${r.rest} more`)}</button>}
                     {r.on && props.needsKey && (
                       <button type="button" className="composer-key-row" onClick={() => settings("opencode")}>
-                        <strong>{tx(`عندك اشتراك ${label}؟`, `Have an ${label} subscription?`)}</strong>
-                        <span>{tx("أضف مفتاحه مرة وحدة وتطلع نماذجه هنا", "Add its key once and its models appear here")}</span>
+                        <strong>{tx(`هل لديك اشتراك ${label}؟`, `Have an ${label} subscription?`)}</strong>
+                        <span>{tx("أضف مفتاحه مرة واحدة وستظهر نماذجه هنا", "Add its key once and its models appear here")}</span>
                       </button>
                     )}
                   </div>
@@ -165,7 +165,7 @@ export function EngineModelPicker(props: {
                 )}
               </div>
             ))}
-            {rows.length === 0 && <p className="muted em-none">{tx("ما لقينا نموذج بهذا الاسم.", "No model matches that name.")}</p>}
+            {rows.length === 0 && <p className="muted em-none">{tx("لم نعثر على نموذج بهذا الاسم.", "No model matches that name.")}</p>}
           </div>
           {props.effortControl}
         </ComposerPopover>

@@ -216,7 +216,7 @@ async function restoreCheckpoint(s: Session, a: Record<string, unknown>, signal:
   if (!decision.approved) return fail(`The user did not approve the restore${decision.reason ? `: ${decision.reason}` : "."}`);
   const count = await restoreChanges(loc, c.tree, await takeSnapshot(s.cwd, SNAPSHOT_MS));
   s.publish({ type: "agent-checkpoint", sessionId: s.id, id: c.id, tree: c.tree, action: "restored", files: count, ...(c.label ? { label: c.label } : {}) });
-  s.log.info("رجّع الوكيل الملفات لنقطة رجوع", { data: { id: c.id, files: count } });
+  s.log.info("أعاد الوكيل الملفات إلى نقطة استعادة", { data: { id: c.id, files: count } });
   return ok(`Restored ${count} file(s) to ${describeCp(c)}.`);
 }
 

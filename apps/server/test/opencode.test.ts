@@ -276,7 +276,7 @@ describe("OpenCodeAdapter: الموافقات", () => {
     expect(card.files).toEqual([{ path: "a.txt", status: "modified", before: "hello\nworld\n", after: "from shell\n" }]);
     await t.idleAfterTurn();
     const undo = t.session.undoShell(card.id);
-    await expect(t.session.undoShell(card.id)).rejects.toThrow("جاري التراجع");
+    await expect(t.session.undoShell(card.id)).rejects.toThrow("جارٍ التراجع");
     await undo;
     await waitFor(() => t.of("shell-undone").length === 1, "التراجع");
     expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
@@ -553,7 +553,7 @@ describe("OpenCodeAdapter: الإيقاف والاستئناف والتنظيف"
     // الخادم الوهمي يقطع كل اتصالات البث (المسار يحتاج نفس المصادقة، فنطلبه بعميل المحوّل نفسه)
     const client = (t.adapter as unknown as { client: { request(m: string, p: string): Promise<unknown> } }).client;
     await client.request("POST", "/__drop").catch(() => {});
-    await waitFor(() => logRecords().some((r) => r.msg === "رجع بث أحداث OpenCode؛ نعيد المزامنة"), "إعادة الاتصال");
+    await waitFor(() => logRecords().some((r) => r.msg === "عاد بث أحداث OpenCode؛ تُعاد المزامنة"), "إعادة الاتصال");
     await t.session.send("say:بعد");
     await t.idleAfterTurn(2);
     expect(t.text()).toContain("بعد");
@@ -643,7 +643,7 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
       t.session.setModel("opencode/kimi-k3");
       await t.session.send("fail:provider.auth");
       await t.idleAfterTurn(3);
-      expect(t.of("error").at(-1)!.message).toContain("رفض مفتاح Go");
+      expect(t.of("error").at(-1)!.message).toContain("رفض OpenCode مفتاح Go");
     } finally {
       deleteOpenCodeKey();
     }
@@ -681,7 +681,7 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     expect(t.of("error")).toEqual([]);
     expect(t.of("models").at(-1)!.models.map((m) => m.value)).toEqual(["default", "opencode/free-a", "opencode/big-pickle"]);
     expect(t.requests("POST", /\/model$/).at(-1)!.body.model).toEqual({ providerID: "opencode", id: "big-pickle" });
-    expect(t.of("notice").map((n) => n.text)).toContainEqual(expect.stringContaining("opencode/kimi-k3 يحتاج مفتاح OpenCode Go، فكمّلت المحادثة بـ Big Pickle"));
+    expect(t.of("notice").map((n) => n.text)).toContainEqual(expect.stringContaining("opencode/kimi-k3 يحتاج إلى مفتاح OpenCode Go، فأُكملت المحادثة بـ Big Pickle"));
     expect(t.session.info().model).toBe("opencode/big-pickle");
   });
 
@@ -747,7 +747,7 @@ describe("نقاط الرجوع لكل رسالة", () => {
     expect(await t.session.rewindFiles(cp!.id, files)).toBeNull();
     expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
     expect(existsSync(path.join(project, "new.txt"))).toBe(false);
-    expect(t.of("notice").at(-1)?.text).toContain("رجّعت 2 ملفات");
+    expect(t.of("notice").at(-1)?.text).toContain("أُعيد 2 ملفات");
     // المستودع ما تغيّر: لا commit ولا index
     expect(git(project, "status", "--porcelain")).toBe("");
   });
@@ -776,7 +776,7 @@ describe("نقاط الرجوع لكل رسالة", () => {
     expect(t.of("user-text")[0].checkpoint).toBeUndefined();
     initRepo();
     const g = setup({ git: true });
-    await expect(g.session.rewindPreview("missing")).rejects.toThrow("ما لقيت نقطة الرجوع");
+    await expect(g.session.rewindPreview("missing")).rejects.toThrow("لم أجد نقطة الاستعادة");
   });
 });
 

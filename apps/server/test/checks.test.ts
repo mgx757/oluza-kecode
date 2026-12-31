@@ -113,16 +113,16 @@ describe("تشغيل الفحوص في الجلسة", () => {
 
   it("بدون إعداد: يشغّل المقترح، وبدون مقترح: رسالة واضحة. ومحجوب أثناء دور شغّال أو في المحادثة السريعة", async () => {
     const { s, adapter, results } = setup();
-    await expect(s.runChecks()).rejects.toThrow("ما فيه أوامر فحص");
+    await expect(s.runChecks()).rejects.toThrow("لا توجد أوامر فحص");
     writeFileSync(path.join(projectDir, "package.json"), JSON.stringify({ scripts: { test: "node ok.js" } }));
     expect(s.checksConfig()).toMatchObject({ configured: false, commands: [], suggested: ["npm run test"] });
     await s.send("ابدأ");
-    await expect(s.runChecks()).rejects.toThrow("الجلسة تعمل الحين");
+    await expect(s.runChecks()).rejects.toThrow("الجلسة تعمل الآن");
     adapter.host.onTurnDone({ isError: false });
     expect(results()).toHaveLength(0);
     const quick = new Session(projectDir, () => {}, "claude-code", new FakeAdapter(), { workspace: { mode: "direct", originalDir: projectDir, git: false, scratch: true } });
     sessions.push(quick);
-    await expect(quick.runChecks()).rejects.toThrow("مو للمحادثات السريعة");
+    await expect(quick.runChecks()).rejects.toThrow("وليست للمحادثات السريعة");
   });
 
   it("الإيقاف: الأمر الحالي يتوقف والباقي ما ينشغّل", async () => {
@@ -134,7 +134,7 @@ describe("تشغيل الفحوص في الجلسة", () => {
     await new Promise((r) => setTimeout(r, 300));
     s.stopChecks();
     await running;
-    expect(results()[0]).toMatchObject({ ok: false, results: [{ command: "node slow.js", ok: false }, { command: "node ok.js", ok: false, message: "ما انشغّل: أُوقفت الفحوص." }] });
+    expect(results()[0]).toMatchObject({ ok: false, results: [{ command: "node slow.js", ok: false }, { command: "node ok.js", ok: false, message: "لم يُشغَّل: أُوقفت الفحوص." }] });
   });
 
   it("التشغيل التلقائي (لو مفعّل) بعد دور غيّر ملفات فقط", async () => {

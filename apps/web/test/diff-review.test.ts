@@ -51,7 +51,7 @@ describe("عارض الفرق الكامل", () => {
     const html = view({ before: "", after: lines(2000) });
     expect(rowsIn(html)).toBe(DIFF_STEP);
     expect(html).toContain(`data-diff-rest="${2000 - DIFF_STEP}"`);
-    expect(html).toContain(`باقي ${2000 - DIFF_STEP} سطر`);
+    expect(html).toContain(`بقي ${2000 - DIFF_STEP} سطر`);
   });
 
   it("البطاقة اللي تنتظر قرار: كل الأسطر مرسومة، بدون «باقي»", () => {
@@ -77,7 +77,7 @@ describe("عارض الفرق الكامل", () => {
   it("الصندوق الجانبي: المعاينة مقطوعة بعدد مكتوب وزر يفتح الكامل", () => {
     const html = renderToStaticMarkup(createElement(SwChangesInspector, { session: session(), changes: { files: [file("a.ts", "", lines(100))], at: 1 }, loading: false, onClose: () => {}, onOpenFull: () => {} }));
     expect(html).toContain('data-diff-rest="60"');
-    expect(html).toContain("باقي 60 سطر");
+    expect(html).toContain("بقي 60 سطر");
     expect(html).toContain("مراجعة كاملة");
   });
 });
@@ -108,7 +108,7 @@ describe("ملاحظات الأسطر", () => {
       onNotes: () => {}, onSend: () => true, sendBlock: null, queued: false, onRefresh: () => {}, onClose: () => {},
     }));
     expect(html.indexOf("b.ts")).toBeLessThan(html.indexOf("a.ts"));
-    expect(html).toContain("كان فيه تعارض");
+    expect(html).toContain("كان هناك تعارض");
     expect(html).toContain("تغيّر السطر 1 بعد ملاحظتك عليه");
     expect(html).toContain("راجع هذا");
     expect(html).toContain("ملاحظة واحدة");

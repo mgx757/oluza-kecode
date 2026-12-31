@@ -155,7 +155,7 @@ describe("عميل بطيء على خادم حقيقي", () => {
     const big = "x".repeat(100 * 1024);
     for (let i = 0; i < 400; i++) adapters[0]!.host.onText(`${i}:${big}`);
     const logs = () => readdirSync(path.join(dataDir, "logs")).map((f) => readFileSync(path.join(dataDir, "logs", f), "utf8")).join("\n");
-    await waitFor(() => logs().includes("اتصال متأخر؛ وقّفنا البث الحي عنه"));
+    await waitFor(() => logs().includes("اتصال متأخر؛ أُوقف البث الحي عنه"));
     sock.resume();
     const seqs = () => got.filter((e) => typeof e.seq === "number" && (e as { sessionId?: string }).sessionId === id).map((e) => e.seq!);
     await waitFor(() => seqs().length >= 400, 60_000);

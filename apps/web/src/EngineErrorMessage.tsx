@@ -22,7 +22,7 @@ const messages = {
     "Authentication failed. Sign in again or check your API key, depending on your connection method.",
   ],
   gemini_retired: [
-    "Google أوقفت Gemini CLI للحسابات الشخصية. استخدم Antigravity بنفس حسابك، أو شغّل Gemini بمفتاح API.",
+    "أوقفت Google واجهة Gemini CLI للحسابات الشخصية. استخدم Antigravity بالحساب نفسه، أو شغّل Gemini بمفتاح API.",
     "Google no longer supports Gemini CLI for personal accounts. Use Antigravity with the same account, or run Gemini with an API key.",
   ],
   subscription_access_disabled: [
@@ -104,17 +104,17 @@ export function engineErrorText(kind: EngineErrorKind): string {
  * الأوامر نفسها (التثبيت والدخول) مكانها إدارة المحرّكات، مو المحادثة.
  */
 const SETUP_KINDS: Partial<Record<EngineErrorKind, (name: string) => [string, string]>> = {
-  authentication_required: (n) => [`${n} يحتاج تسجيل دخول. افتح الإعداد لتشوف أمر الدخول، وبعدها أعد الفحص.`, `${n} needs you to sign in. Open setup for the sign-in command, then check again.`],
+  authentication_required: (n) => [`${n} يحتاج إلى تسجيل دخول. افتح الإعداد لعرض أمر الدخول، ثم أعد الفحص.`, `${n} needs you to sign in. Open setup for the sign-in command, then check again.`],
   invalid_credentials: (n) => [`تعذّرت مصادقة ${n}. سجّل الدخول من جديد من الإعداد.`, `${n} couldn’t authenticate. Sign in again from setup.`],
-  missing_dependency: (n) => [`${n} غير مثبّت على هذا الجهاز. افتح الإعداد لتشوف أمر التثبيت.`, `${n} isn’t installed on this computer. Open setup for the install command.`],
-  unsupported_version: (n) => [`إصدار ${n} المثبّت غير مدعوم. افتح الإعداد لتشوف أمر التحديث.`, `The installed ${n} version isn’t supported. Open setup for the update command.`],
-  engine_not_ready: (n) => [`${n} غير جاهز حاليًا. افتح الإعداد لتشوف حالته.`, `${n} isn’t ready. Open setup to see its status.`],
+  missing_dependency: (n) => [`${n} غير مثبّت على هذا الجهاز. افتح الإعداد لعرض أمر التثبيت.`, `${n} isn’t installed on this computer. Open setup for the install command.`],
+  unsupported_version: (n) => [`إصدار ${n} المثبّت غير مدعوم. افتح الإعداد لعرض أمر التحديث.`, `The installed ${n} version isn’t supported. Open setup for the update command.`],
+  engine_not_ready: (n) => [`${n} غير جاهز حاليًا. افتح الإعداد لعرض حالته.`, `${n} isn’t ready. Open setup to see its status.`],
   startup_failed: (n) => [`تعذّر تشغيل ${n}. افتح الإعداد وأعد الفحص.`, `${n} couldn’t start. Open setup and check again.`],
 };
 
 /** Claude وCodex يسجّلون الدخول من داخل SeeWork: الزر يفتح نفس تأكيد تسجيل الدخول، بدل الإعداد وأمر الطرفية */
 const SIGN_IN_KINDS: Partial<Record<EngineErrorKind, (name: string) => [string, string]>> = {
-  authentication_required: (n) => [`${n} يحتاج تسجيل دخول. سجّل الدخول من داخل SeeWork، وبعدها أرسل رسالتك من جديد.`, `${n} needs you to sign in. Sign in from SeeWork, then send your message again.`],
+  authentication_required: (n) => [`${n} يحتاج إلى تسجيل دخول. سجّل الدخول من داخل SeeWork، ثم أرسل رسالتك من جديد.`, `${n} needs you to sign in. Sign in from SeeWork, then send your message again.`],
   invalid_credentials: (n) => [`تعذّرت مصادقة ${n}. سجّل الدخول من جديد من داخل SeeWork.`, `${n} couldn’t authenticate. Sign in again from SeeWork.`],
 };
 

@@ -39,8 +39,8 @@ export function linkTargets(task: ProjectTask, tasks: ProjectTask[], sessions: R
 }
 
 const STATUS_LABEL: Record<TaskStatus, [string, string]> = {
-  todo: ["ما بدأت", "To do"],
-  running: ["شغّالة", "Running"],
+  todo: ["لم تبدأ", "To do"],
+  running: ["قيد التشغيل", "Running"],
   waiting: ["تنتظرك", "Needs you"],
   done: ["تمت", "Done"],
 };
@@ -81,11 +81,11 @@ export function TasksPanel(props: {
           <IconClose size={16} />
         </button>
       </div>
-      <p className="muted small-text">{tx("لكل مشروع، وكل مهمة تبدأ جلستها الخاصة. قسّم خطة لمهام من زر «قسّمها لمهام» في بطاقة الخطة.", "Per project; each task starts its own session. Split a plan into tasks with “Split into tasks” on the plan card.")}</p>
+      <p className="muted small-text">{tx("لكل مشروع، وكل مهمة تبدأ جلستها الخاصة. قسّم خطة إلى مهام من زر «قسّمها لمهام» في بطاقة الخطة.", "Per project; each task starts its own session. Split a plan into tasks with “Split into tasks” on the plan card.")}</p>
       {props.disabled && <p className="muted small-text">{props.disabled}</p>}
       {props.tasks?.error && <p className="form-error">{serverText(props.tasks.error)}</p>}
-      {!props.tasks && <p className="muted">{tx("جاري التحميل…", "Loading…")}</p>}
-      {props.tasks && !list.length && <p className="muted">{tx("ما فيه مهام بعد.", "No tasks yet.")}</p>}
+      {!props.tasks && <p className="muted">{tx("جارٍ التحميل…", "Loading…")}</p>}
+      {props.tasks && !list.length && <p className="muted">{tx("لا توجد مهام بعد.", "No tasks yet.")}</p>}
       {list.length > 0 && (
         <ol className="task-list">
           {list.map((t) => {

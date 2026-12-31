@@ -223,7 +223,7 @@ describe("chatReport", () => {
   });
 
   it("محادثة فاضية، والعناوين داخل الكود ما تتغيّر", () => {
-    expect(chatReport(open("shop"), "summary", "ar").markdown).toContain("ما فيه رسائل");
+    expect(chatReport(open("shop"), "summary", "ar").markdown).toContain("لا توجد رسائل");
     expect(demoteHeadings("# a\n~~~\n# b\n~~~\n###### c\n#no", 2)).toBe("### a\n~~~\n# b\n~~~\n###### c\n#no");
   });
 });

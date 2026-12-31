@@ -107,7 +107,7 @@ describe("حلقة الإصلاح التلقائية", () => {
     await waitFor(() => same.results() === 2, "الفحص الثاني");
     await same.ended();
     expect(same.adapter.sent).toHaveLength(2);
-    expect(same.notices().at(-1)).toContain("نفس الخطأ تكرر");
+    expect(same.notices().at(-1)).toContain("تكرر الخطأ نفسه");
 
     const idle = setup();
     await idle.s.send("سو");
@@ -115,7 +115,7 @@ describe("حلقة الإصلاح التلقائية", () => {
     await idle.sent(2);
     idle.adapter.host.onTurnDone({ isError: false });
     await idle.ended();
-    expect(idle.notices().at(-1)).toContain("ما غيّر أي ملف");
+    expect(idle.notices().at(-1)).toContain("لم يغيّر الوكيل أي ملف");
   });
 
   it("إيقاف المستخدم أو رسالة منه أو خطأ من المحرّك يوقفها", async () => {

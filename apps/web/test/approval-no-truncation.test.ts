@@ -26,7 +26,7 @@ describe("بطاقة الموافقة ما تقصّ الأمر أو المسار
     const html = renderToStaticMarkup(createElement(ArmDelay.Provider, { value: 0 }, createElement(Feed, { feed: [item], sessionId: "s", cwd: "D:\\a", engine: "claude-code", worktree: false, running: false, send() {} })));
     const shown = html.match(/<pre class="tool-input approval-command"[^>]*>([\s\S]*?)<\/pre>/)?.[1] ?? "";
     expect(shown.replace(/<[^>]+>/g, "")).toBe("1. type &quot;&lt;b&gt;x&lt;/b&gt;&quot; into &quot;Name&quot;\n2. click &quot;Save&quot;");
-    expect(html).toContain("ضغط وكتابة في المعاينة");
+    expect(html).toContain("نقر وكتابة في المعاينة");
   });
 
   it("SeeWork: عنوان البطاقة (اسم الأداة) وسطر مجلد العمل يلتفون بدل truncate", () => {

@@ -48,6 +48,6 @@ describe("اسم المحرّك في الواجهة: Claude", () => {
   it("رسائل التثبيت وتسجيل الدخول وطرفية الأداة تحتفظ باسم Claude Code", () => {
     expect(engineToolName("claude-code")).toBe("Claude Code");
     expect(engineToolName("codex")).toBe("Codex");
-    expect(terminalOnlyMessage(engineToolName("claude-code"))).toBe("هذا الأمر يحتاج طرفية Claude Code نفسها.");
+    expect(terminalOnlyMessage(engineToolName("claude-code"))).toBe("هذا الأمر يحتاج إلى طرفية Claude Code نفسها.");
   });
 });

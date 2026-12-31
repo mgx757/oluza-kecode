@@ -76,10 +76,10 @@ export async function switchEngine(s: Session, engine: Engine, adapter: EngineAd
     const handoff = !!s.handoffPending && (!!s.handoffPending.required || s.handoffEnabledFn());
     s.publish({ type: "notice", sessionId: s.id, text: next.engineSessionId
       ? handoff
-        ? `تم تبديل المحرّك إلى ${label}. سيستأنف سياقه السابق، وينتقل له اللي صار بعده مع أول رسالة.`
+        ? `تم تبديل المحرّك إلى ${label}. سيستأنف سياقه السابق، وينتقل إليه ما حدث بعده مع أول رسالة.`
         : `تم تبديل المحرّك إلى ${label}. سيستأنف المحرّك سياقه السابق مع بقاء سجل المحادثة.`
       : handoff
-        ? `تم تبديل المحرّك إلى ${label}. ينتقل له سياق المحادثة مع أول رسالة.`
+        ? `تم تبديل المحرّك إلى ${label}. ينتقل إليه سياق المحادثة مع أول رسالة.`
         : `تم تبديل المحرّك إلى ${label}. سجل المحادثة محفوظ، وسيبدأ المحرّك بسياقه الخاص.` });
   } catch (err) {
     if (s.adapter !== adapter) {
@@ -116,13 +116,13 @@ function takeSwitchHandoff(s: Session): string {
   try {
     events = s.allEvents().slice(p.since ?? 0, p.until);
   } catch (err) {
-    s.log.warn("تعذّرت قراءة السجل لنقل السياق؛ المحرّك يبدأ بدونه", { err });
+    s.log.warn("تعذّرت قراءة السجل لنقل السياق؛ يبدأ المحرّك بدونه", { err });
     return "";
   }
   const h = buildHandoff({ events, pendingPlan: s.pendingPlan?.text }, { from: p.from, to: p.to, since: p.since !== undefined, moved: s.movedAt !== undefined && (p.since ?? 0) < s.movedAt });
   if (!h) return "";
   s.handoffSent = p;
-  s.log.info("انتقل سياق المحادثة للمحرّك الجديد", { data: { from: p.from, to: p.to, messages: h.messages, chars: h.chars, since: p.since !== undefined } });
+  s.log.info("انتقل سياق المحادثة إلى المحرّك الجديد", { data: { from: p.from, to: p.to, messages: h.messages, chars: h.chars, since: p.since !== undefined } });
   s.publish({ type: "handoff", sessionId: s.id, from: p.from, to: p.to, messages: h.messages, chars: h.chars, text: h.text, ...(p.since !== undefined ? { since: true as const } : {}), ...(replaces ? { replaces: true as const } : {}) });
   return h.text;
 }
@@ -171,8 +171,8 @@ export async function restartEngine(s: Session) {
   if (s.closed) throw new Error("انتهت الجلسة.");
   const blocked = s.unusable ?? s.workspaceOpBlock;
   if (blocked) throw new Error(blocked);
-  if (s.busy) throw new Error("انتظر لين يخلص الدور الحالي (أو أوقفه)، وبعدها أعد التشغيل.");
-  if (!s.adapter.restart) throw new Error("المحرّك ما يدعم إعادة التشغيل.");
+  if (s.busy) throw new Error("انتظر حتى ينتهي الدور الحالي (أو أوقفه)، ثم أعد التشغيل.");
+  if (!s.adapter.restart) throw new Error("المحرّك لا يدعم إعادة التشغيل.");
   if (s.restarting) return;
   s.restarting = true;
   try {
@@ -197,8 +197,8 @@ export function projectLaunch(s: Session): ProjectLaunch | null {
     }
     return r.launch;
   } catch (err) {
-    s.log.warn("تعذّر تجهيز إعدادات المشروع؛ Claude يشتغل بدونها", { err });
-    s.publish({ type: "notice", sessionId: s.id, text: `تعذّر تجهيز إعدادات المشروع، فـ Claude يشتغل بدونها: ${(err as Error).message}` });
+    s.log.warn("تعذّر تجهيز إعدادات المشروع؛ يعمل Claude بدونها", { err });
+    s.publish({ type: "notice", sessionId: s.id, text: `تعذّر تجهيز إعدادات المشروع، فيعمل Claude بدونها: ${(err as Error).message}` });
     return null;
   }
 }
@@ -208,7 +208,7 @@ export function projectTrusted(s: Session): boolean {
   try {
     return s.projectTrustedFn?.(s.workspace.originalDir) === true;
   } catch (err) {
-    s.log.warn("تعذّرت قراءة قرار الثقة؛ نعتبر المجلد غير موثوق", { err });
+    s.log.warn("تعذّرت قراءة قرار الثقة؛ يُعتبر المجلد غير موثوق", { err });
     return false;
   }
 }
@@ -227,7 +227,7 @@ export function trustChanged(s: Session) {
 export function agentChanged(s: Session, removed: boolean) {
   if (s.closed || s.unusable || !s.adapter.engineRunning?.()) return;
   const text = removed
-    ? "انحذف هذا الوكيل من إدارة المحرّكات، والعملية الشغّالة لسا بأمره القديم. أعد التشغيل لإيقافها."
-    : "تغيّر أمر تشغيل هذا الوكيل، والعملية الشغّالة لسا بالأمر القديم. أعد التشغيل لتطبيق الجديد.";
+    ? "حُذف هذا الوكيل من إدارة المحرّكات، والعملية الجارية ما زالت تعمل بأمره القديم. أعد التشغيل لإيقافها."
+    : "تغيّر أمر تشغيل هذا الوكيل، والعملية الجارية ما زالت تعمل بالأمر القديم. أعد التشغيل لتطبيق الجديد.";
   s.publish({ type: "notice", sessionId: s.id, text, action: "restart-engine" });
 }

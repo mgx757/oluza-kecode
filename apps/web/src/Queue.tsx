@@ -33,7 +33,7 @@ export function QueueList(props: {
   const artk = useContext(ArtkUi);
   const off = !!props.disabled;
   const why = props.paused ? null : props.waitingFor ?? null;
-  const waits = why ?? tx("تنتظر دورها: توصل للوكيل بعد ما يخلص", "Waiting its turn: reaches the agent when it finishes");
+  const waits = why ?? tx("تنتظر دورها: تصل إلى الوكيل بعد أن ينتهي", "Waiting its turn: reaches the agent when it finishes");
   const label = (m?: string) => localModelLabel(m ?? "", modelLabel(m, props.models));
   if (!props.queue.length) return null;
   return (
@@ -78,7 +78,7 @@ export function QueueList(props: {
                 {props.modelSupported && q.model && q.model !== (props.model ?? "default") && <p className="muted small-text">{tx("بنموذج ", "With ")}<bdi>{label(q.model)}</bdi></p>}
               </div>
               {props.paused && i === 0 ? (
-                <button type="button" className="queue-resume" disabled={off} title={props.disabled ?? tx("توقف الإرسال. اضغط عشان يكمّل", "Sending is paused. Select to resume")} aria-label={tx("كمّل إرسال الرسائل المنتظرة", "Resume sending the waiting messages")} onClick={() => props.send({ type: "queue-resume", sessionId: props.sessionId })}>
+                <button type="button" className="queue-resume" disabled={off} title={props.disabled ?? tx("توقف الإرسال. اضغط للمتابعة", "Sending is paused. Select to resume")} aria-label={tx("تابع إرسال الرسائل المنتظرة", "Resume sending the waiting messages")} onClick={() => props.send({ type: "queue-resume", sessionId: props.sessionId })}>
                   <Ms n="play_arrow" className="text-icon-xl" />
                 </button>
               ) : (
@@ -108,7 +108,7 @@ export function QueueList(props: {
       )}
       {editing && !props.queue.some((q) => q.id === editing.id) && (
         <p className="muted small-text">
-          {tx("الرسالة اللي تعدّلها انرسلت.", "The message you were editing was already sent.")}
+          {tx("الرسالة التي تعدّلها أُرسلت.", "The message you were editing was already sent.")}
           <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Close")} onClick={() => setEditing(null)}><IconClose size={14} /></button>
         </p>
       )}

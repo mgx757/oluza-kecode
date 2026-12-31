@@ -28,7 +28,7 @@ export function PlanRunnerPicker({ planner, runners, initial, modelsOf, disabled
         <label htmlFor={`${id}e`} className={label}>{tx("المحرّك", "Engine")}</label>
         <select id={`${id}e`} className={input} disabled={disabled} value={pick.engine} onChange={(e) => setPick({ engine: e.target.value as Engine, model: DEFAULT_MODEL })}>
           {runners.map((r) => (
-            <option key={r} value={r}>{info(r)?.label ?? r}{r === planner ? tx(" (نفس المحادثة)", " (this chat)") : ""}</option>
+            <option key={r} value={r}>{info(r)?.label ?? r}{r === planner ? tx(" (المحادثة نفسها)", " (this chat)") : ""}</option>
           ))}
         </select>
       </div>

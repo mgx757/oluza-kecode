@@ -44,7 +44,7 @@ export function endFix(s: Session, text?: string) {
 
 /** دور الإصلاح خلص والوكيل ما غيّر أي ملف: الفحص بيطلع بنفس النتيجة */
 export function fixChangedNothing(s: Session) {
-  if (s.fix) endFix(s, `وقف الإصلاح التلقائي: الوكيل ما غيّر أي ملف في المحاولة ${s.fix.round}.`);
+  if (s.fix) endFix(s, `توقف الإصلاح التلقائي: لم يغيّر الوكيل أي ملف في المحاولة ${s.fix.round}.`);
 }
 
 /** بعد الفحوص التلقائية: يبدأ محاولة إصلاح، أو ينهي الحلقة */
@@ -55,8 +55,8 @@ export async function fixAfterChecks(s: Session, config: ChecksConfig, r: { ok: 
   // المستخدم أوقف الدور أو الفحوص، أو أرسل رسالة، أو عنده رسائل تنتظر: هو اللي يقود الحين
   if (!config.fix || !fixable(r.results).length || r.stopped || s.stopRequested || s.work?.hit || s.busy || s.inFlight > 0 || s.queue.length || s.planning || s.delegationRun || s.workspaceOp || s.unusable) return endFix(s);
   const signature = failureSignature(r.results);
-  if (s.fix?.signature === signature) return endFix(s, `وقف الإصلاح التلقائي: نفس الخطأ تكرر بعد المحاولة ${round}.`);
-  if (round >= MAX_FIX_ROUNDS) return endFix(s, `وقف الإصلاح التلقائي: ما نجحت الفحوص بعد ${round} محاولات. راجع آخر نتيجة.`);
+  if (s.fix?.signature === signature) return endFix(s, `توقف الإصلاح التلقائي: تكرر الخطأ نفسه بعد المحاولة ${round}.`);
+  if (round >= MAX_FIX_ROUNDS) return endFix(s, `توقف الإصلاح التلقائي: لم تنجح الفحوص بعد ${round} محاولات. راجع آخر نتيجة.`);
   const prompt = checksFailurePrompt(r.results, config.lang === "en", true);
   s.fix = { round: round + 1, prompt, signature };
   s.log.info("بدأت محاولة إصلاح تلقائية", { data: { round: round + 1, max: MAX_FIX_ROUNDS } });
@@ -66,6 +66,6 @@ export async function fixAfterChecks(s: Session, config: ChecksConfig, r: { ok: 
   } catch (err) {
     s.log.warn("تعذّر إرسال محاولة الإصلاح", { err });
     s.fix = null;
-    if (!s.closed) s.publish({ type: "error", sessionId: s.id, message: `وقف الإصلاح التلقائي: ${(err as Error).message}` });
+    if (!s.closed) s.publish({ type: "error", sessionId: s.id, message: `توقف الإصلاح التلقائي: ${(err as Error).message}` });
   }
 }

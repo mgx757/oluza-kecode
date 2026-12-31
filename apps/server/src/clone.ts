@@ -43,7 +43,7 @@ export function prepareClone(req: CloneRequest): { url: string; target: string; 
   const branchProblem = checkCloneBranch(req.branch);
   if (branchProblem) throw new Error(branchProblem);
   const parent = String(req.parent ?? "").trim();
-  if (!parent || !path.isAbsolute(parent) || /[\0\r\n]/.test(parent) || parent.startsWith("-")) throw new Error("اختر المجلد اللي ينحط فيه المشروع.");
+  if (!parent || !path.isAbsolute(parent) || /[\0\r\n]/.test(parent) || parent.startsWith("-")) throw new Error("اختر المجلد الذي سيوضع فيه المشروع.");
   if (!existsSync(parent) || !statSync(parent).isDirectory()) throw new Error(`المجلد غير موجود: ${parent}`);
   const target = path.join(path.resolve(parent), req.name);
   // الاسم اسم واحد (checkCloneFolderName)، فالهدف داخل المجلد الأب مباشرة
@@ -56,8 +56,8 @@ export function prepareClone(req: CloneRequest): { url: string; target: string; 
 /** الهدف غير موجود (true = بنسويه نحن) أو مجلد فاضي (false)؛ غير كذا يرمي */
 export function checkTarget(target: string): boolean {
   if (!existsSync(target)) return true;
-  if (!statSync(target).isDirectory()) throw new Error(`فيه ملف بنفس الاسم: ${target}. اختر اسماً ثانياً للمجلد.`);
-  if (readdirSync(target).length > 0) throw new Error(`المجلد موجود وفيه ملفات: ${target}. اختر اسماً ثانياً أو مجلداً فاضياً.`);
+  if (!statSync(target).isDirectory()) throw new Error(`يوجد ملف بالاسم نفسه: ${target}. اختر اسماً آخر للمجلد.`);
+  if (readdirSync(target).length > 0) throw new Error(`المجلد موجود ويحتوي على ملفات: ${target}. اختر اسماً آخر أو مجلداً فارغاً.`);
   return false;
 }
 
@@ -68,7 +68,7 @@ export function cleanupTarget(target: string, created: boolean): void {
     if (created) return rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     for (const e of readdirSync(target)) rmSync(path.join(target, e), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (err) {
-    log.warn("تعذّر حذف المجلد نصف المستنسخ", { err, data: { target } });
+    log.warn("تعذّر حذف المجلد المستنسخ جزئياً", { err, data: { target } });
   }
 }
 
@@ -94,17 +94,17 @@ export function cloneErrorMessage(stderr: string, code: number | null, branch?: 
   const s = stderr;
   if (/Remote branch .* not found|couldn't find remote ref/i.test(s)) return `الفرع «${branch ?? ""}» غير موجود في المستودع.`;
   if (/Authentication failed|could not read (Username|Password)|terminal prompts disabled|Permission denied \(publickey|Invalid username or password|HTTP Basic: Access denied|returned error: 403|Host key verification failed/i.test(s)) {
-    return "فشل التحقق من الهوية. سجّل دخولك في git (مدير بيانات الاعتماد Credential Manager) أو تأكد من مفتاح SSH، ثم حاول مرة ثانية. SeeWork ما يطلب كلمة المرور ولا يحفظها.";
+    return "فشل التحقق من الهوية. سجّل دخولك في git (مدير بيانات الاعتماد Credential Manager) أو تأكد من مفتاح SSH، ثم حاول مرة أخرى. لا يطلب SeeWork كلمة المرور ولا يحفظها.";
   }
   if (/Repository not found|repository '.*' not found|does not appear to be a git repository|returned error: 404|not found/i.test(s)) {
-    return "المستودع غير موجود، أو ما عندك صلاحية عليه. تأكد من الرابط ومن حسابك.";
+    return "المستودع غير موجود، أو لا تملك صلاحية عليه. تأكد من الرابط ومن حسابك.";
   }
   if (/Could not resolve host|Failed to connect|Connection timed out|Connection refused|Network is unreachable|unable to access|early EOF|RPC failed|SSL|TLS|Operation timed out|Could not read from remote repository/i.test(s)) {
-    return "خطأ في الشبكة: ما قدرنا نوصل للخادم. تأكد من اتصالك بالإنترنت ومن الرابط، ثم حاول مرة ثانية.";
+    return "خطأ في الشبكة: تعذّر الوصول إلى الخادم. تأكد من اتصالك بالإنترنت ومن الرابط، ثم حاول مرة أخرى.";
   }
-  if (/already exists and is not an empty directory/i.test(s)) return "المجلد موجود وفيه ملفات. اختر اسماً ثانياً أو مجلداً فاضياً.";
+  if (/already exists and is not an empty directory/i.test(s)) return "المجلد موجود ويحتوي على ملفات. اختر اسماً آخر أو مجلداً فارغاً.";
   const last = redactUrlsInText(s.trim().split(/\r?\n/).filter(Boolean).pop() ?? "");
-  return last ? `فشل الاستنساخ: ${clip(last, 300)}` : `فشل الاستنساخ (كود ${code ?? "؟"}).`;
+  return last ? `فشل الاستنساخ: ${clip(last, 300)}` : `فشل الاستنساخ (الرمز ${code ?? "؟"}).`;
 }
 
 export const GIT_MISSING = "git غير مثبّت على هذا الجهاز أو غير موجود في PATH. ثبّته من git-scm.com ثم أعد المحاولة.";
@@ -164,7 +164,7 @@ export class CloneManager {
   /** يبدأ الاستنساخ؛ الأحداث تجي على emit. يرمي فوراً لو الطلب نفسه غير صالح (ولا يُنشأ أي مجلد) */
   start(id: string, req: CloneRequest, emit: (e: CloneEvent) => void): void {
     if (!/^[\w-]{1,64}$/.test(id)) throw new Error("معرّف استنساخ غير صالح.");
-    if (this.running.has(id)) throw new Error("هذا الاستنساخ شغّال.");
+    if (this.running.has(id)) throw new Error("هذا الاستنساخ قيد التشغيل.");
     const { url, target, branch, created } = prepareClone(req);
     const args = cloneArgs(url, target, branch);
     log.info("بدأ الاستنساخ", { data: { url: redactRepoUrl(url), target, branch: branch ?? null } });
@@ -219,8 +219,8 @@ export class CloneManager {
     });
     child.on("close", (code) => {
       if (run.cancelled) {
-        log.info("انلغى الاستنساخ", { data: { target } });
-        return finish({ type: "failed", error: "انلغى الاستنساخ وانحذف المجلد.", cancelled: true });
+        log.info("أُلغي الاستنساخ", { data: { target } });
+        return finish({ type: "failed", error: "أُلغي الاستنساخ وحُذف المجلد.", cancelled: true });
       }
       if (code === 0) {
         log.info("انتهى الاستنساخ", { data: { target } });
@@ -235,7 +235,7 @@ export class CloneManager {
   /** ينزّل المستودع في مجلد مؤقت، ومكانه يختاره المستخدم بعدها (place) */
   startStaged(id: string, req: Omit<CloneRequest, "parent">, emit: (e: CloneEvent) => void): void {
     if (!/^[\w-]{1,64}$/.test(id)) throw new Error("معرّف استنساخ غير صالح.");
-    if (this.staged.has(id)) throw new Error("هذا الاستنساخ شغّال.");
+    if (this.staged.has(id)) throw new Error("هذا الاستنساخ قيد التشغيل.");
     const root = this.stagingRoot();
     // بقايا تنزيل انقطع بإغلاق مفاجئ
     if (existsSync(root)) for (const e of readdirSync(root)) if (!this.staged.has(e)) cleanupTarget(path.join(root, e), true);
@@ -258,10 +258,10 @@ export class CloneManager {
   /** ينقل التنزيل للمجلد المختار ويرجّع مكانه. لو فشل، التنزيل يبقى */
   async place(id: string, parent: string): Promise<string> {
     const s = this.staged.get(id);
-    if (!s?.path) throw new Error("التنزيل ما عاد موجود. نزّله من جديد.");
-    if (s.moving) throw new Error("جاري نقل المشروع؛ انتظر يخلص.");
+    if (!s?.path) throw new Error("التنزيل لم يعد موجوداً. نزّله من جديد.");
+    if (s.moving) throw new Error("جارٍ نقل المشروع؛ انتظر حتى ينتهي.");
     const to = String(parent ?? "").trim();
-    if (!to || !path.isAbsolute(to) || /[\0\r\n]/.test(to)) throw new Error("اختر المجلد اللي ينحط فيه المشروع.");
+    if (!to || !path.isAbsolute(to) || /[\0\r\n]/.test(to)) throw new Error("اختر المجلد الذي سيوضع فيه المشروع.");
     if (!existsSync(to) || !statSync(to).isDirectory()) throw new Error(`المجلد غير موجود: ${to}`);
     const target = path.join(path.resolve(to), path.basename(s.path));
     s.moving = true;
@@ -270,7 +270,7 @@ export class CloneManager {
     } finally {
       s.moving = false;
     }
-    log.info("انتقل المستودع لمكانه", { data: { target } });
+    log.info("نُقل المستودع إلى مكانه", { data: { target } });
     this.discard(id);
     return target;
   }

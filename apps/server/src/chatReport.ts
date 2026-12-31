@@ -147,7 +147,7 @@ export function chatReport(s: Session, kind: ReportKind, lang: ReportLang, copy:
   if (project) facts.push([t("المشروع", "Project"), project]);
   facts.push([t("المحرّك", "Engine"), `${ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine}${s.currentModel ? ` (${s.currentModel})` : ""}`]);
   facts.push([t("الفترة", "Period"), ltr(`${when(s.createdAt)} – ${when(s.lastActivity)}`)]);
-  if (minutes >= 1) facts.push([t("وقت الشغل", "Working time"), t(`${minutes} دقيقة`, `${minutes} min`)]);
+  if (minutes >= 1) facts.push([t("مدة العمل", "Working time"), t(`${minutes} دقيقة`, `${minutes} min`)]);
   if (cost) facts.push([t("التكلفة", "Cost"), ltr(`$${cost.toFixed(2)}`)]);
   if (s.workspace.branch) facts.push([t("الفرع", "Branch"), code(s.workspace.branch)]);
   if (s.workspace.pr) facts.push([t("طلب الدمج", "Pull request"), `[${s.workspace.pr.url}](${s.workspace.pr.url})`]);
@@ -177,7 +177,7 @@ export function chatReport(s: Session, kind: ReportKind, lang: ReportLang, copy:
 
   const commands = commandRuns(events);
   if (commands.length) {
-    const state = (c: CommandRun) => (c.ok === null ? t("ما نعرف نتيجته", "result unknown") : c.ok ? t("نجح", "ok") : c.code !== undefined ? t(`فشل (${c.code})`, `failed (${c.code})`) : t("فشل", "failed"));
+    const state = (c: CommandRun) => (c.ok === null ? t("النتيجة غير معروفة", "result unknown") : c.ok ? t("نجح", "ok") : c.code !== undefined ? t(`فشل (${c.code})`, `failed (${c.code})`) : t("فشل", "failed"));
     const shown = commands.slice(-MAX_LIST);
     out.push(`## ${t("الأوامر", "Commands")} (${commands.length})`, [
       ...(commands.length > shown.length ? [`- ${t(`آخر ${shown.length} أمر`, `The latest ${shown.length}`)}`] : []),
@@ -197,7 +197,7 @@ export function chatReport(s: Session, kind: ReportKind, lang: ReportLang, copy:
       }
     }
   }
-  if (!users.length) out.push(t("ما فيه رسائل في هذي المحادثة للحين.", "There are no messages in this chat yet."));
+  if (!users.length) out.push(t("لا توجد رسائل في هذه المحادثة حتى الآن.", "There are no messages in this chat yet."));
 
   const slug = title.replace(/[\\/:*?"<>|\u0000-\u001f`#.]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 50).trim() || "seework";
   return { title, name: `${slug} ${when(s.lastActivity).slice(0, 10)}`, markdown: `${redactSecrets(out.join("\n\n"))}\n` };

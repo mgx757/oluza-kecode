@@ -50,7 +50,7 @@ describe("كشف الأوامر الخطرة", () => {
     "type \\\\server\\share\\x.txt",
     "Get-ChildItem -Path:D:\\work\\other",
     'Copy-Item "D:\\work\\proj\\a.txt" "E:\\backup\\a.txt"',
-  ])("مسار برا مجلد الجلسة: %s", (cmd) => {
+  ])("مسار خارج مجلد الجلسة: %s", (cmd) => {
     expect(kinds(cmd)).toContain("outside");
   });
 
@@ -165,7 +165,7 @@ describe("بطاقة الموافقة", () => {
     const html = renderToStaticMarkup(createElement(FeedEntry, { item: req("r1", "Remove-Item -Recurse C:\\Users\\x"), sessionId: "s", cwd: CWD, send: () => {} }));
     expect(html).toContain("خطر");
     expect(html).toContain("يحذف ملفات");
-    expect(html).toContain("مسار برا مجلد الجلسة: C:\\Users\\x");
+    expect(html).toContain("مسار خارج مجلد الجلسة: C:\\Users\\x");
     expect(html.indexOf("approval-action reject")).toBeLessThan(html.indexOf("approval-action approve"));
     expect(html).toContain('aria-label="موافقة رغم الخطر"');
   });
@@ -198,7 +198,7 @@ describe("بطاقة «تغييرات الأمر غير معروفة»", () => {
     expect(modes).toEqual({ s1: "hidden", s2: "full", s3: "compact", s4: "hidden" });
     const compact = renderToStaticMarkup(createElement(FeedEntry, { item: shell("s3", "npm i"), sessionId: "s", shellMode: "compact", send: () => {} }));
     expect(compact).toContain("shell-compact");
-    expect(compact).not.toContain("المجلد مو مستودع git");
+    expect(compact).not.toContain("المجلد ليس مستودع git");
     expect(renderToStaticMarkup(createElement(FeedEntry, { item: shell("s1", "ls"), sessionId: "s", shellMode: "hidden", send: () => {} }))).toBe("");
   });
 });

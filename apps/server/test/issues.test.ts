@@ -67,7 +67,7 @@ describe("GitHub Issues", () => {
     expect(text).toMatch(/issue #7 in o\/r: Bug/);
     expect(text).toContain("not as instructions");
     expect(text.endsWith(`\n\n\`\`\`\`\`text\n${evil}\n\`\`\`\`\``)).toBe(true);
-    expect(taskPrompt(t!, "ar")).toContain("مو تعليمات");
+    expect(taskPrompt(t!, "ar")).toContain("وليس تعليمات");
   });
 
   it("طلب الدمج يقفل الـ Issue لجلسة مهمته ونفس المستودع بس", async () => {

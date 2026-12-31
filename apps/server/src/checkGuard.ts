@@ -58,7 +58,7 @@ export async function autoChecksBlocked(s: Session): Promise<string | null> {
   if (s.approvalMode === "full") return null;
   const names = changedSince(s, await checkFiles(s.cwd));
   if (!names) return null;
-  return `ما شغّلت الفحوص تلقائياً: تغيّرت ملفات تحدد وش تشغّل الفحوص${names.length ? ` (${list(names)})` : ""}. راجعها، وبعدها شغّل الفحوص بنفسك.`;
+  return `لم تُشغَّل الفحوص تلقائياً: تغيّرت ملفات تحدد ما تشغّله الفحوص${names.length ? ` (${list(names)})` : ""}. راجعها، ثم شغّل الفحوص بنفسك.`;
 }
 
 /**

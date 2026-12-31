@@ -24,7 +24,7 @@ export function openCodeKey(): string | null {
 
 export function saveOpenCodeKey(key: unknown): void {
   const text = typeof key === "string" ? key.trim() : "";
-  if (!/^[\x21-\x7e]{16,400}$/.test(text)) throw new Error("مفتاح OpenCode Go غير صحيح. انسخه كامل بدون مسافات.");
+  if (!/^[\x21-\x7e]{16,400}$/.test(text)) throw new Error("مفتاح OpenCode Go غير صحيح. انسخه كاملاً بدون مسافات.");
   store.set(text);
   version++;
 }

@@ -79,15 +79,15 @@ const running = new Set<string>();
 /** يرمي لو ما ينفع السؤال، وإلا يبدأ في الخلفية: البداية والنهاية توصل بـ judge، والرأي مع tasks */
 export function judgeAttempts(ctx: ServerCtx, s: Session, taskId: unknown, lang: "ar" | "en"): void {
   const { scope, dir } = s.memory;
-  if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
+  if (!dir) throw new Error("لوحة المهام للمشاريع، وليست للمحادثات السريعة.");
   const engine = ctx.preferences.get().judgeEngine;
-  if (!engine) throw new Error("الحَكَم مطفّي. اختر محرّكه من الإعدادات أول.");
+  if (!engine) throw new Error("الحَكَم معطّل. اختر محرّكه من الإعدادات أولاً.");
   const task = readTasks(scope).find((t) => t.id === taskId);
-  if (!task) throw new TasksError("المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).");
+  if (!task) throw new TasksError("المهمة غير موجودة (ربما حُذفت من نافذة أخرى).");
   const attempts = taskSessions(task).flatMap((id) => ctx.sessions.get(id) ?? []).filter((x) => x.hasActiveWorktree);
-  if (attempts.some((x) => x.busy || x.checksRun || x.fix)) throw new Error("انتظر المحاولات تخلص، وبعدها اسأل الحَكَم.");
+  if (attempts.some((x) => x.busy || x.checksRun || x.fix)) throw new Error("انتظر حتى تنتهي المحاولات، ثم اسأل الحَكَم.");
   const key = `${scope}:${task.id}`;
-  if (running.has(key)) throw new Error("الحَكَم يقارن المحاولات الحين.");
+  if (running.has(key)) throw new Error("الحَكَم يقارن المحاولات الآن.");
   running.add(key);
   const tell = (on: boolean, error?: string) => ctx.broadcast({ type: "judge", scope, taskId: task.id, running: on, ...(error ? { error } : {}) });
   tell(true);
@@ -101,7 +101,7 @@ export function judgeAttempts(ctx: ServerCtx, s: Session, taskId: unknown, lang:
     })
     // بعد الحفظ مو قبله: لو فشلت كتابة الملف يوصل السبب وما يبقى الحَكَم «يقارن»
     .catch((err: unknown) => {
-      if (!abort.signal.aborted) log.warn("ما قدر الحَكَم يقارن المحاولات", { data: { engine }, err });
+      if (!abort.signal.aborted) log.warn("تعذّر على الحَكَم مقارنة المحاولات", { data: { engine }, err });
       return (err as Error).message;
     })
     .then((error) => {
@@ -123,15 +123,15 @@ async function compare(
     const { files } = await workspaceChanges(x.workspace, x.cwd);
     if (files.length) entries.push({ id: x.id, checks: checksText(x), ...buildDiff(changesFromWorkspace(files), MAX_DIFF_CHARS) });
   }
-  if (entries.length < 2) throw new Error("الحَكَم يحتاج محاولتين فيها تعديلات على الأقل.");
+  if (entries.length < 2) throw new Error("يحتاج الحَكَم إلى محاولتين على الأقل فيهما تعديلات.");
   const adapter = s.delegationDeps ? await s.delegationDeps.prepare(o.engine, o.dir) : ctx.createAdapter(o.engine);
   try {
-    if (o.signal.aborted) throw new Error("انلغى سؤال الحَكَم.");
+    if (o.signal.aborted) throw new Error("أُلغي سؤال الحَكَم.");
     const reply = await askOnce(adapter, judgePrompt(o.task, entries, o.lang), {
-      cwd: o.dir, uploadsDir: s.uploadsDir, log: s.log, signal: o.signal, ms: judgeLimit.ms, timeout: "تجاوز الحَكَم المهلة.", aborted: "انلغى سؤال الحَكَم.",
+      cwd: o.dir, uploadsDir: s.uploadsDir, log: s.log, signal: o.signal, ms: judgeLimit.ms, timeout: "تجاوز الحَكَم المهلة.", aborted: "أُلغي سؤال الحَكَم.",
     });
     const v = parseVerdict(reply, entries.length);
-    if (!v) throw new Error("رد الحَكَم مو مفهوم. حاول مرة ثانية.");
+    if (!v) throw new Error("رد الحَكَم غير مفهوم. حاول مرة أخرى.");
     return {
       at: Date.now(), engine: o.engine, attempts: entries.map((e) => e.id), reason: v.reason,
       ...(v.pick !== null ? { pick: entries[v.pick - 1]!.id } : {}),

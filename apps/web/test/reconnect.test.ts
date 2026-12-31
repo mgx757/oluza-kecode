@@ -115,7 +115,7 @@ describe("الجهاز البعيد: فشل المصادقة", () => {
 
   it("حالة unverified: رسالة وحدة للحالتين مع زر «ربط من جديد»", () => {
     const html = renderToStaticMarkup(createElement(ConnectionStatus, { connection: { state: "unverified" }, onRetryNow: () => {}, onRelink: () => {} }));
-    expect(html).toContain("ما قدرت أتحقق من هذا الجهاز، يمكن انسحبت صلاحيته");
+    expect(html).toContain("تعذّر التحقق من هذا الجهاز، ربما سُحبت صلاحيته");
     expect(html).toContain("ربط من جديد");
     expect(html).toContain('role="alert"');
   });

@@ -201,7 +201,7 @@ export async function messageChat(s: Session, args: Record<string, unknown>, sig
   const before = eventsOf(o).filter(mine).length;
   s.agentSent++;
   const item = o.queueAdd(text, undefined, { id: s.id, title: chatTitle(eventsOf(s)), hops });
-  s.log.info("رسالة من وكيل لمحادثة ثانية", { data: { to: o.id, chars: text.length, hops } });
+  s.log.info("رسالة من وكيل إلى محادثة أخرى", { data: { to: o.id, chars: text.length, hops } });
   if (args.wait_for_reply !== true) return ok(`Sent to "${title}". You won't get its reply automatically; read it later with ${PROJECT_CHATS}.`);
 
   const minutes = typeof args.timeout_min === "number" && args.timeout_min >= 1 ? Math.min(args.timeout_min, WAIT_MIN.max) : WAIT_MIN.default;

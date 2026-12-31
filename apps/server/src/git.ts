@@ -183,7 +183,7 @@ function gitMessage(args: readonly string[], res: GitResult): string {
   while (i < args.length && args[i].startsWith("-")) i += args[i] === "-c" ? 2 : 1;
   const sub = args[i] ?? "";
   const detail = res.stderr.trim().split(/\r?\n/).slice(0, 4).join(" / ");
-  return `فشل أمر git ${sub} (الكود ${res.code})${detail ? `: ${detail}` : ""}`;
+  return `فشل أمر git ${sub} (الرمز ${res.code})${detail ? `: ${detail}` : ""}`;
 }
 
 // ---------------------------------------------------------------- التحقق من المدخلات

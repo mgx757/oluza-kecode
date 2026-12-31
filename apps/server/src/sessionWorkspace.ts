@@ -39,9 +39,9 @@ import type { Session } from "./session.js";
  * وتُقفل الجلسة، وإعادة الحذف تكمّل.
  */
 export async function deleteSession(s: Session, confirmFiles?: number): Promise<{ needConfirm: number } | { ok: true }> {
-  if (s.switchingEngine) throw new Error("جاري تبديل المحرّك.");
-  if (s.changingMode) throw new Error("جاري تبديل وضع التخطيط.");
-  if (s.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+  if (s.switchingEngine) throw new Error("جارٍ تبديل المحرّك.");
+  if (s.changingMode) throw new Error("جارٍ تبديل وضع التخطيط.");
+  if (s.workspaceOp) throw new Error("توجد عملية قيد التشغيل على النسخة؛ انتظر حتى تنتهي.");
   if (confirmFiles === undefined) s.autoSummary();
   const ws = s.workspace;
   const hasWorktree = ws.mode === "worktree" && ws.state === "active";
@@ -99,7 +99,7 @@ export async function deleteSession(s: Session, confirmFiles?: number): Promise<
 export async function merge(s: Session, message: string, review?: MergeReviewReply): Promise<{ ok: boolean; message: string }> {
   s.guardWorkspaceOp();
   const others = s.sharers().length;
-  if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
+  if (others) throw new Error(`هذه النسخة تعمل عليها ${others === 1 ? "جلسة أخرى" : `${others} جلسات أخرى`} (بعد /clear). احذف الجلسات الأخرى أولاً، ثم ادمج.`);
   s.autoSummary();
   s.setWorkspaceOp("merging");
   try {
@@ -109,12 +109,12 @@ export async function merge(s: Session, message: string, review?: MergeReviewRep
     // تعريف الفحوص اللي بيجي من فرع المستخدم ما يحتاج موافقة ثانية، إلا لو الوكيل كان مغيّره قبل
     const checksOk = !!s.checksSeen && !(await autoChecksBlocked(s));
     const r = await mergeWorktree(s.workspace, message, review);
-    s.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: s.workspace.branch, into: s.workspace.baseBranch } });
+    s.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "لا يوجد ما يُدمج", { data: { commits: r.commits, branch: s.workspace.branch, into: s.workspace.baseBranch } });
     if (!r.merged) return { ok: false, message: r.message };
     // الدمج تم: النسخة تبقى والمحادثة تكمل عليها. فشل اللي بعده ما يلغي نجاح الدمج
     recordMerge(s);
     await continueAfterMerge(s, checksOk).catch((err) => s.log.warn("دُمجت النسخة لكن تعذّر تحديثها بعد الدمج", { err }));
-    const text = `${r.message} تقدر تكمّل في نفس المحادثة.`;
+    const text = `${r.message} يمكنك المتابعة في المحادثة نفسها.`;
     s.publish({ type: "notice", sessionId: s.id, text });
     if (r.unscanned) s.publish({ type: "notice", sessionId: s.id, text: UNSCANNED_PACKAGES });
     s.saveMeta();
@@ -139,7 +139,7 @@ async function continueAfterMerge(s: Session, checksOk: boolean): Promise<void> 
 /** رسالة لجلسة انحذفت نسختها بعد الدمج (قبل ما تصير الجلسات تكمل): نفتح لها نسخة جديدة ثم ترسل الرسالة */
 export async function reopenMerged(s: Session): Promise<void> {
   if (s.workspace.mode !== "worktree" || s.workspace.state !== "merged" || s.closed || s.workspaceOpBlock) return;
-  if (s.workspaceOp) throw new Error("جاري فتح نسخة للجلسة؛ انتظر تخلص.");
+  if (s.workspaceOp) throw new Error("جارٍ فتح نسخة للجلسة؛ انتظر حتى ينتهي.");
   s.setWorkspaceOp("updating");
   let copied: string | null = null;
   try {
@@ -159,8 +159,8 @@ export async function reopenMerged(s: Session): Promise<void> {
   } finally {
     s.setWorkspaceOp(null);
   }
-  s.log.info("انفتحت نسخة جديدة لجلسة مدموجة", { data: { branch: s.workspace.branch, from: s.workspace.baseBranch } });
-  s.publish({ type: "notice", sessionId: s.id, text: `انفتحت نسخة جديدة لهذي الجلسة من آخر ${s.workspace.baseBranch ?? "HEAD"}، فتقدر تكمّل.` });
+  s.log.info("فُتحت نسخة جديدة لجلسة مدموجة", { data: { branch: s.workspace.branch, from: s.workspace.baseBranch } });
+  s.publish({ type: "notice", sessionId: s.id, text: `فُتحت نسخة جديدة لهذه الجلسة من آخر ${s.workspace.baseBranch ?? "HEAD"}، فيمكنك المتابعة.` });
   if (copied) s.publish({ type: "notice", sessionId: s.id, text: copied });
   await applyPackagesChoice(s);
 }
@@ -178,13 +178,13 @@ export async function preparePr(s: Session, gh: GhRunner) {
   return { draftId, ...target, branch, title: suggestTitle(first, branch), body: suggestBody(files), files: files.length };
 }
 
-const UNSCANNED_PACKAGES = "ما قدر SeeWork يفحص ثغرات كل الحزم الجديدة (ما فيه اتصال بسجل npm، أو حزم من سجل خاص).";
+const UNSCANNED_PACKAGES = "تعذّر على SeeWork فحص ثغرات كل الحزم الجديدة (لا يوجد اتصال بسجل npm، أو حزم من سجل خاص).";
 
 /** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
 export async function createPr(s: Session, draftId: unknown, title: unknown, body: unknown, gh: GhRunner, allow?: unknown): Promise<{ url: string; existed: boolean }> {
   s.guardWorkspaceOp();
   const draft = s.prDraft;
-  if (!draft || draft.id !== draftId) throw new PrError("انتهى هذا التأكيد؛ افتح نافذة طلب الدمج مرة ثانية.");
+  if (!draft || draft.id !== draftId) throw new PrError("انتهى هذا التأكيد؛ افتح نافذة طلب الدمج مرة أخرى.");
   const text = cleanPrText(title, body);
   // التجهيز يبقى صالحاً لو فشل الفتح (مثلاً الرفع)، فإعادة المحاولة من نفس النافذة تكفي
   s.setWorkspaceOp("opening-pr");
@@ -211,10 +211,10 @@ export function memoryText(s: Session): string {
   try {
     const general = memoryPrompt(readMemory(generalMemory().scope), { general: true });
     const text = memoryPrompt(readMemory(s.memory.scope), { exclude: s.id });
-    if (general || text) s.log.info("أُضيفت الذاكرة لتعليمات المحرّك", { data: { chars: text.length, general: general.length } });
+    if (general || text) s.log.info("أُضيفت الذاكرة إلى تعليمات المحرّك", { data: { chars: text.length, general: general.length } });
     return [general, text, packagesPrompt(s), s.nodeNote && `# Node version\n${s.nodeNote}`, s.largeReadsFn() && LARGE_READS_PROMPT].filter(Boolean).join("\n\n");
   } catch (err) {
-    s.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
+    s.log.warn("تعذّرت قراءة ذاكرة المشروع", { err });
     return "";
   }
 }
@@ -253,10 +253,10 @@ export function autoSummary(s: Session) {
 
 export function guardWorkspaceOp(s: Session, opts: { whileBusy?: boolean } = {}) {
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
-  if (s.busy && !opts.whileBusy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً.");
-  if (s.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
-  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
-  if (!s.hasActiveWorktree) throw new Error(s.unusable ?? "الجلسة ما لها نسخة مستقلة.");
+  if (s.busy && !opts.whileBusy) throw new Error("الجلسة تعمل الآن. أوقفها أولاً.");
+  if (s.workspaceOp) throw new Error("توجد عملية قيد التشغيل على النسخة؛ انتظر حتى تنتهي.");
+  if (s.installProc) throw new Error("تثبيت الحزم قيد التشغيل الآن؛ انتظره أو أوقفه.");
+  if (!s.hasActiveWorktree) throw new Error(s.unusable ?? "ليست للجلسة نسخة مستقلة.");
 }
 
 /** «حفظ ودمج»؛ يرجع رسالة النتيجة. الفشل يرمي برسالة عربية والنسخة تبقى */

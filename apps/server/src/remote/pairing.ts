@@ -73,7 +73,7 @@ export class PairingManager {
   /** رمز جديد (يلغي أي رمز أو طلب سابق). baseUrl = https://<host>:<port> */
   start(baseUrl: string): PairingInfo {
     this.expireStale();
-    if (this.lockedUntil > this.now()) throw new Error("الإقران مقفول مؤقتاً بعد محاولات فاشلة. جرّب بعد شوي.");
+    if (this.lockedUntil > this.now()) throw new Error("الإقران مقفل مؤقتاً بعد محاولات فاشلة. حاول بعد قليل.");
     this.cancelRequest("cancelled");
     const secret = randomBytes(32).toString("base64url");
     getLogger().addSecret(secret);
@@ -88,7 +88,7 @@ export class PairingManager {
     this.cancelRequest("cancelled");
     this.active = null;
     this.outcome = undefined;
-    log.info("انلغى الإقران من الكمبيوتر");
+    log.info("أُلغي الإقران من الكمبيوتر");
     this.emit();
   }
 
@@ -97,7 +97,7 @@ export class PairingManager {
     this.expireStale();
     const t = this.now();
     if (this.lockedUntil > t || (this.ipLocks.get(ip) ?? 0) > t) {
-      log.warn("طلب إقران وصل والإقران مقفول", { data: { ip } });
+      log.warn("وصل طلب إقران والإقران مقفل", { data: { ip } });
       return { status: 429, error: "locked" };
     }
     const secret = typeof input.secret === "string" ? input.secret : "";
@@ -107,7 +107,7 @@ export class PairingManager {
     }
     const a = this.active;
     if (!a || !secret || secret.length > 100 || !same(secret, a.secret)) {
-      this.fail(ip, "رمز غلط");
+      this.fail(ip, "رمز خاطئ");
       return { status: 403, error: "denied" };
     }
     if (a.expiresAt <= t && !a.burned) {
@@ -125,7 +125,7 @@ export class PairingManager {
         pending.decidedAt = t;
         this.active = null;
         this.outcome = "race";
-        log.warn("سباق إقران: محاولتين بنفس الرمز؛ انلغى الطلب المعلّق", { data: { ip, firstIp: pending.address, requestId: pending.id } });
+        log.warn("سباق إقران: محاولتان بالرمز نفسه؛ أُلغي الطلب المعلّق", { data: { ip, firstIp: pending.address, requestId: pending.id } });
         this.emit();
         return { status: 409, error: "race" };
       }
@@ -153,14 +153,14 @@ export class PairingManager {
   decide(requestId: string, approve: boolean): { deviceId?: string } {
     this.expireStale();
     const req = this.active?.request;
-    if (!req || req.id !== requestId || req.status !== "pending") throw new Error("طلب الإقران انتهى أو انلغى. ابدأ من جديد.");
+    if (!req || req.id !== requestId || req.status !== "pending") throw new Error("انتهى طلب الإقران أو أُلغي. ابدأ من جديد.");
     req.decidedAt = this.now();
     if (approve) {
       const device = this.addDevice({ name: req.name || req.kind, kind: req.kind, spki: req.spki }, req.address);
       req.status = "approved";
       req.deviceId = device.id;
       this.outcome = "approved";
-      log.info("انقرن جهاز جديد", { data: { requestId, deviceId: device.id, ip: req.address, kind: req.kind } });
+      log.info("اقترن جهاز جديد", { data: { requestId, deviceId: device.id, ip: req.address, kind: req.kind } });
     } else {
       req.status = "rejected";
       this.outcome = "rejected";
@@ -201,7 +201,7 @@ export class PairingManager {
     log.warn("محاولة إقران فاشلة", { data: { ip, reason, recent: this.failures.length } });
     if (this.failures.filter((f) => f.ip === ip).length >= this.limits.pairFailPerIpMax) {
       this.ipLocks.set(ip, t + this.limits.pairLockMs);
-      log.warn("انقفل الإقران لهذا العنوان مؤقتاً", { data: { ip, minutes: Math.round(this.limits.pairLockMs / 60_000) } });
+      log.warn("أُقفل الإقران لهذا العنوان مؤقتاً", { data: { ip, minutes: Math.round(this.limits.pairLockMs / 60_000) } });
     }
     if (this.failures.length >= this.limits.pairFailMax) {
       this.lockedUntil = t + this.limits.pairLockMs;
@@ -209,7 +209,7 @@ export class PairingManager {
       this.cancelRequest("cancelled");
       this.active = null;
       this.outcome = "locked";
-      log.warn("انقفل الإقران مؤقتاً بعد محاولات فاشلة؛ انلغى الرمز النشط", { data: { minutes: Math.round(this.limits.pairLockMs / 60_000) } });
+      log.warn("أُقفل الإقران مؤقتاً بعد محاولات فاشلة؛ أُلغي الرمز النشط", { data: { minutes: Math.round(this.limits.pairLockMs / 60_000) } });
       this.emit();
     }
   }

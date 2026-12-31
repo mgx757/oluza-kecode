@@ -122,8 +122,8 @@ describe("إعداد المحرّك من الواجهة: الرفض", () => {
     expect(messages[0]).toBe("إجراء إعداد غير معروف.");
     expect(messages[3]).toBe("محرّك غير معروف.");
     expect(messages[6]).toMatch(/حقول غير مقبولة/);
-    expect(messages[8]).toBe("ما فيه أمر تسجيل دخول لهذا المحرّك.");
-    expect(messages[9]).toBe("ما فيه أمر تحديث لهذا المحرّك.");
+    expect(messages[8]).toBe("لا يوجد أمر تسجيل دخول لهذا المحرّك.");
+    expect(messages[9]).toBe("لا يوجد أمر تحديث لهذا المحرّك.");
     expect(c.ptys).toHaveLength(0);
     expect(c.of("terminal-opened")).toHaveLength(0);
     c.ws.close();
@@ -137,7 +137,7 @@ describe("إعداد المحرّك من الواجهة: الرفض", () => {
     const c = await boot(() => [], { customAgents: agents, checkCustomEngine: async (engine: string) => ({ engine, state: "not-installed" }) });
     for (const action of ["install", "login", "update"]) c.send({ type: "engine-setup", engine: saved.id, action });
     await waitFor(() => c.of("engine-setup-error").length === 3, "رفض الوكيل المضاف");
-    for (const e of c.of("engine-setup-error")) expect(e.message).toBe("الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من SeeWork.");
+    for (const e of c.of("engine-setup-error")) expect(e.message).toBe("الوكلاء المضافون من الإعدادات ليس لهم تثبيت ولا تسجيل دخول من SeeWork.");
     expect(c.ptys).toHaveLength(0);
     c.ws.close();
   });

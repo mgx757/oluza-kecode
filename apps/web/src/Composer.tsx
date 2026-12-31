@@ -314,7 +314,7 @@ export function Composer(props: {
       setNotice(null);
       if (cmd.kind === "open") setModelOpen(true);
       else if (cmd.kind === "set") pickModel(cmd.model);
-      else setNotice(tx(`ما فيه نموذج اسمه «${cmd.name}». اكتب /model بدون اسم عشان تشوف القائمة.`, `There's no model named “${cmd.name}”. Type /model with no name to see the list.`));
+      else setNotice(tx(`لا يوجد نموذج باسم «${cmd.name}». اكتب /model بدون اسم لعرض القائمة.`, `There's no model named “${cmd.name}”. Type /model with no name to see the list.`));
       return;
     }
     setSending(true);
@@ -335,9 +335,9 @@ export function Composer(props: {
       }
       if (route.kind === "blocked") return flash(terminalOnly);
       if (queueing && !(files.length && props.onQueueFiles)) {
-        if (files.length) return setNotice(tx("المرفقات ما تنضاف للانتظار؛ أرسلها بعد ما يخلص الدور، أو شيلها وأضف النص.", "Attachments can't be queued; send them after the turn ends, or remove them to queue the text."));
+        if (files.length) return setNotice(tx("لا تُضاف المرفقات إلى الانتظار؛ أرسلها بعد انتهاء الدور، أو أزلها وأضف النص.", "Attachments can't be queued; send them after the turn ends, or remove them to queue the text."));
         if (!raw.trim()) return;
-        if (props.onQueue!(raw.trim()) === false) return setNotice(tx("ما انضافت للانتظار؛ تأكد من الاتصال.", "It wasn't queued; check the connection."));
+        if (props.onQueue!(raw.trim()) === false) return setNotice(tx("لم تُضف إلى الانتظار؛ تأكد من الاتصال.", "It wasn't queued; check the connection."));
         setText("");
         setNotice(null);
         return;
@@ -348,10 +348,10 @@ export function Composer(props: {
           files.map(async ({ file }) => ({ name: file.name, mime: file.type || "application/octet-stream", dataBase64: await readBase64(file) })),
         );
       } catch (err) {
-        return setNotice(tx(`تعذّر قراءة ملف: ${(err as Error).message}`, `Couldn't read a file: ${(err as Error).message}`));
+        return setNotice(tx(`تعذّرت قراءة ملف: ${(err as Error).message}`, `Couldn't read a file: ${(err as Error).message}`));
       }
       try {
-        const body = raw.trim() || tx("شوف الملفات المرفقة.", "See the attached files.");
+        const body = raw.trim() || tx("انظر في الملفات المرفقة.", "See the attached files.");
         if (queueing) await props.onQueueFiles!(body, attachments);
         else await props.onSend(body, attachments);
       } catch (err) {
@@ -545,11 +545,11 @@ export function Composer(props: {
                 setAttachmentsOpen(false);
                 fileRef.current?.click();
               }}><span className="composer-menu-text">{tx("رفع ملفات أو صور", "Upload files or images")}<small>{remote
-                ? tx(`حتى ${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} للرسالة، والصور تتصغّر`, `Up to ${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} per message; images are resized`)
+                ? tx(`حتى ${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} للرسالة، وتُصغَّر الصور`, `Up to ${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} per message; images are resized`)
                 : tx(`حتى ${formatSize(MAX_ATTACHMENT_BYTES)} لكل ملف`, `Up to ${formatSize(MAX_ATTACHMENT_BYTES)} per file`)}</small></span></button>
             </ComposerPopover>}
           </div>
-          {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={props.planMode ? tx("تخطيط: الوكيل يقرأ ويخطط بس. اضغط للتعديل", "Plan: the agent only reads and plans. Select to edit") : tx("تعديل: الوكيل يعدّل الملفات. اضغط للتخطيط", "Edit: the agent changes files. Select to plan")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
+          {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={props.planMode ? tx("تخطيط: الوكيل يقرأ ويخطط فقط. اضغط للتعديل", "Plan: the agent only reads and plans. Select to edit") : tx("تعديل: الوكيل يعدّل الملفات. اضغط للتخطيط", "Edit: the agent changes files. Select to plan")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
             {sw ? <Ms n={props.planMode ? "lightbulb" : "edit"} className="text-icon-md" /> : <IconBrain size={16} />}
           </button>}
         </div>
@@ -566,7 +566,7 @@ export function Composer(props: {
             setNotice(null);
             // إملاء ويندوز يكتب في الحقل اللي عليه المؤشر
             inputRef.current?.focus();
-            void systemVoice().catch(() => false).then((ok) => { if (!ok) setNotice(tx("ما انفتح الإملاء. اضغط Win+H وأنت في مربع الكتابة.", "Voice typing didn't open. Press Win+H while in the message box.")); });
+            void systemVoice().catch(() => false).then((ok) => { if (!ok) setNotice(tx("لم يُفتح الإملاء. اضغط Win+H وأنت في مربع الكتابة.", "Voice typing didn't open. Press Win+H while in the message box.")); });
           }}>{sw ? <Ms n="mic" className="text-icon-lg" /> : <IconMic size={17} />}</button>}
           {!ownVoice && voice.available && <button type="button" className="composer-tool" aria-pressed={voice.active} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي", "Voice dictation")} disabled={!canAttach} onClick={() => {
             setNotice(null);
@@ -574,13 +574,13 @@ export function Composer(props: {
             void voice.toggle();
           }}>{sw ? <Ms n="mic" className="text-icon-lg" /> : <IconMic size={17} />}</button>}
           {showStop && queueing && (text.trim() || files.length > 0) && (
-            <button type="button" className="composer-submit send queue" title={`${tx("إرسال", "Send")} (${shortcutLabel("send")}): ${tx("تنتظر دورها، وتوصل للوكيل بعد ما يخلص", "waits its turn and reaches the agent when it finishes")}`} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-icon-md" /> : <IconSend size={16} />}</button>
+            <button type="button" className="composer-submit send queue" title={`${tx("إرسال", "Send")} (${shortcutLabel("send")}): ${tx("تنتظر دورها، وتصل إلى الوكيل بعد أن ينتهي", "waits its turn and reaches the agent when it finishes")}`} aria-label={tx("أضف إلى الانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-icon-md" /> : <IconSend size={16} />}</button>
           )}
           {/* SeeWork: زر واحد مثل التصميم؛ وقت الدور مع نص مكتوب ينعرض الإرسال بس، والإيقاف يرجع لما ينمسح النص */}
           {sw && showStop && queueing && (text.trim() || files.length > 0) ? null : showStop ? (
             <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}>{sw ? <Ms n="stop" className="text-icon-md" /> : <IconStop size={16} />}</button>
           ) : (
-            <button type="button" className="composer-submit send" title={`${props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال", "Offline: sent once the connection is back") : queueing ? tx("أضف للانتظار", "Queue") : tx("إرسال", "Send")} (${shortcutLabel("send")})`} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-icon-md" /> : <IconSend size={16} />}</button>
+            <button type="button" className="composer-submit send" title={`${props.offline ? tx("غير متصل: تُرسل عند عودة الاتصال", "Offline: sent once the connection is back") : queueing ? tx("أضف إلى الانتظار", "Queue") : tx("إرسال", "Send")} (${shortcutLabel("send")})`} aria-label={queueing ? tx("أضف إلى الانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-icon-md" /> : <IconSend size={16} />}</button>
           )}
         </div>
         {sw && selectedProject !== null && (

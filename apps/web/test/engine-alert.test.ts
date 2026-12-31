@@ -5,9 +5,9 @@ import { EngineAlert } from "../src/EngineAlert";
 import { engineNotices } from "../src/seework/Shell";
 
 describe("تنبيه المحرّك", () => {
-  it("انسجّل خروجه: شريط فوق الصندوق بزر الحل، وإشعار في الجرس", () => {
+  it("سُجّل خروجه: شريط فوق الصندوق بزر الحل، وإشعار في الجرس", () => {
     const html = renderToStaticMarkup(createElement(EngineAlert, { status: { engine: "codex", state: "needs-login", signedOut: true } }));
-    expect(html).toContain("انسجّل خروج Codex");
+    expect(html).toContain("سُجّل خروج Codex");
     expect(html).toContain("تسجيل الدخول");
     expect(engineNotices([{ engine: "codex", state: "needs-login", signedOut: true }])).toMatchObject([{ engine: "codex", tone: "warning" }]);
   });

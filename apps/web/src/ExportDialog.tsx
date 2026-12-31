@@ -64,17 +64,17 @@ export function ExportDialog(props: { sessionId: string; load: (sessionId: strin
     <Modal title={tx("صدّر المحادثة", "Export the chat")} onClose={props.onClose} className="export-dialog">
       <div className="modal-body">
         <fieldset className="review-choices">
-          <legend>{tx("وش يدخل في التقرير", "What to include")}</legend>
+          <legend>{tx("ماذا يتضمن التقرير", "What to include")}</legend>
           <label><input type="radio" name="export-kind" checked={kind === "summary"} onChange={() => setKind("summary")} /> {tx("ملخص: المطلوب والنتيجة والملفات والفحوص", "Summary: what was asked, the result, files and checks")}</label>
           <label><input type="radio" name="export-kind" checked={kind === "full"} onChange={() => setKind("full")} /> {tx("كاملة: ومعها كل الرسائل والردود", "Everything: with all messages and replies")}</label>
         </fieldset>
         {error && <p className="error-text" role="alert">{error}</p>}
-        {!report && !error && <p className="muted" role="status">{tx("نجهّز التقرير…", "Preparing the report…")}</p>}
+        {!report && !error && <p className="muted" role="status">{tx("جارٍ تجهيز التقرير…", "Preparing the report…")}</p>}
         {report && <div className="export-preview" ref={preview} tabIndex={0} role="region" aria-label={tx("معاينة التقرير", "Report preview")} dir={report.lang === "ar" ? "rtl" : "ltr"}><Markdown text={report.markdown} /></div>}
-        <p className="muted small-text">{tx("المفاتيح ورموز الدخول تنمسح لو عرفنا شكلها. راجع التقرير قبل ما ترسله لأحد.", "Keys and tokens are removed when their format is recognized. Read the report before you share it.")}</p>
+        <p className="muted small-text">{tx("تُمسح المفاتيح ورموز الدخول إذا عُرف شكلها. راجع التقرير قبل أن ترسله لأحد.", "Keys and tokens are removed when their format is recognized. Read the report before you share it.")}</p>
       </div>
       <footer className="modal-foot">
-        <button type="button" className="btn" disabled={!report} onClick={() => report && void navigator.clipboard.writeText(report.markdown).then(() => setCopied(true), () => setError(tx("ما قدرنا ننسخ.", "Couldn't copy.")))}>{copied ? tx("انتسخ", "Copied") : tx("انسخ", "Copy")}</button>
+        <button type="button" className="btn" disabled={!report} onClick={() => report && void navigator.clipboard.writeText(report.markdown).then(() => setCopied(true), () => setError(tx("تعذّر النسخ.", "Couldn't copy.")))}>{copied ? tx("نُسخ", "Copied") : tx("انسخ", "Copy")}</button>
         <button type="button" className="btn" disabled={!report} title={tx("تفتحه في المتصفح وتطبعه PDF", "Open it in a browser and print it to PDF")} onClick={html}>{tx("احفظ HTML", "Save HTML")}</button>
         <button type="button" className="btn primary" disabled={!report} onClick={() => report && save(`${report.name}.md`, "text/markdown", report.markdown)}>{tx("احفظ Markdown", "Save Markdown")}</button>
       </footer>

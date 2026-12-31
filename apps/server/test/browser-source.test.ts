@@ -58,7 +58,7 @@ it("الفتح داخل المجلد بس، وبدون الملفات الحسا
   writeFileSync(path.join(out, "x.html"), "secret");
   try {
     symlinkSync(out, path.join(root, "link"), "junction");
-    for (const f of [".env", ".git/config", `../${path.basename(out)}/x.html`, path.join(out, "x.html"), "link/x.html", "missing.html", "."]) await expect(openSource(root, f), f).rejects.toThrow("ما نقدر نفتح");
+    for (const f of [".env", ".git/config", `../${path.basename(out)}/x.html`, path.join(out, "x.html"), "link/x.html", "missing.html", "."]) await expect(openSource(root, f), f).rejects.toThrow("لا يمكن فتح");
   } finally {
     rmSync(path.join(root, "link"), { recursive: true, force: true });
     rmSync(out, { recursive: true, force: true });
@@ -71,7 +71,7 @@ it("الحفظ يبقي نهايات الأسطر وBOM، وما يكتب فوق
   expect(text).toBe("<p>\nواحد\n</p>");
   const next = await saveSource(root, "a.html", hash, "<p>\nاثنين\n</p>");
   expect(readFileSync(path.join(root, "a.html"), "utf8")).toBe("\uFEFF<p>\r\nاثنين\r\n</p>");
-  await expect(saveSource(root, "a.html", hash, "x")).rejects.toThrow("تغيّر بعد");
+  await expect(saveSource(root, "a.html", hash, "x")).rejects.toThrow("تغيّر الملف بعد");
   await saveSource(root, "a.html", next, "x");
   // حفظين بنفس اللحظة من نفس النسخة: واحد ينحفظ والثاني يعرف
   const same = (await openSource(root, "a.html")).hash;

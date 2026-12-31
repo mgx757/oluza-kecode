@@ -30,7 +30,7 @@ describe("SeeWork: التهيئة بدون محرّك جاهز", () => {
     ]);
     expect(h).toContain('data-action="install"');
     expect(h).toContain('data-action="login"');
-    expect(h).toContain("ما فيه وكيل جاهز");
+    expect(h).toContain("لا يوجد وكيل جاهز");
     expect(startLocked(h)).toBe(true);
   });
 
@@ -40,7 +40,7 @@ describe("SeeWork: التهيئة بدون محرّك جاهز", () => {
     expect(readyPick(["claude-code"], [])).toBeNull();
     const h = html([{ engine: "claude-code", state: "not-installed", installCommand: "npm i -g x" }, { engine: "codex", state: "ready" }]);
     expect(h.match(/>الافتراضي</g)).toHaveLength(1);
-    expect(h).not.toContain("ما فيه وكيل جاهز");
+    expect(h).not.toContain("لا يوجد وكيل جاهز");
     expect(startLocked(h)).toBe(false);
   });
 });

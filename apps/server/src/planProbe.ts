@@ -47,7 +47,7 @@ export async function probePlan(engine: Engine, deps: ProbeDeps): Promise<PlanUs
   const cli = engineProvider(engine)?.usage;
   if (cli) {
     const r = await (deps.run ?? runWithTimeout)(cli.command, cli.args, ms);
-    if (r.kind === "timeout") throw new Error("المحرّك ما رد بحدود الخطة");
+    if (r.kind === "timeout") throw new Error("لم يردّ المحرّك بحدود الخطة");
     if (r.kind === "failed") throw new Error(r.message);
     if (r.kind === "not-found" || r.code !== 0) return null;
     return cli.parse(r.stdout);
@@ -67,7 +67,7 @@ export async function probePlan(engine: Engine, deps: ProbeDeps): Promise<PlanUs
     return await Promise.race([
       adapter.planUsage(),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("المحرّك ما رد بحدود الخطة")), ms);
+        timer = setTimeout(() => reject(new Error("لم يردّ المحرّك بحدود الخطة")), ms);
       }),
     ]);
   } catch (err) {

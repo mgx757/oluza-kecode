@@ -133,25 +133,25 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
   const i = (input ?? {}) as Partial<Record<keyof TaskSchedule, unknown>>;
   const schedules = readSchedules(scope);
   const old = i.id === undefined ? undefined : schedules.find((s) => s.id === i.id);
-  if (i.id !== undefined && !old) throw new TasksError("الجدولة غير موجودة (يمكن انحذفت من نافذة ثانية).");
+  if (i.id !== undefined && !old) throw new TasksError("الجدولة غير موجودة (ربما حُذفت من نافذة أخرى).");
   if (!old && schedules.length >= MAX_SCHEDULES) throw new TasksError(`أقصى عدد ${MAX_SCHEDULES} مهمة مجدولة في المشروع.`);
   const title = text(i.title, MAX_TASK_TITLE).replace(/\s+/g, " ");
-  if (!title) throw new TasksError("عنوان المهمة فاضي.");
+  if (!title) throw new TasksError("عنوان المهمة فارغ.");
   if (typeof i.time !== "string" || !TIME.test(i.time)) throw new TasksError("وقت الجدولة غير صالح.");
   const date = i.date === undefined ? undefined : String(i.date);
   if (date !== undefined) {
     const at = onceAt({ time: i.time, days: [], date });
     if (at === null) throw new TasksError("اختر يوماً وتاريخاً صالحين.");
     // الإيقاف المؤقت بعد الموعد مسموح؛ ما يشتغل شي
-    if (at <= now && i.paused !== true) throw new TasksError("هذا الوقت فات. اختر وقتاً جاياً.");
+    if (at <= now && i.paused !== true) throw new TasksError("هذا الوقت مضى. اختر وقتاً قادماً.");
   }
   const days = date !== undefined ? [] : Array.isArray(i.days) ? [...new Set(i.days)].filter((d): d is number => Number.isInteger(d) && (d as number) >= 0 && (d as number) <= 6).sort() : [];
-  if (date === undefined && !days.length) throw new TasksError("اختر يوم واحد على الأقل.");
+  if (date === undefined && !days.length) throw new TasksError("اختر يوماً واحداً على الأقل.");
   // التذكير ما يشغّل محرّك، فما يوقفه محرّك ناقص
   const remind = i.remind === true;
   const engine = ENGINES.find((e) => e.id === i.engine && e.available)?.id ?? (remind ? ENGINES[0]!.id : undefined);
   if (!engine) throw new TasksError("المحرّك غير متاح.");
-  if (toApprovalMode(i.approvalMode) !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
+  if (toApprovalMode(i.approvalMode) !== "partial") throw new TasksError("المهمة التي تبدأ تلقائياً لا تقبل وضع «الوصول الكامل».");
   let model: string | undefined;
   // بدون الحقل (تعديل من الجوال أو إيقاف مؤقت) يبقى السقف السابق، والفاضي يشيله
   let limits = old?.limits;

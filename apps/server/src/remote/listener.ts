@@ -152,7 +152,7 @@ export class RemoteListener {
     if (isGet && p === REMOTE_API.challenge) {
       const challenge = this.opts.challenges.issue(ip);
       if (!challenge) {
-        log.warn("الحد العام للـ challenges ممتلي", { data: { ip } });
+        log.warn("الحد العام للـ challenges ممتلئ", { data: { ip } });
         return this.json(res, 503, { error: "busy" });
       }
       return this.json(res, 200, { challenge });

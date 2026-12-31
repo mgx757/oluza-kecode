@@ -96,7 +96,7 @@ describe("لوحة المهام: التخزين", () => {
   it("رسالة جلسة المهمة: المهمة وتفاصيلها والخطة للسياق، بلغة الواجهة", () => {
     const t = { id: "1", title: "أضف الزر", detail: "في الهيدر", plan: "1. أضف الزر\n2. اختبر", createdAt: 1 };
     const ar = taskPrompt(t, "ar");
-    expect(ar.startsWith("نفّذ هذي المهمة من خطة المشروع: أضف الزر\n\nفي الهيدر")).toBe(true);
+    expect(ar.startsWith("نفّذ هذه المهمة من خطة المشروع: أضف الزر\n\nفي الهيدر")).toBe(true);
     expect(ar).toContain("1. أضف الزر\n2. اختبر");
     expect(taskPrompt({ id: "2", title: "Do X", createdAt: 1 }, "en")).toBe("Do this task from the project plan: Do X");
   });

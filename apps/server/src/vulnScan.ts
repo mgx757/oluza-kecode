@@ -188,7 +188,7 @@ async function scan(worktree: string, given: readonly string[], excludes: readon
       for (const p of readLock(file, now)) if (!old.has(`${p.name}@${p.version}`)) added.set(`${p.name}@${p.version}`, p);
     } catch (err) {
       failed = true;
-      log.warn("ملف القفل ما انقرا، فما انفحصت حزمه", { err });
+      log.warn("تعذّرت قراءة ملف القفل، فلم تُفحص حزمه", { err });
     }
     dirs.add(path.dirname(abs));
   }

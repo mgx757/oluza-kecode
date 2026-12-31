@@ -469,7 +469,7 @@ export function createServerClient() {
         starts.disconnected();
         outbox.disconnected();
         // نقل ما وصل رده: الـ sync الجاي يبيّن وين صارت المحادثة
-        for (const done of [...moveWaiters.values()]) done(tx("انقطع الاتصال قبل ما نتأكد من النقل. شوف وين المحادثة بعد ما يرجع.", "The connection dropped before the move was confirmed. Check where the chat is once it’s back."));
+        for (const done of [...moveWaiters.values()]) done(tx("انقطع الاتصال قبل التأكد من النقل. تحقق من مكان المحادثة بعد عودة الاتصال.", "The connection dropped before the move was confirmed. Check where the chat is once it’s back."));
         // حذف ما وصل تأكيده: الجلسة ترجع للقائمة الحين، والـ sync الجاي يحسم هل انحذفت فعلاً
         if (Object.keys(view.deleting).length) {
           unconfirmedDeletes = { ...unconfirmedDeletes, ...view.deleting };
@@ -567,7 +567,7 @@ export function createServerClient() {
         if (event.type === "move-result") {
           // تعديلات المجلد القديم ما تخص المكان الجديد
           if (event.ok) setChanges((c) => (c[event.sessionId] ? without(c, event.sessionId) : c));
-          moveWaiters.get(event.sessionId)?.(event.ok ? null : (event.message ?? tx("ما انتقلت المحادثة.", "The chat wasn’t moved.")));
+          moveWaiters.get(event.sessionId)?.(event.ok ? null : (event.message ?? tx("لم تنتقل المحادثة.", "The chat wasn’t moved.")));
           return;
         }
         if (event.type === "commands") {
@@ -766,7 +766,7 @@ export function createServerClient() {
       };
       const timer = setTimeout(() => {
         if (reportWaiter === mine) reportWaiter = null;
-        reject(new Error(tx("الخادم ما رد بالتقرير.", "The server didn't reply with the report.")));
+        reject(new Error(tx("لم يردّ الخادم بالتقرير.", "The server didn't reply with the report.")));
       }, 30_000);
       reportWaiter = mine;
     });
@@ -781,7 +781,7 @@ export function createServerClient() {
         const list = commandWaiters.get(sessionId)?.filter((w) => w !== waiter);
         if (list?.length) commandWaiters.set(sessionId, list);
         else commandWaiters.delete(sessionId);
-        reject(new Error(tx("الخادم ما رد بقائمة الأوامر.", "The server didn't reply with the command list.")));
+        reject(new Error(tx("لم يردّ الخادم بقائمة الأوامر.", "The server didn't reply with the command list.")));
       }, 40_000);
       const waiter = (r: { commands: EngineCommand[]; error?: string }) => {
         clearTimeout(timer);
@@ -798,7 +798,7 @@ export function createServerClient() {
   const deleteSession = (sessionId: string, confirmFiles?: number) => {
     if (feed.lost[sessionId]) return dispatch({ type: "forget", sessionId });
     if (!send({ type: "delete-session", sessionId, ...(confirmFiles !== undefined ? { confirmFiles } : {}) }))
-      return setLastError({ message: tx("غير متصل بالخادم؛ ما انحذفت الجلسة. جرّب بعد ما يرجع الاتصال.", "Not connected to the server; the session wasn't deleted. Try again once the connection is back.") });
+      return setLastError({ message: tx("غير متصل بالخادم؛ لم تُحذف الجلسة. حاول بعد عودة الاتصال.", "Not connected to the server; the session wasn't deleted. Try again once the connection is back.") });
     setDeleting((d) => ({ ...d, [sessionId]: true }));
   };
 
@@ -812,7 +812,7 @@ export function createServerClient() {
       };
       if (moveWaiters.has(sessionId)) return resolve(null);
       moveWaiters.set(sessionId, done);
-      if (!send({ type: "move-session", sessionId, dir })) done(tx("غير متصل بالخادم؛ ما انتقلت المحادثة. جرّب بعد ما يرجع الاتصال.", "Not connected to the server; the chat wasn’t moved. Try again when the connection is back."));
+      if (!send({ type: "move-session", sessionId, dir })) done(tx("غير متصل بالخادم؛ لم تنتقل المحادثة. حاول بعد عودة الاتصال.", "Not connected to the server; the chat wasn’t moved. Try again when the connection is back."));
     });
 
   return {

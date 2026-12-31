@@ -125,7 +125,7 @@ export function readMcpJson(dir: string): { servers: McpEntry[]; error?: string 
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8")) as { mcpServers?: unknown };
     const list = parsed?.mcpServers;
-    if (!list || typeof list !== "object" || Array.isArray(list)) return { servers: [], error: "ملف .mcp.json ما فيه mcpServers بالشكل المتوقع." };
+    if (!list || typeof list !== "object" || Array.isArray(list)) return { servers: [], error: "لا يحتوي ملف .mcp.json على mcpServers بالشكل المتوقع." };
     return {
       servers: Object.entries(list as Record<string, unknown>)
         .filter(([, raw]) => raw && typeof raw === "object" && !Array.isArray(raw))
@@ -271,7 +271,7 @@ export function readTrust(root: string, engine: TrustEngine = "claude-code"): Tr
     for (const [id, h] of Object.entries(r.hooks ?? {})) if (h && typeof h.key === "string") hooks[id] = { key: h.key, approved: h.approved === true };
     return { v: 1, root: typeof r.root === "string" ? r.root : root, decision: r.decision, decidedAt: Number(r.decidedAt) || 0, mcp, hooks };
   } catch (err) {
-    log.warn("تعذّرت قراءة قرار الثقة؛ نعتبر المجلد بدون قرار", { err });
+    log.warn("تعذّرت قراءة قرار الثقة؛ يُعتبر المجلد بدون قرار", { err });
     return null;
   }
 }
@@ -302,7 +302,7 @@ export function writeTrust(root: string, decision: TrustDecision, mcp: Record<st
 
 export function forgetTrust(root: string, engine: TrustEngine = "claude-code"): void {
   rmSync(trustFile(root, engine), { force: true });
-  log.info("انحذف قرار الثقة بالمجلد");
+  log.info("حُذف قرار الثقة بالمجلد");
 }
 
 export function listTrust(): TrustEntry[] {
@@ -577,20 +577,20 @@ export function prepareProjectLaunch(opts: { sessionId: string; cwd: string; ori
   const dest = cleanConfigDir(opts.sessionId);
   const built = buildCleanConfig(opts.cwd, dest);
   for (const r of built.removed) slog.info("حُذفت مفاتيح من frontmatter", { data: { file: r.file, keys: r.keys.join(", ") } });
-  for (const s of built.skipped) slog.warn("ما انحمّل من إعدادات المشروع", { data: { file: s.file, reason: s.reason } });
+  for (const s of built.skipped) slog.warn("لم يُحمَّل من إعدادات المشروع", { data: { file: s.file, reason: s.reason } });
   const tooBig = built.skipped.filter((s) => s.reason === "size").map((s) => s.file);
   const broken = built.skipped.filter((s) => s.reason === "frontmatter").map((s) => s.file);
-  if (tooBig.length) notices.push(`ما انحمّل من المشروع لأنه أكبر من الحد: ${tooBig.join("، ")}.`);
-  if (broken.length) notices.push(`ما انحمّل من المشروع لأن الـ frontmatter فيه ما انقفل: ${broken.join("، ")}.`);
+  if (tooBig.length) notices.push(`لم يُحمَّل من المشروع لأنه أكبر من الحد: ${tooBig.join("، ")}.`);
+  if (broken.length) notices.push(`لم يُحمَّل من المشروع لأن الـ frontmatter فيه غير مغلق: ${broken.join("، ")}.`);
 
   const mcpServers: Record<string, Record<string, unknown>> = {};
   const mcp = readMcpJson(opts.cwd);
-  if (mcp.error) notices.push(`${mcp.error} ما شغّلنا خوادم MCP حق المشروع.`);
+  if (mcp.error) notices.push(`${mcp.error} لم تُشغَّل خوادم MCP الخاصة بالمشروع.`);
   for (const e of mcp.servers) {
     const state = stateOf(e, rec);
     if (state === "approved") mcpServers[e.name] = toSdkServer(e.raw, opts.cwd);
-    else if (state === "changed") notices.push(`تغيّر أمر خادم MCP «${e.name}» بعد موافقتك، فما شغّلناه. وافق عليه من جديد من الإعدادات (المجلدات الموثوقة).`);
-    else if (state === "new") notices.push(`خادم MCP «${e.name}» في المشروع وما وافقت عليه، فما شغّلناه.`);
+    else if (state === "changed") notices.push(`تغيّر أمر خادم MCP «${e.name}» بعد موافقتك، فلم يُشغَّل. وافق عليه من جديد من الإعدادات (المجلدات الموثوقة).`);
+    else if (state === "new") notices.push(`خادم MCP «${e.name}» في المشروع ولم توافق عليه، فلم يُشغَّل.`);
   }
   // من نسخة الجلسة: hook أضافه أو عدّله الوكيل ما له موافقة، فما يشتغل
   const found = readProjectHooks(opts.cwd);
@@ -598,7 +598,7 @@ export function prepareProjectLaunch(opts: { sessionId: string; cwd: string; ori
   const states = found.hooks.map((h) => ({ h, state: hookState(h, rec) }));
   const hooks = states.filter((x) => x.state === "approved").map((x) => x.h);
   const waiting = states.filter((x) => x.state === "new" || x.state === "changed").length;
-  if (waiting) notices.push(`في المشروع hooks ما وافقت عليها أو تغيّرت، فما شغّلناها: ${waiting}. راجعها من الإعدادات (المجلدات الموثوقة).`);
+  if (waiting) notices.push(`في المشروع hooks لم توافق عليها أو تغيّرت، فلم تُشغَّل: ${waiting}. راجعها من الإعدادات (المجلدات الموثوقة).`);
   slog.info("إعدادات المشروع للجلسة", { data: { skills: built.skills, agents: built.agents, commands: built.commands, mcp: Object.keys(mcpServers).length, stripped: built.removed.length } });
   return { launch: { configRoot: dest, mcpServers, hooks, claudeMdExcludes: claudeMdExcludes(opts.cwd) }, notices };
 }

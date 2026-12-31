@@ -273,14 +273,14 @@ async function ignoredBy(root: string, names: string[]): Promise<Set<string>> {
   return new Set((r?.code === 0 ? r.stdout.toString("utf8") : "").split("\0"));
 }
 
-const NOT_IGNORED = "ما ربطت الحزم: node_modules مو متجاهل في ‎.gitignore، فممكن يدخل في الـ commit. ثبّتها في النسخة بدلها.";
+const NOT_IGNORED = "لم تُربط الحزم: node_modules غير متجاهَل في ‎.gitignore، فقد يدخل في الـ commit. ثبّتها في النسخة بدلاً من ذلك.";
 
 /** قبل التثبيت في الأصل: هل ينفع لهذي الجلسة، وبأي أمر */
 export async function planShared(s: Session): Promise<{ plan: InstallPlan; shared: SharedInstall }> {
   const root = s.workspace.worktreePath;
   const plan = s.hasActiveWorktree && root ? detectInstall(root, s.cwd) : null;
   const shared = plan ? sharedInstall(s.workspace, s.cwd, plan) : null;
-  if (!plan || !root || !shared) throw new Error("ما نقدر نثبّت الحزم في المشروع الأصلي لهذي المحادثة: قائمة حزمه تختلف عن النسخة. ثبّتها في النسخة.");
+  if (!plan || !root || !shared) throw new Error("لا يمكن تثبيت الحزم في المشروع الأصلي لهذه المحادثة: قائمة حزمه تختلف عن النسخة. ثبّتها في النسخة.");
   const name = slashes(path.relative(root, path.join(plan.absDir, "node_modules")));
   if (!(await ignoredBy(root, [name])).has(name)) throw new Error(NOT_IGNORED);
   return { plan, shared };
@@ -340,10 +340,10 @@ export async function linkPackages(s: Session): Promise<void> {
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
   const blocked = s.unusable ?? s.workspaceOpBlock;
   if (blocked) throw new Error(blocked);
-  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
+  if (s.installProc) throw new Error("تثبيت الحزم قيد التشغيل الآن؛ انتظره أو أوقفه.");
   const root = s.workspace.worktreePath;
   const plan = s.hasActiveWorktree && root ? detectInstall(root, s.cwd) : null;
-  if (!plan || !root || !packagesState(s.workspace, s.cwd, plan).linkable) throw new Error("ما نقدر نربط الحزم من المشروع الأصلي (تغيّر ملف lock أو ما عادت الحزم موجودة هناك). ثبّتها في النسخة.");
+  if (!plan || !root || !packagesState(s.workspace, s.cwd, plan).linkable) throw new Error("لا يمكن ربط الحزم من المشروع الأصلي (تغيّر ملف lock أو لم تعد الحزم موجودة هناك). ثبّتها في النسخة.");
   const linked = await linkAll(s);
   if (!linked.includes(slashes(path.relative(root, path.join(plan.absDir, "node_modules"))))) {
     throw new Error(NOT_IGNORED);
@@ -393,8 +393,8 @@ export function changesPackages(command: string): boolean {
 export function protectOriginalPackages(s: Session, command: string) {
   if (!hasLinkedPackages(s.workspace) || !changesPackages(command)) return;
   if (!unlinkPackages(s)) return;
-  s.log.info("انفك ربط الحزم قبل أمر يغيّرها");
-  s.publish({ type: "notice", sessionId: s.id, text: "فكّيت ربط الحزم قبل هذا الأمر عشان ما يغيّر حزم مشروعك الأصلي. التثبيت الحين داخل النسخة بس." });
+  s.log.info("فُكّ ربط الحزم قبل أمر يغيّرها");
+  s.publish({ type: "notice", sessionId: s.id, text: "فُكّ ربط الحزم قبل هذا الأمر حتى لا يغيّر حزم مشروعك الأصلي. التثبيت الآن داخل النسخة فقط." });
 }
 
 /** «تجاهل»: البطاقة ما ترجع في هذي الجلسة */

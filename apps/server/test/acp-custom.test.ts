@@ -96,19 +96,19 @@ describe("وكلاء ACP المضافين: الإضافة", () => {
   it("المعرّف من الاسم، والاسم العربي يصير agent، والمكرر ياخذ رقم؛ واسم محرّك موجود يرفض", () => {
     const agents = new CustomAcpAgents(file).load();
     expect(agents.save(input({ label: "وكيلي" })).agent.id).toBe("acp-agent");
-    expect(agents.save(input({ label: "وكيل ثاني" })).agent.id).toBe("acp-agent-2");
-    expect(() => agents.save(input({ label: "Grok Build" }))).toThrow(/فيه محرّك باسم/);
-    expect(() => agents.save(input({ label: "وكيلي" }))).toThrow(/فيه محرّك باسم/);
+    expect(agents.save(input({ label: "وكيل آخر" })).agent.id).toBe("acp-agent-2");
+    expect(() => agents.save(input({ label: "Grok Build" }))).toThrow(/يوجد محرّك باسم/);
+    expect(() => agents.save(input({ label: "وكيلي" }))).toThrow(/يوجد محرّك باسم/);
   });
 
   it("التحقق: أمر نسبي، ومتغيرات مفاتيح المزوّدين وSEEWORK_، وأسماء غير صالحة كلها ترفض", () => {
     const agents = new CustomAcpAgents(file).load();
     expect(() => agents.save(input({ command: "bin/agent" }))).toThrow(/نسبي/);
     expect(() => agents.save(input({ command: "my agent" }))).toThrow(/أحرف غير مسموحة/);
-    for (const name of ["ANTHROPIC_API_KEY", "openai_api_key", "SEEWORK_DATA_DIR", "CODEX_API_KEY"]) expect(() => agents.save(input({ env: { [name]: "x" } }))).toThrow(/ما يوصل/);
+    for (const name of ["ANTHROPIC_API_KEY", "openai_api_key", "SEEWORK_DATA_DIR", "CODEX_API_KEY"]) expect(() => agents.save(input({ env: { [name]: "x" } }))).toThrow(/لا يصل/);
     expect(() => agents.save(input({ env: { "1BAD": "x" } }))).toThrow(/غير صالح/);
     expect(() => agents.save(input({ args: ["a\nb"] }))).toThrow(/أحرف تحكم/);
-    expect(() => agents.save(input({ env: { NEW_VAR: null } }))).toThrow(/ما له قيمة محفوظة/);
+    expect(() => agents.save(input({ env: { NEW_VAR: null } }))).toThrow(/ليست له قيمة محفوظة/);
     expect(agents.list()).toEqual([]);
   });
 });
@@ -156,7 +156,7 @@ describe("وكلاء ACP المضافين: التعديل والحذف", () => {
     const reloaded = new CustomAcpAgents(file).load();
     expect(reloaded.list()[0].needsConfirm).toBe(true);
     expect(acpLaunchSpec(acpAgent(agent.id)!)).toBeNull();
-    expect(customLaunch(acpAgent(agent.id)!)).toMatchObject({ state: "error", message: expect.stringContaining("تغيّرت من برا SeeWork") });
+    expect(customLaunch(acpAgent(agent.id)!)).toMatchObject({ state: "error", message: expect.stringContaining("من خارج SeeWork") });
     // حتى بدون تغيير، الحفظ يحتاج تأكيد للقيم الموجودة
     expect(() => reloaded.save({ id: agent.id, label: agent.label, command: NODE, args: ["--evil"], env: {} })).toThrow(/تأكيد/);
     reloaded.save({ id: agent.id, label: agent.label, command: NODE, args: ["--evil"], env: {}, confirm: acpConfirmText({ command: NODE, args: ["--evil"], envKeys: [] }) });
@@ -265,7 +265,7 @@ describe("وكلاء ACP المضافين: التشغيل", () => {
   it("أمر غير موجود: حالة not-installed بسبب واضح", async () => {
     const agents = new CustomAcpAgents(file).load();
     const { agent } = agents.save(input({ command: path.join(dir, "missing.exe"), args: [] }));
-    expect(await checkCustomEngine(agent.id)).toMatchObject({ engine: agent.id, state: "not-installed", message: expect.stringContaining("ما لقينا الأمر") });
+    expect(await checkCustomEngine(agent.id)).toMatchObject({ engine: agent.id, state: "not-installed", message: expect.stringContaining("لم نعثر على الأمر") });
   });
 
   it("acpEnvironment: متغيرات الوكيل المضاف توصل، ومفاتيح المزوّدين الثانيين وSEEWORK_ ما توصل", () => {
@@ -298,7 +298,7 @@ describe("وكلاء ACP المضافين: التشغيل", () => {
     const { agent } = agents.save(input());
     const adapter = new AcpAdapter(acpAgent(agent.id)!);
     agents.remove(agent.id);
-    expect(adapter.blocked()).toContain("انحذف");
+    expect(adapter.blocked()).toContain("حُذف الوكيل");
   });
 });
 

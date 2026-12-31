@@ -130,7 +130,7 @@ describe("ربط التطبيقات", () => {
     refuse = null;
     await apps.connect("canva");
     await approve("canva", { code: "", error: "access_denied" });
-    expect(one("canva")).toMatchObject({ state: "off", error: "ما وافقت على الربط في صفحة الخدمة." });
+    expect(one("canva")).toMatchObject({ state: "off", error: "لم توافق على الربط في صفحة الخدمة." });
   });
 
   it("كل العناوين الحقيقية https", () => {

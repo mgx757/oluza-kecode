@@ -118,7 +118,7 @@ describe("قسم التحديثات في «حول»", () => {
   it("التحقق التلقائي، و«تحقق الآن»، وآخر وقت تحقق، والإصدار الجديد", () => {
     const html = render(info({ available: false }));
     expect(html).toContain("تحقق الآن");
-    expect(html).toContain("عندك آخر إصدار");
+    expect(html).toContain("لديك آخر إصدار");
     expect(html).toMatch(/role="switch"[^>]*checked=""/);
     expect(html).toContain("آخر تحقق");
   });
@@ -131,12 +131,12 @@ describe("قسم التحديثات في «حول»", () => {
     expect(page(info())).toContain("data-new");
     // ملاحظات إصدار ثاني ما تنعرض على أنها نسخته
     expect(page(info({ available: false }))).not.toMatch(/data-new|وش الجديد/);
-    expect(page(info({ available: false, current: "0.3.0" }))).toContain("وش الجديد في");
+    expect(page(info({ available: false, current: "0.3.0" }))).toContain("ما الجديد في");
   });
 
   it("نسخة المتجر: بدون تحقق ولا خيارات تحديث، والإبلاغ والخصوصية موجودين", () => {
     const html = render(info({ store: true, available: false }));
-    expect(html).toContain("يتحدّث لحاله من متجر مايكروسوفت");
+    expect(html).toContain("يتحدّث تلقائياً من متجر مايكروسوفت");
     expect(html).not.toMatch(/تحقق الآن|role="switch"|seework-releases/);
     expect(html).toContain("/issues/new");
     expect(html).toContain("/docs/privacy.md");
@@ -145,10 +145,10 @@ describe("قسم التحديثات في «حول»", () => {
   it("النافذتين: تثبيت أو لاحقاً ومعها تنبيه المحادثات الشغّالة، وملاحظات الإصدار بدون HTML", () => {
     const noop = () => {};
     const ask = (running: number) => renderToStaticMarkup(createElement(InstallPrompt, { version: "0.3.0", running, onInstall: noop, onLater: noop }));
-    expect(ask(0)).toContain("ثبّت الحين");
+    expect(ask(0)).toContain("ثبّت الآن");
     expect(ask(0)).toContain("لاحقاً");
-    expect(ask(0)).not.toContain("بتوقف");
-    expect(ask(2)).toContain("فيه 2 محادثة شغّالة بتوقف");
+    expect(ask(0)).not.toContain("ستتوقف");
+    expect(ask(2)).toContain("توجد 2 محادثة قيد التشغيل ستتوقف");
     const news = renderToStaticMarkup(createElement(WhatsNew, { release: info().latest!, onClose: noop }));
     expect(news).toContain("0.3.0");
     expect(news).not.toContain("<img src=x");
@@ -157,8 +157,8 @@ describe("قسم التحديثات في «حول»", () => {
   it("مطفي: المربع غير محدد؛ وأثناء التحقق الزر معطّل؛ والخطأ ينعرض نصاً", () => {
     expect(render(info({ autoCheck: false }))).toMatch(/^(?:(?!role="switch").)*role="switch" class="sw-switch"\/>/s);
     expect(render(info({ checking: true, available: false }))).toMatch(/class="about-main" disabled=""/);
-    expect(render(info({ available: false, error: "ما فيه اتصال بالإنترنت أو GitHub ما يرد." }))).toContain("ما فيه اتصال بالإنترنت");
-    expect(render(info({ checkedAt: undefined, available: false, latest: undefined }))).toContain("ما صار تحقق بعد");
+    expect(render(info({ available: false, error: "لا يوجد اتصال بالإنترنت أو GitHub لا يرد." }))).toContain("لا يوجد اتصال بالإنترنت");
+    expect(render(info({ checkedAt: undefined, available: false, latest: undefined }))).toContain("لم يتم التحقق بعد");
   });
 });
 

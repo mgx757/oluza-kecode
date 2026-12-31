@@ -15,7 +15,7 @@ describe("رسالة خطأ المحرّك", () => {
 
   it("Claude وCodex: خطأ الدخول يفتح تسجيل الدخول داخل SeeWork (زر «تسجيل الدخول»)، بدون أمر الطرفية ولا زر «إعداد»", () => {
     for (const [engine, command] of [["claude-code", "claude auth login"], ["codex", "codex login"]] as const) {
-      const out = html({ message: `المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${command} ثم اضغط «إعادة الفحص».`, code: "authentication_required", engine });
+      const out = html({ message: `يحتاج المحرّك إلى تسجيل دخول. شغّل في الطرفية: ${command} ثم اضغط «إعادة الفحص».`, code: "authentication_required", engine });
       expect(out).toContain("engine-setup");
       expect(out).toMatch(/>(تسجيل الدخول|Sign in)<\/button>/);
       expect(out).not.toMatch(/>(إعداد|Set up)<\/button>/);

@@ -50,9 +50,9 @@ export function PhonePushSection({ connected, send, support = pushSupport() }: {
         synced.current = true;
         setLocal(true);
         send({ type: "push-subscribe", subscription: r.subscription, lang: lang(), actions: false });
-      } else if (r.reason === "denied") setNote(tx("المتصفح مانع الإشعارات لهذا الموقع. اسمح بها من إعدادات الموقع، ثم جرّب مرة ثانية.", "The browser blocks notifications for this site. Allow them in the site settings, then try again."));
-      else if (r.reason === "no-worker") setNote(tx("التطبيق لسه يجهّز نفسه. حدّث الصفحة وجرّب مرة ثانية.", "The app is still getting ready. Reload the page and try again."));
-      else setNote(tx("ما قدر المتصفح يفعّل الإشعارات. تأكد من الإنترنت على الجوال وجرّب مرة ثانية.", "The browser couldn't turn on notifications. Check the phone's internet connection and try again."));
+      } else if (r.reason === "denied") setNote(tx("يمنع المتصفح الإشعارات لهذا الموقع. اسمح بها من إعدادات الموقع، ثم حاول مرة أخرى.", "The browser blocks notifications for this site. Allow them in the site settings, then try again."));
+      else if (r.reason === "no-worker") setNote(tx("ما زال التطبيق يجهّز نفسه. حدّث الصفحة وحاول مرة أخرى.", "The app is still getting ready. Reload the page and try again."));
+      else setNote(tx("تعذّر على المتصفح تفعيل الإشعارات. تأكد من اتصال الجوال بالإنترنت وحاول مرة أخرى.", "The browser couldn't turn on notifications. Check the phone's internet connection and try again."));
     } finally {
       setBusy(false);
     }
@@ -68,18 +68,18 @@ export function PhonePushSection({ connected, send, support = pushSupport() }: {
     <section aria-labelledby="set-phone-push" className="field">
       <h3 id="set-phone-push">{tx("إشعارات هذا الجوال", "Notifications on this phone")}</h3>
       {support === "ios-install" ? (
-        <p className="muted small-text">{tx("على iPhone، أضف SeeWork للشاشة الرئيسية من زر المشاركة، وافتحه من هناك، ثم فعّل الإشعارات.", "On iPhone, add SeeWork to the Home Screen from the Share button, open it from there, then turn on notifications.")}</p>
+        <p className="muted small-text">{tx("على iPhone، أضف SeeWork إلى الشاشة الرئيسية من زر المشاركة، وافتحه من هناك، ثم فعّل الإشعارات.", "On iPhone, add SeeWork to the Home Screen from the Share button, open it from there, then turn on notifications.")}</p>
       ) : support === "unsupported" ? (
-        <p className="muted small-text">{tx("هذا المتصفح ما يدعم الإشعارات.", "This browser doesn't support notifications.")}</p>
+        <p className="muted small-text">{tx("هذا المتصفح لا يدعم الإشعارات.", "This browser doesn't support notifications.")}</p>
       ) : (
         <>
           <label className="check-row">
             <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => void toggle(e.target.checked)} />
-            {tx("نبّهني حتى والتطبيق مقفول", "Notify me even when the app is closed")}
+            {tx("نبّهني حتى والتطبيق مغلق", "Notify me even when the app is closed")}
           </label>
           <p className="muted small-text">
             {tx(
-              "يوصلك لما يحتاج الوكيل موافقتك أو جوابك، أو يخلص شغل طويل، أو يكون معلّق. الإشعار يمر عبر خدمة متصفحك (مثل Google أو Apple) ومحتواه مشفّر.",
+              "يصلك عندما يحتاج الوكيل إلى موافقتك أو جوابك، أو ينتهي عمل طويل، أو يكون معلّقاً. يمر الإشعار عبر خدمة متصفحك (مثل Google أو Apple) ومحتواه مشفّر.",
               "You're notified when an agent needs your approval or answer, finishes a long task, or may be stuck. Notifications go through your browser's service (such as Google or Apple) and their content is encrypted.",
             )}
           </p>
@@ -91,13 +91,13 @@ export function PhonePushSection({ connected, send, support = pushSupport() }: {
               </label>
               <p className="muted small-text">
                 {tx(
-                  "ممكن تنضغط من شاشة القفل بدون فتح الجوال. زر الموافقة يطلع للأوامر اللي تنعرض كاملة بس، والباقي تفتحه وتقرر من التطبيق. iPhone ما يعرض الأزرار.",
+                  "يمكن الضغط عليها من شاشة القفل دون فتح الجوال. يظهر زر الموافقة للأوامر التي تُعرض كاملة فقط، والبقية تفتحها وتقرر من التطبيق. لا يعرض iPhone الأزرار.",
                   "They may work from the lock screen without unlocking the phone. Approve appears only for commands shown in full; for anything else, open the app to decide. iPhone doesn't show the buttons.",
                 )}
               </p>
               <div className="row">
                 <button type="button" className="btn small" disabled={disabled} onClick={() => send({ type: "push-test" })}>
-                  {tx("أرسل إشعار تجربة", "Send a test notification")}
+                  {tx("أرسل إشعاراً تجريبياً", "Send a test notification")}
                 </button>
               </div>
             </>

@@ -332,7 +332,7 @@ describe("ACP: الأسئلة (elicitation)", () => {
       expect(t.of("question-request")).toEqual([]);
       expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "decline" });
     }
-    expect(readLogText()).toContain("ما نقدر نعرضه");
+    expect(readLogText()).toContain("لا يمكن عرضه");
   });
 
   it("طلب وإشعار غير معروفين: السجل باسم الطريقة بس، الرد بخطأ، والجلسة تكمل", async () => {
@@ -430,7 +430,7 @@ describe("ACP: الأمان والأخطاء", () => {
     await new Promise((r) => setTimeout(r, 900));
     const errors = t.of("error").map((e) => e.message);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain(acpCrash(CURSOR, "كود 3"));
+    expect(errors[0]).toContain(acpCrash(CURSOR, "الرمز 3"));
     expect(errors.some((m) => m.includes("انتهى الدور بخطأ"))).toBe(false);
     expect(t.of("turn-done").filter((e) => (e as { error?: unknown }).error).length).toBe(0);
   });
@@ -442,7 +442,7 @@ describe("ACP: الأمان والأخطاء", () => {
     await new Promise((r) => setTimeout(r, 900));
     const errors = t.of("error").map((e) => e.message);
     expect(errors).toHaveLength(1);
-    expect(errors[0]).toContain(acpCrash(CURSOR, "كود 3"));
+    expect(errors[0]).toContain(acpCrash(CURSOR, "الرمز 3"));
   });
 
   it("الاستئناف بـ session/load: المحادثة القديمة ما تنعرض مرة ثانية", async () => {

@@ -55,7 +55,7 @@ function codexKey(): string | null {
 export function saveCodexKey(key: unknown): void {
   const text = typeof key === "string" ? key.trim() : "";
   // رسالة الرفض ما فيها المفتاح ولا جزء منه
-  if (!KEY.test(text)) throw new Error("مفتاح OpenAI غير صحيح. يبدأ بـ sk- وينسخ كامل بدون مسافات.");
+  if (!KEY.test(text)) throw new Error("مفتاح OpenAI غير صحيح. يبدأ بـ sk- ويُنسخ كاملاً بدون مسافات.");
   getLogger().addSecret(text);
   store.set(text);
 }

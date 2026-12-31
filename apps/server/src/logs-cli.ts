@@ -13,9 +13,9 @@ export interface LogsOptions {
 }
 
 const USAGE = `الاستخدام: pnpm logs [--errors | --warn] [--day YYYY-MM-DD | --yesterday] [--engine <المحرّك>] [--last <عدد>]
-  --errors       الأخطاء بس
+  --errors       الأخطاء فقط
   --warn         الأخطاء والتحذيرات (منها نتائج فحص المحرّكات غير الجاهزة)
-  --day          سجل يوم محدد بدل اليوم
+  --day          سجل يوم محدد بدلاً من اليوم
   --yesterday    سجل أمس
   --engine       أسطر محرّك واحد (مثل grok أو claude-code)
   --last         عدد الأسطر الأخيرة (الافتراضي 100)`;
@@ -31,15 +31,15 @@ export function parseLogsArgs(argv: string[], now = new Date()): LogsOptions | {
     else if (a === "--yesterday") opts.day = dayString(new Date(now.getTime() - 24 * 60 * 60 * 1000));
     else if (a === "--day") {
       const d = value();
-      if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: "--day يحتاج تاريخ بالصيغة YYYY-MM-DD" };
+      if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return { error: "يحتاج --day إلى تاريخ بالصيغة YYYY-MM-DD" };
       opts.day = d;
     } else if (a === "--engine") {
       const e = value();
-      if (!e || !/^[\w-]+$/.test(e)) return { error: "--engine يحتاج اسم محرّك مثل grok أو claude-code" };
+      if (!e || !/^[\w-]+$/.test(e)) return { error: "يحتاج --engine إلى اسم محرّك مثل grok أو claude-code" };
       opts.engine = e;
     } else if (a === "--last") {
       const n = Number(value());
-      if (!Number.isInteger(n) || n < 1 || n > 10_000) return { error: "--last يحتاج عدد بين 1 و10000" };
+      if (!Number.isInteger(n) || n < 1 || n > 10_000) return { error: "يحتاج --last إلى عدد بين 1 و10000" };
       opts.last = n;
     } else if (a === "--help" || a === "-h") return { error: USAGE };
     else return { error: `وسيط غير معروف: ${a}\n${USAGE}` };

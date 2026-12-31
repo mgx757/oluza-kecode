@@ -6,7 +6,7 @@ import { elapsedSince, formatElapsed } from "./turnTimer";
 import type { FeedItem } from "./useServer";
 
 /** رسالة عادية للوكيل: تمر بنفس الموافقات والفحوص، وتبقى ظاهرة في المحادثة */
-export const continuePrompt = () => tx("كمّل من حيث وقفت.", "Continue from where you left off.");
+export const continuePrompt = () => tx("أكمل من حيث توقفت.", "Continue from where you left off.");
 
 /** أخطاء ممكن تنحل بإعادة المحاولة. الدخول والاشتراك والتثبيت لها أزرارها، وإعادتها ما تفيد */
 const RETRYABLE: ReadonlySet<EngineErrorKind> = new Set<EngineErrorKind>([
@@ -47,9 +47,9 @@ export function NetworkRetry({ at, onRetry }: { at: number; onRetry?: () => void
     <>
       {/* العدّاد يتغيّر كل ثانية: ما نخلي قارئ الشاشة يقراه كل مرة */}
       <span aria-live="off">
-        {tx("المحاولة الجاية بعد", "Next try in")} <bdi className="mono" dir="ltr">{formatElapsed(elapsedSince(now, at))}</bdi>
+        {tx("المحاولة التالية بعد", "Next try in")} <bdi className="mono" dir="ltr">{formatElapsed(elapsedSince(now, at))}</bdi>
       </span>
-      {onRetry && <OnceButton onClick={onRetry}>{tx("جرّب الحين", "Try now")}</OnceButton>}
+      {onRetry && <OnceButton onClick={onRetry}>{tx("حاول الآن", "Try now")}</OnceButton>}
     </>
   );
 }
@@ -60,7 +60,7 @@ export function QuietNote({ since, onStop }: { since: number; onStop: () => void
   return (
     <>
       <span aria-live="off">
-        {tx("ما وصل شي من", "No activity for")} <bdi className="mono" dir="ltr">{formatElapsed(elapsedSince(since, now))}</bdi>
+        {tx("لم يصل شيء من", "No activity for")} <bdi className="mono" dir="ltr">{formatElapsed(elapsedSince(since, now))}</bdi>
       </span>
       <OnceButton onClick={onStop}>{tx("إيقاف", "Stop")}</OnceButton>
     </>

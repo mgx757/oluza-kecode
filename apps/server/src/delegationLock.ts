@@ -44,7 +44,7 @@ export class DelegationLock {
           for (const fn of entry.wake) fn();
         };
       }
-      if (h.owner.id !== owner.id) throw new Error(`فيه تفويض شغّال في نفس المجلد من جلسة ثانية «${h.owner.label()}». انتظر لين يخلص.`);
+      if (h.owner.id !== owner.id) throw new Error(`يوجد تفويض قيد التشغيل في المجلد نفسه من جلسة أخرى «${h.owner.label()}». انتظر حتى ينتهي.`);
       await new Promise<void>((resolve) => {
         const done = () => {
           h.wake.delete(done);

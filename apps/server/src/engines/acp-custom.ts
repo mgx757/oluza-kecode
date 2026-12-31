@@ -67,11 +67,11 @@ const launchHash = (a: Pick<StoredAgent, "command" | "args" | "env">) =>
 const sameLaunch = (a: Pick<StoredAgent, "command" | "args" | "env">, b: Pick<StoredAgent, "command" | "args" | "env">) => launchHash(a) === launchHash(b);
 
 function text(v: unknown, what: string, max: number): string {
-  if (typeof v !== "string") throw new Error(`${what} لازم يكون نص.`);
+  if (typeof v !== "string") throw new Error(`يجب أن يكون ${what} نصاً.`);
   const t = v.trim();
   if (!t) throw new Error(`${what} مطلوب.`);
   if (t.length > max) throw new Error(`${what} أطول من ${max} حرف.`);
-  if (CONTROL.test(t)) throw new Error(`${what} فيه أحرف تحكم غير مسموحة.`);
+  if (CONTROL.test(t)) throw new Error(`يحتوي ${what} على أحرف تحكم غير مسموحة.`);
   return t;
 }
 
@@ -79,26 +79,26 @@ function text(v: unknown, what: string, max: number): string {
 function checkCommand(v: unknown): string {
   const command = text(v, "الأمر", CUSTOM_ACP_LIMITS.command);
   if (path.isAbsolute(command)) return command;
-  if (/[\\/]/.test(command)) throw new Error("الأمر لازم يكون اسماً في PATH (مثل my-agent) أو مساراً كاملاً، مو مساراً نسبياً.");
-  if (!/^[\w.+-]+$/.test(command)) throw new Error("اسم الأمر فيه أحرف غير مسموحة. اكتب المسار الكامل لو اسم الملف فيه مسافات أو رموز.");
+  if (/[\\/]/.test(command)) throw new Error("يجب أن يكون الأمر اسماً في PATH (مثل my-agent) أو مساراً كاملاً، لا مساراً نسبياً.");
+  if (!/^[\w.+-]+$/.test(command)) throw new Error("يحتوي اسم الأمر على أحرف غير مسموحة. اكتب المسار الكامل إذا كان اسم الملف يحتوي على مسافات أو رموز.");
   return command;
 }
 
 function checkArgs(v: unknown): string[] {
-  if (!Array.isArray(v)) throw new Error("الوسائط لازم تكون قائمة.");
+  if (!Array.isArray(v)) throw new Error("يجب أن تكون الوسائط قائمة.");
   if (v.length > CUSTOM_ACP_LIMITS.args) throw new Error(`أكثر من ${CUSTOM_ACP_LIMITS.args} وسيط.`);
   return v.map((a, i) => {
-    if (typeof a !== "string") throw new Error(`الوسيط ${i + 1} لازم يكون نص.`);
+    if (typeof a !== "string") throw new Error(`يجب أن يكون الوسيط ${i + 1} نصاً.`);
     if (a.length > CUSTOM_ACP_LIMITS.arg) throw new Error(`الوسيط ${i + 1} أطول من ${CUSTOM_ACP_LIMITS.arg} حرف.`);
     // الوسيط يمر كما هو (حتى المسافات والرموز)؛ بس السطر الجديد والـ NUL ما لهم معنى في وسيط
-    if (CONTROL.test(a)) throw new Error(`الوسيط ${i + 1} فيه أحرف تحكم غير مسموحة.`);
+    if (CONTROL.test(a)) throw new Error(`يحتوي الوسيط ${i + 1} على أحرف تحكم غير مسموحة.`);
     return a;
   });
 }
 
 function checkEnvName(k: string): void {
-  if (!ENV_NAME.test(k)) throw new Error(`اسم المتغير ${k.slice(0, 60)} غير صالح (حروف إنجليزية وأرقام و_ بس، وما يبدأ برقم).`);
-  if (ACP_FOREIGN_ENV.test(k) || FOREIGN_KEYS.test(k)) throw new Error(`المتغير ${k} ما يوصل لوكلاء ACP (مفتاح مزوّد ثاني أو متغير داخلي في SeeWork).`);
+  if (!ENV_NAME.test(k)) throw new Error(`اسم المتغير ${k.slice(0, 60)} غير صالح (حروف إنجليزية وأرقام و_ فقط، ولا يبدأ برقم).`);
+  if (ACP_FOREIGN_ENV.test(k) || FOREIGN_KEYS.test(k)) throw new Error(`المتغير ${k} لا يصل إلى وكلاء ACP (مفتاح مزوّد آخر أو متغير داخلي في SeeWork).`);
 }
 
 /** env من الواجهة: null = يبقى القديم (لازم يكون موجوداً) */
@@ -116,13 +116,13 @@ function checkEnv(v: unknown, previous: Record<string, string> | undefined): Rec
     if (seen.has(key)) throw new Error(`المتغير ${k} مكرر.`);
     seen.add(key);
     if (value === null) {
-      if (previous?.[k] === undefined) throw new Error(`المتغير ${k} ما له قيمة محفوظة؛ اكتب قيمته.`);
+      if (previous?.[k] === undefined) throw new Error(`المتغير ${k} ليست له قيمة محفوظة؛ اكتب قيمته.`);
       out[k] = previous[k];
       continue;
     }
-    if (typeof value !== "string") throw new Error(`قيمة ${k} لازم تكون نص.`);
+    if (typeof value !== "string") throw new Error(`يجب أن تكون قيمة ${k} نصاً.`);
     if (value.length > CUSTOM_ACP_LIMITS.envValue) throw new Error(`قيمة ${k} أطول من ${CUSTOM_ACP_LIMITS.envValue} حرف.`);
-    if (value.includes("\u0000")) throw new Error(`قيمة ${k} فيها حرف NUL.`);
+    if (value.includes("\u0000")) throw new Error(`تحتوي قيمة ${k} على حرف NUL.`);
     out[k] = value;
   }
   return out;
@@ -185,7 +185,7 @@ export class CustomAcpAgents {
         }
       } catch (err) {
         const aside = `${this.file}.corrupt-${Date.now()}`;
-        log.warn("ملف وكلاء ACP المضافين تالف؛ نقلته جنبه وبدأت بقائمة فاضية", { err, data: { file: path.basename(aside) } });
+        log.warn("ملف وكلاء ACP المضافين تالف؛ نُقل إلى جانبه وبدأت قائمة فارغة", { err, data: { file: path.basename(aside) } });
         try {
           renameSync(this.file, aside);
         } catch (e) {
@@ -212,10 +212,10 @@ export class CustomAcpAgents {
   /** يضيف (بدون id) أو يعدّل. يرمي خطأ عربي لو الإدخال غير صالح أو التأكيد ناقص */
   save(input: SaveAgentInput): { agent: CustomAcpAgentInfo; launchChanged: boolean } {
     const old = input.id === undefined || input.id === null || input.id === "" ? undefined : this.agents.find((a) => a.id === input.id);
-    if (input.id !== undefined && input.id !== null && input.id !== "" && !old) throw new Error("الوكيل غير موجود (يمكن انحذف).");
+    if (input.id !== undefined && input.id !== null && input.id !== "" && !old) throw new Error("الوكيل غير موجود (ربما حُذف).");
     const label = text(input.label, "الاسم", CUSTOM_ACP_LIMITS.label);
     const lower = label.toLowerCase();
-    if (ENGINES.some((e) => e.id !== old?.id && (e.label.toLowerCase() === lower || e.toolLabel?.toLowerCase() === lower))) throw new Error(`فيه محرّك باسم ${label}؛ اختر اسماً ثانياً.`);
+    if (ENGINES.some((e) => e.id !== old?.id && (e.label.toLowerCase() === lower || e.toolLabel?.toLowerCase() === lower))) throw new Error(`يوجد محرّك باسم ${label}؛ اختر اسماً آخر.`);
     const next = { command: checkCommand(input.command), args: checkArgs(input.args), env: checkEnv(input.env, old?.env) };
     // .cmd و.bat بوسائط غير آمنة لـ cmd.exe، و.ps1: يرفض الحفظ بسبب واضح (نفس الحكم وقت التشغيل)
     // الأمر اسم في PATH (بدون امتداد) ممكن يكون ملفاً دفعياً مثل gemini.cmd من npm: نفحص اللي يلقاه PATH على ويندوز
@@ -226,7 +226,7 @@ export class CustomAcpAgents {
     const needsConfirm = !old || !sameLaunch(old, next) || old.confirmed !== launchHash(old);
     if (needsConfirm) {
       const expected = acpConfirmText({ command: next.command, args: next.args, envKeys: Object.keys(next.env) });
-      if (input.confirm !== expected) throw new Error("أمر تشغيل الوكيل يحتاج تأكيدك الصريح قبل الحفظ.");
+      if (input.confirm !== expected) throw new Error("يحتاج أمر تشغيل الوكيل إلى تأكيدك الصريح قبل الحفظ.");
     }
     const agent: StoredAgent = { id: old?.id ?? newId(label, (id) => ENGINES.some((e) => e.id === id) || this.agents.some((a) => a.id === id)), label, ...next, confirmed: launchHash(next) };
     const list = old ? this.agents.map((a) => (a.id === old.id ? agent : a)) : [...this.agents, agent];
@@ -234,7 +234,7 @@ export class CustomAcpAgents {
     this.agents = list;
     this.apply();
     // أسماء المتغيرات بس، والأمر نفسه (اختاره المستخدم ويفيد في السجل)؛ القيم أبداً
-    log.info(old ? "تعدّل وكيل ACP مضاف" : "انضاف وكيل ACP", { engine: agent.id, data: { command: path.basename(agent.command), args: agent.args.length, env: Object.keys(agent.env).join(","), confirmed: needsConfirm } });
+    log.info(old ? "عُدّل وكيل ACP مضاف" : "أُضيف وكيل ACP", { engine: agent.id, data: { command: path.basename(agent.command), args: agent.args.length, env: Object.keys(agent.env).join(","), confirmed: needsConfirm } });
     return { agent: this.list().find((a) => a.id === agent.id)!, launchChanged: needsConfirm };
   }
 
@@ -245,7 +245,7 @@ export class CustomAcpAgents {
     this.write(list);
     this.agents = list;
     this.apply();
-    log.info("انحذف وكيل ACP مضاف", { engine: String(id) });
+    log.info("حُذف وكيل ACP مضاف", { engine: String(id) });
     return true;
   }
 

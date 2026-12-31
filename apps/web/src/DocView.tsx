@@ -76,7 +76,7 @@ export function DocText({ path, text, line }: { path: string; text: string; line
           <div className="md"><div className="md-table" dir="auto" tabIndex={0}><table>
             <thead><tr>{table[0]!.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
             <tbody>{table.slice(1, MAX_ROWS).map((r, k) => <tr key={k}>{r.map((c, i) => <td key={i} className={c.length > 24 ? "md-long" : undefined}>{c}</td>)}</tr>)}</tbody>
-          </table></div>{table.length > MAX_ROWS && <p className="muted">{tx(`أول ${MAX_ROWS} سطر. الباقي في الملف نفسه.`, `The first ${MAX_ROWS} rows. The rest is in the file.`)}</p>}</div>
+          </table></div>{table.length > MAX_ROWS && <p className="muted">{tx(`أول ${MAX_ROWS} سطر. البقية في الملف نفسه.`, `The first ${MAX_ROWS} rows. The rest is in the file.`)}</p>}</div>
         ) : <div className="sw-prose doc-md"><MediaScope.Provider value={null}><Markdown text={text} /></MediaScope.Provider></div>
       ) : /^(?:txt|log|srt|vtt|ics|md|mdx|csv|tsv)$/.test(kind) ? <pre className="doc-plain" dir="auto">{text}</pre>
         : <CodeText text={text} lang={LANG[kind] ?? kind} line={line} />}
@@ -91,7 +91,7 @@ export function DocBody({ url, path, line }: { url: string; path: string; line?:
   const [body, setBody] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void fetch(url).then((r) => r.text()).then((t) => live && setBody(t.length > TEXT_SHOWN ? `${t.slice(0, TEXT_SHOWN)}\n…` : t)).catch(() => live && setBody(tx("ما قدرنا نقرأ الملف.", "Couldn’t read the file.")));
+    void fetch(url).then((r) => r.text()).then((t) => live && setBody(t.length > TEXT_SHOWN ? `${t.slice(0, TEXT_SHOWN)}\n…` : t)).catch(() => live && setBody(tx("تعذّرت قراءة الملف.", "Couldn’t read the file.")));
     return () => { live = false; };
   }, [url]);
   return body === null ? <p className="muted" role="status">{tx("تحميل…", "Loading…")}</p> : <DocText path={path} text={body.replace(/\r\n/g, "\n")} {...(line ? { line } : {})} />;
@@ -109,7 +109,7 @@ function useSessionFile(path: string) {
   // ضغط يفتحه: الملف الكبير ما ينتظر ضغطة ثانية
   const held = now?.state === "held";
   useEffect(() => { if (held) mediaStore.want(key); }, [held, key]);
-  const note = !now || held || now.state === "loading" ? tx("نقرأ الملف…", "Reading the file…") : now.state === "missing" ? tx("ما لقينا هذا الملف في مجلد المحادثة.", "This file isn’t in the chat’s folder.") : tx("ما قدرنا نعرض الملف هنا.", "The file can’t be shown here.");
+  const note = !now || held || now.state === "loading" ? tx("جارٍ قراءة الملف…", "Reading the file…") : now.state === "missing" ? tx("لم نعثر على هذا الملف في مجلد المحادثة.", "This file isn’t in the chat’s folder.") : tx("تعذّر عرض الملف هنا.", "The file can’t be shown here.");
   return { url: now?.state === "ready" ? now.url : null, note, state: now?.state };
 }
 
@@ -119,7 +119,7 @@ function DownloadOnly({ path }: { path: string }) {
   const [want, setWant] = useState(0);
   return (
     <div className="sp-empty">
-      <p className="sp-note">{tx("هذا النوع ما ينعرض هنا. نزّله وافتحه في برنامجه.", "This type can’t be shown here. Download it and open it in its own app.")}</p>
+      <p className="sp-note">{tx("لا يمكن عرض هذا النوع هنا. نزّله وافتحه في برنامجه.", "This type can’t be shown here. Download it and open it in its own app.")}</p>
       {want ? <Fetched key={want} path={path} onDone={() => setWant(0)} onRetry={() => setWant(want + 1)} /> : <button type="button" className="btn small" onClick={() => setWant(1)}>{tx("نزّل الملف", "Download the file")}</button>}
     </div>
   );
@@ -133,8 +133,8 @@ function Fetched({ path, onDone, onRetry }: { path: string; onDone: () => void; 
   }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
-      <p className="sp-note" role="status">{state === "large" ? tx("الملف أكبر من 200 ميجا. افتحه من مجلده على الجهاز.", "This file is larger than 200 MB. Open it from its folder on the computer.") : note}</p>
-      {(state === "failed" || state === "missing") && <button type="button" className="btn small" onClick={onRetry}>{tx("جرّب مرة ثانية", "Try again")}</button>}
+      <p className="sp-note" role="status">{state === "large" ? tx("الملف أكبر من 200 ميجابايت. افتحه من مجلده على الجهاز.", "This file is larger than 200 MB. Open it from its folder on the computer.") : note}</p>
+      {(state === "failed" || state === "missing") && <button type="button" className="btn small" onClick={onRetry}>{tx("حاول مرة أخرى", "Try again")}</button>}
     </>
   );
 }

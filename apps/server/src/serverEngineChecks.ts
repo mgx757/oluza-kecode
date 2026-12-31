@@ -36,7 +36,7 @@ export async function requireSafeEndpoint(auth: Pick<ClaudeAuth, "endpointProble
 }
 
 /** يطلع في بطاقة المحرّك والتنبيه لما ينلغى دخوله وهو يقول «متصل» */
-export const SIGNED_OUT_MESSAGE = "انسجّل خروج هذا المحرّك أو انتهى دخوله. سجّل الدخول من جديد.";
+export const SIGNED_OUT_MESSAGE = "سُجّل خروج هذا المحرّك أو انتهى دخوله. سجّل الدخول من جديد.";
 
 export interface EngineChecksDeps {
   /** يسأل المحرّك فعلياً هل دخوله يشتغل. بدونه إعادة الفحص تصدّق الأداة */
@@ -139,7 +139,7 @@ export class EngineChecks {
     if (this.loginFailures.get(engine) === message) return;
     this.loginFailures.set(engine, message);
     this.proven.delete(engine);
-    checkLog.warn("المحرّك يحتاج تسجيل دخول؛ حالته «يحتاج تسجيل دخول» لين دخول جديد", { engine });
+    checkLog.warn("يحتاج المحرّك إلى تسجيل دخول؛ حالته «يحتاج تسجيل دخول» حتى دخول جديد", { engine });
     this.publish();
   };
   // git يُفحص مع المحرّكات: بدونه نسخ الجلسات تتعطل وتشتغل الجلسات مباشرة في المجلد
@@ -233,13 +233,13 @@ export class EngineChecks {
     // وكيل ACP مضاف ما له أمر تثبيت ولا دخول معروف: رسالة الفحص نفسها تشرح
     if (status?.state === "not-installed") throw markEngineFailure(new Error(status.installCommand ? `المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».` : `${status.message ?? "أمر المحرّك غير موجود."} ثم اضغط «إعادة الفحص».`));
     // «claude auth login» في طرفية عادية يسجّل في ~/.claude مو في مجلد SeeWork، فما نعرض الأمر
-    if (status?.state === "needs-login" && ENGINES.find((e) => e.id === engine)?.caps.ownLogin) throw markEngineFailure(new Error("المحرّك يحتاج تسجيل دخول. سجّل الدخول من إعدادات SeeWork ثم أرسل رسالتك من جديد؛ دخوله هنا مستقل عن الطرفية وClaude Desktop."));
-    if (status?.state === "needs-login") throw markEngineFailure(new Error(status.loginCommand ? `المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».` : "المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص»."));
+    if (status?.state === "needs-login" && ENGINES.find((e) => e.id === engine)?.caps.ownLogin) throw markEngineFailure(new Error("يحتاج المحرّك إلى تسجيل دخول. سجّل الدخول من إعدادات SeeWork ثم أرسل رسالتك من جديد؛ دخوله هنا مستقل عن الطرفية وClaude Desktop."));
+    if (status?.state === "needs-login") throw markEngineFailure(new Error(status.loginCommand ? `يحتاج المحرّك إلى تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».` : "يحتاج المحرّك إلى تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص»."));
     // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
     if (engine === "claude-code" && this.deps.auth.info().mode === "apiKey" && !this.deps.auth.info().keySaved) throw markEngineFailure(new Error(NO_KEY_MESSAGE));
     if (status?.state === "unsupported") throw markEngineFailure(new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`));
     // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
-    if (info?.requiresReady && status?.state !== "ready") throw markEngineFailure(new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`));
+    if (info?.requiresReady && status?.state !== "ready") throw markEngineFailure(new Error(`${info.label} غير جاهز بعد (${status?.message ?? "لم يكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`));
     return info;
   };
 }

@@ -143,7 +143,7 @@ describe("Claude الحقيقي على خادم وهمي", () => {
     const r = await run(dir, [bash("node -e 1 blocked")]);
     expect(ran(dir)).toEqual([]);
     expect(r.cards).toEqual(["node -e 1 blocked"]);
-    expect(r.notices.join()).toContain("hooks ما وافقت عليها");
+    expect(r.notices.join()).toContain("hooks لم توافق عليها");
   }, 40_000);
 
   it("سكربت عدّله الوكيل في نص المحادثة ما يشتغل", async () => {

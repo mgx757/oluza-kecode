@@ -44,12 +44,12 @@ async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId
     const { engine, model, approvalMode, lang, when } = task.after!;
     const failed = (err: unknown) => {
       const message = clip((err as Error).message, 300);
-      log.warn("ما بدأت المهمة المربوطة", { data: { engine }, err });
+      log.warn("لم تبدأ المهمة المربوطة", { data: { engine }, err });
       // الجلسة ممكن تكون بدأت وفشلت رسالتها: وقتها الربط انشال، والخطأ في محادثتها
       announce(ctx, scope, dir, failFollower(scope, dir, task.id, message));
     };
     try {
-      log.info("بدأت مهمة مربوطة بعد ما خلصت اللي قبلها", { data: { engine, when: when ?? "merged" } });
+      log.info("بدأت مهمة مربوطة بعد انتهاء المهمة التي قبلها", { data: { engine, when: when ?? "merged" } });
       const before = when ? previous(ctx, scope, taskId) : null;
       await ctx.taskQueue.run({ type: "start-session", cwd: dir, engine, approvalMode, ...(model ? { model } : {}), task: { id: task.id, lang } }, before ? outcomeText(before.session, before.title, merged) : undefined, { failed, valid: () => readTasks(scope).find((t) => t.id === task.id)?.after?.task === taskId });
     } catch (err) {
@@ -104,7 +104,7 @@ export class TaskOutcomes {
     const { scope, dir } = boardOf(s);
     const task = this.task(scope, sessionId);
     if (!task || !needsReminder(s, task)) return;
-    log.info("نذكّر الوكيل بشروط المهمة", { sessionId, data: { criteria: task.criteria!.length } });
+    log.info("جارٍ تذكير الوكيل بشروط المهمة", { sessionId, data: { criteria: task.criteria!.length } });
     await remind(s, task);
     announce(this.ctx, scope, dir, readTasks(scope));
   }

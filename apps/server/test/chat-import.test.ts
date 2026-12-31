@@ -117,8 +117,8 @@ describe("محادثات OpenCode", () => {
     expect((await listImportable(new Set([O])))[0]!.imported).toBe(true);
     const chat = await readImportable("opencode", O);
     expect(texts(chat.events("s"))).toEqual(["أضف بطاقة", "$ npm test", "أضفتها.", "أول", "ثاني"]);
-    await expect(readImportable("opencode", "ses_sub0000000")).rejects.toThrow("ما لقينا");
-    await expect(readImportable("opencode", "x' or 1=1")).rejects.toThrow("ما لقينا");
+    await expect(readImportable("opencode", "ses_sub0000000")).rejects.toThrow("لم نعثر");
+    await expect(readImportable("opencode", "x' or 1=1")).rejects.toThrow("لم نعثر");
   });
 
   it("إصدار قديم من OpenCode، وقاعدة تالفة ما تمنع الباقي", async () => {
@@ -198,8 +198,8 @@ describe("قراءة المحادثة", () => {
   });
 
   it("معرّف غلط أو مسار ما ينقرأ", async () => {
-    await expect(readImportable("claude-code", "../../x")).rejects.toThrow("ما لقينا");
-    await expect(readImportable("codex", A)).rejects.toThrow("ما لقينا");
+    await expect(readImportable("claude-code", "../../x")).rejects.toThrow("لم نعثر");
+    await expect(readImportable("codex", A)).rejects.toThrow("لم نعثر");
   });
 
   it("إضافات البرنامج على رسالة المستخدم تنشال", () => {

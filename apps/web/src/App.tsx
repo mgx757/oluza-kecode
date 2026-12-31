@@ -132,7 +132,7 @@ export function App() {
   // نزل التحديث: نسأل هل يثبته، ولو النافذة مو قدامه يوصله إشعار ويندوز
   const askInstall = newVersion && updateReady === newVersion && remindLater !== newVersion ? newVersion : undefined;
   useEffect(() => {
-    if (askInstall && !document.hasFocus()) showNotification(tx("تحديث جديد جاهز", "A new update is ready"), tx(`نزل SeeWork ${askInstall}. تبي تثبته الحين؟`, `SeeWork ${askInstall} was downloaded. Install it now?`), "seework-update", () => {});
+    if (askInstall && !document.hasFocus()) showNotification(tx("تحديث جديد جاهز", "A new update is ready"), tx(`نزل SeeWork ${askInstall}. هل تريد تثبيته الآن؟`, `SeeWork ${askInstall} was downloaded. Install it now?`), "seework-update", () => {});
   }, [askInstall]);
   const [newsClosed, setNewsClosed] = useState(() => sessionStorage.getItem(NEWS_KEY) === "1");
   const latest = server.updates?.latest;
@@ -340,7 +340,7 @@ export function App() {
         {(localError || lastError) && (
         // محرّك رفض يبدأ بعد ضغطتك: السبب مفتوح لأنه رد عليها. غيره علامة بس
         <div className="app-error" key={localError ? `${localError.engine}:${localError.kind}` : lastError?.message}>
-          <AlertMark open={!!localError} label={tx("فيه مشكلة: عرض السبب", "There’s a problem: show why")}>
+          <AlertMark open={!!localError} label={tx("توجد مشكلة: عرض السبب", "There’s a problem: show why")}>
             {localError
               ? <EngineErrorMessage kind={localError.kind} engine={localError.engine} />
               : lastError?.engineFailure

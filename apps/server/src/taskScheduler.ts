@@ -72,7 +72,7 @@ export class TaskScheduler {
   /** «شغّلها الحين» */
   async runNow(scope: string, dir: string, id: unknown): Promise<void> {
     const s = readSchedules(scope).find((x) => x.id === id);
-    if (!s) throw new TasksError("الجدولة غير موجودة (يمكن انحذفت من نافذة ثانية).");
+    if (!s) throw new TasksError("الجدولة غير موجودة (ربما حُذفت من نافذة أخرى).");
     // تجربة: الإشعار يطلع والموعد يبقى
     if (s.remind) return this.ctx.remind(this.reminder(s, this.now()));
     await this.run(scope, dir, s);
@@ -86,14 +86,14 @@ export class TaskScheduler {
   private remind(scope: string, dir: string, s: StoredSchedule, slot: number) {
     const at = this.now();
     this.ctx.remind({ ...this.reminder(s, slot), ...(at - slot > GRACE_MS ? { late: true as const } : {}) });
-    log.info("انعرض تذكير", { data: { once: !!s.date } });
+    log.info("عُرض تذكير", { data: { once: !!s.date } });
     if (s.date) {
       try {
         const id = addTasks(scope, dir, [{ title: s.title, detail: s.detail }]).at(-1)!.id;
         updateTask(scope, dir, id, { done: true });
       } catch (err) {
         // اللوحة ممتلية: التذكير وصل، فما نعيده
-        log.warn("ما انضاف التذكير في المكتملة", { err });
+        log.warn("لم يُضف التذكير إلى المكتملة", { err });
       }
       deleteSchedule(scope, dir, s.id);
     }
@@ -122,7 +122,7 @@ export class TaskScheduler {
       if (cleaned) this.finish(scope, dir, s, { ...last, cleaned });
     };
     const failed = (err: unknown) => {
-      log.warn("ما بدأت المهمة المجدولة", { data: { engine: s.engine }, err });
+      log.warn("لم تبدأ المهمة المجدولة", { data: { engine: s.engine }, err });
       // الجلسة ممكن تكون بدأت وفشلت رسالتها: مهمتها تبقى، والخطأ في محادثتها
       const sessionId = session();
       if (added && !sessionId) deleteTask(scope, dir, added);
@@ -149,7 +149,7 @@ export class TaskScheduler {
         dropped: settle(() => {
           if (session()) return started();
           if (once()) deleteSchedule(scope, dir, s.id);
-          this.finish(scope, dir, s, { at, result: "failed", message: "انشالت من الدور قبل ما تبدأ." });
+          this.finish(scope, dir, s, { at, result: "failed", message: "أُزيلت من الدور قبل أن تبدأ." });
         }),
       });
       queued = this.ctx.taskQueue.list().some((x) => x.scope === scope && x.id === added);
@@ -182,7 +182,7 @@ export class TaskScheduler {
         log.warn("تعذّر حذف محادثة قديمة لمهمة مجدولة", { sessionId: x.id, err });
       }
     }
-    if (cleaned) log.info("انحذفت محادثات قديمة لمهمة مجدولة", { data: { cleaned, keep } });
+    if (cleaned) log.info("حُذفت محادثات قديمة لمهمة مجدولة", { data: { cleaned, keep } });
     return cleaned;
   }
 

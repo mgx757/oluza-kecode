@@ -44,7 +44,7 @@ export function ImportChats(props: { connected: boolean; send: (cmd: ClientComma
   }, [last?.done]); // eslint-disable-line react-hooks/exhaustive-deps
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => {
-    if (last?.done && last.failed) setProblem(`${tx(`${last.failed} ما انستوردت`, `${last.failed} not imported`)}: ${serverText(last.error ?? "")}`);
+    if (last?.done && last.failed) setProblem(`${tx(`${last.failed} لم تُستورد`, `${last.failed} not imported`)}: ${serverText(last.error ?? "")}`);
   }, [last?.done]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const chats = last?.chats;
@@ -65,8 +65,8 @@ export function ImportChats(props: { connected: boolean; send: (cmd: ClientComma
       <div className="modal-body">
         <input type="search" dir="auto" className="input" aria-label={tx("ابحث في المحادثات", "Search chats")} placeholder={tx("ابحث باسم المحادثة أو المشروع", "Search by chat or project")} value={query} onChange={(e) => setQuery(e.target.value)} />
         {problem && <p className="error-text" role="alert">{problem}</p>}
-        {!chats ? <p className="muted" role="status">{tx("ندوّر محادثاتك على الجهاز…", "Looking for your chats on this computer…")}</p>
-          : !groups.length && <p className="muted" role="status">{chats.length ? tx("ما فيه نتيجة.", "No matches.") : tx("ما لقينا محادثات من Claude أو Codex أو OpenCode على هذا الجهاز.", "No Claude, Codex or OpenCode chats were found on this computer.")}</p>}
+        {!chats ? <p className="muted" role="status">{tx("جارٍ البحث عن محادثاتك على الجهاز…", "Looking for your chats on this computer…")}</p>
+          : !groups.length && <p className="muted" role="status">{chats.length ? tx("لا توجد نتيجة.", "No matches.") : tx("لم نعثر على محادثات من Claude أو Codex أو OpenCode على هذا الجهاز.", "No Claude, Codex or OpenCode chats were found on this computer.")}</p>}
         <div className="import-list">
           {groups.map((g) => {
             const open = g.chats.filter(canImport);
@@ -75,7 +75,7 @@ export function ImportChats(props: { connected: boolean; send: (cmd: ClientComma
               <fieldset key={g.cwd}>
                 <legend title={g.cwd}>
                   <label><input type="checkbox" checked={all} disabled={!open.length || busy} onChange={(e) => toggle(open, e.target.checked)} /> <bdi>{folderName(g.cwd)}</bdi></label>
-                  {!g.chats[0]!.folder && <small>{tx("مجلده غير موجود: تنضاف محادثة سريعة", "Its folder is missing: added as a quick chat")}</small>}
+                  {!g.chats[0]!.folder && <small>{tx("مجلده غير موجود: ستُضاف كمحادثة سريعة", "Its folder is missing: added as a quick chat")}</small>}
                 </legend>
                 {g.chats.map((c) => (
                   <label key={keyOf(c)} className="import-row" data-off={canImport(c) ? undefined : ""}>
@@ -89,10 +89,10 @@ export function ImportChats(props: { connected: boolean; send: (cmd: ClientComma
             );
           })}
         </div>
-        <p className="muted small-text">{tx("المحادثة تشتغل على مجلد مشروعها مباشرة وبوضع «يدوي»، والأصل ما يتغيّر. الأوامر القديمة تطلع مختصرة بدون مخرجاتها.", "The chat works directly in its project folder and asks before each action; the original doesn’t change. Old commands appear without their output.")}</p>
+        <p className="muted small-text">{tx("تعمل المحادثة على مجلد مشروعها مباشرة وبوضع «يدوي»، ولا يتغيّر الأصل. تظهر الأوامر القديمة مختصرة بدون مخرجاتها.", "The chat works directly in its project folder and asks before each action; the original doesn’t change. Old commands appear without their output.")}</p>
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>{tx("إلغاء", "Cancel")}</button>
-          <button type="button" className="btn primary" disabled={!picked.size || busy || !connected} onClick={start}>{busy ? tx("نستورد…", "Importing…") : picked.size ? tx(`استورد (${picked.size})`, `Import (${picked.size})`) : tx("استورد", "Import")}</button>
+          <button type="button" className="btn primary" disabled={!picked.size || busy || !connected} onClick={start}>{busy ? tx("جارٍ الاستيراد…", "Importing…") : picked.size ? tx(`استورد (${picked.size})`, `Import (${picked.size})`) : tx("استورد", "Import")}</button>
         </div>
       </div>
     </Modal>

@@ -23,7 +23,7 @@ describe("نافذة السؤال", () => {
     expect(first).toMatch(/<button(?=[^>]*disabled="")(?=[^>]*aria-label="رجوع")/);
     const last = panel(2, [true, false, true]);
     expect(last).not.toContain('aria-label="التالي"');
-    expect(last).toContain("باقي السؤال 2");
+    expect(last).toContain("بقي السؤال 2");
     expect(last).toMatch(/<button[^>]*disabled=""[^>]*>إرسال</);
     expect(panel(2, [true, true, true])).not.toMatch(/<button[^>]*disabled=""[^>]*>إرسال</);
   });
@@ -52,7 +52,7 @@ describe("السياق في الواجهة", () => {
     expect(card(session({}))).toBe("");
     expect(card(session({ context: { used: 2_000, window: 200_000 } }))).toBe("");
     expect(card(session({ context: { used: 3_000, window: 200_000 } }))).toContain("env-context");
-    expect(card(session({ compacting: true, status: "running", context: { used: 1, window: 2 } }))).toContain("جاري ضغط السياق");
+    expect(card(session({ compacting: true, status: "running", context: { used: 1, window: 2 } }))).toContain("جارٍ ضغط السياق");
   });
 
   it("نسبة الضغط التلقائي في الإعدادات", () => {
@@ -63,7 +63,7 @@ describe("السياق في الواجهة", () => {
   });
 
   it("سطر الضغط فاصل واضح في المحادثة", () => {
-    const html = renderToStaticMarkup(createElement(FeedEntry, { item: { kind: "notice", key: "n", text: "انضغط سياق المحادثة.", compact: true }, sessionId: "a", send: () => {} }));
+    const html = renderToStaticMarkup(createElement(FeedEntry, { item: { kind: "notice", key: "n", text: "ضُغط سياق المحادثة.", compact: true }, sessionId: "a", send: () => {} }));
     expect(html).toContain("msg-compact");
   });
 

@@ -96,7 +96,7 @@ export interface DelegateRequest {
   pr?: { url: string; gh: GhRunner };
 }
 
-export const DELEGATION_RUNNING = "فيه تفويض شغّال الحين. انتظر لين يخلص أو ألغه.";
+export const DELEGATION_RUNNING = "يوجد تفويض قيد التشغيل الآن. انتظر حتى ينتهي أو ألغِه.";
 export const DELEGATE_TOOL_NAME = "delegate";
 export const DELEGATE_SERVER_NAME = "seework";
 /** عنوان الشروط في آخر نص المهمة: يطلع للمستخدم في بطاقة الموافقة مثل ما يوصل للوكيل الفرعي */
@@ -122,16 +122,16 @@ export function checkCanDelegate(s: Session, engine: Engine, fromTool: boolean, 
   const blocked = s.unusable ?? s.workspaceOpBlock;
   if (blocked) throw new Error(blocked);
   if (!isKnownEngine(engine) || !ENGINES.some((e) => e.id === engine && e.available)) throw new Error("المحرّك غير متاح.");
-  if (engine === s.engine && !sameEngine) throw new Error("التفويض يكون لمحرّك غير محرّك الجلسة.");
+  if (engine === s.engine && !sameEngine) throw new Error("يكون التفويض لمحرّك غير محرّك الجلسة.");
   if (!fromTool) {
     if (s.delegationRun) throw new Error(DELEGATION_RUNNING);
-    if (s.busy || s.inFlight || s.waiters.size) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور، وبعدها فوّض.");
+    if (s.busy || s.inFlight || s.waiters.size) throw new Error("الجلسة تعمل الآن. انتظر نهاية الدور، ثم فوّض.");
     if (s.restarting || s.installProc || s.checksRun) throw new Error("انتظر انتهاء العملية الحالية قبل التفويض.");
   }
   const other = s.delegationDeps?.busyElsewhere(s);
-  if (other) throw new Error(`جلسة ثانية «${sessionLabel(other)}» تشتغل الحين في نفس المجلد. انتظرها تخلص، وبعدها فوّض.`);
+  if (other) throw new Error(`جلسة أخرى «${sessionLabel(other)}» تعمل الآن في المجلد نفسه. انتظر حتى تنتهي، ثم فوّض.`);
   const holder = s.delegationDeps?.lock.holder(s.cwd);
-  if (holder && holder.id !== s.id) throw new Error(`فيه تفويض شغّال في نفس المجلد من جلسة ثانية «${holder.label()}». انتظر لين يخلص.`);
+  if (holder && holder.id !== s.id) throw new Error(`يوجد تفويض قيد التشغيل في المجلد نفسه من جلسة أخرى «${holder.label()}». انتظر حتى ينتهي.`);
 }
 
 /** الأحداث اللي تنتقل للوكيل الفرعي: بدون أحداث الوكلاء الفرعيين الخام (ملخص delegation-result يبقى) */
@@ -165,7 +165,7 @@ async function reviewInput(s: Session, req: DelegateRequest): Promise<{ prompt: 
   const files =
     range === "session" && s.hasActiveWorktree ? changesFromWorkspace((await workspaceChanges(s.workspace, s.cwd)).files)
     : changesFromHistory(events, range);
-  if (!files.length) throw new Error(range === "turn" ? "ما لقيت تغييرات في آخر دور تنراجع." : "ما فيه تغييرات في الجلسة تنراجع.");
+  if (!files.length) throw new Error(range === "turn" ? "لم أجد تغييرات في آخر دور لمراجعتها." : "لا توجد تغييرات في الجلسة لمراجعتها.");
   const { diff, omitted } = buildDiff(files);
   const goal = req.task.trim() || [...events].reverse().find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text" && !subOf(e))?.text;
   const author = labelOf(s.engine);
@@ -199,7 +199,7 @@ export async function runDelegation(s: Session, req: DelegateRequest): Promise<D
   try {
     checkCanDelegate(s, req.engine, fromTool, !!req.pr);
     if (task.length > MAX_DELEGATION_TASK) throw new Error("نص المهمة أطول من الحد.");
-    if (req.mode === "execute" && !task) throw new Error("اكتب المهمة اللي تبي تفوّضها.");
+    if (req.mode === "execute" && !task) throw new Error("اكتب المهمة التي تريد تفويضها.");
     // المراجعة: التغييرات قبل القفل حتى يرجع الرفض على طول
     if (req.mode === "review") review = await reviewInput(s, req);
   } catch (err) {
@@ -235,7 +235,7 @@ export async function runDelegation(s: Session, req: DelegateRequest): Promise<D
   s.delegationRun = run;
   const planning = req.mode === "review" || s.planning;
   const log = scope(engineSource(req.engine), { sessionId: s.id, engine: req.engine });
-  s.log.info("بدأ تفويض لمحرّك ثاني", { data: { from: s.engine, to: req.engine, source: req.source, mode: req.mode, planning, sub: id } });
+  s.log.info("بدأ تفويض لمحرّك آخر", { data: { from: s.engine, to: req.engine, source: req.source, mode: req.mode, planning, sub: id } });
   s.log.content("نص مهمة التفويض", task);
   s.publish({ type: "delegation-start", sessionId: s.id, id, engine: req.engine, ...(req.model ? { model: req.model } : {}), mode: req.mode, source: req.source, task, by: s.engine, ...(req.pr ? { pr: req.pr.url } : {}) });
   // من الواجهة: الجلسة «تعمل» طول التفويض (الإرسال يروح للانتظار، والإيقاف يلغيه)
@@ -254,9 +254,9 @@ export async function runDelegation(s: Session, req: DelegateRequest): Promise<D
     // «إيقاف» وهو يجهّز الرسالة
     if (abort.signal.aborted) throw new DelegationCancelled();
     text = await driveSub(s, run, req, prompt, planning, log);
-    if (!text) error = req.mode === "review" ? "المراجِع ما رجّع رد." : undefined;
+    if (!text) error = req.mode === "review" ? "لم يُرجع المراجِع رداً." : undefined;
   } catch (err) {
-    error = run.stop === "timeout" ? `تجاوز التفويض المهلة (${timeoutMin} دقيقة) فأوقفته.` : run.stop === "cancelled" ? "أُلغي التفويض." : (err as Error).message;
+    error = run.stop === "timeout" ? `تجاوز التفويض المهلة (${timeoutMin} دقيقة) فأُوقف.` : run.stop === "cancelled" ? "أُلغي التفويض." : (err as Error).message;
   } finally {
     clearTimeout(timer);
     s.cancelAll("انتهى التفويض.", id);
@@ -343,7 +343,7 @@ async function driveSub(s: Session, run: DelegationRun, req: DelegateRequest, pr
       else settle.resolve((text.trim() || r.plan?.trim() || "").trim());
     },
     onError: (message) => settle.reject(new Error(message)),
-    onEnded: () => settle.reject(new Error("توقف المحرّك الفرعي قبل ما يرد.")),
+    onEnded: () => settle.reject(new Error("توقف المحرّك الفرعي قبل أن يرد.")),
     onEngineSessionId: (sid) => {
       run.engineSessionId = sid;
     },
@@ -397,7 +397,7 @@ export function takeDelegationContext(s: Session): string {
   const text = s.delegationContext;
   if (!text) return "";
   s.delegationContext = null;
-  s.log.info("انضافت نتيجة التفويض لرسالة المحرّك الأصلي", { data: { chars: text.length } });
+  s.log.info("أُضيفت نتيجة التفويض إلى رسالة المحرّك الأصلي", { data: { chars: text.length } });
   return text;
 }
 
@@ -504,7 +504,7 @@ export async function delegateFromTool(s: Session, args: unknown, signal: AbortS
     if (signal.aborted && !outcome.cancelled && !s.closed) {
       // الوكيل ما عاد ينتظر (مهلة أداته): النتيجة توصله مع الرسالة الجاية
       s.delegationContext = [s.delegationContext, text].filter(Boolean).join("\n\n");
-      s.log.info("الوكيل ترك انتظار التفويض؛ النتيجة تنضاف للرسالة الجاية", { data: { sub: outcome.id } });
+      s.log.info("ترك الوكيل انتظار التفويض؛ ستُضاف النتيجة إلى الرسالة التالية", { data: { sub: outcome.id } });
     }
     return { text, isError: !outcome.ok };
   } catch (err) {

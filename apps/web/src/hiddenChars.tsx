@@ -147,7 +147,7 @@ export function HiddenCharsWarning({ texts }: { texts: (string | null | undefine
       {found.length > 0 && (
         <p className="hidden-chars-warning" role="alert" data-hidden-warning="">
           {tx(
-            `تنبيه: فيه ${found.length} حرف مخفي أو يغيّر اتجاه النص (${codeList(found, "، ")}). انعرضت كعلامات ⟨U+…⟩: تأكد إن الأمر هو اللي تبيه قبل الموافقة.`,
+            `تنبيه: يوجد ${found.length} حرف مخفي أو يغيّر اتجاه النص (${codeList(found, "، ")}). عُرضت كعلامات ⟨U+…⟩: تأكد من أن الأمر هو ما تريده قبل الموافقة.`,
             `Warning: ${found.length} invisible or direction-changing ${found.length === 1 ? "character" : "characters"} (${codeList(found, ", ")}). They're shown as ⟨U+…⟩ markers: make sure this is what you mean to approve.`,
           )}
         </p>
@@ -155,7 +155,7 @@ export function HiddenCharsWarning({ texts }: { texts: (string | null | undefine
       {mixed.length > 0 && (
         <p className="hidden-chars-warning" role="alert" data-hidden-warning="" data-lookalike-warning="">
           {tx(
-            `تنبيه: فيه ${mixed.length} حرف سيريلي أو يوناني داخل كلمة لاتينية (${codeList(mixed, "، ")})، يشبه حرف إنجليزي وهو غيره. انعرضت كعلامات ⟨U+…⟩.`,
+            `تنبيه: يوجد ${mixed.length} حرف سيريلي أو يوناني داخل كلمة لاتينية (${codeList(mixed, "، ")})، يشبه حرفاً إنجليزياً وهو غيره. عُرضت كعلامات ⟨U+…⟩.`,
             `Warning: ${mixed.length} Cyrillic or Greek ${mixed.length === 1 ? "letter" : "letters"} inside a Latin word (${codeList(mixed, ", ")}): it looks like a Latin letter but isn't. Shown as ⟨U+…⟩ markers.`,
           )}
         </p>

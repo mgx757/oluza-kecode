@@ -32,12 +32,12 @@ export function OpenCodeSection(props: { state: OpenCodeKeyState; connected: boo
         <input
           id="set-opencode-key"
           className="input mono grow"
-          title={tx("الأوامر اللي يشغّلها الوكيل في محادثات OpenCode تقدر تشوف المفتاح", "Commands the agent runs in OpenCode chats can see this key")}
+          title={tx("الأوامر التي يشغّلها الوكيل في محادثات OpenCode يمكنها رؤية المفتاح", "Commands the agent runs in OpenCode chats can see this key")}
           type="password"
           autoComplete="off"
           spellCheck={false}
           dir="ltr"
-          placeholder={saved ? tx("مفتاح جديد بدل المحفوظ", "New key to replace the saved one") : tx("مفتاح OpenCode Go", "OpenCode Go key")}
+          placeholder={saved ? tx("مفتاح جديد بدلاً من المحفوظ", "New key to replace the saved one") : tx("مفتاح OpenCode Go", "OpenCode Go key")}
           value={key}
           onChange={(e) => setKey(e.target.value)}
         />

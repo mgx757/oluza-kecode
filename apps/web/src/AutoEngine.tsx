@@ -18,7 +18,7 @@ export function kindLabel(kind: TaskKind): string {
 export function AutoEngineReset(props: { onAuto: () => void }) {
   return (
     <p className="muted small-text auto-engine-note">
-      <button type="button" className="link-btn" onClick={props.onAuto}>{tx("رجّع اختيار المحرّك التلقائي", "Go back to choosing the engine automatically")}</button>
+      <button type="button" className="link-btn" onClick={props.onAuto}>{tx("استعادة اختيار المحرّك التلقائي", "Go back to choosing the engine automatically")}</button>
     </p>
   );
 }

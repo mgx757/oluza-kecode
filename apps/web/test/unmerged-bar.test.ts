@@ -21,9 +21,9 @@ describe("شريط التعديلات اللي ما انضمت", () => {
   it("العدد بصيغته، وزر الدمج يتعطل بسببه", () => {
     expect(bar(session({ unmerged: 1 }))).toContain("تعديل ملف واحد");
     expect(bar(session({ unmerged: 2 }))).toContain("تعديلات ملفين");
-    expect(bar(session({ unmerged: 5 }))).toContain("5 ملفات متعدّلة");
+    expect(bar(session({ unmerged: 5 }))).toContain("5 ملفات معدّلة");
     const h = bar(session({ unmerged: 5 }), "أوقف الجلسة أولاً");
-    expect(h).toContain("ما انضمت لمشروعك بعد");
+    expect(h).toContain("لم تُضمّ إلى مشروعك بعد");
     expect(h).toMatch(/<button[^>]*disabled=""[^>]*title="أوقف الجلسة أولاً"[^>]*>حفظ ودمج/);
   });
 
@@ -43,7 +43,7 @@ describe("تعارض في نسخة الجلسة", () => {
     expect(h).toContain('data-step="conflict"');
     expect(h).toContain("5 ملفات فيها تعارض");
     expect(h).toContain("و1 غيرها");
-    expect(h).toMatch(/class="btn small primary"[^>]*>خلّ الوكيل يحلّه/);
+    expect(h).toMatch(/class="btn small primary"[^>]*>دع الوكيل يحلّه/);
     expect(h).not.toContain('data-step="merge"');
     expect(mergeBlockReason(s(), true)).toBe("حل التعارض أولاً");
   });
@@ -61,11 +61,11 @@ describe("توضيح نهايات الأسطر", () => {
   const hint = (info: LineEndingsOnly, total: number) => renderToStaticMarkup(createElement(LineEndingsHint, { info, total }));
   it("كلها أو بعضها، والأمر لو موجود، ونصيحة .gitattributes لو ناقص", () => {
     const all = hint({ count: 2, attributes: false, command: "git restore x" }, 2);
-    expect(all).toContain("محتوى هالملفات ما تغيّر");
+    expect(all).toContain("محتوى هذه الملفات لم يتغيّر");
     expect(all).toContain("git restore x");
     expect(all).toContain("* text=auto");
     const some = hint({ count: 1, attributes: true }, 3);
-    expect(some).toContain("والباقي تعديلات فعلية");
+    expect(some).toContain("والبقية تعديلات فعلية");
     expect(some).not.toContain("جرّب الدمج");
     expect(some).toContain("راجع قواعد هذا الملف");
   });

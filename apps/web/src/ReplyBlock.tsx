@@ -53,7 +53,7 @@ export function ReplyBlock({ lang, text }: { lang: string; text: string }) {
     suppressContentEditableWarning: true,
     role: "textbox",
     "aria-multiline": true,
-    "aria-label": tx(`${name}: اكتب مباشرة والتعديل ينحفظ`, `${name}: type here and your edit is saved`),
+    "aria-label": tx(`${name}: اكتب مباشرة ويُحفظ التعديل`, `${name}: type here and your edit is saved`),
     spellCheck: false,
     onInput: () => {
       clearTimeout(timer.current);
@@ -72,7 +72,7 @@ export function ReplyBlock({ lang, text }: { lang: string; text: string }) {
       <div className="reply-block-head">
         <span>{name}{edited.text !== null && <small> · {tx("معدّل", "edited")}</small>}</span>
         <span className="reply-block-tools">
-          {edited.text !== null && button("undo", tx("رجّع النص الأصلي", "Restore the original"), () => keep(null))}
+          {edited.text !== null && button("undo", tx("استعادة النص الأصلي", "Restore the original"), () => keep(null))}
           {button(copied ? "check" : "content_copy", copied ? tx("تم النسخ", "Copied") : tx("نسخ", "Copy"), () => {
             void navigator.clipboard.writeText(typed()).then(() => {
               setCopied(true);

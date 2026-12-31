@@ -10,7 +10,7 @@ import type { FeedItem } from "./useServer";
 /** بطاقة في المحادثة: وش أضاف الوكيل في صفحة المهام بطلبك، وزر يفتحها للتعديل أو الحذف */
 export function TasksAddedCard({ item }: { item: Extract<FeedItem, { kind: "tasks-added" }> }) {
   const s = item.schedule;
-  const title = s ? (s.remind ? tx("انضاف تذكير", "Reminder set") : tx("انضافت مهمة مجدولة", "Scheduled task added")) : item.tasks.length === 1 ? tx("انضافت مهمة", "Task added") : tx(`انضافت ${plural(item.tasks.length, "مهمة", "مهمتين", "مهام", "مهمة")}`, `${item.tasks.length} tasks added`);
+  const title = s ? (s.remind ? tx("أُضيف تذكير", "Reminder set") : tx("أُضيفت مهمة مجدولة", "Scheduled task added")) : item.tasks.length === 1 ? tx("أُضيفت مهمة", "Task added") : tx(`أُضيفت ${plural(item.tasks.length, "مهمة", "مهمتان", "مهام", "مهمة")}`, `${item.tasks.length} tasks added`);
   return (
     <article className="edit-card tasks-added approved" aria-label={title}>
       <header className="edit-head">
@@ -29,7 +29,7 @@ export function TasksAddedCard({ item }: { item: Extract<FeedItem, { kind: "task
           </li>
         )}
       </ul>
-      <p className="muted small-text tasks-added-note">{s?.remind ? tx("يطلع لك إشعار في ويندوز في وقته. عدّله أو احذفه من صفحة المهام.", "You'll get a Windows notification at that time. Edit or delete it on the Tasks page.") : s ? tx("تشتغل لحالها في وقتها لو SeeWork مفتوح. عدّلها أو أوقفها أو احذفها من صفحة المهام.", "Runs by itself at that time if SeeWork is open. Edit, pause or delete it on the Tasks page.") : tx("ما تبدأ لحالها. عدّلها أو احذفها أو ابدأها من صفحة المهام.", "Not started. Edit, delete or start it from the Tasks page.")}</p>
+      <p className="muted small-text tasks-added-note">{s?.remind ? tx("يظهر لك إشعار في ويندوز في وقته. عدّله أو احذفه من صفحة المهام.", "You'll get a Windows notification at that time. Edit or delete it on the Tasks page.") : s ? tx("تعمل تلقائياً في وقتها إذا كان SeeWork مفتوحاً. عدّلها أو أوقفها أو احذفها من صفحة المهام.", "Runs by itself at that time if SeeWork is open. Edit, pause or delete it on the Tasks page.") : tx("لا تبدأ تلقائياً. عدّلها أو احذفها أو ابدأها من صفحة المهام.", "Not started. Edit, delete or start it from the Tasks page.")}</p>
     </article>
   );
 }

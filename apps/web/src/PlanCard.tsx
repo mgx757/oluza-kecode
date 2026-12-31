@@ -45,8 +45,8 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
   });
   const runWith = tx("نفّذها بـ…", "Run it with…");
   const runWithHint = engine && runners.includes(engine)
-    ? tx("خطّط بنموذج قوي ونفّذ بنموذج أرخص، أو خلّ محرّك ثاني ينفّذها في نفس المجلد بنفس الموافقات", "Plan with a strong model and run it with a cheaper one, or let another engine run it in the same folder with the same approvals")
-    : tx("محرّك ثاني ينفّذ الخطة في نفس المجلد، وطلباته تطلع لك بنفس الموافقات", "Another engine carries out the plan in the same folder; its requests come to you with the same approvals");
+    ? tx("خطّط بنموذج قوي ونفّذ بنموذج أرخص، أو دع محرّكاً آخر ينفّذها في المجلد نفسه بالموافقات نفسها", "Plan with a strong model and run it with a cheaper one, or let another engine run it in the same folder with the same approvals")
+    : tx("محرّك آخر ينفّذ الخطة في المجلد نفسه، وتظهر لك طلباته بالموافقات نفسها", "Another engine carries out the plan in the same folder; its requests come to you with the same approvals");
   const first = runners[0];
   const picker = picking && !editing && first ? (
     <PlanRunnerPicker planner={engine} runners={runners} modelsOf={modelsOf} disabled={disabled} arming={arming} seework={sw} onRun={run}

@@ -23,7 +23,7 @@ describe("بطاقة حزم نسخة الجلسة", () => {
     const can = html(session({ ...base, missing: true, linkable: true }));
     expect(can).toMatch(/primary"[^>]*>استدعاء/);
     expect(can).toMatch(/packages-kind">npm</);
-    expect(can).toContain("نفس إصدار Node");
+    expect(can).toContain("إصدار Node نفسه");
     expect(can).toContain("npm ci");
     const cannot = html(session({ ...base, missing: true }));
     expect(cannot).not.toContain("استدعاء");

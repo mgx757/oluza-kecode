@@ -8,7 +8,7 @@ const ev = (event: ServerEvent) => ({ type: "event" as const, event });
 describe("تثبيت الحزم والتراجع", () => {
   it("نتيجة التثبيت تظهر في المحادثة بنجاحها أو فشلها ومخرجاتها، ومن السجل المحفوظ أيضاً", () => {
     let s = reducer(emptyState(), ev({ type: "session", session: session("a") }));
-    s = reducer(s, ev({ type: "install-result", sessionId: "a", command: "pnpm install --frozen-lockfile", ok: false, code: 3, output: "ERR", message: "فشل التثبيت (الكود 3)." }));
+    s = reducer(s, ev({ type: "install-result", sessionId: "a", command: "pnpm install --frozen-lockfile", ok: false, code: 3, output: "ERR", message: "فشل التثبيت (الرمز 3)." }));
     expect(s.feeds.a[0]).toMatchObject({ kind: "install", ok: false, code: 3, output: "ERR", command: "pnpm install --frozen-lockfile" });
     const h = reducer(s, ev({ type: "history", sessionId: "a", events: [{ type: "install-result", sessionId: "a", command: "npm ci", ok: true, code: 0, output: "" }] }));
     expect(h.feeds.a).toHaveLength(1);

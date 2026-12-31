@@ -28,7 +28,7 @@ export type PickSpawn = (cmd: string, args: string[], opts: { env: NodeJS.Proces
 /** يتحقق من أمر pick-folder-native؛ يرجّع سبب الرفض أو null */
 export function checkPickFolder(cmd: Record<string, unknown>): string | null {
   if (cmd.initial === undefined) return null;
-  if (typeof cmd.initial !== "string") return "المجلد الابتدائي لازم يكون نصاً.";
+  if (typeof cmd.initial !== "string") return "يجب أن يكون المجلد الابتدائي نصاً.";
   if (cmd.initial.length > 1024 || cmd.initial.includes("\0")) return "المجلد الابتدائي غير صالح.";
   return null;
 }

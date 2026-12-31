@@ -560,20 +560,20 @@ export function proposeNote(s: Session, a: Record<string, unknown>): { added: bo
 export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown): { scope: string; dir: string | null; entries: MemoryEntry[] } | null {
   if (typeof id !== "string" || typeof accept !== "boolean") throw new MemoryError("طلب غير صالح.");
   const p = proposalsOf(s).get(id);
-  if (!p) throw new MemoryError("ما لقينا الاقتراح.");
-  if (p.resolved) throw new MemoryError("انحسم هذا الاقتراح من قبل.");
+  if (!p) throw new MemoryError("لم نعثر على الاقتراح.");
+  if (p.resolved) throw new MemoryError("حُسم هذا الاقتراح من قبل.");
   const { scope, dir } = p.general ? generalMemory() : s.memory;
   let entries: MemoryEntry[] | null = null;
   if (accept && p.entry) {
     const now = readMemory(scope).find((e) => e.id === p.entry);
     // المستخدم وافق على النص اللي شافه في البطاقة: لو تغيّر بعدها ما نكتب فوقه
-    if (!now) throw new MemoryError("المدخل غير موجود (يمكن انحذف من نافذة ثانية).");
-    if (redactSecrets(now.text) !== p.before || (p.was && now.kind !== p.was) || (p.rev && revOf(now) !== p.rev)) throw new MemoryError("تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة لو تبي.");
+    if (!now) throw new MemoryError("المدخل غير موجود (ربما حُذف من نافذة أخرى).");
+    if (redactSecrets(now.text) !== p.before || (p.was && now.kind !== p.was) || (p.rev && revOf(now) !== p.rev)) throw new MemoryError("تغيّر هذا المدخل بعد الاقتراح. تجاهله، وعدّل المدخل من نافذة الذاكرة إذا أردت.");
     entries = p.action === "delete" ? deleteMemory(scope, dir ?? "", p.entry) : updateMemory(scope, dir ?? "", p.entry, { text: p.text, kind: p.kind });
   } else if (accept) entries = addMemory(scope, dir ?? "", p.kind, p.text, s.id);
   p.resolved = true;
   s.publish({ type: "memory-proposal-resolved", sessionId: s.id, id, accepted: accept });
-  s.log.info(accept ? "تنفّذ اقتراح الوكيل للذاكرة" : "تجاهل المستخدم اقتراح الوكيل للذاكرة", { data: { kind: p.kind, action: p.action ?? "add", general: !!p.general } });
+  s.log.info(accept ? "نُفّذ اقتراح الوكيل للذاكرة" : "تجاهل المستخدم اقتراح الوكيل للذاكرة", { data: { kind: p.kind, action: p.action ?? "add", general: !!p.general } });
   return entries && { scope, dir, entries };
 }
 

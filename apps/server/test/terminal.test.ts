@@ -213,7 +213,7 @@ describe("الطرفية المدمجة", () => {
     c.send({ type: "terminal-open", sessionId: s.id, cols: 80, rows: 24, cwd: os.homedir() } as Record<string, unknown>);
     c.send({ type: "terminal-open", sessionId: s.id, cols: 80, rows: 24, path: os.homedir() } as Record<string, unknown>);
     await waitFor(() => c.of("terminal-error").length === 2, "رفض المسار");
-    expect(c.of("terminal-error")[0].message).toMatch(/ما يُقبل مسار/);
+    expect(c.of("terminal-error")[0].message).toMatch(/لا يُقبل مسار/);
     expect(spawned).toHaveLength(0);
     // الطلب السليم ينفتح في مجلد الجلسة، مو في أي مكان ثاني
     await openTerminal(c, s.id);
@@ -234,7 +234,7 @@ describe("الطرفية المدمجة", () => {
     for (let i = 0; i < MAX_TERMINALS_PER_SESSION; i++) ids.push(await openTerminal(c, s.id));
     c.send({ type: "terminal-open", sessionId: s.id, cols: 80, rows: 24 });
     await waitFor(() => c.of("terminal-error").length === 1, "رفض الخامسة");
-    expect(c.of("terminal-error")[0].message).toMatch(/للحد الأقصى/);
+    expect(c.of("terminal-error")[0].message).toMatch(/إلى الحد الأقصى/);
     expect(ptys).toHaveLength(MAX_TERMINALS_PER_SESSION);
 
     c.send({ type: "terminal-close", terminalId: ids[0] });
@@ -330,7 +330,7 @@ describe("الطرفية المدمجة", () => {
     expect(text).not.toContain("SECRET-OUTPUT");
     expect(text).not.toContain("SECRET-BIG");
     // الفتح والخروج بكوده مسجّلين
-    expect(text).toContain("انفتحت طرفية");
+    expect(text).toContain("فُتحت طرفية");
     expect(text).toMatch(/انتهت الطرفية.*"code":3/);
 
     const env = ptys[0].opts.env;

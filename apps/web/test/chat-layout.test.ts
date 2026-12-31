@@ -15,7 +15,7 @@ const notice = (key: string, text: string) => ({ kind: "notice", key, text }) as
 const error = (key: string) => ({ kind: "error", key, text: "model not available", engineFailure: true, errorCode: "model_unavailable" }) as FeedItem;
 const turn = (key: string) => ({ kind: "turn", key }) as FeedItem;
 const reply = (key: string) => ({ kind: "assistant", key, text: "رد" }) as FeedItem;
-const switched = notice("s", `${ENGINE_SWITCH_PREFIX}Codex. ينتقل له سياق المحادثة مع أول رسالة.`);
+const switched = notice("s", `${ENGINE_SWITCH_PREFIX}Codex. ينتقل إليه سياق المحادثة مع أول رسالة.`);
 
 const chat = (feed: FeedItem[], sw = true) => renderToStaticMarkup(createElement(SeeworkUi.Provider, { value: sw }, createElement(Feed, {
   feed, sessionId: "a", cwd: "D:/shop", engine: "codex", worktree: false, running: false, send: () => true,
@@ -59,7 +59,7 @@ describe("انقطاع الدور بسبب إعادة التشغيل", () => {
 describe("تبديل المحرّك", () => {
   it("في لوحة البيئة، مو وسط الرسائل", () => {
     expect([switched, notice("n", "الجلسة استُؤنفت"), user("u")].map(isEngineSwitch)).toEqual([true, false, false]);
-    expect(chat([switched, user("u", "سؤال")])).not.toContain("ينتقل له سياق");
+    expect(chat([switched, user("u", "سؤال")])).not.toContain("ينتقل إليه سياق");
     const moved = (from: string, to: string) => ({ kind: "handoff", key: "h", from, to, messages: 1, chars: 1, text: "" }) as FeedItem;
     expect([[switched], [moved("codex", "claude-code")], [moved("codex", "codex")], [user("u")]].map(engineSwitched)).toEqual([true, true, false, false]);
   });

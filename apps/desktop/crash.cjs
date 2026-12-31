@@ -20,10 +20,10 @@ const GONE_WAIT_MS = 1000;
 const STRINGS = {
   ar: {
     title: "واجهة SeeWork توقفت",
-    message: "واجهة SeeWork توقفت مرتين ورا بعض.",
-    detail: "الوكلاء ما زالوا يشتغلون. التفاصيل في سجل SeeWork.",
-    retry: "حمّل الواجهة من جديد",
-    close: "أقفل النافذة",
+    message: "توقفت واجهة SeeWork مرتين متتاليتين.",
+    detail: "ما زال الوكلاء يعملون. التفاصيل في سجل SeeWork.",
+    retry: "أعد تحميل الواجهة",
+    close: "أغلق النافذة",
   },
   en: {
     title: "The SeeWork window stopped",
@@ -57,7 +57,7 @@ function watchErrors(proc, log, now = Date.now) {
   let count = 0;
   const report = (msg) => (err) => {
     if (now() - since >= ERRORS_WINDOW_MS) {
-      if (count > MAX_ERRORS) log.write("error", "أخطاء متكررة ما انكتبت كلها", { data: { skipped: count - MAX_ERRORS } });
+      if (count > MAX_ERRORS) log.write("error", "لم تُسجَّل كل الأخطاء المتكررة", { data: { skipped: count - MAX_ERRORS } });
       since = now();
       count = 0;
     }
@@ -93,7 +93,7 @@ function trackRun(file, version, log) {
     } catch {
       // انقطع وهو يكتبها؛ وجودها يكفي
     }
-    log.write("error", "التشغيل السابق انتهى فجأة: انهيار، أو إنهاء من مدير المهام، أو انقطاع الكهرباء", {
+    log.write("error", "انتهى التشغيل السابق فجأة: انهيار، أو إنهاء من مدير المهام، أو انقطاع الكهرباء", {
       data: { startedAt: typeof run.startedAt === "string" ? run.startedAt : undefined, version: typeof run.version === "string" ? run.version : undefined },
     });
   }
@@ -126,10 +126,10 @@ function createRecovery(deps) {
   async function reload(win) {
     try {
       await load(win);
-      log.write("info", "رجعت واجهة التطبيق");
+      log.write("info", "عادت واجهة التطبيق");
     } catch (err) {
       // طاحت وهي تتحمّل: حدث gone الثاني يتولاها
-      log.write("warn", "ما اكتمل تحميل واجهة التطبيق", { err });
+      log.write("warn", "لم يكتمل تحميل واجهة التطبيق", { err });
     }
   }
 

@@ -15,7 +15,7 @@ describe("بطاقة الخطأ المعروف", () => {
 
   it("مكتبة: الإصدارين والأمر، والمربوطة تتثبّت في النسخة", () => {
     const h = html({ id: "1", kind: "native", built: "22", running: "24", command: "npm rebuild" });
-    expect(h).toContain("انبنت لإصدار 22، والأمر اشتغل على 24");
+    expect(h).toContain("بُنيت لإصدار 22، وعمل الأمر على 24");
     expect(h).toContain("أعد بناء المكتبات");
     expect(h).toContain("npm rebuild");
     expect(html({ id: "1", kind: "native", linked: true, command: "npm ci" })).toContain("ثبّت في النسخة");
@@ -27,7 +27,7 @@ describe("بطاقة الخطأ المعروف", () => {
     expect(one({ ours: true })).toContain("أوقفه");
     expect(one({})).not.toContain("أوقفه");
     expect(one({})).toContain("أغلقه بنفسك");
-    expect(html({ id: "1", kind: "locked", path: "D:\\p\\a.node", checking: true })).toContain("نشوف أي برنامج ماسكه");
-    expect(html({ id: "1", kind: "locked", path: "D:\\p\\a.node", holders: [] })).toContain("ما فيه برنامج ماسكه الحين");
+    expect(html({ id: "1", kind: "locked", path: "D:\\p\\a.node", checking: true })).toContain("جارٍ البحث عن البرنامج الذي يقفله");
+    expect(html({ id: "1", kind: "locked", path: "D:\\p\\a.node", holders: [] })).toContain("لا يوجد برنامج يقفله الآن");
   });
 });

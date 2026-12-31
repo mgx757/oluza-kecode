@@ -67,19 +67,19 @@ export const acpNotInstalled = (spec: AcpAgentSpec) => {
   return `${spec.label} غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${spec.installCommand} ثم أرسل رسالتك من جديد.`;
 };
 /** وكيل مضاف انحذف من الإعدادات وجلسته لسا موجودة */
-export const acpRemoved = (spec: AcpAgentSpec) => `الوكيل ${spec.label} انحذف من إدارة المحرّكات، فجلساته ما تقدر تشتغل. أضفه من جديد أو ابدأ جلسة بمحرّك ثاني.`;
+export const acpRemoved = (spec: AcpAgentSpec) => `حُذف الوكيل ${spec.label} من إدارة المحرّكات، فلا يمكن تشغيل جلساته. أضفه من جديد أو ابدأ جلسة بمحرّك آخر.`;
 /** Google أوقفت دخول الحسابات الشخصية من Gemini CLI، ويرجعها كأنها «يحتاج دخول»: إعادة الدخول ما تنفع */
 const GEMINI_RETIRED = /no longer supported for Gemini Code Assist/i;
-export const GEMINI_RETIRED_MESSAGE = "Google أوقفت Gemini CLI للحسابات الشخصية. استخدم Antigravity بنفس حسابك، أو شغّل Gemini بمفتاح API.";
+export const GEMINI_RETIRED_MESSAGE = "أوقفت Google واجهة Gemini CLI للحسابات الشخصية. استخدم Antigravity بالحساب نفسه، أو شغّل Gemini بمفتاح API.";
 export const acpNeedsLogin = (spec: AcpAgentSpec) =>
   spec.loginCommand
-    ? `${spec.label} يحتاج تسجيل دخول. شغّل في الطرفية: ${spec.loginCommand} وسجّل الدخول، ثم أرسل رسالتك من جديد.`
-    : `${spec.label} يحتاج تسجيل دخول (auth_required). سجّل الدخول بطريقة الوكيل نفسه من الطرفية، ثم أرسل رسالتك من جديد.`;
+    ? `${spec.label} يحتاج إلى تسجيل دخول. شغّل في الطرفية: ${spec.loginCommand} وسجّل الدخول، ثم أرسل رسالتك من جديد.`
+    : `${spec.label} يحتاج إلى تسجيل دخول (auth_required). سجّل الدخول بطريقة الوكيل نفسه من الطرفية، ثم أرسل رسالتك من جديد.`;
 export const acpCrash = (spec: AcpAgentSpec, detail: string) =>
-  `توقفت عملية ${spec.label} بشكل غير متوقع (${detail}). الطلبات المعلّقة انلغت؛ أرسل رسالة جديدة لتشغيلها من جديد.`;
-export const acpUnsafeMode = (spec: AcpAgentSpec) => `${spec.label} في وضع يتجاوز الموافقات وما قدر SeeWork يرجّعه لوضع آمن، فأوقفته احتياطاً.`;
+  `توقفت عملية ${spec.label} بشكل غير متوقع (${detail}). أُلغيت الطلبات المعلّقة؛ أرسل رسالة جديدة لتشغيلها من جديد.`;
+export const acpUnsafeMode = (spec: AcpAgentSpec) => `${spec.label} في وضع يتجاوز الموافقات وتعذّر على SeeWork إعادته إلى وضع آمن، فأُوقف احتياطاً.`;
 export const acpUnsupportedProtocol = (spec: AcpAgentSpec, version: unknown) =>
-  `${spec.label} يتكلم إصدار ACP ${String(version)} وSeeWork يدعم الإصدار ${acp.PROTOCOL_VERSION}. حدّث ${spec.label} ثم أرسل رسالتك من جديد.`;
+  `${spec.label} يستخدم إصدار ACP ${String(version)} وSeeWork يدعم الإصدار ${acp.PROTOCOL_VERSION}. حدّث ${spec.label} ثم أرسل رسالتك من جديد.`;
 
 /** رمز ACP لـ auth_required (https://agentclientprotocol.com/protocol/v1/initialization) */
 const AUTH_REQUIRED = -32000;
@@ -239,7 +239,7 @@ export class AcpAdapter implements EngineAdapter {
     // الوكيل لازم يرد على session/prompt بـ cancelled؛ لو ما رد نقفل العملية (الرسالة الجاية تشغّلها وتستأنف)
     this.cancelTimer = setTimeout(() => {
       if (gen !== this.generation || !this.busy) return;
-      this.log.warn("الوكيل ما أكد الإيقاف؛ أُغلقت عمليته");
+      this.log.warn("لم يؤكد الوكيل الإيقاف؛ أُغلقت عمليته");
       void this.teardown();
       this.finishTurn("cancelled");
     }, CANCEL_TIMEOUT_MS);
@@ -377,10 +377,10 @@ export class AcpAdapter implements EngineAdapter {
       errorMessage = `انتهى الدور بخطأ من ${this.spec.label}: ${clip(error ?? "خطأ غير معروف", 400)}`;
     } else if (reason === "max_tokens" || reason === "max_turn_requests") {
       isError = true;
-      errorMessage = `${this.spec.label} وقف لأنه وصل حدّه (${reason}).`;
+      errorMessage = `توقف ${this.spec.label} لأنه وصل إلى حدّه (${reason}).`;
     } else if (reason === "refusal") {
       isError = true;
-      errorMessage = `${this.spec.label} رفض يكمّل هذا الطلب.`;
+      errorMessage = `رفض ${this.spec.label} إكمال هذا الطلب.`;
     }
     this.log.info(`انتهى دور ${this.spec.label}`, { data: { reason } });
     const models = modelState(this.config);
@@ -414,7 +414,7 @@ export class AcpAdapter implements EngineAdapter {
     // إعدادات المشروع اللي يقرأها الوكيل بنفسه: تنبيه بدون منع (قرار المنتج)، مرة لكل جلسة
     const config = foundProjectConfig(this.spec, this.options.cwd);
     if (config.length) {
-      this.log.warn("المشروع فيه إعدادات يقرأها الوكيل بنفسه", { data: { files: config.join(", ") } });
+      this.log.warn("يحتوي المشروع على إعدادات يقرؤها الوكيل بنفسه", { data: { files: config.join(", ") } });
       this.host.onNotice?.(projectConfigNotice(this.spec, config));
     }
     // stdio كله pipe ومحدد صراحةً، بدون shell. خارج ويندوز: قائد مجموعة حتى نقتل الشجرة كاملة بمعرّفها
@@ -433,7 +433,7 @@ export class AcpAdapter implements EngineAdapter {
     child.stderr?.setEncoding("utf8");
     // stderr ممكن يحوي جزءاً من المحادثة: debug، وwarn للأسطر الواضح إنها أخطاء
     child.stderr?.on("data", (d: string) => this.log.stderr(stripAnsi(d), undefined, stderrLevel));
-    child.stdin?.on("error", (err) => this.log.debug("تعذّرت الكتابة لعملية الوكيل", { err }));
+    child.stdin?.on("error", (err) => this.log.debug("تعذّرت الكتابة إلى عملية الوكيل", { err }));
     let spawnError: NodeJS.ErrnoException | undefined;
     child.on("error", (err) => {
       spawnError = err as NodeJS.ErrnoException;
@@ -443,7 +443,7 @@ export class AcpAdapter implements EngineAdapter {
     });
     child.once("exit", (code, signal) => {
       if (gen !== this.generation || spawnError) return;
-      this.onExit(signal ? `إشارة ${signal}` : `كود ${code}`);
+      this.onExit(signal ? `إشارة ${signal}` : `الرمز ${code}`);
     });
 
     const input = Readable.toWeb(child.stdout!) as unknown as ReadableStream<Uint8Array>;
@@ -462,11 +462,11 @@ export class AcpAdapter implements EngineAdapter {
       })
       // طلب أو إشعار ما نعرفه (مثل طرق Grok وCursor الخاصة): نسجّل اسم الطريقة بس (المحتوى قد يحوي محادثة) ونرد بخطأ
       .onRequest("*", ({ method }) => {
-        this.log.warn("طلب ACP غير معروف من الوكيل؛ رددت بخطأ", { data: { method: clip(method, 120) } });
+        this.log.warn("طلب ACP غير معروف من الوكيل؛ أُرسل رد بخطأ", { data: { method: clip(method, 120) } });
         throw acp.RequestError.methodNotFound(method);
       })
       .onNotification("*", ({ method }) => {
-        if (gen === this.generation) this.log.warn("إشعار ACP غير معروف من الوكيل؛ تجاهلته", { data: { method: clip(method, 120) } });
+        if (gen === this.generation) this.log.warn("إشعار ACP غير معروف من الوكيل؛ تم تجاهله", { data: { method: clip(method, 120) } });
       });
     const conn = app.connect(acp.ndJsonStream(output, input));
     this.conn = conn;
@@ -479,7 +479,7 @@ export class AcpAdapter implements EngineAdapter {
           clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.32" },
         }),
         INIT_TIMEOUT_MS,
-        `${this.spec.label} ما رد على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,
+        `لم يردّ ${this.spec.label} على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,
       );
       if (gen !== this.generation) return false;
       if (init.protocolVersion !== acp.PROTOCOL_VERSION) return this.fail(acpUnsupportedProtocol(this.spec, init.protocolVersion)), false;
@@ -518,11 +518,11 @@ export class AcpAdapter implements EngineAdapter {
         this.reportSessionId(resumeId);
         return;
       }
-      const reason = resumed.error === null ? `${this.spec.label} ما يدعم استئناف الجلسات` : clip(errorMessage(resumed.error), 200);
+      const reason = resumed.error === null ? `${this.spec.label} لا يدعم استئناف الجلسات` : clip(errorMessage(resumed.error), 200);
       this.log.warn("تعذّر استئناف جلسة الوكيل؛ بدأت جلسة جديدة", { data: { reason } });
       this.host.onResumeFailed(reason);
     }
-    const res = await this.withMcp((mcpServers) => withTimeout(agent.request(acp.methods.agent.session.new, { cwd, mcpServers }), SESSION_TIMEOUT_MS, `${this.spec.label} ما أنشأ الجلسة خلال دقيقة`));
+    const res = await this.withMcp((mcpServers) => withTimeout(agent.request(acp.methods.agent.session.new, { cwd, mcpServers }), SESSION_TIMEOUT_MS, `لم يُنشئ ${this.spec.label} الجلسة خلال دقيقة`));
     if (gen !== this.generation) return;
     this.applySessionState(res);
     this.reportSessionId(res.sessionId);
@@ -544,8 +544,8 @@ export class AcpAdapter implements EngineAdapter {
       this.withoutMcp = true;
       this.seeworkTools = [];
       this.gates = [];
-      this.log.warn("الوكيل رفض خوادم MCP؛ بدأت الجلسة بدونها", { data: { reason: clip(err.message, 200) } });
-      this.host.onNotice?.(`${this.spec.label} ما قبل أدوات SeeWork وخوادم MCP، فالمحادثة تكمل بدونها.`);
+      this.log.warn("رفض الوكيل خوادم MCP؛ بدأت الجلسة بدونها", { data: { reason: clip(err.message, 200) } });
+      this.host.onNotice?.(`لم يقبل ${this.spec.label} أدوات SeeWork وخوادم MCP، فستكمل المحادثة بدونها.`);
       return value;
     }
   }
@@ -602,7 +602,7 @@ export class AcpAdapter implements EngineAdapter {
         if (!mode.modeId) return this.fail(acpUnsafeMode(this.spec)), false;
         await agent.request(acp.methods.agent.session.setMode, { sessionId, modeId: mode.modeId });
         if (this.modes) this.modes = { ...this.modes, currentModeId: mode.modeId };
-        this.log.warn("كان الوكيل في وضع يتجاوز الموافقات؛ بدّلته", { data: { modeId: mode.modeId } });
+        this.log.warn("كان الوكيل في وضع يتجاوز الموافقات؛ تم تبديله", { data: { modeId: mode.modeId } });
       }
       // ممكن أكثر من خيار (الوضع ومفتاح «Allow all»)؛ كل تبديل يرجع الخيارات من جديد، والحد يمنع الدوران
       for (let i = 0; i < 5; i++) {
@@ -612,7 +612,7 @@ export class AcpAdapter implements EngineAdapter {
         if (!configId || value === undefined) return this.fail(acpUnsafeMode(this.spec)), false;
         const res = await agent.request(acp.methods.agent.session.setConfigOption, typeof value === "boolean" ? { sessionId, configId, type: "boolean", value } : { sessionId, configId, value });
         this.config = res.configOptions ?? this.config;
-        this.log.warn("كان خيار وضع الوكيل يتجاوز الموافقات؛ بدّلته", { data: { configId, value } });
+        this.log.warn("كان خيار وضع الوكيل يتجاوز الموافقات؛ تم تبديله", { data: { configId, value } });
       }
       if (gen !== this.generation) return false;
       // نتأكد إن التبديل تم فعلاً
@@ -636,7 +636,7 @@ export class AcpAdapter implements EngineAdapter {
         if (gen === this.generation && this.modes) this.modes = { ...this.modes, currentModeId: mode.id };
       }
     } catch (err) {
-      this.log.warn("تعذّر اختيار وضع التخطيط عند الوكيل؛ SeeWork يقفل الكتابة بنفسه", { err });
+      this.log.warn("تعذّر اختيار وضع التخطيط لدى الوكيل؛ يقفل SeeWork الكتابة بنفسه", { err });
     }
   }
 
@@ -736,7 +736,7 @@ export class AcpAdapter implements EngineAdapter {
     // session/load يعيد المحادثة القديمة: نتجاهل رسائلها وأدواتها (موجودة في سجل SeeWork)، ونقبل الإعدادات والأوامر
     const replayed = ["user_message_chunk", "agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"];
     if (this.replaying && replayed.includes(u.sessionUpdate)) return;
-    if (!this.busy && replayed.includes(u.sessionUpdate)) return this.log.debug("تحديث من الوكيل خارج أي دور؛ تجاهلته", { data: { kind: u.sessionUpdate } });
+    if (!this.busy && replayed.includes(u.sessionUpdate)) return this.log.debug("تحديث من الوكيل خارج أي دور؛ تم تجاهله", { data: { kind: u.sessionUpdate } });
     // حجم السياق: وكلاء يبلّغون عنه مع الدور
     if ((u.sessionUpdate as string) === "usage_update") {
       const { used, size } = u as unknown as { used?: unknown; size?: unknown };
@@ -851,7 +851,7 @@ export class AcpAdapter implements EngineAdapter {
     // أداة التفويض من خادم seework بالضبط: سماح تلقائي (البطاقة الحقيقية من SeeWork نفسه)، وينكتب في السجل
     const seeworkTool = seeworkToolCall(call, this.seeworkTools, this.gates);
     if (seeworkTool) {
-      this.log.info("سماح تلقائي لأداة SeeWork (البطاقة، لو تحتاج، من SeeWork)", { data: { tool: `seework/${seeworkTool}`, title: clip(call.title ?? "", 80) } });
+      this.log.info("سماح تلقائي لأداة SeeWork (البطاقة، إن لزمت، من SeeWork)", { data: { tool: `seework/${seeworkTool}`, title: clip(call.title ?? "", 80) } });
       return { outcome: permissionOutcome(p.options, true) };
     }
     const ac = new AbortController();
@@ -863,7 +863,7 @@ export class AcpAdapter implements EngineAdapter {
       const req = await toApproval(call, { cwd: this.options.cwd, signal: ac.signal, sessionId: p.sessionId, read: readOrNull });
       if (!req) {
         // ما نعرف وش الطلب: نرفض بدل ما نوافق على شي ما شافه المستخدم
-        this.log.warn("طلب إذن من الوكيل ما نقدر نعرضه؛ رفضته", { data: { kind: call.kind, title: clip(call.title ?? "", 80) } });
+        this.log.warn("طلب إذن من الوكيل لا يمكن عرضه؛ تم رفضه", { data: { kind: call.kind, title: clip(call.title ?? "", 80) } });
         return { outcome: permissionOutcome(p.options, false) };
       }
       const decision = await this.host.requestApproval(req);
@@ -886,7 +886,7 @@ export class AcpAdapter implements EngineAdapter {
   private async onElicitation(p: acp.CreateElicitationRequest, signal: AbortSignal, gen: number): Promise<acp.CreateElicitationResponse> {
     const cancel: acp.CreateElicitationResponse = { action: "cancel" };
     const decline = (why: string, data?: Record<string, unknown>): acp.CreateElicitationResponse => {
-      this.log.warn(`سؤال من ${this.spec.label} ما نقدر نعرضه؛ رفضته`, { data: { why, ...data } });
+      this.log.warn(`سؤال من ${this.spec.label} لا يمكن عرضه؛ تم رفضه`, { data: { why, ...data } });
       return { action: "decline" };
     };
     if (gen !== this.generation || this.stopping || signal.aborted) return cancel;

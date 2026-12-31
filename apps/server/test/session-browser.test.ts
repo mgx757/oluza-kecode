@@ -203,7 +203,7 @@ describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
     await vi.waitFor(() => expect(frames).toBeGreaterThan(before), { timeout: 5000 });
     await b.close("s");
     expect(state).toBeNull();
-    await expect(act({ kind: "reload" })).rejects.toThrow("مقفول");
+    await expect(act({ kind: "reload" })).rejects.toThrow("مغلق");
   });
 });
 

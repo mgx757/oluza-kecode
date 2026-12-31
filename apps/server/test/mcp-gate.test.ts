@@ -247,6 +247,6 @@ describe("وكيل ACP مع خادم المستخدم", () => {
     const t = await setup();
     t.send({ type: "prompt", sessionId: t.id, text: "hello" });
     await t.text("Hi there");
-    expect(t.got.some((e) => e.type === "notice" && e.text.includes("ما قبل أدوات SeeWork"))).toBe(true);
+    expect(t.got.some((e) => e.type === "notice" && e.text.includes("أدوات SeeWork وخوادم MCP، فستكمل"))).toBe(true);
   }, 60_000);
 });

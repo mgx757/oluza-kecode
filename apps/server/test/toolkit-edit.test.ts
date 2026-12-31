@@ -38,9 +38,9 @@ describe("إنشاء وتعديل التخصيصات", () => {
   it("ما يكتب فوق موجود، ويرفض الأسماء اللي تطلع من المجلد", () => {
     const f = saveToolkitFile(draft());
     const text = readFileSync(f, "utf8");
-    expect(() => saveToolkitFile(draft({ body: "ثاني" }))).toThrow(/بنفس الاسم/);
+    expect(() => saveToolkitFile(draft({ body: "ثاني" }))).toThrow(/بالاسم نفسه/);
     expect(readFileSync(f, "utf8")).toBe(text);
-    for (const name of ["../x", "a/b", "A", "con", "", "a.b"]) expect(() => saveToolkitFile(draft({ name })), name).toThrow(/الاسم حروف/);
+    for (const name of ["../x", "a/b", "A", "con", "", "a.b"]) expect(() => saveToolkitFile(draft({ name })), name).toThrow(/الاسم من حروف/);
   });
 
   it("التعديل يخلي باقي الرأس، ويرفض لو تغيّر الملف من برا", () => {
@@ -49,7 +49,7 @@ describe("إنشاء وتعديل التخصيصات", () => {
     expect(open).toMatchObject({ description: "one two", model: "", body: "old\n" });
     saveToolkitFile(draft({ name: "a", description: "new", body: "x\ny\n", file: f, hash: open.hash }));
     expect(readFileSync(f, "utf8")).toBe("---\r\nname: a\r\ndescription: new\r\ntools: Read, Grep\r\n---\r\nx\r\ny\r\n");
-    expect(() => saveToolkitFile(draft({ name: "a", file: f, hash: open.hash }))).toThrow(/تغيّر من برا/);
+    expect(() => saveToolkitFile(draft({ name: "a", file: f, hash: open.hash }))).toThrow(/تغيّر الملف من الخارج/);
   });
 
   it("ما يفتح ملف مو من القائمة", () => {
@@ -62,8 +62,8 @@ describe("إنشاء وتعديل التخصيصات", () => {
     put("outside/x.md", "---\nname: x\n---\nsecret");
     mkdirSync(at("proj", ".claude"));
     symlinkSync(at("outside"), at("proj", ".claude", "agents"), "junction");
-    expect(() => readToolkitFile(at("proj", ".claude", "agents", "x.md"), at("proj"))).toThrow(/برا مجلد المشروع/);
-    expect(() => saveToolkitFile(draft({ scope: "project", dir: at("proj") }))).toThrow(/برا مجلد المشروع/);
+    expect(() => readToolkitFile(at("proj", ".claude", "agents", "x.md"), at("proj"))).toThrow(/خارج مجلد المشروع/);
+    expect(() => saveToolkitFile(draft({ scope: "project", dir: at("proj") }))).toThrow(/خارج مجلد المشروع/);
     expect(existsSync(at("outside", "code-reviewer.md"))).toBe(false);
   });
 
@@ -95,8 +95,8 @@ describe("تعليمات المشروع", () => {
     expect(claude.text).toBe("one\ntwo\n");
     saveInstructions(dir, "CLAUDE.md", "one\nthree", claude.hash);
     expect(readFileSync(path.join(dir, "CLAUDE.md"), "utf8")).toBe("one\r\nthree\r\n");
-    expect(() => saveInstructions(dir, "CLAUDE.md", "x", claude.hash)).toThrow(/تغيّر من برا/);
-    expect(() => saveInstructions(dir, "AGENTS.md", "x", undefined)).toThrow(/تغيّر من برا/);
+    expect(() => saveInstructions(dir, "CLAUDE.md", "x", claude.hash)).toThrow(/تغيّر الملف من الخارج/);
+    expect(() => saveInstructions(dir, "AGENTS.md", "x", undefined)).toThrow(/تغيّر الملف من الخارج/);
     // الحد على اللي ينكتب بنهايات أسطره، فاللي انحفظ ينفتح دايماً
     expect(() => saveInstructions(dir, "CLAUDE.md", "a\n".repeat(200_000), readInstructions(dir)[0]!.hash)).toThrow(/طويلة/);
     expect(readInstructions(dir)[0]!.text).toBe("one\nthree\n");
@@ -104,7 +104,7 @@ describe("تعليمات المشروع", () => {
 
   it("ملفين بس، وداخل مشروع موجود بس", () => {
     const dir = at("proj");
-    for (const name of ["../x.md", "package.json", ""]) expect(() => saveInstructions(dir, name, "x", undefined)).toThrow(/ما ينحفظ/);
+    for (const name of ["../x.md", "package.json", ""]) expect(() => saveInstructions(dir, name, "x", undefined)).toThrow(/لا يمكن حفظ/);
     expect(() => saveInstructions(dir, "CLAUDE.md", "  ", undefined)).toThrow(/اكتب التعليمات/);
     expect(() => readInstructions("relative")).toThrow(/اختر مشروع/);
     expect(() => readInstructions(at("missing"))).toThrow(/اختر مشروع/);

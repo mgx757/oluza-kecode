@@ -26,7 +26,7 @@ export const MAX_DIFF_FILES = 60;
 
 export class SnapshotTimeout extends Error {
   constructor(readonly ms: number) {
-    super(`اللقطة أخذت أكثر من ${Math.round(ms / 1000)} ثواني`);
+    super(`استغرقت اللقطة أكثر من ${Math.round(ms / 1000)} ثوانٍ`);
     this.name = "SnapshotTimeout";
   }
 }
@@ -224,7 +224,7 @@ async function readBlobs(top: string, shas: string[]): Promise<Map<string, Blob>
   if (!wanted.length) return map;
   const reader = blobReader((sha, blob) => map.set(sha, blob));
   await git(["cat-file", "--batch"], { cwd: top, timeoutMs: 60_000, input: `${wanted.join("\n")}\n`, onStdout: reader.push });
-  if (!reader.done() || map.size !== wanted.length) throw new Error("مخرجات git ناقصة وهو يقرأ محتوى الملفات.");
+  if (!reader.done() || map.size !== wanted.length) throw new Error("مخرجات git ناقصة أثناء قراءة محتوى الملفات.");
   return map;
 }
 

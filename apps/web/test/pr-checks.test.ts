@@ -12,16 +12,16 @@ const html = (status?: PrStatus) => renderToStaticMarkup(createElement(PrChecks,
 describe("حالة فحوص طلب الدمج", () => {
   it("الفشل يغلب الشغّال، والتعارض يغلب النجاح", () => {
     expect(prSummary(st({ passed: 1, failed: 1, pending: 2 }))).toEqual({ tone: "bad", text: "فحوص GitHub: فشل 1 من 4" });
-    expect(prSummary(st({ passed: 1, pending: 1 })).text).toContain("خلص 1 من 2");
+    expect(prSummary(st({ passed: 1, pending: 1 })).text).toContain("انتهى 1 من 2");
     expect(prSummary(st({ passed: 3, conflicts: true })).tone).toBe("bad");
     expect(prSummary(st({ passed: 3 })).tone).toBe("ok");
-    expect(prSummary(st()).text).toContain("ما فيه فحوص");
+    expect(prSummary(st()).text).toContain("لا توجد فحوص");
     expect(prSummary(st({ state: "merged", failed: 1 })).tone).toBe("ok");
   });
 
   it("قبل أول رد، أو فشل أول جلب: ما نقول ما فيه فحوص", () => {
-    expect(html()).toContain("نجيب حالة الفحوص");
-    expect(html(st({ stale: true }))).toContain("ما قدرت أجيب");
+    expect(html()).toContain("جارٍ جلب حالة الفحوص");
+    expect(html(st({ stale: true }))).toContain("تعذّر جلب");
     expect(html(st({ passed: 2, stale: true }))).toContain("آخر تحديث فشل");
   });
 
@@ -42,17 +42,17 @@ describe("حالة فحوص طلب الدمج", () => {
   it("الإصلاح التلقائي: مطفّي أول شي، ويقول إنه يرفع بدون مراجعة، ويعرض المحاولة", () => {
     const one = (auto?: object) => renderToStaticMarkup(createElement(PrChecks, { sessionId: "s", status: st({ passed: 1 }), disabled: null, send: () => {}, ...(auto ? { auto: { round: 0, ...auto } } : {}) }));
     expect(one()).not.toContain("checked");
-    expect(one()).toContain("بدون ما تراجعه");
+    expect(one()).toContain("دون أن تراجعه");
     expect(one({ round: 2 })).toContain("المحاولة 2 من 3");
     expect(one({ round: 2 })).toContain("checked");
   });
 
   it("سبب الفشل: الزر للفاشل بس، والسجل نص مو HTML، وبدونه يقول ليش", () => {
-    expect(html(st({ failed: 1, failures: [{ name: "a" }] }))).toContain("وش السبب؟");
-    expect(html(st({ passed: 1 }))).not.toContain("وش السبب؟");
+    expect(html(st({ failed: 1, failures: [{ name: "a" }] }))).toContain("ما السبب؟");
+    expect(html(st({ passed: 1 }))).not.toContain("ما السبب؟");
     const log = (failure: object) => renderToStaticMarkup(createElement(FailureLog, { failure: { name: "a", ...failure } }));
     expect(log({ step: "pnpm test", log: "<img src=x>" })).toContain("&lt;img src=x&gt;");
-    expect(log({ error: "empty" })).toContain("السجل فاضي.");
+    expect(log({ error: "empty" })).toContain("السجل فارغ.");
     expect(log({ error: "fetch", detail: "HTTP 410" })).toContain("HTTP 410");
   });
 

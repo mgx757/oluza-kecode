@@ -50,7 +50,7 @@ export function QuestionPanel(props: {
           <span className="q-dock-gap">
             {total > 1 && <span aria-live="polite">{tx(`${page + 1} من ${total}`, `${page + 1} of ${total}`)}</span>}
             {last && total > 1 && missing >= 0 && missing !== page && (
-              <button type="button" className={`q-missing ${SW_LABEL}`} onClick={() => props.onPage(missing)}>{tx(`باقي السؤال ${missing + 1}`, `Question ${missing + 1} is unanswered`)}</button>
+              <button type="button" className={`q-missing ${SW_LABEL}`} onClick={() => props.onPage(missing)}>{tx(`بقي السؤال ${missing + 1}`, `Question ${missing + 1} is unanswered`)}</button>
             )}
           </span>
           {!last ? (

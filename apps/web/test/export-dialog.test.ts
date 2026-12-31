@@ -23,7 +23,7 @@ describe("تصدير المحادثة ورسائل الوكلاء", () => {
   it("بطاقة الرسالة: النص كامل، وتنبيه لو المحادثة الثانية بوصول كامل", () => {
     const card = (access: string): FeedItem => ({ kind: "request", key: "r", state: "pending", request: { id: "r", tool: "MessageChat", input: { chat: "Cart", engine: "Codex", access, message: "<b>hi</b>" } } });
     const html = feed(card("full"));
-    expect(html).toContain("رسالة لمحادثة ثانية");
+    expect(html).toContain("رسالة إلى محادثة أخرى");
     expect(html.replace(/<[^>]+>/g, "")).toContain("&lt;b&gt;hi&lt;/b&gt;");
     expect(html).toContain("بوصول كامل");
     expect(feed(card("partial"))).not.toContain("بوصول كامل");

@@ -53,7 +53,7 @@ export function setHead(text: string, keys: Record<string, string>, body: string
 }
 
 function projectRoot(dir: string | undefined): string {
-  if (!dir || !path.isAbsolute(dir) || !existsSync(dir) || !statSync(dir).isDirectory()) throw new Error("اختر مشروع أول.");
+  if (!dir || !path.isAbsolute(dir) || !existsSync(dir) || !statSync(dir).isDirectory()) throw new Error("اختر مشروعاً أولاً.");
   return path.resolve(dir);
 }
 
@@ -62,12 +62,12 @@ function assertInside(root: string, file: string) {
   let p = file;
   while (!existsSync(p)) p = path.dirname(p);
   const rel = path.relative(realpathSync(root), realpathSync(p));
-  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw new Error("الملف برا مجلد المشروع، فما ينفتح من هنا.");
+  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw new Error("الملف خارج مجلد المشروع، فلا يمكن فتحه من هنا.");
 }
 
 function newFile(d: ToolkitDraft): string {
   const claude = d.engine === "claude-code";
-  if (!claude && (d.kind === "agent" || (d.kind === "command" && d.scope === "project"))) throw new Error("Codex ما يدعم هذا النوع هنا.");
+  if (!claude && (d.kind === "agent" || (d.kind === "command" && d.scope === "project"))) throw new Error("Codex لا يدعم هذا النوع هنا.");
   let base: string;
   if (d.scope === "project") base = path.join(projectRoot(d.dir), claude ? ".claude" : ".agents");
   else base = claude ? sharedClaudeDir() : codexDir();
@@ -80,7 +80,7 @@ function newFile(d: ToolkitDraft): string {
 function listed(file: string, dir?: string): { kind: ToolkitEditable; scope: ToolkitScope; text: string } {
   const root = dir === undefined ? undefined : projectRoot(dir);
   const item = listToolkit(root).find((i) => i.file === file && EDITABLE.has(i.kind));
-  if (!item) throw new Error("الملف ما عاد موجود في القائمة.");
+  if (!item) throw new Error("الملف لم يعد موجوداً في القائمة.");
   if (item.scope === "project") assertInside(root!, file);
   if (statSync(file).size > MAX_BYTES) throw new Error("الملف كبير، فعدّله من محرّر نصوص.");
   return { kind: item.kind as ToolkitEditable, scope: item.scope, text: readFileSync(file, "utf8") };
@@ -93,11 +93,11 @@ export function readToolkitFile(file: string, dir?: string): ToolkitFile {
 }
 
 export function saveToolkitFile(d: ToolkitDraft): string {
-  if (!EDITABLE.has(d.kind)) throw new Error("هذا النوع ما ينحفظ من هنا.");
+  if (!EDITABLE.has(d.kind)) throw new Error("لا يمكن حفظ هذا النوع من هنا.");
   const description = String(d.description ?? "").replace(/\s+/g, " ").trim();
   const model = String(d.model ?? "").trim();
   const body = String(d.body ?? "");
-  if (description.length > MAX_DESCRIPTION) throw new Error("الوصف طويل، خله أقل من 1024 حرف.");
+  if (description.length > MAX_DESCRIPTION) throw new Error("الوصف طويل، اجعله أقل من 1024 حرفاً.");
   if (d.kind !== "command" && !description) throw new Error("اكتب الوصف، لأن المحرّك يعرف منه متى يستخدمه.");
   if (!body.trim()) throw new Error("اكتب التعليمات.");
   if (model && !/^[\w.:/[\]-]{1,100}$/.test(model)) throw new Error("اسم النموذج غير صالح.");
@@ -105,7 +105,7 @@ export function saveToolkitFile(d: ToolkitDraft): string {
 
   if (d.file !== undefined) {
     const { text } = listed(d.file, d.dir);
-    if (hashOf(text) !== d.hash) throw new Error("الملف تغيّر من برا بعد ما فتحته. اقفل النافذة وافتحه من جديد.");
+    if (hashOf(text) !== d.hash) throw new Error("تغيّر الملف من الخارج بعد أن فتحته. أغلق النافذة وافتحه من جديد.");
     const old = readHead(text);
     const keys: Record<string, string> = {};
     if (description !== (old.description ?? "").replace(/\s+/g, " ").trim()) keys.description = description;
@@ -115,10 +115,10 @@ export function saveToolkitFile(d: ToolkitDraft): string {
     return d.file;
   }
 
-  if (!NAME.test(d.name) || RESERVED.test(d.name)) throw new Error("الاسم حروف إنجليزية صغيرة وأرقام وشرطات بس، مثل code-reviewer.");
+  if (!NAME.test(d.name) || RESERVED.test(d.name)) throw new Error("يتكون الاسم من حروف إنجليزية صغيرة وأرقام وشرطات فقط، مثل code-reviewer.");
   const file = newFile(d);
   if (d.scope === "project") assertInside(projectRoot(d.dir), file);
-  if (existsSync(file) || (d.kind === "skill" && existsSync(path.dirname(file)))) throw new Error("فيه واحد بنفس الاسم. اختر اسم ثاني أو عدّل الموجود.");
+  if (existsSync(file) || (d.kind === "skill" && existsSync(path.dirname(file)))) throw new Error("يوجد عنصر بالاسم نفسه. اختر اسماً آخر أو عدّل الموجود.");
   mkdirSync(path.dirname(file), { recursive: true });
   const keys = { ...(d.kind === "command" ? {} : { name: d.name }), description, ...(d.engine === "claude-code" ? { model } : {}) };
   atomicWriteFileSync(file, setHead("", keys, `\n${body.trim()}\n`));
@@ -141,12 +141,12 @@ export function readInstructions(dir: string): InstructionFile[] {
 /** يرفض لو الملف تغيّر أو انولد بعد ما انقرا، ويحافظ على نهايات أسطره */
 export function saveInstructions(dir: string, name: unknown, text: unknown, hash: unknown): void {
   const root = projectRoot(dir);
-  if (!(INSTRUCTION_FILES as readonly unknown[]).includes(name)) throw new Error("هذا النوع ما ينحفظ من هنا.");
+  if (!(INSTRUCTION_FILES as readonly unknown[]).includes(name)) throw new Error("لا يمكن حفظ هذا النوع من هنا.");
   if (typeof text !== "string" || !text.trim()) throw new Error("اكتب التعليمات.");
   const file = path.join(root, name as string);
   assertInside(root, file);
   const old = existsSync(file) ? readFileSync(file, "utf8") : undefined;
-  if ((old === undefined ? undefined : hashOf(old)) !== hash) throw new Error("الملف تغيّر من برا بعد ما فتحته. اقفل النافذة وافتحه من جديد.");
+  if ((old === undefined ? undefined : hashOf(old)) !== hash) throw new Error("تغيّر الملف من الخارج بعد أن فتحته. أغلق النافذة وافتحه من جديد.");
   const lf = `${text.replace(/\r\n/g, "\n").trimEnd()}\n`;
   const body = old?.includes("\r\n") ? lf.replace(/\n/g, "\r\n") : lf;
   // الحد على اللي ينكتب فعلاً، وإلا ينحفظ وما ينفتح مرة ثانية

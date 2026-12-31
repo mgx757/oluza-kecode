@@ -63,7 +63,7 @@ describe("قسم Claude في الإعدادات", () => {
     expect(button(saved, "اختبار المفتاح")).not.toContain("disabled");
     expect(button(saved, "حذف المفتاح")).not.toContain("disabled");
     const none = render({ mode: "apiKey", keySaved: false });
-    expect(none).toContain("ما فيه مفتاح محفوظ");
+    expect(none).toContain("لا يوجد مفتاح محفوظ");
     expect(none).not.toContain("محفوظ ••••");
     expect(button(none, "اختبار المفتاح")).toContain("disabled");
     expect(button(none, "حذف المفتاح")).toContain("disabled");

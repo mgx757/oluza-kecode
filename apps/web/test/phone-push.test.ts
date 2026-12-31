@@ -101,7 +101,7 @@ describe("إعداد إشعارات الجوال", () => {
     expect(html("ok")).toMatch(/<input type="checkbox"\/>/);
   });
   it("iPhone من المتصفح: يشرح الإضافة للشاشة الرئيسية بدل المفتاح", () => {
-    expect(html("ios-install")).toContain("للشاشة الرئيسية");
+    expect(html("ios-install")).toContain("إلى الشاشة الرئيسية");
     expect(html("ios-install")).not.toContain("checkbox");
     expect(html("unsupported")).not.toContain("checkbox");
   });

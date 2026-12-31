@@ -24,23 +24,23 @@ export function MemoryProposalCard({ item, sessionId, send }: { item: Extract<Fe
     if (send({ type: "resolve-memory-proposal", sessionId, id: item.id, accept }) !== false) setSent(accept ? "accept" : "dismiss");
   };
   const { action } = item;
-  const where = item.general ? tx("كل محادثاتك", "All your chats") : item.chat ? tx("هذي المحادثة", "This chat") : tx("هذا المشروع", "This project");
-  const stateText = item.state === "accepted" ? (action === "delete" ? tx("انحذفت", "Deleted") : tx("انحفظت", "Saved")) : item.state === "dismissed" ? tx("تجاهلتها", "Dismissed") : tx("بانتظارك", "Waiting for you");
+  const where = item.general ? tx("كل محادثاتك", "All your chats") : item.chat ? tx("هذه المحادثة", "This chat") : tx("هذا المشروع", "This project");
+  const stateText = item.state === "accepted" ? (action === "delete" ? tx("حُذفت", "Deleted") : tx("حُفظت", "Saved")) : item.state === "dismissed" ? tx("تم تجاهلها", "Dismissed") : tx("بانتظارك", "Waiting for you");
   return (
     <article className={`edit-card memory-proposal ${item.state === "accepted" ? "approved" : item.state === "dismissed" ? "rejected" : "pending"}`}>
       <header className="edit-head">
-        <strong className="edit-path">{action === "edit" ? tx("الوكيل يقترح تعديل في الذاكرة", "The agent suggests a memory edit") : action === "delete" ? tx("الوكيل يقترح حذف من الذاكرة", "The agent suggests removing a memory entry") : tx("الوكيل يقترح ملاحظة للذاكرة", "The agent suggests a memory entry")}</strong>
+        <strong className="edit-path">{action === "edit" ? tx("الوكيل يقترح تعديلاً في الذاكرة", "The agent suggests a memory edit") : action === "delete" ? tx("الوكيل يقترح حذفاً من الذاكرة", "The agent suggests removing a memory entry") : tx("الوكيل يقترح ملاحظة للذاكرة", "The agent suggests a memory entry")}</strong>
         <span className="muted small-text">{kindLabel(item.memoryKind)} · {where}</span>
         <span className={`edit-state ${item.state === "accepted" ? "approved" : item.state === "dismissed" ? "rejected" : "pending"}`}>{stateText}</span>
       </header>
       {action === "edit" && item.before !== undefined && (
         <blockquote className="memory-proposal-text old">
-          <small>{tx("الحين", "Now")}</small>
+          <small>{tx("الحالي", "Now")}</small>
           <del><bdi>{item.before}</bdi></del>
         </blockquote>
       )}
       <blockquote className={`memory-proposal-text${action === "delete" ? " old" : ""}`}>
-        {action === "edit" && <small>{tx("يصير", "Becomes")}</small>}
+        {action === "edit" && <small>{tx("يصبح", "Becomes")}</small>}
         {action === "delete" ? <del><bdi>{item.text}</bdi></del> : <bdi>{item.text}</bdi>}
       </blockquote>
       {item.reason && (
@@ -54,7 +54,7 @@ export function MemoryProposalCard({ item, sessionId, send }: { item: Extract<Fe
             {tx("تجاهل", "Dismiss")}
           </button>
           <button type="button" className="btn small primary" disabled={!!lock || !!sent} title={lock ?? undefined} onClick={() => decide(true)}>
-            {action === "delete" ? (sent === "accept" ? tx("يحذف…", "Deleting…") : tx("احذفها", "Delete it")) : sent === "accept" ? tx("يحفظ…", "Saving…") : action === "edit" ? tx("احفظ التعديل", "Save the edit") : tx("احفظ في الذاكرة", "Save to memory")}
+            {action === "delete" ? (sent === "accept" ? tx("جارٍ الحذف…", "Deleting…") : tx("احذفها", "Delete it")) : sent === "accept" ? tx("جارٍ الحفظ…", "Saving…") : action === "edit" ? tx("احفظ التعديل", "Save the edit") : tx("احفظ في الذاكرة", "Save to memory")}
           </button>
         </footer>
       )}

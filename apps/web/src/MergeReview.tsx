@@ -45,7 +45,7 @@ export function reasonText(reason: MergeReviewReason, r: MergeReview): string {
     }
     case "code": {
       const n = r.code?.length ?? 0;
-      return tx(n === 1 ? "سطر جديد ممكن يكون ثغرة." : `أسطر جديدة ممكن تكون ثغرات: ${num(n)}.`, n === 1 ? "1 new line that may be a vulnerability." : `${num(n)} new lines that may be vulnerabilities.`);
+      return tx(n === 1 ? "سطر جديد قد يكون ثغرة." : `أسطر جديدة قد تكون ثغرات: ${num(n)}.`, n === 1 ? "1 new line that may be a vulnerability." : `${num(n)} new lines that may be vulnerabilities.`);
     }
     case "total-size":
       return tx(`الحجم الكلي ${formatBytes(c.bytes)} (الحد ${num(s.maxTotalMB)}MB).`, `Total size ${formatBytes(c.bytes)} (limit ${num(s.maxTotalMB)}MB).`);
@@ -65,7 +65,7 @@ export function MergeReviewCard(props: { message: string; review: MergeReview; d
     <section className="merge-review" role="alertdialog" aria-labelledby="merge-review-title">
       <header className="merge-review-head">
         <IconWarn size={18} />
-        <strong id="merge-review-title">{tx("الدمج يحتاج مراجعة", "The merge needs review")}</strong>
+        <strong id="merge-review-title">{tx("الدمج يحتاج إلى مراجعة", "The merge needs review")}</strong>
         <button type="button" className="icon-btn small" aria-label={tx("إلغاء", "Cancel")} onClick={props.onCancel}>
           <IconClose size={16} />
         </button>
@@ -73,7 +73,7 @@ export function MergeReviewCard(props: { message: string; review: MergeReview; d
       <p>{serverText(props.message)}</p>
       <p className="muted">
         {tx(
-          `بيدخل الـ commit ${num(r.counts.files)} ${filesWord(r.counts.files)} (${num(r.counts.untracked)} جديد) بحجم ${formatBytes(r.counts.bytes)}.`,
+          `سيدخل الـ commit ${num(r.counts.files)} ${filesWord(r.counts.files)} (${num(r.counts.untracked)} جديد) بحجم ${formatBytes(r.counts.bytes)}.`,
           `The commit would include ${num(r.counts.files)} ${filesWord(r.counts.files)} (${num(r.counts.untracked)} new), ${formatBytes(r.counts.bytes)} in total.`,
         )}
       </p>
@@ -89,7 +89,7 @@ export function MergeReviewCard(props: { message: string; review: MergeReview; d
 
       {canExclude && (
         <div className="merge-review-block">
-          <strong>{tx("«استبعد المشبوهة» يستبعد هذي من الـ commit", "“Exclude suspicious” leaves these out of the commit")}</strong>
+          <strong>{tx("«استبعد المشبوهة» يستبعد هذه من الـ commit", "“Exclude suspicious” leaves these out of the commit")}</strong>
           <ul className="copy-list" dir="ltr">
             {r.suspicious.map((s) => (
               <li key={s.path}>
@@ -97,7 +97,7 @@ export function MergeReviewCard(props: { message: string; review: MergeReview; d
               </li>
             ))}
           </ul>
-          <small className="muted">{tx("تبقى في النسخة غير محفوظة، وما نلمس .gitignore المشروع.", "They stay in the copy, uncommitted; the project's .gitignore isn't touched.")}</small>
+          <small className="muted">{tx("تبقى في النسخة غير محفوظة، ولا نلمس ملف .gitignore الخاص بالمشروع.", "They stay in the copy, uncommitted; the project's .gitignore isn't touched.")}</small>
         </div>
       )}
 
@@ -113,7 +113,7 @@ export function MergeReviewCard(props: { message: string; review: MergeReview; d
           </ul>
           <small>
             {tx(
-              "«استبعد» ما يشمل هذي: الاستبعاد يشتغل على الملفات الجديدة بس، والمتتبَّع يدخل الـ commit بتعديله. لو ما تبيها في المستودع، شيلها من التتبع بنفسك (git rm --cached <الملف> وأضفها لـ .gitignore)، أو ادمج كما هي.",
+              "«استبعد» لا يشمل هذه: الاستبعاد يعمل على الملفات الجديدة فقط، والمتتبَّع يدخل الـ commit بتعديله. إذا لم تكن تريدها في المستودع، فأزلها من التتبع بنفسك (git rm --cached <الملف> وأضفها إلى .gitignore)، أو ادمج كما هي.",
               "“Exclude” doesn't cover these: exclusion only works on new files, and a tracked file's changes go into the commit. If you don't want them in the repository, untrack them yourself (git rm --cached <file> and add them to .gitignore), or merge as is.",
             )}
           </small>
@@ -142,7 +142,7 @@ export function MergeReviewCard(props: { message: string; review: MergeReview; d
 
       {props.disabled && <p className="muted">{props.disabled}</p>}
       <footer className="merge-review-foot">
-        <button type="button" className="btn small primary" disabled={!canExclude || !!props.disabled} title={canExclude ? undefined : tx("ما فيه ملفات جديدة مشبوهة تنستبعد", "No new suspicious files to exclude")} onClick={() => props.onAction("exclude", r.fingerprint)}>
+        <button type="button" className="btn small primary" disabled={!canExclude || !!props.disabled} title={canExclude ? undefined : tx("لا توجد ملفات جديدة مشبوهة لاستبعادها", "No new suspicious files to exclude")} onClick={() => props.onAction("exclude", r.fingerprint)}>
           {tx("استبعد المشبوهة وادمج", "Exclude suspicious and merge")}
         </button>
         <button type="button" className="btn small danger" disabled={!!props.disabled} onClick={() => props.onAction("asis", r.fingerprint)}>
@@ -276,7 +276,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             <strong id="set-limits">{tx("سقف التكلفة والوقت", "Cost and time limits")}</strong>
             <small className="muted">
               {tx(
-                "يوقف SeeWork الوكيل لو وصل الحد. العدّ من آخر رسالة لك ويشمل الإصلاح التلقائي والرسائل المنتظرة. الخانة الفاضية بدون حد.",
+                "يوقف SeeWork الوكيل إذا وصل إلى الحد. يبدأ العدّ من آخر رسالة منك ويشمل الإصلاح التلقائي والرسائل المنتظرة. الخانة الفارغة تعني بدون حد.",
                 "SeeWork stops the agent when it reaches a limit. Counting starts at your last message and includes automatic fixes and queued messages. Leave a field empty for no limit.",
               )}
             </small>
@@ -292,7 +292,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             </div>
             <small className="muted">
               {tx(
-                "حد الوقت لكل المحرّكات، وما يحسب انتظار موافقتك أو الشبكة. التكلفة تقديرية: OpenCode يبلّغ عنها أثناء العمل، وClaude بعد نهاية الدور، وCodex وCursor ما يبلّغون عنها.",
+                "حد الوقت لكل المحرّكات، ولا يحتسب انتظار موافقتك أو الشبكة. التكلفة تقديرية: يبلّغ عنها OpenCode أثناء العمل، وClaude بعد نهاية الدور، ولا يبلّغ عنها Codex وCursor.",
                 "The time limit works with every engine and skips time spent waiting for you or the network. Cost is an estimate: OpenCode reports it while working, Claude after each turn, and Codex and Cursor don’t report it.",
               )}
             </small>
@@ -304,13 +304,13 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
               <select className="input" aria-labelledby="set-packages" aria-describedby="packages-note" value={packages} onChange={(e) => setPackages(e.target.value as PackagesChoice)}>
                 <option value="ask">{tx("اسألني كل مرة", "Ask me every time")}</option>
                 <option value="link">{tx("اربطها من المشروع الأصلي", "Link them from the original project")}</option>
-                <option value="main">{tx("اربطها، ولو ناقصة ثبّتها في المشروع الأصلي مرة", "Link them, and if missing install once in the original project")}</option>
+                <option value="main">{tx("اربطها، وإذا كانت ناقصة فثبّتها في المشروع الأصلي مرة", "Link them, and if missing install once in the original project")}</option>
                 <option value="install">{tx("ثبّتها في النسخة", "Install them in the copy")}</option>
                 <option value="never">{tx("لا تسألني ولا تثبّت", "Don't ask or install")}</option>
               </select>
               <small id="packages-note" className="muted">
                 {tx(
-                  "ينطبق على الجلسات الجديدة اللي في نسخة مستقلة. الربط ينفع لما تكون الحزم المطلوبة نفسها ومثبّتة في مشروعك، وما يتوفر مع pnpm. لو ما نفع نسألك.",
+                  "ينطبق على الجلسات الجديدة التي في نسخة مستقلة. يصلح الربط عندما تكون الحزم المطلوبة نفسها ومثبّتة في مشروعك، ولا يتوفر مع pnpm. إذا لم يصلح فسنسألك.",
                   "Applies to new sessions that work in a separate copy. Linking works when the required packages are the same and installed in your project. It isn't available with pnpm. When it can't link, SeeWork asks you.",
                 )}
               </small>
@@ -324,7 +324,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             </label>
             <small id="merge-notes-note" className="muted">
               {tx(
-                "محرّك الجلسة يقرأ الشغل المدموج ويقترح لحد 3 ملاحظات، وما ينحفظ شي إلا بموافقتك. كل دمج يستهلك رسالة من اشتراكك.",
+                "يقرأ محرّك الجلسة العمل المدموج ويقترح حتى 3 ملاحظات، ولا يُحفظ شيء إلا بموافقتك. كل دمج يستهلك رسالة من اشتراكك.",
                 "The session's engine reads the merged work and suggests up to 3 notes. Nothing is saved without your approval. Each merge uses one message of your subscription.",
               )}
             </small>
@@ -340,32 +340,32 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             <strong id="set-policy">{tx("سياسة المشروع", "Project policy")}</strong>
             <small className="muted">
               {tx(
-                "وش يشتغل بدون ما يسألك ووش ممنوع، لكل المحرّكات. سطر لكل أمر، ونجمة في آخره تعني أي إضافة بعده، مثل \u2066npm run *\u2069. الأمر المسموح يشغّل السكربت اللي في المشروع مثل ما هو، حتى لو عدّله الوكيل.",
+                "ما يعمل دون أن يسألك وما هو ممنوع، لكل المحرّكات. سطر لكل أمر، والنجمة في آخره تعني أي إضافة بعده، مثل \u2066npm run *\u2069. الأمر المسموح يشغّل السكربت الموجود في المشروع كما هو، حتى لو عدّله الوكيل.",
                 "What runs without asking you and what is blocked, for every engine. One command per line. A star at the end means anything may follow, like npm run *. An allowed command runs the project's script as it is, even if the agent has edited it.",
               )}
             </small>
-            {policyArea("allow", tx("تشتغل بدون سؤال (في الوصول الجزئي)", "Run without asking (Partial access)"), "npm test\nnpm run *")}
+            {policyArea("allow", tx("تعمل بدون سؤال (في الوصول الجزئي)", "Run without asking (Partial access)"), "npm test\nnpm run *")}
             {policyArea("ask", tx("تسأل دائماً (حتى في الوصول الكامل)", "Always ask (even with Full access)"), "git push\nnpm publish")}
             {policyArea("deny", tx("ممنوعة دائماً", "Always blocked"), "git push --force\nterraform")}
-            {policyArea("protect", tx("ملفات ومجلدات ما تتعدّل", "Files and folders that can't be edited"), "migrations/\n*.lock")}
+            {policyArea("protect", tx("ملفات ومجلدات لا تُعدَّل", "Files and folders that can't be edited"), "migrations/\n*.lock")}
             <small className="muted">
               {tx(
-                "المنع يقرأ نص الأمر، فما يكشف أمراً داخل سكربت يكتبه الوكيل. ولو أمر ذكر ملفاً محمياً، يسألك حتى في الوصول الكامل.",
+                "يقرأ المنع نص الأمر، فلا يكشف أمراً داخل سكربت يكتبه الوكيل. وإذا ذكر أمر ملفاً محمياً، فسيسألك حتى في الوصول الكامل.",
                 "Blocking reads the command's text, so it can't see a command inside a script the agent writes. A command that names a protected file asks you, even with Full access.",
               )}
             </small>
             {policyArea("sites", tx("مواقع بدون سؤال (في الوصول الجزئي)", "Sites without asking (Partial access)"), "docs.python.org\n*.github.com")}
             <label className="checks-auto">
               <input type="checkbox" checked={policy.otherSites === "block"} disabled={!info} aria-describedby="policy-sites-note" onChange={(e) => setPolicy({ ...policy, otherSites: e.target.checked ? "block" : "ask" })} />{" "}
-              {tx("ارفض أي موقع برا القائمة بدل ما يسألني", "Refuse sites that aren't on the list instead of asking me")}
+              {tx("ارفض أي موقع خارج القائمة بدلاً من أن يسألني", "Refuse sites that aren't on the list instead of asking me")}
             </label>
             <small id="policy-sites-note" className="muted">
               {tx(
-                "لما تكتب موقعاً هنا، أي موقع ثاني يسألك دائماً، حتى في الوصول الكامل، ومعه الأوامر اللي فيها رابط له. هذي قاعدة على الموافقات، مو عزل: سكربت يتصل من داخله، وأمر مثل \u2066npm install\u2069، وبحث Codex ما تمسكهم.",
+                "عندما تكتب موقعاً هنا، فإن أي موقع آخر يسألك دائماً، حتى في الوصول الكامل، ومعه الأوامر التي فيها رابط إليه. هذه قاعدة على الموافقات، وليست عزلاً: لا تشمل سكربتاً يتصل من داخله، ولا أمراً مثل \u2066npm install\u2069، ولا بحث Codex.",
                 "Once you list a site, any other site always asks you, even with Full access, including commands that contain a link to it. This is a rule on approvals, not isolation: it can't catch a script that connects by itself, a command like npm install, or Codex's own web search.",
               )}
             </small>
-            {info?.policy?.broken && <p className="form-error">{tx("ملف السياسة ما ينقرأ، فكل شي يسألك الحين. اكتب القوائم من جديد واحفظ.", "The policy file can't be read, so everything asks you for now. Write the lists again and save.")}</p>}
+            {info?.policy?.broken && <p className="form-error">{tx("تعذّرت قراءة ملف السياسة، فكل شيء يسألك الآن. اكتب القوائم من جديد واحفظ.", "The policy file can't be read, so everything asks you for now. Write the lists again and save.")}</p>}
             {info?.policy?.error && <p className="form-error">{serverText(info.policy.error)}</p>}
           </section>
         </div>
@@ -377,12 +377,12 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             <strong id="set-merge-guard">{tx("فحص ما قبل الدمج", "Pre-merge check")}</strong>
             <small className="muted">
               {tx(
-                "قبل «حفظ ودمج» نفحص اللي بيدخل الـ commit، ونوقف للمراجعة لو تعدّى حداً أو فيه مجلدات مولّدة جديدة أو ملفات حساسة.",
+                "قبل «حفظ ودمج» نفحص ما سيدخل الـ commit، ونتوقف للمراجعة إذا تجاوز حداً أو كانت فيه مجلدات مولّدة جديدة أو ملفات حساسة.",
                 "Before “Save and merge”, SeeWork checks what would go into the commit and stops for review if it exceeds a limit or includes new generated folders or sensitive files.",
               )}
             </small>
             {!guard ? (
-              <p className="muted">{info ? tx("متوفر لمستودعات git بس.", "Only available for git repositories.") : tx("جاري التحميل…", "Loading…")}</p>
+              <p className="muted">{info ? tx("متوفر لمستودعات git فقط.", "Only available for git repositories.") : tx("جارٍ التحميل…", "Loading…")}</p>
             ) : (
               <>
                 <div className="guard-nums">
@@ -399,18 +399,18 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
                 </label>
                 <textarea id="guard-sensitive" className="textarea mono" dir="ltr" rows={4} value={draft.sensitive} onChange={(e) => setDraft({ ...draft, sensitive: e.target.value })} />
                 {guard.error && <p className="form-error">{serverText(guard.error)}</p>}
-                {!guard.custom && <small className="muted">{tx("هذي القيم الافتراضية.", "These are the defaults.")}</small>}
+                {!guard.custom && <small className="muted">{tx("هذه القيم الافتراضية.", "These are the defaults.")}</small>}
               </>
             )}
           </section>
         </div>
         {localError && <p className="form-error" role="alert">{localError}</p>}
-        {saved && !localError && <p className="muted small-text" role="status">{tx("انحفظ. السقف يبدأ من رسالتك الجاية.", "Saved. Limits apply from your next message.")}</p>}
+        {saved && !localError && <p className="muted small-text" role="status">{tx("حُفظ. يبدأ السقف من رسالتك التالية.", "Saved. Limits apply from your next message.")}</p>}
       </div>
       <footer className="modal-foot">
         {guard?.custom && tab === "merge" && (
           <button type="button" className="btn" disabled={saving || !props.connected} onClick={() => save({ mergeGuard: null })}>
-            {tx("رجّع الافتراضي", "Restore defaults")}
+            {tx("استعادة الافتراضي", "Restore defaults")}
           </button>
         )}
         <button type="button" className="btn" onClick={props.onClose}>
@@ -428,11 +428,11 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             // فحص الدمج ينرسل لو تغيّر بس: حفظه يثبّته كإعداد خاص بدل الافتراضي
             if (!guard || JSON.stringify(draft) === JSON.stringify(toDraft(guard.settings))) return save({ limits: nextLimits, mergeNotes: notes, packages, ...rules });
             const parsed = parseGuardDraft(draft);
-            if (!parsed) return setTab("merge"), setLocalError(tx("الحدود لازم تكون أرقاماً صحيحة من 1 وفوق.", "Limits must be whole numbers of 1 or more."));
+            if (!parsed) return setTab("merge"), setLocalError(tx("يجب أن تكون الحدود أعداداً صحيحة من 1 فما فوق.", "Limits must be whole numbers of 1 or more."));
             save({ mergeGuard: parsed, limits: nextLimits, mergeNotes: notes, packages, ...rules });
           }}
         >
-          {saving ? tx("جاري الحفظ…", "Saving…") : tx("حفظ", "Save")}
+          {saving ? tx("جارٍ الحفظ…", "Saving…") : tx("حفظ", "Save")}
         </button>}
       </footer>
     </Modal>

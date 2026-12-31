@@ -132,7 +132,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
                 {r.commands.length > 0 && tx(`${num(r.commands.length)} أمر`, `${r.commands.length} command${r.commands.length === 1 ? "" : "s"}`)}
               </p>
             ) : null}
-            {item.source === "ui" && !r.interrupted && <p dir="auto">{tx(`النتيجة تنضاف لرسالتك الجاية لـ${engineLabel(item.by)}.`, `The result is added to your next message to ${engineLabel(item.by)}.`)}</p>}
+            {item.source === "ui" && !r.interrupted && <p dir="auto">{tx(`تُضاف النتيجة إلى رسالتك التالية لـ${engineLabel(item.by)}.`, `The result is added to your next message to ${engineLabel(item.by)}.`)}</p>}
           </footer>
         ) : null}
       </section>
@@ -190,7 +190,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
         </p>
       )}
       {r && item.source === "ui" && !r.interrupted && (
-        <p className="muted small-text">{tx(`النتيجة تنضاف لرسالتك الجاية لـ${engineLabel(item.by)}.`, `The result is added to your next message to ${engineLabel(item.by)}.`)}</p>
+        <p className="muted small-text">{tx(`تُضاف النتيجة إلى رسالتك التالية لـ${engineLabel(item.by)}.`, `The result is added to your next message to ${engineLabel(item.by)}.`)}</p>
       )}
     </section>
   );
@@ -240,14 +240,14 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
             </div>
           </div>
           <p className={SW_BODY_MUTED} dir="auto">
-            {tx(`${to} يشتغل في نفس المجلد، وطلباته تطلع لك بنفس الموافقات.`, `${to} works in the same folder; its requests come to you with the same approvals.`)}
+            {tx(`${to} يعمل في المجلد نفسه، وتظهر لك طلباته بالموافقات نفسها.`, `${to} works in the same folder; its requests come to you with the same approvals.`)}
           </p>
         </div>
       ) : (
       <>
       <p className="approval-description muted">
         {tx(
-          `${engineLabel(item.from)} يبي يسلّم هذي المهمة لـ${to} في نفس المجلد. طلبات ${to} تطلع لك بنفس الموافقات.`,
+          `${engineLabel(item.from)} يريد تسليم هذه المهمة إلى ${to} في المجلد نفسه. تظهر لك طلبات ${to} بالموافقات نفسها.`,
           `${engineLabel(item.from)} wants to hand this task to ${to} in the same folder. ${to}'s requests come to you with the same approvals.`,
         )}
       </p>

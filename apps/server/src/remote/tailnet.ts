@@ -66,14 +66,14 @@ export function parseStatus(json: string): TailnetInfo {
   try {
     raw = JSON.parse(json);
   } catch {
-    throw new RemoteSetupError("failed", "تعذّر قراءة حالة Tailscale.");
+    throw new RemoteSetupError("failed", "تعذّرت قراءة حالة Tailscale.");
   }
-  if (raw.BackendState !== "Running") throw new RemoteSetupError("tailscale-stopped", "Tailscale مو متصل. شغّله وسجّل دخولك.");
+  if (raw.BackendState !== "Running") throw new RemoteSetupError("tailscale-stopped", "Tailscale غير متصل. شغّله وسجّل دخولك.");
   const dnsName = (raw.Self?.DNSName ?? "").replace(/\.$/, "").toLowerCase();
   const ip = (raw.Self?.TailscaleIPs ?? []).find((a) => /^100\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(a));
-  if (!dnsName || !ip) throw new RemoteSetupError("tailscale-stopped", "ما لقينا اسم هذا الجهاز أو عنوانه في Tailscale.");
+  if (!dnsName || !ip) throw new RemoteSetupError("tailscale-stopped", "لم نعثر على اسم هذا الجهاز أو عنوانه في Tailscale.");
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dnsName)) throw new RemoteSetupError("failed", "اسم الجهاز في Tailscale غير متوقع.");
-  if (!(raw.CertDomains ?? []).map((d) => d.toLowerCase()).includes(dnsName)) throw new RemoteSetupError("https-disabled", "شهادات HTTPS مطفية في Tailscale. فعّل MagicDNS وHTTPS Certificates من لوحة Tailscale (DNS).");
+  if (!(raw.CertDomains ?? []).map((d) => d.toLowerCase()).includes(dnsName)) throw new RemoteSetupError("https-disabled", "شهادات HTTPS معطّلة في Tailscale. فعّل MagicDNS وHTTPS Certificates من لوحة Tailscale (DNS).");
   return { dnsName, ip };
 }
 
@@ -102,7 +102,7 @@ export class TailscaleProvider implements TailnetProvider {
       if (e.code === "ENOENT") throw new RemoteSetupError("tailscale-missing", "Tailscale غير مثبّت على هذا الجهاز.");
       // status يطلع بكود غير صفر لما يكون مطفّي أو ما سجّل دخول
       log.warn("فشل tailscale status", { data: { reason: clip(e.stderr || e.message, 200) } });
-      throw new RemoteSetupError("tailscale-stopped", "Tailscale مو متصل. شغّله وسجّل دخولك.");
+      throw new RemoteSetupError("tailscale-stopped", "Tailscale غير متصل. شغّله وسجّل دخولك.");
     }
   }
 
@@ -129,7 +129,7 @@ export class TailscaleProvider implements TailnetProvider {
       }
     }
     const fresh = this.read(certFile, keyFile, info.dnsName);
-    if (!fresh) throw new RemoteSetupError("cert-failed", "الشهادة اللي رجعت من Tailscale غير صالحة.");
+    if (!fresh) throw new RemoteSetupError("cert-failed", "الشهادة التي أرجعها Tailscale غير صالحة.");
     log.info("تجددت شهادة الوصول البعيد", { data: { expiresAt: new Date(fresh.expiresAt).toISOString() } });
     return fresh;
   }

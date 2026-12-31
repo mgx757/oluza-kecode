@@ -174,7 +174,7 @@ describe("المراجعة في الجلسة", () => {
   it("يرفض نفس المحرّك، وبدون تغييرات رسالة واضحة، وفشل المراجِع بطاقة بسببه", async () => {
     const { s, adapter, results } = setup();
     await expect(s.review("claude-code", new ReviewerAdapter(() => {}), "turn")).rejects.toThrow("لمحرّك غير محرّك الجلسة");
-    await expect(s.review("codex", new ReviewerAdapter(() => {}), "session")).rejects.toThrow("ما فيه تغييرات");
+    await expect(s.review("codex", new ReviewerAdapter(() => {}), "session")).rejects.toThrow("لا توجد تغييرات");
     await expect(s.review("codex", new ReviewerAdapter(() => {}), "all")).rejects.toThrow("نطاق المراجعة");
     await s.send("x");
     await approveWrite(s, adapter, "a.txt", "a");
@@ -192,7 +192,7 @@ describe("المراجعة في الجلسة", () => {
     const reviewer = new ReviewerAdapter(() => {});
     const running = s.review("codex", reviewer, "turn");
     await waitFor(() => !!s.info().delegation);
-    await expect(s.review("codex", new ReviewerAdapter(() => {}), "turn")).rejects.toThrow("تفويض شغّال");
+    await expect(s.review("codex", new ReviewerAdapter(() => {}), "turn")).rejects.toThrow("تفويض قيد التشغيل");
     s.cancelReview();
     await running;
     expect(results()[0]).toMatchObject({ ok: false, cancelled: true });
@@ -234,7 +234,7 @@ describe("المراجعة عبر الخادم", () => {
       expect((got.find((e) => e.type === "error") as { message: string }).message).toContain("بمحرّك غير محرّك الجلسة");
       send({ type: "review-changes", sessionId: id, engine: "codex", scope: "session" });
       await waitFor(() => got.filter((e) => e.type === "error").length === 2);
-      expect((got.filter((e) => e.type === "error")[1] as { message: string }).message).toContain("ما فيه تغييرات");
+      expect((got.filter((e) => e.type === "error")[1] as { message: string }).message).toContain("لا توجد تغييرات");
       // المحوّل اللي انبنى للمراجعة المرفوضة ينقفل
       expect(reviewers).toHaveLength(1);
       expect(reviewers[0]!.closed).toBe(true);

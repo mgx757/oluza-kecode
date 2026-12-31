@@ -92,6 +92,6 @@ describe("نقاط رجوع الوكيل", () => {
     expect(renderToStaticMarkup(createElement(CheckpointLine, { item: saved! }))).toContain("The agent saved checkpoint c1 · <bdi>before rewrite</bdi>");
     expect(renderToStaticMarkup(createElement(CheckpointLine, { item: restored! }))).toContain("The agent restored 3 file(s) to checkpoint c1");
     stubLang("ar");
-    expect(renderToStaticMarkup(createElement(CheckpointLine, { item: restored! }))).toContain("الوكيل رجّع 3 ملف لنقطة الرجوع c1");
+    expect(renderToStaticMarkup(createElement(CheckpointLine, { item: restored! }))).toContain("أعاد الوكيل 3 ملف إلى نقطة الاستعادة c1");
   });
 });

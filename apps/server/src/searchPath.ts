@@ -39,5 +39,5 @@ export async function refreshSearchPath(platform: NodeJS.Platform = process.plat
   const added = missingDirs(process.env.PATH ?? "", await Promise.all(KEYS.map(readKey)));
   if (!added.length) return;
   process.env.PATH = [process.env.PATH, ...added].filter(Boolean).join(";");
-  log.info("انضافت مجلدات جديدة لـ PATH", { data: { count: added.length } });
+  log.info("أُضيفت مجلدات جديدة إلى PATH", { data: { count: added.length } });
 }

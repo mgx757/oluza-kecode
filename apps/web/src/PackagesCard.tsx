@@ -17,8 +17,8 @@ export function PackagesCard(props: { session: SessionInfo; disabled: string | n
     return (
       <section className="queue" aria-label={tx("حزم نسخة الجلسة", "Packages in the session copy")}>
         <div className="queue-head" role="status">
-          <strong>{tx("جاري تثبيت الحزم", "Installing packages")}</strong>
-          <span className="muted">{tx("رسائلك اللي في الانتظار تنرسل بعده.", "Queued messages are sent when it finishes.")}</span>
+          <strong>{tx("جارٍ تثبيت الحزم", "Installing packages")}</strong>
+          <span className="muted">{tx("تُرسل رسائلك التي في الانتظار بعده.", "Queued messages are sent when it finishes.")}</span>
           <button type="button" className="btn small" onClick={() => send({ type: "stop-install", sessionId: id })}>
             {tx("إيقاف", "Stop")}
           </button>
@@ -33,7 +33,7 @@ export function PackagesCard(props: { session: SessionInfo; disabled: string | n
       <div className="packages-text">
         <strong>{tx("نسخة الجلسة بدون حزم", "This session's copy has no packages")} <bdi dir="ltr" className="packages-kind">{install.manager}</bdi></strong>
         <span className="muted">
-          {tx("الوكيل يشتغل في نسخة منفصلة ما فيها node_modules، فالتشغيل والاختبارات ممكن تفشل.", "The agent works in a separate copy without node_modules, so running and testing may fail.")}
+          {tx("يعمل الوكيل في نسخة منفصلة لا تحتوي على node_modules، فقد يفشل التشغيل والاختبارات.", "The agent works in a separate copy without node_modules, so running and testing may fail.")}
         </span>
       </div>
       <div className="packages-actions">
@@ -43,14 +43,14 @@ export function PackagesCard(props: { session: SessionInfo; disabled: string | n
             className="btn small primary"
             disabled={off}
             title={why ?? (install.linkable
-              ? tx("يربط النسخة بحزم مشروعك الأصلي. فوري وبدون تثبيت، ويحتاج نفس إصدار Node", "Links the copy to your original project's packages. Instant, nothing is installed; needs the same Node version")
-              : tx(`مشروعك الأصلي ناقصه الحزم: تتثبّت فيه مرة وترتبط بها كل محادثاته. ${scripts(install.shareCommand!)}`, `Your original project is missing its packages: they are installed there once and all its chats link to them. ${scripts(install.shareCommand!)}`))}
+              ? tx("يربط النسخة بحزم مشروعك الأصلي. فوري وبدون تثبيت، ويحتاج إلى إصدار Node نفسه", "Links the copy to your original project's packages. Instant, nothing is installed; needs the same Node version")
+              : tx(`مشروعك الأصلي تنقصه الحزم: تُثبَّت فيه مرة وترتبط بها كل محادثاته. ${scripts(install.shareCommand!)}`, `Your original project is missing its packages: they are installed there once and all its chats link to them. ${scripts(install.shareCommand!)}`))}
             onClick={() => send(install.linkable ? { type: "link-packages", sessionId: id } : { type: "install-packages", sessionId: id, main: true })}
           >
             {tx("استدعاء", "Link")}
           </button>
         )}
-        <button type="button" className={`btn small${install.linkable || install.shareCommand ? "" : " primary"}`} disabled={off} title={why ?? tx(`يثبّت الحزم في نسخة هذي المحادثة بس. ${scripts(install.command)}`, `Installs the packages in this chat's copy only. ${scripts(install.command)}`)} onClick={() => send({ type: "install-packages", sessionId: id })}>
+        <button type="button" className={`btn small${install.linkable || install.shareCommand ? "" : " primary"}`} disabled={off} title={why ?? tx(`يثبّت الحزم في نسخة هذه المحادثة فقط. ${scripts(install.command)}`, `Installs the packages in this chat's copy only. ${scripts(install.command)}`)} onClick={() => send({ type: "install-packages", sessionId: id })}>
           {tx("تثبيت", "Install")}
         </button>
         <button type="button" className="btn small" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => send({ type: "dismiss-packages", sessionId: id })}>

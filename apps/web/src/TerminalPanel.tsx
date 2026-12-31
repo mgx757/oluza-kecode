@@ -326,7 +326,7 @@ export function TerminalPanel(props: {
         {list.map((t) => (
           <TerminalView key={t.id} entry={t} visible={current?.id === t.id} send={props.send} />
         ))}
-        {!list.length && <p className={sw ? "term-empty font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" : "term-empty"} dir={isEnglish() ? "ltr" : "rtl"}>{props.disabled ?? tx("جاري فتح الطرفية…", "Opening terminal…")}</p>}
+        {!list.length && <p className={sw ? "term-empty font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" : "term-empty"} dir={isEnglish() ? "ltr" : "rtl"}>{props.disabled ?? tx("جارٍ فتح الطرفية…", "Opening terminal…")}</p>}
       </div>
       {current?.exited && (
         <div className={sw ? "term-ended border-t border-light-outline-variant dark:border-dark-outline-variant px-gutter-md py-gutter-xs flex items-center justify-between font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" : "term-ended"} role="status">

@@ -156,7 +156,7 @@ export function commandRisks(command: string, cwd: string): CommandRisk[] {
     // أمر قراءة بس على مسار برا المجلد = تنبيه «خارج المشروع»؛ أي أمر ثاني (يكتب أو يشغّل شي) برا المجلد = خطر
     const level: RiskLevel = isReadOnlyCommand(command) ? "outside" : "danger";
     for (const p of commandPaths(cmd)) {
-      if (p.startsWith("~") || !isInside(p, cwd)) add("outside", `مسار برا مجلد الجلسة: ${p}`, level, p);
+      if (p.startsWith("~") || !isInside(p, cwd)) add("outside", `مسار خارج مجلد الجلسة: ${p}`, level, p);
     }
   }
   return risks;
@@ -184,7 +184,7 @@ export function requestRisks(r: { id?: string; tool: string; input: Record<strin
   const p = requestPath(r);
   if (p && cwd && !isInside(p, cwd) && !risks.some((x) => x.kind === "outside")) {
     const read = (READ_REQUEST_TOOLS as readonly string[]).includes(r.tool);
-    risks.push({ kind: "outside", level: read ? "outside" : "danger", label: `مسار برا مجلد الجلسة: ${p}`, path: p });
+    risks.push({ kind: "outside", level: read ? "outside" : "danger", label: `مسار خارج مجلد الجلسة: ${p}`, path: p });
   }
   return risks;
 }

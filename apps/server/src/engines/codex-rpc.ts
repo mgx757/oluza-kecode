@@ -98,7 +98,7 @@ export class RpcConnection {
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (d: string) => this.onData(d));
     // الكتابة بعد موت العملية ترمي EPIPE على stdin؛ بدون مستمع تصير استثناء غير معالج
-    child.stdin?.on("error", (err) => this.log.debug("تعذّرت الكتابة لعملية Codex", { err }));
+    child.stdin?.on("error", (err) => this.log.debug("تعذّرت الكتابة إلى عملية Codex", { err }));
   }
 
   request<T>(method: string, params: unknown): Promise<T> {
@@ -151,7 +151,7 @@ export class RpcConnection {
       msg = JSON.parse(line);
     } catch {
       // مثل سطر "SUCCESS: The process … has been terminated" اللي يطبعه taskkill في نفس الطرفية
-      this.log.debug("سطر غير JSON من Codex؛ تجاهلته", { data: { line: clip(line, 120) } });
+      this.log.debug("سطر غير JSON من Codex؛ تم تجاهله", { data: { line: clip(line, 120) } });
       return;
     }
     if (!msg || typeof msg !== "object") return;
@@ -168,9 +168,9 @@ export class RpcConnection {
         else p.resolve(msg.result);
         return;
       }
-      this.log.debug("رسالة من Codex بدون طلب مطابق؛ تجاهلتها", { data: { id: String(msg.id) } });
+      this.log.debug("رسالة من Codex بدون طلب مطابق؛ تم تجاهلها", { data: { id: String(msg.id) } });
     } catch (err) {
-      this.log.warn("فشل التعامل مع رسالة من Codex؛ تجاهلتها", { err, data: { method: typeof msg.method === "string" ? msg.method : undefined } });
+      this.log.warn("فشل التعامل مع رسالة من Codex؛ تم تجاهلها", { err, data: { method: typeof msg.method === "string" ? msg.method : undefined } });
     }
   }
 }

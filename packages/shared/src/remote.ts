@@ -82,7 +82,7 @@ export const REMOTE_CLOSE = {
 } as const;
 
 /** رسالة رفض الأوامر المحلية بس (الواجهة تعرضها كما هي) */
-export const LOCAL_ONLY_ERROR = "هذا يتغيّر من الكمبيوتر نفسه بس، مو من جهاز بعيد.";
+export const LOCAL_ONLY_ERROR = "هذا يتغيّر من الكمبيوتر نفسه فقط، وليس من جهاز بعيد.";
 
 // ── التصنيف ──
 

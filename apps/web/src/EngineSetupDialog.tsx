@@ -15,11 +15,11 @@ const title = (f: Pick<SetupFlow, "action" | "label">) =>
 export function setupResultText(f: SetupFlow): string {
   if (f.phase.kind !== "done") return "";
   const { code, state } = f.phase;
-  if (code === 0 && state === "ready") return tx(`تم. ${f.label} جاهز الحين.`, `Done. ${f.label} is ready now.`);
-  const ended = code === null ? tx("انتهى الأمر بدون كود خروج", "The command ended without an exit code") : tx(`انتهى الأمر بالكود ${code}`, `The command exited with code ${code}`);
+  if (code === 0 && state === "ready") return tx(`تم. ${f.label} جاهز الآن.`, `Done. ${f.label} is ready now.`);
+  const ended = code === null ? tx("انتهى الأمر بدون رمز خروج", "The command ended without an exit code") : tx(`انتهى الأمر بالرمز ${code}`, `The command exited with code ${code}`);
   const now = state ? tx(`حالة ${f.label} بعد إعادة الفحص: ${stateLabel(state)}.`, `${f.label} after rechecking: ${stateLabel(state)}.`) : tx("تعذّرت إعادة الفحص.", "Rechecking failed.");
   // المثبّت نجح والأمر لسا مو موجود: غالباً أضافه للـ PATH في طرفية جديدة بس
-  const path = code === 0 && f.action === "install" && state === "not-installed" ? tx(" لو المثبّت أضافه للـ PATH، أعد تشغيل SeeWork ثم أعد الفحص.", " If the installer added it to PATH, restart SeeWork and recheck.") : "";
+  const path = code === 0 && f.action === "install" && state === "not-installed" ? tx(" إذا أضافه المثبّت إلى PATH، فأعد تشغيل SeeWork ثم أعد الفحص.", " If the installer added it to PATH, restart SeeWork and recheck.") : "";
   return `${ended}. ${now}${path}`;
 }
 
@@ -59,12 +59,12 @@ export function EngineSetupDialog({ send, statuses }: { send: (cmd: ClientComman
           <code dir="ltr">{f.command}</code>
         </p>
         <div className="engine-setup-term" dir="ltr">
-          {entry ? <TerminalView entry={entry} visible send={send} /> : <p className="muted" dir="auto">{phase.kind === "error" ? "" : tx("جاري فتح الطرفية…", "Opening terminal…")}</p>}
+          {entry ? <TerminalView entry={entry} visible send={send} /> : <p className="muted" dir="auto">{phase.kind === "error" ? "" : tx("جارٍ فتح الطرفية…", "Opening terminal…")}</p>}
         </div>
         <p role="status" className={phase.kind === "error" ? "form-error" : "small-text"}>
-          {phase.kind === "starting" && tx("جاري التشغيل…", "Starting…")}
-          {phase.kind === "running" && tx("الأمر شغّال. تابع المطلوب في الطرفية (فتح المتصفح، كود الجهاز…).", "The command is running. Follow any prompts in the terminal (browser sign-in, device code…).")}
-          {phase.kind === "rechecking" && tx("انتهى الأمر. جاري إعادة فحص المحرّكات…", "The command finished. Rechecking engines…")}
+          {phase.kind === "starting" && tx("جارٍ التشغيل…", "Starting…")}
+          {phase.kind === "running" && tx("الأمر قيد التشغيل. تابع المطلوب في الطرفية (فتح المتصفح، رمز الجهاز…).", "The command is running. Follow any prompts in the terminal (browser sign-in, device code…).")}
+          {phase.kind === "rechecking" && tx("انتهى الأمر. جارٍ إعادة فحص المحرّكات…", "The command finished. Rechecking engines…")}
           {phase.kind === "done" && setupResultText(f)}
           {phase.kind === "error" && (phase.message ? serverText(phase.message) : tx("الخادم غير متصل.", "The server isn't connected."))}
         </p>
@@ -103,11 +103,11 @@ export function SetupConfirm({ flow, onRun, onSignIn, onCancel }: { flow: SetupF
         <p className="small-text">
           {onSignIn
             ? tx(
-                "SeeWork بيشغّل هذا الأمر على جهازك ويفتح المتصفح لتسجيل الدخول، ولو أعطاك المتصفح رمزاً تلصقه هنا. تقدر بدلها تشغّله في طرفية. ما يشتغل شي إلا لما تضغط.",
+                "سيشغّل SeeWork هذا الأمر على جهازك ويفتح المتصفح لتسجيل الدخول، وإذا أعطاك المتصفح رمزاً فالصقه هنا. يمكنك بدلاً من ذلك تشغيله في طرفية. لن يعمل شيء إلا عندما تضغط.",
                 "SeeWork will run this command on your computer and open your browser to sign in; if the browser shows a code, you paste it here. You can run it in a terminal instead. Nothing runs until you press a button.",
               )
             : tx(
-                "SeeWork بيشغّل هذا الأمر في طرفية على جهازك بصلاحياتك، وتقدر تتابع مخرجاته وتتفاعل معه. ما يشتغل إلا لما تضغط «شغّل».",
+                "سيشغّل SeeWork هذا الأمر في طرفية على جهازك بصلاحياتك، ويمكنك متابعة مخرجاته والتفاعل معه. لن يعمل إلا عندما تضغط «شغّل».",
                 "SeeWork will run this command in a terminal on your computer with your permissions; you can watch and interact with it. Nothing runs until you press “Run”.",
               )}
         </p>
@@ -162,10 +162,10 @@ export function InAppLogin({ flow, engine, login, send, onClose }: { flow: Setup
         {waiting && (
           <>
             <p className="small-text" role="status">
-              {tx(`انفتح المتصفح. سجّل الدخول بـ${account} ثم ارجع هنا.`, `Your browser opened. Sign in with ${account}, then come back here.`)}{" "}
+              {tx(`فُتح المتصفح. سجّل الدخول بـ${account} ثم عُد إلى هنا.`, `Your browser opened. Sign in with ${account}, then come back here.`)}{" "}
               {externalHref(login.url) && (
                 <a href={externalHref(login.url)} target="_blank" rel={EXTERNAL_REL}>
-                  {tx("ما انفتح؟ افتح الرابط", "Didn't open? Open the link")}
+                  {tx("لم يُفتح؟ افتح الرابط", "Didn't open? Open the link")}
                 </a>
               )}
             </p>
@@ -186,7 +186,7 @@ export function InAppLogin({ flow, engine, login, send, onClose }: { flow: Setup
                   autoComplete="off"
                   spellCheck={false}
                   dir="ltr"
-                  placeholder={tx("لو أعطاك المتصفح رمزاً الصقه هنا", "If the browser shows a code, paste it here")}
+                  placeholder={tx("إذا أعطاك المتصفح رمزاً فالصقه هنا", "If the browser shows a code, paste it here")}
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                 />
@@ -199,12 +199,12 @@ export function InAppLogin({ flow, engine, login, send, onClose }: { flow: Setup
         )}
         {login.state === "done" && (
           <p className="small-text accent" role="status">
-            {tx("تم تسجيل الدخول. الرسائل الجاية تستخدم هذا الحساب.", "Signed in. New messages will use this account.")}
+            {tx("تم تسجيل الدخول. ستستخدم الرسائل التالية هذا الحساب.", "Signed in. New messages will use this account.")}
           </p>
         )}
         {login.state === "cancelled" && (
           <p className="small-text" role="status">
-            {tx("انلغى تسجيل الدخول.", "Sign-in cancelled.")}
+            {tx("أُلغي تسجيل الدخول.", "Sign-in cancelled.")}
           </p>
         )}
         {login.state === "failed" && (

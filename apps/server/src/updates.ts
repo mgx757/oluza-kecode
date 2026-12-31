@@ -213,16 +213,16 @@ export class UpdateChecker {
     } catch (err) {
       const timeout = (err as Error).name === "TimeoutError" || (err as Error).name === "AbortError";
       log.info(timeout ? "انتهت مهلة التحقق من التحديثات" : "تعذّر الاتصال للتحقق من التحديثات", { data: { reason: clip((err as Error).message, 200) } });
-      return this.fail(timeout ? "انتهت مهلة الاتصال بـ GitHub." : "ما فيه اتصال بالإنترنت أو GitHub ما يرد.");
+      return this.fail(timeout ? "انتهت مهلة الاتصال بـ GitHub." : "لا يوجد اتصال بالإنترنت أو GitHub لا يرد.");
     }
     if (res.status === 403 || res.status === 429) {
       const reset = Number(res.headers.get("x-ratelimit-reset"));
       log.warn("GitHub رفض طلب التحقق من التحديثات (حد الطلبات)", { data: { status: res.status, reset: Number.isFinite(reset) && reset > 0 ? new Date(reset * 1000).toISOString() : undefined } });
-      return this.fail("وصلنا حد طلبات GitHub مؤقتاً؛ بنعيد المحاولة لاحقاً.");
+      return this.fail("وصلنا إلى حد طلبات GitHub مؤقتاً؛ ستُعاد المحاولة لاحقاً.");
     }
     if (res.status === 404) {
       // ما فيه إصدار نهائي منشور بعد: نجاح بدون إصدار
-      log.info("ما فيه إصدار منشور بعد", { data: { repo: RELEASES_REPO } });
+      log.info("لا يوجد إصدار منشور بعد", { data: { repo: RELEASES_REPO } });
       return this.succeed(undefined);
     }
     if (!res.ok) {
@@ -233,7 +233,7 @@ export class UpdateChecker {
     try {
       body = await res.json();
     } catch (err) {
-      log.warn("رد GitHub مو JSON صالح", { data: { reason: clip((err as Error).message, 200) } });
+      log.warn("رد GitHub ليس JSON صالحاً", { data: { reason: clip((err as Error).message, 200) } });
       return this.fail("رد GitHub غير صالح.");
     }
     const release = (Array.isArray(body) ? body : [body])
@@ -241,7 +241,7 @@ export class UpdateChecker {
       .filter((r) => r !== null)
       .sort((x, y) => compareVersions(y.version, x.version))[0];
     if (!release) {
-      log.info("آخر إصدار منشور مسودة أو تجريبي أو غير صالح؛ تجاهلناه");
+      log.info("آخر إصدار منشور مسودة أو تجريبي أو غير صالح؛ تم تجاهله");
       return this.succeed(this.state.latest);
     }
     log.info("اكتمل التحقق من التحديثات", { data: { current: this.current, latest: release.version } });
@@ -286,7 +286,7 @@ export class UpdateChecker {
         skipped: Array.isArray(raw.skipped) ? raw.skipped.filter((v): v is string => typeof v === "string" && VERSION_RE.test(v)).slice(-MAX_SKIPPED) : [],
       };
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّر قراءة ملف التحديثات؛ نبدأ من جديد", { err });
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّرت قراءة ملف التحديثات؛ البدء من جديد", { err });
       return fresh;
     }
   }

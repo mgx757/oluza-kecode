@@ -62,7 +62,7 @@ describe("سجل الاتصالات", () => {
 
     const { text, records } = logs();
     const rejects = records.filter((r) => r.msg === "رُفض اتصال");
-    expect(rejects.map((r) => r.data?.reason)).toEqual(["رمز ناقص", "رمز غلط", "Origin مرفوض"]);
+    expect(rejects.map((r) => r.data?.reason)).toEqual(["رمز ناقص", "رمز خاطئ", "Origin مرفوض"]);
     expect(rejects.every((r) => r.source === "ws" && r.level === "warn")).toBe(true);
     expect(text).not.toContain(h.token);
     expect(text).not.toContain(wrong);
@@ -137,7 +137,7 @@ describe("client-log", () => {
     const ws = connect(h.port, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
     await outcome(ws);
     for (const raw of ["null", "5", '"x"', "{}", '{"type":7}']) ws.send(raw);
-    await waitFor(() => logs().records.filter((r) => r.msg === "رسالة بدون أمر؛ تجاهلناها").length === 5);
+    await waitFor(() => logs().records.filter((r) => r.msg === "رسالة بدون أمر؛ تم تجاهلها").length === 5);
     expect(logs().records.some((r) => r.level === "error")).toBe(false);
     expect(ws.readyState).toBe(WebSocket.OPEN);
   });

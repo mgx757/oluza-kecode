@@ -24,12 +24,12 @@ const fileFor = (scope: string) => path.join(checksDir(), `${scope}.json`);
 /** يفكك الأمر لبرنامج ووسائط؛ يرمي ChecksError برسالة لو فيه شي يحتاج shell */
 export function parseCheck(raw: string): string[] {
   const text = String(raw ?? "").trim();
-  if (!text) throw new ChecksError("أمر الفحص فاضي.");
+  if (!text) throw new ChecksError("أمر الفحص فارغ.");
   if (text.length > MAX_COMMAND_LENGTH) throw new ChecksError(`أمر الفحص أطول من ${MAX_COMMAND_LENGTH} حرف.`);
   const argv = text.split(/\s+/);
   const bad = argv.find((a) => !CHECK_ARG.test(a));
   if (bad !== undefined)
-    throw new ChecksError(`«${text}»: الجزء «${bad}» ما ينفع. الفحص ينشغّل بدون shell: برنامج ووسائط بسيطة بدون علامات تنصيص ولا | & > ; ولا متغيرات. لسلسلة أوامر اكتب كل أمر في سطر.`);
+    throw new ChecksError(`«${text}»: الجزء «${bad}» غير صالح. يُشغَّل الفحص بدون shell: برنامج ووسائط بسيطة بدون علامات تنصيص ولا | & > ; ولا متغيرات. لسلسلة أوامر اكتب كل أمر في سطر.`);
   return argv;
 }
 

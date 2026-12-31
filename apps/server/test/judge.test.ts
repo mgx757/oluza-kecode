@@ -117,7 +117,7 @@ describe("سؤال الحَكَم عبر الخادم", () => {
   it("مطفّي: ما يشغّل محرّك. مفعّل: للقراءة فقط، والرأي ينحفظ على المهمة", async () => {
     const { root, attempts } = await twoAttempts();
     send({ type: "judge-task", sessionId: root, id: task().id });
-    await waitFor(() => of("error").some((e) => e.message.includes("مطفّي")));
+    await waitFor(() => of("error").some((e) => e.message.includes("معطّل")));
     expect(adapters).toHaveLength(3);
 
     send({ type: "set-preference", key: "judgeEngine", value: "codex" });
@@ -134,7 +134,7 @@ describe("سؤال الحَكَم عبر الخادم", () => {
     expect((await ask("Bash", { command: "echo hi" })).approved).toBe(false);
     // سؤال ثاني وهو يقارن
     send({ type: "judge-task", sessionId: root, id: task().id });
-    await waitFor(() => of("error").some((e) => e.message.includes("يقارن المحاولات الحين")));
+    await waitFor(() => of("error").some((e) => e.message.includes("يقارن المحاولات الآن")));
 
     a.host.onText('{"pick": 2, "reason": "Clearer value", "notes": ["Old wording", "Clear"]}');
     a.host.onTurnDone({ isError: false });
@@ -153,7 +153,7 @@ describe("سؤال الحَكَم عبر الخادم", () => {
     adapters[3]!.host.onText("I like the second one.");
     adapters[3]!.host.onTurnDone({ isError: false });
     await waitFor(() => of("judge").at(-1)?.running === false);
-    expect(of("judge").at(-1)!.error).toContain("مو مفهوم");
+    expect(of("judge").at(-1)!.error).toContain("غير مفهوم");
     expect(task().verdict).toBeUndefined();
 
     // فشل حفظ الرأي يوصل سببه، وما يبقى الحَكَم «يقارن»

@@ -520,7 +520,7 @@ export function CriteriaNote({ task, attempts }: { task: ProjectTask; attempts: 
     <details className={`font-label text-label-sm ${TV}`}>
       <summary className={`w-fit cursor-pointer ${bad ? "text-warning" : results ? "text-success" : ""}`}>
         {results ? tx(`الشروط: تحقق ${met} من ${criteria.length}`, `Conditions: ${met} of ${criteria.length} met`)
-          : silent ? tx("الشروط: الوكيل ما بلّغ عنها، راجعها بنفسك", "Conditions: the agent didn’t report on them, so check them yourself")
+          : silent ? tx("الشروط: لم يبلّغ عنها الوكيل، راجعها بنفسك", "Conditions: the agent didn’t report on them, so check them yourself")
           : tx(`الشروط: ${criteria.length}`, `Conditions: ${criteria.length}`)}
       </summary>
       <ul className="m-0 mt-1 list-none space-y-1 p-0">
@@ -528,7 +528,7 @@ export function CriteriaNote({ task, attempts }: { task: ProjectTask; attempts: 
           const r = results?.[i];
           return (
             <li key={i} className="flex items-start gap-gutter-xs">
-              <Ms n={r ? (r.met ? "check_circle" : "cancel") : "radio_button_unchecked"} title={r ? (r.met ? tx("تحقق", "Met") : tx("ما تحقق", "Not met")) : tx("ما انفحص", "Not checked")} className={`mt-0.5 shrink-0 text-icon-sm ${r ? (r.met ? "text-success" : "text-light-error dark:text-dark-error") : ""}`} />
+              <Ms n={r ? (r.met ? "check_circle" : "cancel") : "radio_button_unchecked"} title={r ? (r.met ? tx("تحقق", "Met") : tx("لم يتحقق", "Not met")) : tx("لم يُفحص", "Not checked")} className={`mt-0.5 shrink-0 text-icon-sm ${r ? (r.met ? "text-success" : "text-light-error dark:text-dark-error") : ""}`} />
               <span className="min-w-0 break-words"><bdi className={TS}>{c}</bdi>{r && <> · <bdi>{r.how}</bdi></>}</span>
             </li>
           );
@@ -547,7 +547,7 @@ function QueueNote(props: { row: Row; off: boolean; actions: Actions }) {
     <div className={`flex flex-wrap items-center gap-gutter-xs font-label text-label-sm ${TV}`} role="status">
       <Ms n="hourglass_empty" className="text-icon-sm shrink-0" />
       <span className="min-w-0 break-words">{tx("تنتظر دورها على ", "Waiting its turn on ")}<bdi>{names}</bdi></span>
-      <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "start")}>{tx("ابدأ الحين", "Start now")}</button>
+      <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "start")}>{tx("ابدأ الآن", "Start now")}</button>
       <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "cancel")}>{tx("إلغاء", "Cancel")}</button>
     </div>
   );

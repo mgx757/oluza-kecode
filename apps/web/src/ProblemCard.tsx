@@ -21,17 +21,17 @@ export function ProblemCard(props: { session: SessionInfo; disabled: string | nu
   if (p.kind === "native") {
     const versions = p.built && p.running;
     return (
-      <section className="queue packages-card" aria-label={tx("مكتبة لإصدار Node ثاني", "Package built for another Node version")}>
+      <section className="queue packages-card" aria-label={tx("مكتبة لإصدار Node آخر", "Package built for another Node version")}>
         <div className="queue-head">
-          <strong>{tx("فيه مكتبة مبنية لإصدار Node ثاني", "A package was built for another Node version")}</strong>
+          <strong>{tx("توجد مكتبة مبنية لإصدار Node آخر", "A package was built for another Node version")}</strong>
         </div>
         <span className="muted">
           {versions
-            ? tx(`انبنت لإصدار ${p.built}، والأمر اشتغل على ${p.running}.`, `It was built for version ${p.built}, but the command ran on ${p.running}.`)
-            : tx("المكتبة ما قدرت تتحمّل على إصدار Node الحالي.", "The package couldn't load on the current Node version.")}{" "}
+            ? tx(`بُنيت لإصدار ${p.built}، وعمل الأمر على ${p.running}.`, `It was built for version ${p.built}, but the command ran on ${p.running}.`)
+            : tx("تعذّر تحميل المكتبة على إصدار Node الحالي.", "The package couldn't load on the current Node version.")}{" "}
           {p.linked
-            ? tx("الحزم مربوطة من مشروعك الأصلي، فنثبّتها في النسخة بدل ما نغيّرها هناك.", "The packages are linked from your original project, so they will be installed in the copy instead of changing them there.")
-            : tx("إعادة بنائها غالباً تحلها.", "Rebuilding usually fixes it.")}
+            ? tx("الحزم مربوطة من مشروعك الأصلي، فسنثبّتها في النسخة بدلاً من تغييرها هناك.", "The packages are linked from your original project, so they will be installed in the copy instead of changing them there.")
+            : tx("غالباً ما تحلها إعادة بنائها.", "Rebuilding usually fixes it.")}
         </span>
         <div className="packages-actions">
           {p.command && (
@@ -51,19 +51,19 @@ export function ProblemCard(props: { session: SessionInfo; disabled: string | nu
   }
   const holders = p.holders ?? [];
   return (
-    <section className="queue packages-card" aria-label={tx("ملف مقفول", "Locked file")}>
+    <section className="queue packages-card" aria-label={tx("ملف مقفل", "Locked file")}>
       <div className="queue-head">
-        <strong>{tx("فيه ملف مقفول", "A file is locked")}</strong>
+        <strong>{tx("يوجد ملف مقفل", "A file is locked")}</strong>
       </div>
       <code dir="ltr" className="mono" title={p.path} style={{ overflowWrap: "anywhere" }}>{shortPath(p.path, session.cwd)}</code>
       <span className="muted" role="status">
         {p.checking
-          ? tx("نشوف أي برنامج ماسكه…", "Checking which program is holding it…")
+          ? tx("جارٍ البحث عن البرنامج الذي يقفله…", "Checking which program is holding it…")
           : holders.length
-            ? tx("ماسكه برنامج ثاني، فما ينحذف ولا يتغيّر لين يتقفل:", "Another program is holding it, so it can't be deleted or changed until that program closes:")
+            ? tx("يقفله برنامج آخر، فلا يمكن حذفه ولا تغييره حتى يُغلق:", "Another program is holding it, so it can't be deleted or changed until that program closes:")
             : p.gone
-              ? tx("الملف ما عاد موجوداً. قل للوكيل يعيد المحاولة.", "The file is no longer there. Tell the agent to try again.")
-              : tx("ما فيه برنامج ماسكه الحين. قل للوكيل يعيد المحاولة، ولو تكرر أغلق المحررات والتطبيقات المفتوحة على المشروع.", "No program is holding it now. Tell the agent to try again. If it keeps happening, close editors and apps that have the project open.")}
+              ? tx("الملف لم يعد موجوداً. اطلب من الوكيل إعادة المحاولة.", "The file is no longer there. Tell the agent to try again.")
+              : tx("لا يوجد برنامج يقفله الآن. اطلب من الوكيل إعادة المحاولة، وإذا تكرر فأغلق المحررات والتطبيقات المفتوحة على المشروع.", "No program is holding it now. Tell the agent to try again. If it keeps happening, close editors and apps that have the project open.")}
       </span>
       {holders.map((h) => (
         <div key={h.pid} className="packages-actions">

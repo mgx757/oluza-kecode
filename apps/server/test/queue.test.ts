@@ -117,7 +117,7 @@ describe("قائمة انتظار الرسائل", () => {
   it("الخطأ أو الإيقاف يوقف القائمة بدون مسحها؛ «كمّل» يرسل، و«امسح» يفضيها", async () => {
     const c = await boot();
     c.send({ type: "prompt", sessionId: c.id, text: "first" });
-    await waitFor(() => c.info().status === "running", "شغّال");
+    await waitFor(() => c.info().status === "running", "يعمل");
     c.send({ type: "queue-add", sessionId: c.id, text: "after error" });
     await waitFor(() => c.info().queue?.length === 1, "في الانتظار");
     c.a.host.onTurnDone({ isError: true, errorMessage: "boom" });
@@ -143,9 +143,9 @@ describe("قائمة انتظار الرسائل", () => {
   it("تنحفظ مع الجلسة، وترفض الفاضية وتجاوز الحد", async () => {
     const c = await boot();
     c.send({ type: "prompt", sessionId: c.id, text: "first" });
-    await waitFor(() => c.info().status === "running", "شغّال");
+    await waitFor(() => c.info().status === "running", "يعمل");
     c.send({ type: "queue-add", sessionId: c.id, text: "   " });
-    await waitFor(() => c.errors().some((m) => m.includes("فاضية")), "رفض الفاضية");
+    await waitFor(() => c.errors().some((m) => m.includes("فارغة")), "رفض الفاضية");
     for (let i = 0; i < MAX_QUEUE; i++) c.send({ type: "queue-add", sessionId: c.id, text: `m${i}` });
     await waitFor(() => c.info().queue?.length === MAX_QUEUE, "الحد");
     c.send({ type: "queue-add", sessionId: c.id, text: "one more" });

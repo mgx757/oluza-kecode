@@ -142,7 +142,7 @@ export function ArtkShell(props: ShellProps) {
           {inspector && onChat && active && (
             <>
               {/* key: كل مقاس له عرضه المحفوظ، وDragBar يقراه أول ما ينرسم */}
-              <DragBar key={WIDE_PAGES.includes(page) ? "wide" : "size"} name={`panel-${WIDE_PAGES.includes(page) ? "wide" : "size"}`} axis="x" of="next" min={260} rest={680} label={tx("اسحب لتغيير العرض، وضغطتين ترجّعه", "Drag to change the width, double-click to reset")} />
+              <DragBar key={WIDE_PAGES.includes(page) ? "wide" : "size"} name={`panel-${WIDE_PAGES.includes(page) ? "wide" : "size"}`} axis="x" of="next" min={260} rest={680} label={tx("اسحب لتغيير العرض، وانقر نقرتين لإعادته", "Drag to change the width, double-click to reset")} />
               <ArtkInspector page={page} pages={pages} onClose={props.chatTools!.onChanges} slotRef={setSlot} />
             </>
           )}

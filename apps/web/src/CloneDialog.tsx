@@ -66,7 +66,7 @@ export function CloneDialog(props: {
     if (props.nativeFolder.path) {
       setParent(props.nativeFolder.path);
       setPickError(null);
-    } else if (props.nativeFolder.error) setPickError(tx("ما قدرنا نفتح نافذة اختيار المجلد. اكتب المسار بنفسك.", "Couldn't open the folder picker. Type the path yourself."));
+    } else if (props.nativeFolder.error) setPickError(tx("تعذّر فتح نافذة اختيار المجلد. اكتب المسار بنفسك.", "Couldn't open the folder picker. Type the path yourself."));
   }, [props.nativeFolder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -79,7 +79,7 @@ export function CloneDialog(props: {
   const urlError = touched && !urlCheck.ok ? urlCheck.error : null;
   const nameError = touched ? checkCloneFolderName(name) : null;
   const branchError = checkCloneBranch(branch);
-  const parentError = touched && !parent.trim() ? tx("اختر المجلد اللي ينحط فيه المشروع.", "Choose the folder the project goes into.") : null;
+  const parentError = touched && !parent.trim() ? tx("اختر المجلد الذي سيوضع فيه المشروع.", "Choose the folder the project goes into.") : null;
 
   const pick = () => {
     setPickError(null);
@@ -192,7 +192,7 @@ export function CloneDialog(props: {
           {running && (
             <div className="clone-progress" role="status" aria-live="polite">
               <div className="clone-progress-top">
-                <span>{serverText(st.phase) || tx("يستنسخ…", "Cloning…")}</span>
+                <span>{serverText(st.phase) || tx("جارٍ الاستنساخ…", "Cloning…")}</span>
                 {pct !== null && (
                   <span className="mono" dir="ltr">
                     {pct}%
@@ -216,7 +216,7 @@ export function CloneDialog(props: {
           )}
           {st?.state === "failed" && st.cancelled && <p className="muted small-text">{serverText(st.error)}</p>}
 
-          <p className="muted small-text">{tx("الدخول للمستودعات الخاصة من git على جهازك (مدير بيانات الاعتماد أو مفاتيح SSH). SeeWork ما يطلب كلمة المرور ولا يحفظها. المستودع الجديد غير موثوق، وبنسألك عنه قبل أول جلسة.", "Access to private repositories comes from git on your device (credential manager or SSH keys). SeeWork never asks for or stores your password. The new repository is untrusted, and you'll be asked about it before the first session.")}</p>
+          <p className="muted small-text">{tx("يتم الدخول إلى المستودعات الخاصة عبر git على جهازك (مدير بيانات الاعتماد أو مفاتيح SSH). لا يطلب SeeWork كلمة المرور ولا يحفظها. المستودع الجديد غير موثوق، وسنسألك عنه قبل أول جلسة.", "Access to private repositories comes from git on your device (credential manager or SSH keys). SeeWork never asks for or stores your password. The new repository is untrusted, and you'll be asked about it before the first session.")}</p>
         </div>
         <footer className="modal-foot">
           {running ? (

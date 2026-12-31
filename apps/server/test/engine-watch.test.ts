@@ -28,7 +28,7 @@ describe("تشخيص المحرّك", () => {
   it("رسالة Codex الحقيقية لما ينلغى الدخول تتصنّف مشكلة دخول", () => {
     for (const text of [`تعذّر تشغيل Codex: ${REVOKED}`, "401 Unauthorized: Encountered invalidated oauth token for user", "OAuth token has expired"]) expect(classifyEngineError(text)).toBe("invalid_credentials");
     expect(verdictOf(new Error(REVOKED))).toBe("signed-out");
-    expect(verdictOf(new Error("المحرّك ما رد بحدود الخطة"))).toBe("unknown");
+    expect(verdictOf(new Error("لم يردّ المحرّك بحدود الخطة"))).toBe("unknown");
     // كلام عادي ما يتصنّف غلط
     expect(classifyEngineError("تعذّر تشغيل Codex: spawn failed")).toBe("startup_failed");
   });

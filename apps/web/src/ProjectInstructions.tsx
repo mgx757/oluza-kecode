@@ -33,23 +33,23 @@ export function ProjectInstructions(props: { dir: string; connected: boolean; se
   return (
     <section aria-labelledby="set-instructions" className="field">
       <strong id="set-instructions">{tx("تعليمات المشروع", "Project instructions")}</strong>
-      <small className="muted">{tx("الوكيل يقراها مع كل محادثة جديدة: طريقة تشغيل المشروع، والقواعد، والممنوع. تنحفظ في مجلد المشروع، والمحادثات اللي لها نسخة مستقلة تشوف التعديل بعد ما تحفظه في git.", "The agent reads them in every new chat: how to run the project, its rules and what to avoid. They are saved in the project folder. Chats with their own copy see changes after you commit them.")}</small>
+      <small className="muted">{tx("يقرؤها الوكيل مع كل محادثة جديدة: طريقة تشغيل المشروع، والقواعد، والممنوع. تُحفظ في مجلد المشروع، والمحادثات التي لها نسخة مستقلة ترى التعديل بعد أن تحفظه في git.", "The agent reads them in every new chat: how to run the project, its rules and what to avoid. They are saved in the project folder. Chats with their own copy see changes after you commit them.")}</small>
       <div role="radiogroup" aria-label={tx("الملف", "File")} className="memory-kinds memory-tabs">
         {INSTRUCTION_FILES.map((n) => (
           <button key={n} type="button" role="radio" aria-checked={name === n} onClick={() => setName(n)}>
-            <bdi>{n}</bdi><small>{n === "CLAUDE.md" ? "Claude" : tx("Codex وOpenCode وغيرهم", "Codex, OpenCode and others")}</small>
+            <bdi>{n}</bdi><small>{n === "CLAUDE.md" ? "Claude" : tx("Codex وOpenCode وغيرها", "Codex, OpenCode and others")}</small>
           </button>
         ))}
       </div>
-      {!loaded && <p className="muted" role="status">{tx("نقرأ الملف…", "Reading the file…")}</p>}
+      {!loaded && <p className="muted" role="status">{tx("جارٍ قراءة الملف…", "Reading the file…")}</p>}
       {loaded?.files && (
         <>
-          <textarea className="textarea" dir={text ? "auto" : undefined} rows={14} spellCheck={false} aria-label={name} value={text} placeholder={tx("مثال:\nنشغّل المشروع بـ pnpm dev.\nنصوص الواجهة بالعربي.\nلا تعدّل مجلد migrations.", "Example:\nRun the project with pnpm dev.\nKeep functions small.\nDon't edit the migrations folder.")} onChange={(e) => setDrafts({ ...drafts, [name]: { text: e.target.value, hash } })} />
+          <textarea className="textarea" dir={text ? "auto" : undefined} rows={14} spellCheck={false} aria-label={name} value={text} placeholder={tx("مثال:\nنشغّل المشروع بـ pnpm dev.\nنصوص الواجهة بالعربية.\nلا تعدّل مجلد migrations.", "Example:\nRun the project with pnpm dev.\nKeep functions small.\nDon't edit the migrations folder.")} onChange={(e) => setDrafts({ ...drafts, [name]: { text: e.target.value, hash } })} />
           <div className="row">
             <button type="button" className="btn small primary" disabled={!connected || saving || !changed || !text.trim()} onClick={() => { if (send({ type: "save-instructions", dir, name, text, ...(hash ? { hash } : {}) })) { submitted.current = { name, text }; setSaving(true); } }}>
-              {saving ? tx("نحفظ…", "Saving…") : file?.hash ? tx("احفظ التعليمات", "Save instructions") : tx("أنشئ الملف", "Create the file")}
+              {saving ? tx("جارٍ الحفظ…", "Saving…") : file?.hash ? tx("احفظ التعليمات", "Save instructions") : tx("أنشئ الملف", "Create the file")}
             </button>
-            {loaded.saved === name && !changed && <span className="muted small-text" role="status">{tx("انحفظت.", "Saved.")}</span>}
+            {loaded.saved === name && !changed && <span className="muted small-text" role="status">{tx("حُفظت.", "Saved.")}</span>}
           </div>
         </>
       )}

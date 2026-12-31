@@ -179,7 +179,7 @@ export function inputCommands(terminalId: string, data: string): ClientCommand[]
 
 /** عنوان سطر نهاية الطرفية */
 export function exitLabel(code: number | null): string {
-  return code === null ? tx("انتهت الطرفية", "Terminal ended") : tx(`انتهت الطرفية (الكود ${code})`, `Terminal ended (code ${code})`);
+  return code === null ? tx("انتهت الطرفية", "Terminal ended") : tx(`انتهت الطرفية (الرمز ${code})`, `Terminal ended (code ${code})`);
 }
 
 /** حدود ارتفاع اللوحة بالبكسل: أقل شي 120، وأكثر شي 70٪ من ارتفاع النافذة */

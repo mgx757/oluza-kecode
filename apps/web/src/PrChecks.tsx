@@ -11,13 +11,13 @@ export type PrTone = "ok" | "bad" | "wait" | "none";
 /** سطر واحد يقول وضع الطلب: الفشل أول، ثم التعارض، ثم اللي يشتغل */
 export function prSummary(p: PrStatus): { tone: PrTone; text: string } {
   const total = p.passed + p.failed + p.pending;
-  if (p.state === "merged") return { tone: "ok", text: tx("طلب الدمج اندمج على GitHub.", "The pull request was merged on GitHub.") };
-  if (p.state === "closed") return { tone: "none", text: tx("طلب الدمج انقفل بدون دمج.", "The pull request was closed without merging.") };
+  if (p.state === "merged") return { tone: "ok", text: tx("دُمج طلب الدمج على GitHub.", "The pull request was merged on GitHub.") };
+  if (p.state === "closed") return { tone: "none", text: tx("أُغلق طلب الدمج بدون دمج.", "The pull request was closed without merging.") };
   if (p.failed) return { tone: "bad", text: tx(`فحوص GitHub: فشل ${p.failed} من ${total}`, `GitHub checks: ${p.failed} of ${total} failed`) };
   if (p.conflicts) return { tone: "bad", text: tx("طلب الدمج يتعارض مع الفرع الأساسي.", "The pull request conflicts with the base branch.") };
-  if (p.pending) return { tone: "wait", text: tx(`فحوص GitHub شغّالة: خلص ${p.passed} من ${total}`, `GitHub checks running: ${p.passed} of ${total} done`) };
+  if (p.pending) return { tone: "wait", text: tx(`فحوص GitHub قيد التشغيل: انتهى ${p.passed} من ${total}`, `GitHub checks running: ${p.passed} of ${total} done`) };
   if (p.passed) return { tone: "ok", text: tx(`فحوص GitHub: نجحت كلها (${total})`, `GitHub checks: all passed (${total})`) };
-  return { tone: "none", text: tx("ما فيه فحوص على طلب الدمج.", "The pull request has no checks.") };
+  return { tone: "none", text: tx("لا توجد فحوص على طلب الدمج.", "The pull request has no checks.") };
 }
 
 /** السبب غالباً في آخر السجل */
@@ -39,9 +39,9 @@ export function FailureLog({ failure: f }: { failure: PrFailure }) {
 }
 
 function noLog(f: PrFailure): string {
-  if (f.error === "external") return tx("هذا الفحص مو من GitHub Actions، فسجله في صفحته.", "This check isn't from GitHub Actions, so its log is on its own page.");
+  if (f.error === "external") return tx("هذا الفحص ليس من GitHub Actions، فسجله في صفحته.", "This check isn't from GitHub Actions, so its log is on its own page.");
   if (f.error === "fetch") return tx(`تعذّر جلب السجل من GitHub: ${f.detail ?? ""}`, `Couldn't get the log from GitHub: ${f.detail ?? ""}`);
-  return tx("السجل فاضي.", "The log is empty.");
+  return tx("السجل فارغ.", "The log is empty.");
 }
 
 /** حالة فحوص طلب الدمج تحت خطوات التسليم */
@@ -63,7 +63,7 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; failures
   const fixOff = props.disabled ?? (props.busy ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null);
   // فشل أول جلب: ما نعرف شي، فما نقول «ما فيه فحوص»
   const unknown = !p || (p.stale && p.passed + p.failed + p.pending === 0);
-  const sum = unknown ? { tone: "none" as const, text: p ? tx("ما قدرت أجيب حالة الفحوص من GitHub.", "Couldn't get the check status from GitHub.") : tx("نجيب حالة الفحوص من GitHub…", "Getting the check status from GitHub…") } : prSummary(p);
+  const sum = unknown ? { tone: "none" as const, text: p ? tx("تعذّر جلب حالة الفحوص من GitHub.", "Couldn't get the check status from GitHub.") : tx("جارٍ جلب حالة الفحوص من GitHub…", "Getting the check status from GitHub…") } : prSummary(p);
   return (
     <div className={`pr-checks pr-${sum.tone}`}>
       <span className="pr-checks-text" role="status">
@@ -85,7 +85,7 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; failures
             props.send({ type: "get-pr-failures", sessionId: props.sessionId });
           }}
         >
-          {open && !why ? tx("نجيب السجل…", "Getting the log…") : open ? tx("أخفِ السبب", "Hide the cause") : tx("وش السبب؟", "What failed?")}
+          {open && !why ? tx("جارٍ جلب السجل…", "Getting the log…") : open ? tx("أخفِ السبب", "Hide the cause") : tx("ما السبب؟", "What failed?")}
         </button>
       )}
       {!!p?.failures.length && (
@@ -93,13 +93,13 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; failures
           type="button"
           className="btn small primary"
           disabled={!!fixOff || fixing}
-          title={fixOff ?? tx("يرسل سبب الفشل للوكيل. بعد ما يصلحه راجع التعديل وحدّث طلب الدمج.", "Sends the cause to the agent. After the fix, review the change and update the pull request.")}
+          title={fixOff ?? tx("يرسل سبب الفشل إلى الوكيل. بعد أن يصلحه راجع التعديل وحدّث طلب الدمج.", "Sends the cause to the agent. After the fix, review the change and update the pull request.")}
           onClick={() => {
             setFixing(true);
             props.send({ type: "fix-pr", sessionId: props.sessionId, lang: isEnglish() ? "en" : "ar" });
           }}
         >
-          {fixing ? tx("نرسله للوكيل…", "Sending to the agent…") : tx("أصلحه", "Fix it")}
+          {fixing ? tx("جارٍ إرساله إلى الوكيل…", "Sending to the agent…") : tx("أصلحه", "Fix it")}
         </button>
       )}
       <button type="button" className="btn small" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => props.send({ type: "refresh-pr", sessionId: props.sessionId })}>
@@ -119,7 +119,7 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; failures
           <span>
             {tx("إصلاح تلقائي", "Automatic fix")}
             {!!props.auto?.round && <span className="muted"> {tx(`(المحاولة ${props.auto.round} من ${MAX_PR_FIX_ROUNDS})`, `(attempt ${props.auto.round} of ${MAX_PR_FIX_ROUNDS})`)}</span>}
-            <small className="muted">{tx("لو فشلت الفحوص يصلحها الوكيل، ويرفع SeeWork الإصلاح على هذا الطلب بدون ما تراجعه.", "If checks fail, the agent fixes them and SeeWork pushes the fix to this pull request without your review.")}</small>
+            <small className="muted">{tx("إذا فشلت الفحوص يصلحها الوكيل، ويرفع SeeWork الإصلاح إلى هذا الطلب دون أن تراجعه.", "If checks fail, the agent fixes them and SeeWork pushes the fix to this pull request without your review.")}</small>
           </span>
         </label>
       )}

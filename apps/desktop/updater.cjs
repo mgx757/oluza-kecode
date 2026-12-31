@@ -178,7 +178,7 @@ function createUpdater({ supported, currentVersion, currentExe, dir, quit, onSta
       return true;
     } catch (err) {
       signal.throwIfAborted();
-      console.warn("ما نزل فرق التحديث، فينزل كامل:", err?.message);
+      console.warn("لم يُنزَّل فرق التحديث، لذا سيُنزَّل كاملاً:", err?.message);
       return false;
     }
   }

@@ -175,7 +175,7 @@ export class TerminalManager {
 
   /** يفتح طرفية في cwd (مجلد عمل الجلسة، يحدده المستدعي من الجلسة) */
   open(sessionId: string, cwd: string, cols: number, rows: number, extra: TerminalOpenExtra = {}): { terminalId: string; shell: string } {
-    if (this.count(sessionId) >= MAX_TERMINALS_PER_SESSION) throw new Error(`وصلت للحد الأقصى: ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة. اقفل وحدة قبل ما تفتح ثانية.`);
+    if (this.count(sessionId) >= MAX_TERMINALS_PER_SESSION) throw new Error(`وصلت إلى الحد الأقصى: ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة. أغلق واحدة قبل أن تفتح أخرى.`);
     const shell = extra.shell ?? (this.opts.shell ?? defaultShell)();
     const id = randomUUID();
     let pty: PtyProcess;
@@ -211,7 +211,7 @@ export class TerminalManager {
       log.info("انتهت الطرفية", { sessionId, data: { terminalId: id, code, killed: t.closing } });
       this.opts.emit({ type: "terminal-exit", terminalId: id, code });
     });
-    log.info("انفتحت طرفية", { sessionId, data: { terminalId: id, shell: name, pid: pty.pid, cols, rows } });
+    log.info("فُتحت طرفية", { sessionId, data: { terminalId: id, shell: name, pid: pty.pid, cols, rows } });
     this.opts.emit({ type: "terminal-opened", terminalId: id, sessionId, shell: name, ...(t.setup ? { setup: t.setup } : {}) });
     return { terminalId: id, shell: name };
   }
@@ -285,7 +285,7 @@ export class TerminalManager {
       t.ended = true;
       this.terminals.delete(id);
       t.resolveExit(null);
-      log.warn("الطرفية ما أبلغت عن خروجها بعد القتل", { sessionId: t.sessionId, data: { terminalId: id, pid: t.pty.pid } });
+      log.warn("لم تُبلغ الطرفية عن خروجها بعد إنهائها", { sessionId: t.sessionId, data: { terminalId: id, pid: t.pty.pid } });
       this.opts.emit({ type: "terminal-exit", terminalId: id, code: null });
     }
   }

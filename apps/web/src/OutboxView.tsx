@@ -55,11 +55,11 @@ export function OutboxBubbles(props: { sessionId: string; onRestore: (item: Outb
           )}
           <div className="outbox-status" role="status">
             {item.state === "waiting" && <span>{tx("تنتظر الاتصال", "Waiting for connection")}</span>}
-            {item.state === "sending" && <span>{tx("ترسل…", "Sending…")}</span>}
-            {item.state === "failed" && <span className="outbox-error">{item.error || tx("ما انرسلت.", "Not sent.")}</span>}
+            {item.state === "sending" && <span>{tx("جارٍ الإرسال…", "Sending…")}</span>}
+            {item.state === "failed" && <span className="outbox-error">{item.error || tx("لم تُرسل.", "Not sent.")}</span>}
             {item.kind === "prompt" && item.state !== "sending" && (!item.sent || item.state === "failed") && (
               <button type="button" className="btn small" onClick={() => props.onRestore(item)}>
-                {tx("رجّعها للمربع", "Back to the box")}
+                {tx("أعدها إلى المربع", "Back to the box")}
               </button>
             )}
             {item.kind === "answer" && item.state === "waiting" && <UndoDecision item={item} />}
@@ -96,7 +96,7 @@ export function ConnectionStatus(props: { connection: ConnectionState; onRetryNo
   if (connection.state === "unverified") {
     return (
       <p className="conn-status unverified notice-bar" role="alert">
-        {tx("ما قدرت أتحقق من هذا الجهاز، يمكن انسحبت صلاحيته.", "Couldn't verify this device; its access may have been revoked.")}
+        {tx("تعذّر التحقق من هذا الجهاز، ربما سُحبت صلاحيته.", "Couldn't verify this device; its access may have been revoked.")}
         {props.onRelink && <button type="button" className="btn small primary" onClick={props.onRelink}>{tx("ربط من جديد", "Link again")}</button>}
         <button type="button" className="btn small" onClick={props.onRetryNow}>{tx("أعد المحاولة", "Try again")}</button>
       </p>
@@ -105,16 +105,16 @@ export function ConnectionStatus(props: { connection: ConnectionState; onRetryNo
   if (connection.state === "offline") {
     return (
       <p className="conn-status offline notice-bar" role="status">
-        {tx("منقطع: الجهاز بدون شبكة. رسائلك وقراراتك تنتظر وتنرسل لما يرجع الاتصال.", "Disconnected: the device is offline. Your messages and decisions wait and are sent once the connection is back.")}
-        <button type="button" className="btn small" onClick={props.onRetryNow}>{tx("أعد المحاولة الحين", "Retry now")}</button>
+        {tx("منقطع: الجهاز بدون شبكة. تنتظر رسائلك وقراراتك وتُرسل عند عودة الاتصال.", "Disconnected: the device is offline. Your messages and decisions wait and are sent once the connection is back.")}
+        <button type="button" className="btn small" onClick={props.onRetryNow}>{tx("أعد المحاولة الآن", "Retry now")}</button>
       </p>
     );
   }
   const secs = Math.max(0, Math.ceil((connection.retryAt - now) / 1000));
   return (
     <p className="conn-status reconnecting notice-bar" role="status">
-      {secs > 0 ? tx(`يعيد الاتصال… (بعد ${secs} ث)`, `Reconnecting… (in ${secs}s)`) : tx("يعيد الاتصال…", "Reconnecting…")}
-      <button type="button" className="btn small" onClick={props.onRetryNow}>{tx("أعد المحاولة الحين", "Retry now")}</button>
+      {secs > 0 ? tx(`جارٍ إعادة الاتصال… (بعد ${secs} ث)`, `Reconnecting… (in ${secs}s)`) : tx("جارٍ إعادة الاتصال…", "Reconnecting…")}
+      <button type="button" className="btn small" onClick={props.onRetryNow}>{tx("أعد المحاولة الآن", "Retry now")}</button>
     </p>
   );
 }

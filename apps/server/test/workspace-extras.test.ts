@@ -131,7 +131,7 @@ const branches = (dir: string) => sh(dir, "branch", "--format=%(refname:short)")
 
 // ================================================================ 1) ملفات تنسخ للنسخة
 
-describe("ملفات تنسخ للنسخة", () => {
+describe("ملفات تُنسخ إلى النسخة", () => {
   beforeEach(() => {
     writeFileSync(path.join(repo, ".env"), `KEY=${SECRET}\n`);
     writeFileSync(path.join(repo, ".env.local"), "LOCAL=1\n");
@@ -170,7 +170,7 @@ describe("ملفات تنسخ للنسخة", () => {
     expect(readFileSync(path.join(s2.cwd, ".env"), "utf8")).toBe(`KEY=${SECRET}\n`);
 
     // السجل: اسم الملف المنسوخ نعم، المحتوى لا
-    const copiedLog = logRecords().filter((r) => r.msg === "نُسخت ملفات المشروع للنسخة");
+    const copiedLog = logRecords().filter((r) => r.msg === "نُسخت ملفات المشروع إلى النسخة");
     expect(copiedLog.length).toBe(2);
     expect(JSON.stringify(copiedLog[0].data)).toContain(".env");
     expect(logText()).not.toContain(SECRET);
@@ -463,7 +463,7 @@ describe("تثبيت الحزم بزر", () => {
     const n = c.of("error").length;
     c.send({ type: "install-packages", sessionId: s.id });
     await waitFor(() => c.of("error").length > n, "رفض التثبيت الثاني");
-    expect(c.of("error").at(-1)!.message).toContain("شغّال");
+    expect(c.of("error").at(-1)!.message).toContain("قيد التشغيل");
     const merge = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "م" }, "workspace-result");
     expect(merge.ok).toBe(false);
 
@@ -541,7 +541,7 @@ describe("الدمج: الملفات غير المتتبَّعة", () => {
     expect(r.files!.sort()).toEqual(["deep/inner.txt", "new.txt"]);
     expect(r.message).toContain("new.txt");
     expect(r.message).toContain("deep/inner.txt");
-    expect(r.message).toContain("ما تغيّر");
+    expect(r.message).toContain("لم يتغيّر");
     // الأصلي زي ما كان بالضبط
     expect(head(repo)).toBe(before);
     expect(status(repo)).toBe(statusBefore);

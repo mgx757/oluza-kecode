@@ -144,11 +144,11 @@ describe("SeeWork بالخلفية (سطح المكتب)", () => {
 
   it("قسم الإعدادات: كل حالة ونصها، وما يطلع برّا تطبيق ويندوز", () => {
     const html = (s: Partial<BackgroundState>) => renderToStaticMarkup(createElement(StartupOptions, { state: { keepRunning: true, openAtLogin: false, startAtLogin: "available", blocked: false, ...s }, onSet: () => {}, onOpenWindows: () => {} }));
-    expect(html({})).toMatch(/يبدأ مع ويندوز[\s\S]*بدون نافذة[\s\S]*يبقى شغّال/);
+    expect(html({})).toMatch(/يبدأ مع ويندوز[\s\S]*بدون نافذة[\s\S]*يبقى قيد التشغيل/);
     expect(html({})).not.toContain("افتح إعدادات ويندوز");
-    expect(html({ openAtLogin: true, blocked: true })).toMatch(/ويندوز موقفه[\s\S]*افتح إعدادات ويندوز/);
+    expect(html({ openAtLogin: true, blocked: true })).toMatch(/ويندوز أوقفه[\s\S]*افتح إعدادات ويندوز/);
     expect(html({ startAtLogin: "store" })).toContain("افتح إعدادات ويندوز");
-    expect(html({ startAtLogin: "unavailable" })).toMatch(/disabled=""[\s\S]*النسخة المثبّتة بس/);
+    expect(html({ startAtLogin: "unavailable" })).toMatch(/disabled=""[\s\S]*النسخة المثبّتة فقط/);
     expect(renderToStaticMarkup(createElement(StartupSection))).toBe("");
   });
 

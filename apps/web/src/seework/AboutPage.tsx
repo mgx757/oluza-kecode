@@ -29,16 +29,16 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
   const notes = latest ?? (info?.latest?.version === info?.current ? info?.latest : undefined);
 
   const status = !info ? "…"
-    : info.store ? tx("يتحدّث لحاله من متجر مايكروسوفت", "Updated by the Microsoft Store")
-    : info.checking ? tx("نتحقق من الجديد…", "Checking for updates…")
-    : phase === "downloading" ? tx(`ينزّل الإصدار ${latest!.version}…`, `Downloading version ${latest!.version}…`)
-    : phase === "verifying" ? tx("نتحقق من الملف وتوقيعه…", "Checking the file and its signature…")
-    : phase === "installing" ? tx("يقفل SeeWork وتطلع نافذة التقدّم، ويفتح لحاله لما يخلص…", "SeeWork is closing. A progress window shows the update, and SeeWork opens again when it's done…")
+    : info.store ? tx("يتحدّث تلقائياً من متجر مايكروسوفت", "Updated by the Microsoft Store")
+    : info.checking ? tx("جارٍ التحقق من الجديد…", "Checking for updates…")
+    : phase === "downloading" ? tx(`جارٍ تنزيل الإصدار ${latest!.version}…`, `Downloading version ${latest!.version}…`)
+    : phase === "verifying" ? tx("جارٍ التحقق من الملف وتوقيعه…", "Checking the file and its signature…")
+    : phase === "installing" ? tx("يُغلق SeeWork وتظهر نافذة التقدّم، ويفتح تلقائياً عند الانتهاء…", "SeeWork is closing. A progress window shows the update, and SeeWork opens again when it's done…")
     : phase === "ready" ? tx(`الإصدار ${latest!.version} جاهز للتثبيت`, `Version ${latest!.version} is ready to install`)
     : latest ? L.updateNotice(latest.version)
     : info.error ? serverText(info.error)
-    : info.checkedAt ? tx("عندك آخر إصدار", "You’re up to date")
-    : tx("ما صار تحقق بعد", "Not checked yet");
+    : info.checkedAt ? tx("لديك آخر إصدار", "You’re up to date")
+    : tx("لم يتم التحقق بعد", "Not checked yet");
   const good = !!info && !info.store && !info.checking && !latest && !info.error && !!info.checkedAt;
 
   const row = (label: string, side: ReactNode, note?: ReactNode) => (
@@ -70,18 +70,18 @@ export function SwAbout(props: { info: UpdateInfo | null; updater: UpdaterState;
               {status}{percent !== null && <bdi dir="ltr">{percent}%</bdi>}
             </p>
             {phase === "error" && <p className="error-text" role="alert">{updateErrorText(updater.error)}</p>}
-            {phase === "ready" && props.running > 0 && <p className="about-status">{tx(`فيه ${props.running} محادثة شغّالة بتوقف.`, `${props.running} running chat${props.running === 1 ? "" : "s"} will stop.`)}</p>}
+            {phase === "ready" && props.running > 0 && <p className="about-status">{tx(`توجد ${props.running} محادثة قيد التشغيل ستتوقف.`, `${props.running} running chat${props.running === 1 ? "" : "s"} will stop.`)}</p>}
           </div>
           {info?.store ? null : !latest ? check
             : !bridge || !latest.sha256 ? <a data-go="" className="about-main" href={externalHref(latest.url)} target="_blank" rel={EXTERNAL_REL}><Ms n="download" className="text-icon-lg" />{tx("تنزيل", "Download")}</a>
             : phase === "ready" ? go(() => void bridge.install(), "sync", L.updateNow)
-            : go(() => void bridge.download(latest.version, latest.sha256!), "download", phase === "error" ? tx("جرّب مرة ثانية", "Try again") : tx("نزّل التحديث", "Download update"))}
+            : go(() => void bridge.download(latest.version, latest.sha256!), "download", phase === "error" ? tx("حاول مرة أخرى", "Try again") : tx("نزّل التحديث", "Download update"))}
           {phase === "downloading" && <progress max={100} value={percent ?? undefined} aria-label={tx("تنزيل التحديث", "Update download")} />}
         </section>
 
         {notes?.notes && (
           <section aria-labelledby="about-notes" data-sw-glass="tint" className={BOX}>
-            <h2 id="about-notes" className="about-head">{tx("وش الجديد في", "What’s new in")} <bdi dir="ltr">{notes.version}</bdi>{releaseDate(notes.publishedAt) && <small className="about-status">{releaseDate(notes.publishedAt)}</small>}</h2>
+            <h2 id="about-notes" className="about-head">{tx("ما الجديد في", "What’s new in")} <bdi dir="ltr">{notes.version}</bdi>{releaseDate(notes.publishedAt) && <small className="about-status">{releaseDate(notes.publishedAt)}</small>}</h2>
             <div className="about-notes sw-legacy"><Markdown text={notes.notes} /></div>
           </section>
         )}

@@ -191,7 +191,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
   switch (cmd.type) {
     case "terminal-open":
       if (!isId(cmd.sessionId)) return "معرّف الجلسة غير صالح.";
-      if ("cwd" in cmd || "path" in cmd) return "الطرفية تنفتح في مجلد الجلسة فقط؛ ما يُقبل مسار من الواجهة.";
+      if ("cwd" in cmd || "path" in cmd) return "تُفتح الطرفية في مجلد الجلسة فقط؛ لا يُقبل مسار من الواجهة.";
       if (!isSize(cmd.cols, TERMINAL_COLS) || !isSize(cmd.rows, TERMINAL_ROWS)) return "حجم الطرفية غير صالح.";
       return null;
     case "terminal-input":

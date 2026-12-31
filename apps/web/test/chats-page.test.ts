@@ -61,6 +61,6 @@ describe("الصفحة", () => {
     expect(many).toContain("محادثة n99<");
     expect(many).not.toContain("محادثة n100<");
     expect(many).toContain("عرض المزيد");
-    expect(page([])).toContain("ما فيه محادثات للحين.");
+    expect(page([])).toContain("لا توجد محادثات حتى الآن.");
   });
 });

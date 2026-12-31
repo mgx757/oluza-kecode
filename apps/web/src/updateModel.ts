@@ -32,18 +32,18 @@ export const autoDownloadTarget = (info: UpdateInfo | null | undefined): { versi
 export function updateErrorText(code: string | undefined): string {
   switch (code) {
     case "checksum":
-      return tx("الملف اللي نزل ما يطابق الإصدار المنشور، فحذفناه.", "The downloaded file doesn’t match the release, so it was deleted.");
+      return tx("الملف الذي نزل لا يطابق الإصدار المنشور، فحُذف.", "The downloaded file doesn’t match the release, so it was deleted.");
     case "signature":
-      return tx("توقيع المثبّت غير صالح، فحذفناه وما شغّلناه.", "The installer’s signature isn’t valid, so it was deleted and not run.");
+      return tx("توقيع المثبّت غير صالح، فحُذف ولم يُشغَّل.", "The installer’s signature isn’t valid, so it was deleted and not run.");
     case "publisher":
-      return tx("المثبّت موقّع من جهة ثانية، فحذفناه وما شغّلناه.", "The installer is signed by a different publisher, so it was deleted and not run.");
+      return tx("المثبّت موقّع من جهة أخرى، فحُذف ولم يُشغَّل.", "The installer is signed by a different publisher, so it was deleted and not run.");
     case "disk":
-      return tx("تعذّر حفظ التحديث. تأكد من المساحة الفاضية.", "Couldn’t save the update. Check the free disk space.");
+      return tx("تعذّر حفظ التحديث. تأكد من وجود مساحة فارغة.", "Couldn’t save the update. Check the free disk space.");
     case "size":
     case "unsupported":
-      return tx("هذا التحديث ما ينثبّت من هنا. افتح صفحة الإصدار.", "This update can’t be installed from here. Open the release page.");
+      return tx("لا يمكن تثبيت هذا التحديث من هنا. افتح صفحة الإصدار.", "This update can’t be installed from here. Open the release page.");
     default:
-      return tx("انقطع التنزيل. تأكد من الشبكة وجرّب مرة ثانية.", "The download stopped. Check the connection and try again.");
+      return tx("انقطع التنزيل. تأكد من الشبكة وحاول مرة أخرى.", "The download stopped. Check the connection and try again.");
   }
 }
 
@@ -94,7 +94,7 @@ export function releaseDate(iso: string): string {
 
 /** آخر وقت تحقق بلغة الواجهة */
 export function checkedAtText(at: number | undefined): string {
-  if (!at) return isEnglish() ? "Never" : "ما صار تحقق بعد";
+  if (!at) return isEnglish() ? "Never" : "لم يتم التحقق بعد";
   return new Date(at).toLocaleString(isEnglish() ? "en" : "ar-SA-u-nu-latn-ca-gregory", { dateStyle: "medium", timeStyle: "short" });
 }
 

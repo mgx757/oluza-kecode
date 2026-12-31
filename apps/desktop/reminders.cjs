@@ -56,7 +56,7 @@ function createReminders({ Notification, platform = process.platform, iconPath, 
     n.on("close", drop);
     n.on("failed", (_event, error) => {
       drop();
-      log.write("warn", "ما انعرض التذكير", { err: new Error(String(error)) });
+      log.write("warn", "لم يُعرض التذكير", { err: new Error(String(error)) });
       onFail?.();
     });
     n.show();

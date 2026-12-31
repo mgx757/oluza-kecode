@@ -19,10 +19,10 @@ export const networkRetry = {
 };
 
 export const RESUME_PROMPT =
-  "انقطع الاتصال بالشبكة وسط دورك السابق. كمّل آخر طلب من حيث وقفت. تأكد أول من حالة الملفات والأوامر اللي بدأتها قبل الانقطاع، ولا تعيد اللي خلص.";
+  "انقطع الاتصال بالشبكة في منتصف دورك السابق. أكمل آخر طلب من حيث توقفت. تأكد أولاً من حالة الملفات والأوامر التي بدأتها قبل الانقطاع، ولا تُعد ما انتهى.";
 
-export const NETWORK_LOST_NOTICE = "انقطع الاتصال بالشبكة وسط الدور. SeeWork بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.";
-export const NETWORK_GAVE_UP_NOTICE = "حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».";
+export const NETWORK_LOST_NOTICE = "انقطع الاتصال بالشبكة في منتصف الدور. سيكمل SeeWork تلقائياً عند عودتها، ويمكنك إيقافه بزر الإيقاف.";
+export const NETWORK_GAVE_UP_NOTICE = "حاولنا المتابعة بعد انقطاع الشبكة ولم يعد الاتصال. عند عودة الشبكة اضغط «إعادة المحاولة».";
 
 /** خطأ اتصال (مو رفض من المزوّد): المحوّل يحدده لو بروتوكوله يوضّحه، وإلا من نص الخطأ */
 export const isConnectionFailure = (r: Pick<TurnResult, "isError" | "network" | "errorMessage" | "errorCode">): boolean =>
@@ -32,7 +32,7 @@ export const isConnectionFailure = (r: Pick<TurnResult, "isError" | "network" | 
 export function engineNetwork(s: Session, waiting: boolean) {
   if (s.networkTimer || s.networkWait === waiting || (waiting && !s.busy)) return;
   s.networkWait = waiting;
-  s.log.info(waiting ? "المحرّك ينتظر الشبكة" : "رجع اتصال المحرّك");
+  s.log.info(waiting ? "المحرّك ينتظر الشبكة" : "عاد اتصال المحرّك");
   s.setStatus(s.status);
 }
 
@@ -73,7 +73,7 @@ export function resumeAfterNetwork(s: Session, result: TurnResult): boolean {
   s.networkTimer.unref?.();
   s.networkRetryAt = Date.now() + delay;
   s.turnStartedAt = Date.now();
-  s.log.warn("انقطع الاتصال وسط الدور؛ نكمّل بعد مهلة", { data: { attempt: s.networkTries, total: s.networkTotal, delayMs: delay } });
+  s.log.warn("انقطع الاتصال في منتصف الدور؛ ستتم المتابعة بعد مهلة", { data: { attempt: s.networkTries, total: s.networkTotal, delayMs: delay } });
   s.setStatus("running");
   return true;
 }
@@ -90,7 +90,7 @@ async function resume(s: Session) {
     sending = true;
     s.networkTimer = null;
     s.networkRetryAt = null;
-    s.log.info("نكمّل الدور بعد انقطاع الشبكة", { data: { attempt: s.networkTries } });
+    s.log.info("متابعة الدور بعد انقطاع الشبكة", { data: { attempt: s.networkTries } });
     s.adapter.send(RESUME_PROMPT, []);
     // نبث إن المحاولة بدأت (العدّ التنازلي يختفي)
     s.setStatus(s.status);

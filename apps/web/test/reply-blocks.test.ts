@@ -42,9 +42,9 @@ describe("تنبيهات المحرّك عند الرسالة", () => {
   const user = { kind: "user", key: "u1", text: "سلام" } as FeedItem;
   it("تنبيه النموذج (الجديد والمحفوظ قديم) يتعلّق بالرسالة، وقبل أي رسالة يبقى سطر", () => {
     const warn = { kind: "notice", key: "n1", text: "تنبيه", warn: true } as FeedItem;
-    const old = { kind: "notice", key: "n2", text: "x يحتاج مفتاح، فكمّلت المحادثة بـ y." } as FeedItem;
+    const old = { kind: "notice", key: "n2", text: "x يحتاج مفتاح، فأُكملت المحادثة بـ y." } as FeedItem;
     const r = failedPrompts([user, warn, old]);
-    expect(r.warnings.get("u1")).toEqual(["تنبيه", "x يحتاج مفتاح، فكمّلت المحادثة بـ y."]);
+    expect(r.warnings.get("u1")).toEqual(["تنبيه", "x يحتاج مفتاح، فأُكملت المحادثة بـ y."]);
     expect([...r.hidden]).toEqual(expect.arrayContaining(["n1", "n2"]));
     expect(failedPrompts([warn, user]).warnings.size).toBe(0);
   });

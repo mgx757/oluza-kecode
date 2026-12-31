@@ -40,7 +40,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
       </label>
       <textarea id="copy-patterns" className="textarea mono" dir="ltr" rows={4} value={draft} placeholder={".env\n.env.local\n**/.env"} onChange={(e) => setDraft(e.target.value)} />
       <small className="muted">
-        {tx("* أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. ممنوع .. والمسارات المطلقة ومجلد .git، والروابط الرمزية اللي تطلع برا المشروع ما تنتسخ. الإعداد ينحفظ في مجلد بيانات SeeWork، مو داخل مشروعك.", "* any characters within a folder, ** any depth, ? one character. .., absolute paths and the .git folder are not allowed, and symlinks that point outside the project are not copied. The setting is saved in SeeWork's data folder, not inside your project.")}
+        {tx("* أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. يُمنع .. والمسارات المطلقة ومجلد .git، والروابط الرمزية التي تشير إلى خارج المشروع لا تُنسخ. يُحفظ الإعداد في مجلد بيانات SeeWork، وليس داخل مشروعك.", "* any characters within a folder, ** any depth, ? one character. .., absolute paths and the .git folder are not allowed, and symlinks that point outside the project are not copied. The setting is saved in SeeWork's data folder, not inside your project.")}
       </small>
       {copy.error && <p className="form-error">{serverText(copy.error)}</p>}
       <div className="modal-actions">
@@ -63,7 +63,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
             props.onSave(draft.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
           }}
         >
-          {saving ? tx("جاري الحفظ…", "Saving…") : tx("حفظ", "Save")}
+          {saving ? tx("جارٍ الحفظ…", "Saving…") : tx("حفظ", "Save")}
         </button>
       </div>
     </div>
@@ -72,7 +72,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
   if (copy.configured) {
     return (
       <div className="box">
-        <strong>{tx("ملفات تنسخ للنسخة", "Files copied into the copy")}</strong>
+        <strong>{tx("ملفات تُنسخ إلى النسخة", "Files copied into the copy")}</strong>
         {copy.files.length ? (
           <ul className="copy-list" dir="ltr">
             {copy.files.map((f) => (
@@ -80,7 +80,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
             ))}
           </ul>
         ) : (
-          <small className="muted">{copy.patterns.length ? tx("ما لقيت ملفات تطابق الأنماط الحين.", "No files match the patterns right now.") : tx("ما فيه ملفات مضبوطة للنسخ.", "No files are set to be copied.")}</small>
+          <small className="muted">{copy.patterns.length ? tx("لم أجد ملفات تطابق الأنماط الآن.", "No files match the patterns right now.") : tx("لا توجد ملفات مضبوطة للنسخ.", "No files are set to be copied.")}</small>
         )}
         {!editing && (
           <button type="button" className="link-btn" onClick={() => setEditing(true)}>
@@ -99,8 +99,8 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
           <label className="check">
             <input type="checkbox" checked={props.copyNow} onChange={(e) => props.onCopyNow(e.target.checked)} />
             <span>
-              <strong>{tx("انسخ هالملفات للنسخة؟", "Copy these files into the copy?")}</strong>
-              <small className="muted block">{tx("نسخة الجلسة تبدأ من آخر commit، فملفات مثل .env ما تنتقل معها وما يقدر الوكيل يشغّل المشروع بدونها.", "The session copy starts from the last commit, so files like .env don't come along and the agent can't run the project without them.")}</small>
+              <strong>{tx("هل تريد نسخ هذه الملفات إلى النسخة؟", "Copy these files into the copy?")}</strong>
+              <small className="muted block">{tx("تبدأ نسخة الجلسة من آخر commit، فملفات مثل .env لا تنتقل معها ولا يستطيع الوكيل تشغيل المشروع بدونها.", "The session copy starts from the last commit, so files like .env don't come along and the agent can't run the project without them.")}</small>
             </span>
           </label>
           <ul className="copy-list" dir="ltr">
@@ -108,14 +108,14 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
               <li key={f}>{f}</li>
             ))}
           </ul>
-          <small className="muted">{tx("هذا يكرر أسرارك (مفاتيح وكلمات مرور) في مجلد ثاني على جهازك، داخل مجلد بيانات SeeWork، وتبقى فيه حتى تنحذف النسخة. وإذا اخترت «نعم» ننسخها دائماً في هذا المشروع إلى أن تغيّر الإعداد.", "This duplicates your secrets (keys and passwords) into another folder on your device, inside SeeWork's data folder, until the copy is deleted. If you choose yes, they are always copied for this project until you change the setting.")}</small>
+          <small className="muted">{tx("هذا يكرر أسرارك (مفاتيح وكلمات مرور) في مجلد آخر على جهازك، داخل مجلد بيانات SeeWork، وتبقى فيه حتى تُحذف النسخة. وإذا اخترت «نعم» فسننسخها دائماً في هذا المشروع إلى أن تغيّر الإعداد.", "This duplicates your secrets (keys and passwords) into another folder on your device, inside SeeWork's data folder, until the copy is deleted. If you choose yes, they are always copied for this project until you change the setting.")}</small>
         </>
       ) : (
-        <small className="muted">{tx("ما لقيت ملفات .env* غير محفوظة في git لنسخها.", "No untracked .env* files found to copy.")}</small>
+        <small className="muted">{tx("لم أجد ملفات .env* غير محفوظة في git لنسخها.", "No untracked .env* files found to copy.")}</small>
       )}
       {!editing && (
         <button type="button" className="link-btn" onClick={() => setEditing(true)}>
-          {tx("ضبط ملفات تنسخ للنسخة…", "Set files to copy…")}
+          {tx("ضبط الملفات التي تُنسخ إلى النسخة…", "Set files to copy…")}
         </button>
       )}
       {editor}
@@ -130,7 +130,7 @@ function engineChoice(e: (typeof ENGINES)[number], engines: EnginesInfo | null) 
   const blocked = st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "needs-api-key" || st?.state === "unsupported";
   // محرّك بروتوكوله تجريبي (Codex) ما يُختار إلا لما الفحص يقول جاهز
   const selectable = !blocked && (!e.requiresReady || st?.state === "ready");
-  if (!st) return { selectable, sub: tx("جاري الفحص…", "Checking…") };
+  if (!st) return { selectable, sub: tx("جارٍ الفحص…", "Checking…") };
   return { selectable, sub: st.state === "ready" ? tx(`متصل · ${e.reportsCost ? "بالدولار" : "ضمن اشتراكك"}`, `Connected · ${e.reportsCost ? "billed in USD" : "included in your plan"}`) : stateLabel(st.state) };
 }
 
@@ -182,13 +182,13 @@ export function StartDialog(props: {
           </div>
           <span className="muted small-text">
             {!info ? (
-              tx("جاري فحص المجلد…", "Checking folder…")
+              tx("جارٍ فحص المجلد…", "Checking folder…")
             ) : info.git ? (
               <>
                 {tx("مستودع git · الفرع الحالي", "git repository · current branch")} <bdi dir="ltr" className="mono">{info.branch ?? tx("HEAD منفصل", "detached HEAD")}</bdi>
               </>
             ) : (
-              tx("مجلد عادي (مو مستودع git)", "Plain folder (not a git repository)")
+              tx("مجلد عادي (ليس مستودع git)", "Plain folder (not a git repository)")
             )}
           </span>
         </div>
@@ -224,7 +224,7 @@ export function StartDialog(props: {
                 </option>
               ))}
             </select>
-            <span className="muted small-text">{tx("تقدر تغيّره بعدين من مربع الكتابة أو بكتابة /model", "You can change it later from the composer or by typing /model")}</span>
+            <span className="muted small-text">{tx("يمكنك تغييره لاحقاً من مربع الكتابة أو بكتابة /model", "You can change it later from the composer or by typing /model")}</span>
           </div>
         )}
 
@@ -241,7 +241,7 @@ export function StartDialog(props: {
                   <small className="muted">
                     {pick(
                       <>
-                        الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">seework/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تختار «حفظ ودمج» أو «حذف النسخة».
+                        يعمل الوكيل في مسودة بفرع <bdi dir="ltr" className="mono">seework/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فلا تتعارض مع جلسات أخرى ولا مع عملك. في النهاية تختار «حفظ ودمج» أو «حذف النسخة».
                       </>,
                       <>
                         The agent works in a draft on a new <bdi dir="ltr" className="mono">seework/…</bdi> branch from <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>, so it won't clash with other sessions or your own work. At the end you choose “Save and merge” or “Delete copy”.
@@ -254,14 +254,14 @@ export function StartDialog(props: {
                 <input type="radio" name="isolation" checked={isolation === "direct"} onChange={() => setIsolation("direct")} />
                 <span className="choice-text">
                   <strong>{tx("العمل مباشرة في المجلد", "Work directly in the folder")}</strong>
-                  <small className="muted">{tx("التعديلات تصير على ملفاتك نفسها، وجلستين على نفس المجلد ممكن يتصادمون.", "Edits go straight to your files, and two sessions on the same folder can clash.")}</small>
+                  <small className="muted">{tx("تُطبَّق التعديلات على ملفاتك نفسها، وقد تتعارض جلستان على المجلد نفسه.", "Edits go straight to your files, and two sessions on the same folder can clash.")}</small>
                 </span>
               </label>
             </fieldset>
 
             {!info.git && (
               <p className="note info" role="note">
-                {info.reason ?? tx("المجلد مو مستودع git.", "The folder isn't a git repository.")} {tx("الجلسة بتشتغل مباشرة في المجلد، والعزل والتراجع عن أوامر shell غير متوفرين.", "The session will work directly in the folder; isolation and undoing shell commands aren't available.")}
+                {info.reason ?? tx("المجلد ليس مستودع git.", "The folder isn't a git repository.")} {tx("ستعمل الجلسة مباشرة في المجلد، والعزل والتراجع عن أوامر shell غير متوفرين.", "The session will work directly in the folder; isolation and undoing shell commands aren't available.")}
               </p>
             )}
             {info.git && isolation === "worktree" && !!info.dirtyFiles && (
@@ -270,7 +270,7 @@ export function StartDialog(props: {
                 <span>
                   {pick(
                     <>
-                      في المجلد الأصلي {num(info.dirtyFiles)} {filesWord(info.dirtyFiles)} معدّلة أو غير محفوظة (بدون commit). نسخة الجلسة تبدأ من آخر commit، فهذي التعديلات <strong>ما بتكون موجودة</strong> فيها. لو تبيها، احفظها (commit) أولاً أو اختر العمل مباشرة.
+                      في المجلد الأصلي {num(info.dirtyFiles)} {filesWord(info.dirtyFiles)} معدّلة أو غير محفوظة (بدون commit). تبدأ نسخة الجلسة من آخر commit، فهذه التعديلات <strong>لن تكون موجودة</strong> فيها. إذا أردتها، فاحفظها (commit) أولاً أو اختر العمل مباشرة.
                     </>,
                     <>
                       The original folder has {info.dirtyFiles} modified or uncommitted {filesWord(info.dirtyFiles)}. The session copy starts from the last commit, so these changes <strong>won't be in it</strong>. If you need them, commit first or choose to work directly.
@@ -281,7 +281,7 @@ export function StartDialog(props: {
             )}
             {info.git && !info.branch && isolation === "worktree" && (
               <p className="note" role="note">
-                {tx("المجلد على HEAD منفصل (بدون فرع)، فما راح يكون فيه «دمج» تلقائي؛ الفرع يبقى لك تدمجه بنفسك.", "The folder is on a detached HEAD (no branch), so there's no automatic merge; the branch is left for you to merge yourself.")}
+                {tx("المجلد على HEAD منفصل (بدون فرع)، فلن يكون فيه «دمج» تلقائي؛ يبقى الفرع لك لتدمجه بنفسك.", "The folder is on a detached HEAD (no branch), so there's no automatic merge; the branch is left for you to merge yourself.")}
               </p>
             )}
             {info.git && isolation === "worktree" && info.copy && <CopySection copy={info.copy} copyNow={copyNow} onCopyNow={setCopyNow} onSave={props.onSaveCopy} />}
@@ -308,8 +308,8 @@ export function StartDialog(props: {
 
 /** نص تعذّر عرض الملف، أو null لو نعرض الـ diff */
 function fileNote(file: ChangedFile): string | null {
-  if (file.binary) return tx("ملف ثنائي؛ ما نعرض محتواه.", "Binary file; contents not shown.");
-  if (file.truncated) return tx("الملف كبير، فما نعرض محتواه هنا.", "The file is too large to show here.");
+  if (file.binary) return tx("ملف ثنائي؛ لا يُعرض محتواه.", "Binary file; contents not shown.");
+  if (file.truncated) return tx("الملف كبير، فلا يُعرض محتواه هنا.", "The file is too large to show here.");
   return null;
 }
 
@@ -359,17 +359,17 @@ export function ChangesPanel(props: {
     <aside aria-label={tx("لوحة الجلسة", "Session panel")} className="panel">
       <div className="panel-head">
         <h2 className="panel-title">{tx("التغييرات", "Changes")}{count}</h2>
-        <button type="button" className="icon-btn small" aria-label={tx("تحديث التغييرات", "Refresh changes")} title={props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")} disabled={props.loading} onClick={props.onRefresh}>
+        <button type="button" className="icon-btn small" aria-label={tx("تحديث التغييرات", "Refresh changes")} title={props.loading ? tx("جارٍ التحديث…", "Refreshing…") : tx("تحديث", "Refresh")} disabled={props.loading} onClick={props.onRefresh}>
           <IconRetry size={16} />
         </button>
         <button type="button" className="icon-btn small" aria-label={tx("إخفاء لوحة التغييرات", "Hide changes panel")} onClick={props.onClose}>
           <IconClose size={16} />
         </button>
       </div>
-      <p className="muted small-text">{tx("مقارنة بنقطة بداية الجلسة، وتشمل غير المحفوظ", "Compared with the session's starting point, including uncommitted work")}{props.loading ? tx(" · جاري التحديث…", " · refreshing…") : ""}</p>
+      <p className="muted small-text">{tx("مقارنة بنقطة بداية الجلسة، وتشمل غير المحفوظ", "Compared with the session's starting point, including uncommitted work")}{props.loading ? tx(" · جارٍ التحديث…", " · refreshing…") : ""}</p>
 
       {props.changes?.error && <p className="form-error">{serverText(props.changes.error)}</p>}
-      {props.changes && !props.changes.error && !files.length && <p className="muted">{tx("ما فيه تغييرات بعد.", "No changes yet.")}</p>}
+      {props.changes && !props.changes.error && !files.length && <p className="muted">{tx("لا توجد تغييرات بعد.", "No changes yet.")}</p>}
       {files.length > 0 && (
         <>
           <ul className="file-list">
@@ -384,13 +384,13 @@ export function ChangesPanel(props: {
       {install && (
         <div className="install-card-box">
           <strong>{tx("تثبيت الحزم في النسخة", "Install packages in the copy")}</strong>
-          <code dir="ltr" className="mono muted" title={tx("الأمر اللي بينشغّل داخل النسخة", "The command that runs inside the copy")}>
+          <code dir="ltr" className="mono muted" title={tx("الأمر الذي سيُشغَّل داخل النسخة", "The command that runs inside the copy")}>
             {install.command}
           </code>
-          <span className="muted small-text">{tx("يشغّل سكربتات الحزم. ما يبدأ إلا لما تضغط.", "Runs package scripts. Only starts when you click.")}</span>
+          <span className="muted small-text">{tx("يشغّل سكربتات الحزم. لا يبدأ إلا عندما تضغط.", "Runs package scripts. Only starts when you click.")}</span>
           {install.running ? (
             <div className="row">
-              <span className="muted">{tx("جاري التثبيت…", "Installing…")}</span>
+              <span className="muted">{tx("جارٍ التثبيت…", "Installing…")}</span>
               <button type="button" className="btn small push" onClick={() => props.send({ type: "stop-install", sessionId: session.id })}>
                 {tx("إيقاف", "Stop")}
               </button>
@@ -437,7 +437,7 @@ export function MergeDialog(props: { session: SessionInfo; changes?: ChangesInfo
         <p>
           {pick(
             <>
-              بنسوي commit لكل تغييرات النسخة في الفرع <bdi dir="ltr" className="mono">{ws.branch}</bdi>، ثم ندمجه في <bdi dir="ltr" className="mono">{ws.baseBranch}</bdi> داخل المجلد الأصلي.
+              سننشئ commit لكل تغييرات النسخة في الفرع <bdi dir="ltr" className="mono">{ws.branch}</bdi>، ثم ندمجه في <bdi dir="ltr" className="mono">{ws.baseBranch}</bdi> داخل المجلد الأصلي.
             </>,
             <>
               All changes in the copy are committed on <bdi dir="ltr" className="mono">{ws.branch}</bdi>, then merged into <bdi dir="ltr" className="mono">{ws.baseBranch}</bdi> in the original folder.
@@ -445,9 +445,9 @@ export function MergeDialog(props: { session: SessionInfo; changes?: ChangesInfo
           )}
         </p>
         <p className="muted">
-          {tx("الدمج ما يصير إلا والمجلد الأصلي على نفس الفرع وبدون تعديلات على ملفاتك المتتبَّعة (الملفات الجديدة غير المتتبَّعة ما تمنعه، إلا لو الدمج بيكتب فوق واحد منها: نرفض ونوريك أسماءها). لو صار تعارض نلغي الدمج والمجلد الأصلي يرجع زي ما كان. بعد الدمج تكمّل في نفس المحادثة، والنسخة تبدأ من آخر مشروعك.", "The merge only happens when the original folder is on the same branch with no changes to your tracked files (new untracked files don't block it, unless the merge would overwrite one: then it's refused and their names are shown). On a conflict the merge is aborted and the original folder goes back to how it was. After merging you can continue in the same chat, and the copy starts from the latest state of your project.")}
+          {tx("لا يتم الدمج إلا والمجلد الأصلي على الفرع نفسه وبدون تعديلات على ملفاتك المتتبَّعة (الملفات الجديدة غير المتتبَّعة لا تمنعه، إلا إذا كان الدمج سيكتب فوق أحدها: نرفض ونعرض لك أسماءها). إذا حدث تعارض نلغي الدمج ويعود المجلد الأصلي كما كان. بعد الدمج تكمل في المحادثة نفسها، وتبدأ النسخة من آخر مشروعك.", "The merge only happens when the original folder is on the same branch with no changes to your tracked files (new untracked files don't block it, unless the merge would overwrite one: then it's refused and their names are shown). On a conflict the merge is aborted and the original folder goes back to how it was. After merging you can continue in the same chat, and the copy starts from the latest state of your project.")}
         </p>
-        {files ? <p>{files.length ? tx(`${num(files.length)} ${filesWord(files.length)} تغيّرت.`, `${files.length} ${filesWord(files.length)} changed.`) : tx("ما فيه تغييرات غير محفوظة في النسخة.", "No uncommitted changes in the copy.")}</p> : <p className="muted">{tx("جاري حساب التغييرات…", "Counting changes…")}</p>}
+        {files ? <p>{files.length ? tx(`${num(files.length)} ${filesWord(files.length)} تغيّرت.`, `${files.length} ${filesWord(files.length)} changed.`) : tx("لا توجد تغييرات غير محفوظة في النسخة.", "No uncommitted changes in the copy.")}</p> : <p className="muted">{tx("جارٍ حساب التغييرات…", "Counting changes…")}</p>}
         <div className="field">
           <label className="field-label" htmlFor="commit-msg">
             {tx("رسالة الـ commit", "Commit message")}
@@ -496,11 +496,11 @@ export function DeleteSessionDialog(props: { session: SessionInfo; title: string
           <>
             <p>
               <strong>
-                {tx(`فيه ${num(count)} ${count === 1 ? "ملف ما اندمج" : "ملفات ما اندمجت"}، بتضيع لو حذفت.`, `${count} unmerged ${count === 1 ? "file" : "files"} will be lost if you delete.`)}
+                {tx(`يوجد ${num(count)} ${count === 1 ? "ملف لم يُدمج" : "ملفات لم تُدمج"}، ستضيع إذا حذفت.`, `${count} unmerged ${count === 1 ? "file" : "files"} will be lost if you delete.`)}
               </strong>
             </p>
             {files.length > 0 && (
-              <ul className="delete-files" aria-label={tx("الملفات اللي ما اندمجت", "Unmerged files")}>
+              <ul className="delete-files" aria-label={tx("الملفات التي لم تُدمج", "Unmerged files")}>
                 {files.map((f) => (
                   <li key={f.path}>
                     <span className={`file-letter ${f.status}`} title={statusName(f.status)}>
@@ -513,18 +513,18 @@ export function DeleteSessionDialog(props: { session: SessionInfo; title: string
                 ))}
               </ul>
             )}
-            <p className="muted">{tx("«حفظ ودمج أولًا» يدمجها في فرعك الأصلي، وبعدها تقدر تحذف الجلسة.", "“Save and merge first” merges them into your original branch; then you can delete the session.")}</p>
+            <p className="muted">{tx("«حفظ ودمج أولًا» يدمجها في فرعك الأصلي، ثم يمكنك حذف الجلسة.", "“Save and merge first” merges them into your original branch; then you can delete the session.")}</p>
           </>
         ) : (
           <>
-            <p>{tx(`تحذف هذي الجلسة «${props.title}»؟`, `Delete the session “${props.title}”?`)}</p>
+            <p>{tx(`هل تريد حذف هذه الجلسة «${props.title}»؟`, `Delete the session “${props.title}”?`)}</p>
             <p className="muted">{checking
-              ? tx("جاري فحص التعديلات اللي ما اندمجت…", "Checking for unmerged changes…")
+              ? tx("جارٍ فحص التعديلات التي لم تُدمج…", "Checking for unmerged changes…")
               : worktree
-                ? tx("بنوقف الوكيل، وتنحذف نسختها وفرعها وسجلها ومرفقاتها. المجلد الأصلي ما يتأثر.", "The agent stops, and its copy, branch, history and attachments are deleted. The original folder isn't affected.")
+                ? tx("سنوقف الوكيل، وتُحذف نسختها وفرعها وسجلها ومرفقاتها. لا يتأثر المجلد الأصلي.", "The agent stops, and its copy, branch, history and attachments are deleted. The original folder isn't affected.")
                 : props.session.workspace?.scratch
-                  ? tx("بنوقف الوكيل، وينحذف سجل المحادثة ومرفقاتها ومجلدها المؤقت وأي ملف أنشأه الوكيل فيه.", "The agent stops, and the chat history, attachments, temporary folder and any file the agent created in it are deleted.")
-                  : tx("بنوقف الوكيل، وينحذف سجل الجلسة ومرفقاتها. ملفات المشروع ما تتأثر.", "The agent stops, and the session history and attachments are deleted. Project files aren't affected.")}</p>
+                  ? tx("سنوقف الوكيل، ويُحذف سجل المحادثة ومرفقاتها ومجلدها المؤقت وأي ملف أنشأه الوكيل فيه.", "The agent stops, and the chat history, attachments, temporary folder and any file the agent created in it are deleted.")
+                  : tx("سنوقف الوكيل، ويُحذف سجل الجلسة ومرفقاتها. لا تتأثر ملفات المشروع.", "The agent stops, and the session history and attachments are deleted. Project files aren't affected.")}</p>
           </>
         )}
       </div>
@@ -546,8 +546,8 @@ export function DeleteSessionDialog(props: { session: SessionInfo; title: string
 }
 
 const SHELL_NOTE: Record<Exclude<Extract<FeedItem, { kind: "shell" }>["note"], "changed">, [string, string]> = {
-  slow: ["أخذ تصوير الملفات أكثر من 5 ثواني (المستودع كبير)، فتخطّينا المقارنة لهذا الأمر: ما نعرف وش غيّر.", "Snapshotting files took over 5 seconds (large repository), so the comparison was skipped for this command: what it changed is unknown."],
-  "not-git": ["المجلد مو مستودع git، فما نقدر نعرف وش غيّر هذا الأمر في الملفات ولا نتراجع عنه.", "The folder isn't a git repository, so what this command changed can't be known or undone."],
+  slow: ["استغرق تصوير الملفات أكثر من 5 ثوانٍ (المستودع كبير)، فتم تخطي المقارنة لهذا الأمر: لا نعرف ما الذي غيّره.", "Snapshotting files took over 5 seconds (large repository), so the comparison was skipped for this command: what it changed is unknown."],
+  "not-git": ["المجلد ليس مستودع git، فلا يمكن معرفة ما غيّره هذا الأمر في الملفات ولا التراجع عنه.", "The folder isn't a git repository, so what this command changed can't be known or undone."],
   failed: ["تعذّرت مقارنة الملفات لهذا الأمر", "Couldn't compare files for this command"],
 };
 
@@ -596,7 +596,7 @@ export function ShellCard({ item, onUndo, disabled, compact }: { item: Extract<F
         </span>
         {undone && <span className="edit-state cancelled">{tx("تم التراجع", "Undone")}</span>}
         {!undone && (
-          <button type="button" className="btn small push" disabled={disabled} title={tx("يفتح تأكيداً فيه الملفات اللي بترجع", "Opens a confirmation listing the files that will be restored")} onClick={onUndo}>
+          <button type="button" className="btn small push" disabled={disabled} title={tx("يفتح تأكيداً فيه الملفات التي ستعود", "Opens a confirmation listing the files that will be restored")} onClick={onUndo}>
             {tx("تراجع", "Undo")}
           </button>
         )}
@@ -608,7 +608,7 @@ export function ShellCard({ item, onUndo, disabled, compact }: { item: Extract<F
       </ul>
       {item.undo && !item.undo.ok && <p className="shell-note error-text">{serverText(item.undo.message)}</p>}
       {undone && item.undo?.message && <p className="shell-note muted">{serverText(item.undo.message)}</p>}
-      <p className="shell-note muted">{tx("الملفات المتجاهلة في .gitignore ما تظهر هنا ولا يشملها التراجع.", "Files ignored by .gitignore aren't shown here and aren't undone.")}</p>
+      <p className="shell-note muted">{tx("الملفات المتجاهلة في .gitignore لا تظهر هنا ولا يشملها التراجع.", "Files ignored by .gitignore aren't shown here and aren't undone.")}</p>
     </div>
   );
 }
@@ -622,7 +622,7 @@ export function UndoDialog(props: { confirm: UndoConfirm; onConfirm: () => void;
       <div className="modal-body">
         <p>
           {tx(
-            `ترجيع ${num(files.length)} ${filesWord(files.length)} لحالتها قبل هذا الأمر: المعدّل والمحذوف يرجع، والجديد ينحذف.`,
+            `إعادة ${num(files.length)} ${filesWord(files.length)} إلى حالتها قبل هذا الأمر: يعود المعدّل والمحذوف، ويُحذف الجديد.`,
             `Restore ${files.length} ${filesWord(files.length)} to how they were before this command: modified and deleted files come back, new files are removed.`,
           )}
         </p>
@@ -630,7 +630,7 @@ export function UndoDialog(props: { confirm: UndoConfirm; onConfirm: () => void;
           <p className="note">
             {pick(
               <>
-                انتبه: {num(changed.length)} {filesWord(changed.length)} من هذي <strong>تغيّرت بعد الأمر</strong> (الوكيل أو أنت عدّلتها)، والتراجع بيمسح التغييرات الجديدة.
+                انتبه: {num(changed.length)} {filesWord(changed.length)} من هذه <strong>تغيّرت بعد الأمر</strong> (عدّلها الوكيل أو أنت)، وسيمسح التراجع التغييرات الجديدة.
               </>,
               <>
                 Careful: {changed.length} of these {filesWord(changed.length)} <strong>changed after the command</strong> (you or the agent edited them), and undoing erases those newer changes.
@@ -642,7 +642,7 @@ export function UndoDialog(props: { confirm: UndoConfirm; onConfirm: () => void;
           {files.map((f) => (
             <li key={f} className={changedSet.has(f) ? "changed" : ""}>
               <bdi dir="ltr" className="mono">{f}</bdi>
-              {changedSet.has(f) && <small> {tx("هذا الملف تغيّر بعد الأمر، والتراجع بيمسح التغييرات الجديدة", "This file changed after the command; undoing erases the newer changes")}</small>}
+              {changedSet.has(f) && <small> {tx("تغيّر هذا الملف بعد الأمر، وسيمسح التراجع التغييرات الجديدة", "This file changed after the command; undoing erases the newer changes")}</small>}
             </li>
           ))}
         </ul>
@@ -663,21 +663,21 @@ export function UndoDialog(props: { confirm: UndoConfirm; onConfirm: () => void;
 export function RewindDialog(props: { confirm: RewindConfirm; onConfirm: () => void; onClose: () => void }) {
   const { files } = props.confirm;
   return (
-    <Modal title={tx("رجوع الملفات لما قبل الرسالة", "Restore files to before this message")} onClose={props.onClose}>
+    <Modal title={tx("استعادة الملفات إلى ما قبل الرسالة", "Restore files to before this message")} onClose={props.onClose}>
       <div className="modal-body">
         {files.length ? (
           <p>
             {tx(
-              `ترجيع ${num(files.length)} ${filesWord(files.length)} في مجلد الجلسة لحالتها لحظة إرسال الرسالة: المعدّل والمحذوف يرجع، والجديد ينحذف. أي تعديل صار بعدها على هذي الملفات (منك أو من الوكيل) بيضيع.`,
+              `إعادة ${num(files.length)} ${filesWord(files.length)} في مجلد الجلسة إلى حالتها لحظة إرسال الرسالة: يعود المعدّل والمحذوف، ويُحذف الجديد. أي تعديل حدث بعدها على هذه الملفات (منك أو من الوكيل) سيضيع.`,
               `Restore ${files.length} ${files.length === 1 ? "file" : "files"} in the session folder to how they were when the message was sent: modified and deleted files come back, new files are removed. Any later change to these files, yours or the agent’s, is lost.`,
             )}
           </p>
         ) : (
-          <p>{tx("ما تغيّر أي ملف من بعد هذي الرسالة.", "No files have changed since this message.")}</p>
+          <p>{tx("لم يتغيّر أي ملف بعد هذه الرسالة.", "No files have changed since this message.")}</p>
         )}
         <p className="note">
           {tx(
-            "المحادثة ما ترجع: الوكيل يتذكر اللي سواه. الملفات المتجاهلة في .gitignore وأي شي برا مجلد الجلسة (والأوامر اللي أثرها برا الملفات) ما يرجع.",
+            "المحادثة لا تعود: الوكيل يتذكر ما فعله. الملفات المتجاهلة في .gitignore وأي شيء خارج مجلد الجلسة (والأوامر التي أثرها خارج الملفات) لا يعود.",
             "The conversation is not rewound: the agent still remembers what it did. Files ignored by .gitignore, anything outside the session folder, and effects of commands beyond files are not restored.",
           )}
         </p>
@@ -697,7 +697,7 @@ export function RewindDialog(props: { confirm: RewindConfirm; onConfirm: () => v
         </button>
         {files.length > 0 && (
           <button type="button" className="btn danger" onClick={props.onConfirm}>
-            {tx("رجّع الملفات", "Restore files")}
+            {tx("استعد الملفات", "Restore files")}
           </button>
         )}
       </footer>

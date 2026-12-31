@@ -47,7 +47,7 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
     if (connected && working && o) gitStore.ask(send, { type: "git-files", sessionId });
   }, [connected, working, o, send, sessionId]);
 
-  if (!o) return <p className="pg-note" role="status">{error !== undefined ? serverText(error) : tx("نقرأ المستودع…", "Reading the repository…")}</p>;
+  if (!o) return <p className="pg-note" role="status">{error !== undefined ? serverText(error) : tx("جارٍ قراءة المستودع…", "Reading the repository…")}</p>;
   const toggle = (id: string) => setOpen((now) => (now === id ? null : id));
   const openCommit = (sha: string) => {
     if (open !== sha && !view.files[sha]?.data) gitStore.ask(send, { type: "git-files", sessionId, commit: sha });
@@ -59,16 +59,16 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
       <div className="pg-bar">
         <span className="pg-branch" dir="ltr"><Ms n="call_split" /> {o.branch ?? tx("بدون فرع", "detached")}</span>
         {o.upstream
-          ? <span className="pg-sync">{o.ahead ? <b>{tx(`ما انرفع: ${o.ahead}`, `Not pushed: ${o.ahead}`)}</b> : null}{o.behind ? <b>{tx(`جديد على `, "New on ")}<bdi dir="ltr">{o.upstream}</bdi>: {o.behind}</b> : null}{!o.ahead && !o.behind && <>{tx("مطابق لـ ", "Up to date with ")}<bdi dir="ltr">{o.upstream}</bdi></>}</span>
-          : o.branch && <span className="pg-sync">{tx("الفرع ما انربط بفرع على GitHub", "This branch isn’t linked to a remote branch")}</span>}
+          ? <span className="pg-sync">{o.ahead ? <b>{tx(`لم يُرفع: ${o.ahead}`, `Not pushed: ${o.ahead}`)}</b> : null}{o.behind ? <b>{tx(`جديد على `, "New on ")}<bdi dir="ltr">{o.upstream}</bdi>: {o.behind}</b> : null}{!o.ahead && !o.behind && <>{tx("مطابق لـ ", "Up to date with ")}<bdi dir="ltr">{o.upstream}</bdi></>}</span>
+          : o.branch && <span className="pg-sync">{tx("الفرع غير مرتبط بفرع على GitHub", "This branch isn’t linked to a remote branch")}</span>}
         <button type="button" className="pg-btn" disabled={!connected || busy} onClick={() => { load(true); if (repo) loadPulls(); }}><Ms n="sync" className={busy ? "pg-spin" : ""} /> {tx("حدّث", "Refresh")}</button>
       </div>
       {error !== undefined && <p className="pg-error" role="alert">{serverText(error)}</p>}
-      {fetchError && <p className="pg-error" role="alert">{tx("ما قدرنا نجيب الجديد من الخادم البعيد: ", "Couldn’t get the latest from the remote: ")}<bdi>{serverText(fetchError)}</bdi></p>}
+      {fetchError && <p className="pg-error" role="alert">{tx("تعذّر جلب الجديد من الخادم البعيد: ", "Couldn’t get the latest from the remote: ")}<bdi>{serverText(fetchError)}</bdi></p>}
 
       <div className="pg-cols">
-        <Card area="changes" title={tx("تغييرات ما انحفظت", "Uncommitted changes")} count={o.fileCount}>
-          {!o.fileCount && <p className="pg-note">{tx("ما فيه تغييرات. كل شي محفوظ في commit.", "No changes. Everything is committed.")}</p>}
+        <Card area="changes" title={tx("تغييرات لم تُحفظ", "Uncommitted changes")} count={o.fileCount}>
+          {!o.fileCount && <p className="pg-note">{tx("لا توجد تغييرات. كل شيء محفوظ في commit.", "No changes. Everything is committed.")}</p>}
           {o.files.map((f) => {
             const id = `work:${f.path}`;
             const full = view.files.work;
@@ -87,14 +87,14 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
             </span>
           )}
         >
-          {!repo ? <p className="pg-note">{tx("المشروع مو مربوط بمستودع على GitHub.", "This project isn’t linked to a GitHub repository.")}</p>
+          {!repo ? <p className="pg-note">{tx("المشروع غير مربوط بمستودع على GitHub.", "This project isn’t linked to a GitHub repository.")}</p>
             : pulls?.error !== undefined ? <p className="pg-note">{serverText(pulls.error)}</p>
-            : !pulls?.data ? <p className="pg-note" role="status">{tx("نجيبها من GitHub…", "Loading from GitHub…")}</p>
-            : !pulls.data.length ? <p className="pg-note">{all ? tx("ما فيه طلبات دمج.", "No pull requests.") : tx("ما فيه طلبات مفتوحة.", "No open pull requests.")}</p>
+            : !pulls?.data ? <p className="pg-note" role="status">{tx("جارٍ جلبها من GitHub…", "Loading from GitHub…")}</p>
+            : !pulls.data.length ? <p className="pg-note">{all ? tx("لا توجد طلبات دمج.", "No pull requests.") : tx("لا توجد طلبات مفتوحة.", "No open pull requests.")}</p>
             : pulls.data.map((p) => <PullRow key={p.number} pull={p} chat={props.chats.find((s) => s.workspace.branch === p.head)} onOpenChat={props.onOpenChat} />)}
         </Card>
         <Card area="log" title={tx("السجل", "History")}>
-          {!o.commits.length && <p className="pg-note">{tx("ما فيه commits بعد.", "No commits yet.")}</p>}
+          {!o.commits.length && <p className="pg-note">{tx("لا توجد commits بعد.", "No commits yet.")}</p>}
           {o.commits.map((c) => (
             <div key={c.sha} className="pg-item">
               <CommitRow commit={c} open={open === c.sha || !!open?.startsWith(`${c.sha}:`)} onToggle={() => (open?.startsWith(`${c.sha}:`) ? setOpen(null) : openCommit(c.sha))} />
@@ -135,10 +135,10 @@ function FileRow(props: { file: Pick<ChangedFile, "path" | "status">; full?: Cha
         {n && <span className="pg-count" dir="ltr"><i>+{n.added}</i> <s>−{n.removed}</s></span>}
       </button>
       {props.open && (props.error ? <p className="pg-note">{serverText(props.error)}</p>
-        : props.waiting ? <p className="pg-note" role="status">{tx("نقرأ الفرق…", "Reading the diff…")}</p>
-        : !full ? <p className="pg-note">{tx("ما نقدر نعرض فرق هذا الملف.", "This file’s diff can’t be shown.")}</p>
-        : full.binary ? <p className="pg-note">{tx("ملف مو نصي.", "Not a text file.")}</p>
-        : full.truncated ? <p className="pg-note">{tx("الملف كبير وما ينعرض هنا.", "The file is too large to show here.")}</p>
+        : props.waiting ? <p className="pg-note" role="status">{tx("جارٍ قراءة الفرق…", "Reading the diff…")}</p>
+        : !full ? <p className="pg-note">{tx("لا يمكن عرض فرق هذا الملف.", "This file’s diff can’t be shown.")}</p>
+        : full.binary ? <p className="pg-note">{tx("ملف غير نصي.", "Not a text file.")}</p>
+        : full.truncated ? <p className="pg-note">{tx("الملف كبير ولا يُعرض هنا.", "The file is too large to show here.")}</p>
         : <div className="pg-diff"><DiffView before={full.before} after={full.after} /></div>)}
     </div>
   );
@@ -151,7 +151,7 @@ function CommitRow({ commit: c, open, onToggle }: { commit: GitCommitRow; open: 
         <span className="pg-title" title={c.subject}><bdi>{c.subject || c.sha.slice(0, 7)}</bdi></span>
         <span className="pg-sub">
           <bdi>{c.author}</bdi> · <span title={new Date(c.at).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" })}>{relTime(c.at)}</span>
-          {c.unpushed && <span className="pg-chip warn">{tx("ما انرفع", "Not pushed")}</span>}
+          {c.unpushed && <span className="pg-chip warn">{tx("لم يُرفع", "Not pushed")}</span>}
           {c.refs?.map((r) => <span key={r} className="pg-chip" dir="ltr">{r.replace(/^tag: /, "")}</span>)}
         </span>
       </span>
@@ -165,8 +165,8 @@ function CommitFiles(props: { sha: string; open: string | null; setOpen: (id: st
   return (
     <div className="pg-nested">
       {files?.error !== undefined ? <p className="pg-note">{serverText(files.error)}</p>
-        : !files?.data ? <p className="pg-note" role="status">{tx("نقرأ الملفات…", "Reading the files…")}</p>
-        : !files.data.length ? <p className="pg-note">{tx("ما غيّر ملفات.", "It changed no files.")}</p>
+        : !files?.data ? <p className="pg-note" role="status">{tx("جارٍ قراءة الملفات…", "Reading the files…")}</p>
+        : !files.data.length ? <p className="pg-note">{tx("لم يغيّر ملفات.", "It changed no files.")}</p>
         : files.data.map((f) => {
           const id = `${sha}:${f.path}`;
           return <FileRow key={id} file={f} full={f} open={props.open === id} onToggle={() => props.setOpen(props.open === id ? sha : id)} />;
@@ -178,16 +178,16 @@ function CommitFiles(props: { sha: string; open: string | null; setOpen: (id: st
 const STATE: Record<GitPull["state"], { cls: string; label: () => string }> = {
   open: { cls: "ok", label: () => tx("مفتوح", "Open") },
   draft: { cls: "", label: () => tx("مسودة", "Draft") },
-  merged: { cls: "merged", label: () => tx("اندمج", "Merged") },
-  closed: { cls: "bad", label: () => tx("مقفول", "Closed") },
+  merged: { cls: "merged", label: () => tx("دُمج", "Merged") },
+  closed: { cls: "bad", label: () => tx("مغلق", "Closed") },
 };
 const CHECKS = {
   passed: { cls: "ok", label: () => tx("الفحوص ناجحة", "Checks passed") },
-  failed: { cls: "bad", label: () => tx("فيه فحص فشل", "A check failed") },
-  pending: { cls: "warn", label: () => tx("الفحوص شغّالة", "Checks running") },
+  failed: { cls: "bad", label: () => tx("يوجد فحص فشل", "A check failed") },
+  pending: { cls: "warn", label: () => tx("الفحوص قيد التشغيل", "Checks running") },
 };
 const REVIEW = {
-  approved: { cls: "ok", label: () => tx("انقبل", "Approved") },
+  approved: { cls: "ok", label: () => tx("قُبل", "Approved") },
   changes: { cls: "bad", label: () => tx("مطلوب تعديل", "Changes requested") },
   waiting: { cls: "warn", label: () => tx("ينتظر مراجعة", "Awaiting review") },
 };
@@ -204,7 +204,7 @@ export function PullRow({ pull: p, chat, onOpenChat }: { pull: GitPull; chat: Se
         {chip(STATE[p.state])}
         {live && p.checks && chip(CHECKS[p.checks])}
         {live && p.review && chip(REVIEW[p.review])}
-        {live && p.conflicts && chip({ cls: "bad", label: () => tx("فيه تعارض", "Conflicts") })}
+        {live && p.conflicts && chip({ cls: "bad", label: () => tx("يوجد تعارض", "Conflicts") })}
         {chat && <button type="button" className="pg-link" onClick={() => onOpenChat(chat.id)}>{tx("افتح المحادثة", "Open the chat")}</button>}
       </span>
     </div>

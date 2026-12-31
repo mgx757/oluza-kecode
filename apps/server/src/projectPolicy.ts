@@ -62,7 +62,7 @@ export function writePolicy(dir: string, value: unknown): ProjectPolicy {
   }
   for (const f of ["allow", "ask", "deny"] as const) {
     const bad = policy[f].find((r) => COMPOSED.test(r) || /["']/.test(r) || r.replace(/ \*$/, "").includes("*"));
-    if (bad) throw new ProjectConfigError(`اكتب أمراً واحداً في كل سطر، والنجمة في آخره بس: ${bad}`);
+    if (bad) throw new ProjectConfigError(`اكتب أمراً واحداً في كل سطر، والنجمة في آخره فقط: ${bad}`);
   }
   const outside = policy.protect.find((r) => path.isAbsolute(r) || /^[a-z]:|(^|[\\/])\.\.([\\/]|$)/i.test(r) || !/[^\s*?\\/.]/.test(r));
   if (outside) throw new ProjectConfigError(`اكتب اسم ملف أو مسار داخل المشروع: ${outside}`);
@@ -299,4 +299,4 @@ export const projectVerdict = (s: Session, req: PolicyRequest): Verdict => (s.me
 export const projectSitesActive = (s: Session): boolean => !!s.memory.dir && sitesActive(readPolicy(s.memory.scope));
 
 export const deniedReason = (v: Extract<Verdict, { action: "deny" }>): string =>
-  v.what === "site" ? `هذا الموقع برا قائمة المواقع المسموحة في سياسة المشروع: ${v.rule}` : v.what === "file" ? `سياسة المشروع تمنع تعديل هذا الملف: ${v.rule}` : `سياسة المشروع تمنع هذا الأمر: ${v.rule}`;
+  v.what === "site" ? `هذا الموقع خارج قائمة المواقع المسموحة في سياسة المشروع: ${v.rule}` : v.what === "file" ? `سياسة المشروع تمنع تعديل هذا الملف: ${v.rule}` : `سياسة المشروع تمنع هذا الأمر: ${v.rule}`;

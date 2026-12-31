@@ -80,7 +80,7 @@ export function systemKeyStore(load: KeyringLoader = loadKeyring, account = KEYR
         // ما نحذف القديم إلا بعد ما نتأكد إن الجديد انحفظ
         if (read(now) === saved) remove(old);
       } catch (err) {
-        log.warn("تعذّر نقل المفتاح المحفوظ للاسم الجديد؛ نكمل بالمحفوظ", { err });
+        log.warn("تعذّر نقل المفتاح المحفوظ إلى الاسم الجديد؛ سنكمل بالمفتاح المحفوظ", { err });
       }
       return saved;
     },
@@ -106,10 +106,10 @@ export function setDefaultKeyStore(make: () => SecretStore) {
 /** ما تحتاجه عملية Claude لتشتغل: المفتاح (لو الطريقة apiKey) أو تسجيل الدخول الموجود */
 export type ClaudeLaunch = { mode: "apiKey"; key: string | null } | { mode: "claudeLogin" };
 
-export const NO_KEY_MESSAGE = "ما فيه مفتاح API محفوظ لـ Claude. افتح الإعدادات وأدخل المفتاح، أو اختر طريقة اتصال ثانية.";
+export const NO_KEY_MESSAGE = "لا يوجد مفتاح API محفوظ لـ Claude. افتح الإعدادات وأدخل المفتاح، أو اختر طريقة اتصال أخرى.";
 
 /** نص خطأ المخزن بدون أي تفاصيل حساسة */
-const storeProblem = (err: unknown) => `تعذّر الوصول لمخزن كلمات المرور في النظام: ${String((err as Error)?.message ?? err).slice(0, 200)}`;
+const storeProblem = (err: unknown) => `تعذّر الوصول إلى مخزن كلمات المرور في النظام: ${String((err as Error)?.message ?? err).slice(0, 200)}`;
 
 /** نداء GET /v1/models (مجاني) للتأكد من المفتاح */
 export type KeyTester = (key: string) => Promise<{ result: ClaudeKeyTest; message: string }>;
@@ -126,10 +126,10 @@ export const testAnthropicKey: KeyTester = async (key) => {
       signal: ctrl.signal,
     });
     if (res.ok) return { result: "valid", message: "المفتاح صالح." };
-    if (res.status === 401 || res.status === 403) return { result: "invalid", message: "المفتاح غير صالح أو ما له صلاحية (رفضه Anthropic)." };
-    return { result: "unreachable", message: `ما قدرنا نتأكد: ردّ Anthropic بالرمز ${res.status}. جرّب بعد شوي.` };
+    if (res.status === 401 || res.status === 403) return { result: "invalid", message: "المفتاح غير صالح أو لا يملك صلاحية (رفضته Anthropic)." };
+    return { result: "unreachable", message: `تعذّر التحقق: ردّت Anthropic بالرمز ${res.status}. حاول بعد قليل.` };
   } catch {
-    return { result: "unreachable", message: "تعذّر الاتصال بـ Anthropic. تأكد من الإنترنت وجرّب مرة ثانية." };
+    return { result: "unreachable", message: "تعذّر الاتصال بـ Anthropic. تأكد من الاتصال بالإنترنت وحاول مرة أخرى." };
   } finally {
     clearTimeout(timer);
   }
@@ -202,7 +202,7 @@ export class ClaudeAuth {
   saveKey(key: unknown) {
     const k = typeof key === "string" ? key.trim() : "";
     // رسالة الرفض ما فيها المفتاح ولا جزء منه
-    if (!ANTHROPIC_KEY_PATTERN.test(k)) throw new Error("صيغة المفتاح غير صحيحة: مفتاح Anthropic يبدأ بـ sk-ant- وبدون مسافات.");
+    if (!ANTHROPIC_KEY_PATTERN.test(k)) throw new Error("صيغة المفتاح غير صحيحة: يبدأ مفتاح Anthropic بـ sk-ant- وبدون مسافات.");
     getLogger().addSecret(k);
     try {
       this.store.set(k);
@@ -211,7 +211,7 @@ export class ClaudeAuth {
     }
     this.key = k;
     this.storeError = undefined;
-    log.info("انحفظ مفتاح Claude في مخزن كلمات المرور");
+    log.info("حُفظ مفتاح Claude في مخزن كلمات المرور");
   }
 
   deleteKey() {
@@ -221,11 +221,11 @@ export class ClaudeAuth {
       throw new Error(storeProblem(err));
     }
     this.key = null;
-    log.info("انحذف مفتاح Claude من مخزن كلمات المرور");
+    log.info("حُذف مفتاح Claude من مخزن كلمات المرور");
   }
 
   async testKey(): Promise<{ result: ClaudeKeyTest; message: string }> {
-    if (!this.key) return { result: "invalid", message: "ما فيه مفتاح محفوظ." };
+    if (!this.key) return { result: "invalid", message: "لا يوجد مفتاح محفوظ." };
     const r = await this.tester(this.key);
     log.info("اختبار مفتاح Claude", { data: { result: r.result } });
     return r;
@@ -309,9 +309,9 @@ export function setDefaultSettingsResolver(r: SettingsResolver) {
 }
 
 export const ENDPOINT_MANAGED_MESSAGE = (host: string) =>
-  `ما بدأنا Claude: إعدادات Claude المُدارة على هذا الجهاز (من جهة عملك) توجّه الطلبات لعنوان غير Anthropic (${host})، وSeeWork ما يرسل مفتاح API إلا لـ api.anthropic.com. استخدم «تسجيل دخول Claude Code»، أو اطلب من مسؤول الأجهزة تعديل الإعدادات.`;
+  `لم يُشغَّل Claude: إعدادات Claude المُدارة على هذا الجهاز (من جهة عملك) توجّه الطلبات إلى عنوان غير Anthropic (${host})، وSeeWork لا يرسل مفتاح API إلا إلى api.anthropic.com. استخدم «تسجيل دخول Claude Code»، أو اطلب من مسؤول الأجهزة تعديل الإعدادات.`;
 export const ENDPOINT_UNVERIFIED_MESSAGE =
-  "ما بدأنا Claude: تعذّرت قراءة إعدادات Claude، فما قدرنا نتأكد إن مفتاح API بيروح لـ api.anthropic.com بس. جرّب مرة ثانية، أو استخدم «تسجيل دخول Claude Code».";
+  "لم يُشغَّل Claude: تعذّرت قراءة إعدادات Claude، فتعذّر التأكد من أن مفتاح API سيُرسل إلى api.anthropic.com فقط. حاول مرة أخرى، أو استخدم «تسجيل دخول Claude Code».";
 
 /** اسم الخادم بس من العنوان (بدون مسار ولا بيانات دخول) للرسائل والسجل */
 const hostOf = (v: string) => {
@@ -340,10 +340,10 @@ export async function anthropicEndpointProblem(cwd: string, resolve: SettingsRes
     const v = s.settings?.env?.ANTHROPIC_BASE_URL;
     if (typeof v !== "string" || isAnthropicUrl(v)) continue;
     if (s.source === "managed") {
-      log.warn("الإعدادات المُدارة توجّه Claude لعنوان غير Anthropic؛ رفضنا طريقة المفتاح", { data: { host: hostOf(v) } });
+      log.warn("الإعدادات المُدارة توجّه Claude إلى عنوان غير Anthropic؛ رُفضت طريقة المفتاح", { data: { host: hostOf(v) } });
       return ENDPOINT_MANAGED_MESSAGE(hostOf(v));
     }
-    log.warn("إعدادات Claude فيها ANTHROPIC_BASE_URL غير Anthropic؛ تجاهلناه في طريقة المفتاح", { data: { source: s.source, host: hostOf(v) } });
+    log.warn("تحتوي إعدادات Claude على ANTHROPIC_BASE_URL غير Anthropic؛ تم تجاهله في طريقة المفتاح", { data: { source: s.source, host: hostOf(v) } });
   }
   return null;
 }

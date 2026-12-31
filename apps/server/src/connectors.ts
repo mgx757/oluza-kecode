@@ -193,7 +193,7 @@ function saveSecrets(id: AppConnectorId, s: Secrets): void {
     for (let i = 0; i < parts; i++) part(id, i).set(text.slice(i * PART, (i + 1) * PART));
     for (let i = parts; i < before; i++) part(id, i).delete();
   } catch {
-    throw new Error("ما قدرنا نحفظ الدخول في مخزن كلمات المرور.");
+    throw new Error("تعذّر حفظ بيانات الدخول في مخزن كلمات المرور.");
   }
   write([...read().filter((a) => a.id !== id), { id, parts }]);
 }
@@ -205,7 +205,7 @@ function loadSecrets(id: AppConnectorId): Secrets | null {
     for (let i = 0; i < saved.parts; i++) text += part(id, i).get() ?? "";
     return JSON.parse(text) as Secrets;
   } catch {
-    log.warn("دخول التطبيق ما انقرا من مخزن كلمات المرور", { data: { app: id } });
+    log.warn("تعذّرت قراءة بيانات دخول التطبيق من مخزن كلمات المرور", { data: { app: id } });
     return null;
   }
 }
@@ -289,7 +289,7 @@ export class Connectors {
     // إعداد سابق محفوظ يكفي، فما نطلبه مرة ثانية. وعميل Google من أي خدمة مربوطة يصلح للباقي
     const open = !!spec.register || !!spec.clientId;
     const old = !manual && !open ? [id, ...this.relatives(id)].map(loadSecrets).find((s) => s) ?? null : null;
-    if (!manual && !old && !open) throw new Error("أدخل Client ID أول.");
+    if (!manual && !old && !open) throw new Error("أدخل Client ID أولاً.");
     const state = b64(randomBytes(24));
     const verifier = b64(randomBytes(48));
     const server = http.createServer();
@@ -299,7 +299,7 @@ export class Connectors {
         server.listen(spec.fixedPort || (manual && spec.register) ? MANUAL_PORT : 0, "127.0.0.1", resolve);
       });
     } catch {
-      throw new Error("ما قدرنا نجهّز استقبال الدخول على الجهاز. أعد المحاولة.");
+      throw new Error("تعذّر تجهيز استقبال الدخول على الجهاز. أعد المحاولة.");
     }
     const redirect = `http://${spec.localhost ? "localhost" : "127.0.0.1"}:${(server.address() as AddressInfo).port}/callback`;
     let creds: { clientId: string; clientSecret?: string };
@@ -308,7 +308,7 @@ export class Connectors {
     } catch (err) {
       server.close();
       log.warn("الخدمة رفضت تسجيل SeeWork", { data: { app: id, reason: err instanceof OAuthError ? err.code : "network" } });
-      throw new Error(err instanceof OAuthError ? "الخدمة ما قبلت ربط SeeWork مباشرة. أنشئ عميلاً في حسابك عندهم وأدخل رقمه." : "ما قدرنا نوصل للخدمة. تأكد من النت.");
+      throw new Error(err instanceof OAuthError ? "لم تقبل الخدمة ربط SeeWork مباشرة. أنشئ عميلاً في حسابك لديهم وأدخل رقمه." : "تعذّر الوصول إلى الخدمة. تأكد من الاتصال بالإنترنت.");
     }
     const url = new URL(spec.authorize);
     for (const [k, v] of Object.entries({ response_type: "code", client_id: creds.clientId, redirect_uri: redirect, state, code_challenge: b64(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256", ...(spec.scope ? { scope: spec.scope } : {}), ...(spec.register || spec.clientId ? { resource: spec.resource ?? spec.servers[0].url } : {}), ...spec.extra })) url.searchParams.set(k, v);
@@ -329,11 +329,11 @@ export class Connectors {
       // صفحة ثانية في المتصفح تقدر تفتح هذا العنوان: بدون الرمز الصحيح ما نسوي شي
       if (at.pathname !== "/callback" || got.length !== state.length || !timingSafeEqual(Buffer.from(got), Buffer.from(state))) return void res.writeHead(404).end();
       const code = at.searchParams.get("code");
-      const page = (ok: boolean) => res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", connection: "close" }).end(`<!doctype html><meta charset="utf-8"><title>SeeWork</title><body dir="rtl" style="font:18px system-ui;text-align:center;padding:20vh 16px">${ok ? "تم الربط. ارجع لـ SeeWork." : "ما كمل الربط. ارجع لـ SeeWork وأعد المحاولة."}</body>`);
+      const page = (ok: boolean) => res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", connection: "close" }).end(`<!doctype html><meta charset="utf-8"><title>SeeWork</title><body dir="rtl" style="font:18px system-ui;text-align:center;padding:20vh 16px">${ok ? "تم الربط. عُد إلى SeeWork." : "لم يكتمل الربط. عُد إلى SeeWork وأعد المحاولة."}</body>`);
       finish();
       if (!code) {
         page(false);
-        return this.fail(id, at.searchParams.get("error") === "access_denied" ? "ما وافقت على الربط في صفحة الخدمة." : "الخدمة رفضت تسجيل الدخول.");
+        return this.fail(id, at.searchParams.get("error") === "access_denied" ? "لم توافق على الربط في صفحة الخدمة." : "الخدمة رفضت تسجيل الدخول.");
       }
       void (async () => {
         try {
@@ -341,7 +341,7 @@ export class Connectors {
           saveSecrets(id, { ...creds, ...t });
           await this.listen();
           this.errors.delete(id);
-          log.info("انربط تطبيق", { data: { app: id } });
+          log.info("رُبط تطبيق", { data: { app: id } });
           page(true);
           this.deps.changed();
         } catch (err) {
@@ -363,7 +363,7 @@ export class Connectors {
 
   /** توكن من المستخدم: نجرّبه على الخادم قبل ما نحفظه */
   private async useToken(id: AppConnectorId, spec: Spec, token: string | undefined): Promise<void> {
-    if (!token) throw new Error("الصق التوكن أول.");
+    if (!token) throw new Error("الصق الرمز المميز (التوكن) أولاً.");
     let status = 0;
     try {
       const res = await this.fetch(spec.servers[0].url, {
@@ -376,12 +376,12 @@ export class Connectors {
       status = res.status;
       await res.body?.cancel();
     } catch {
-      throw new Error("تعذّر الوصول للخدمة. تحقق من الاتصال وحاول مرة ثانية.");
+      throw new Error("تعذّر الوصول إلى الخدمة. تحقق من الاتصال وحاول مرة أخرى.");
     }
-    if (status < 200 || status > 299) throw new Error(status === 401 || status === 403 ? "الخدمة ما قبلت التوكن. تأكد منه ومن صلاحياته." : "الخدمة ما ردت بشكل صحيح. حاول بعد شوي.");
+    if (status < 200 || status > 299) throw new Error(status === 401 || status === 403 ? "لم تقبل الخدمة الرمز المميز. تأكد منه ومن صلاحياته." : "لم تردّ الخدمة بشكل صحيح. حاول بعد قليل.");
     saveSecrets(id, { clientId: "token", access: token });
     await this.listen();
-    log.info("انربط تطبيق بتوكن", { data: { app: id } });
+    log.info("رُبط تطبيق برمز مميز", { data: { app: id } });
     this.deps.changed();
   }
 
@@ -398,11 +398,11 @@ export class Connectors {
       const s = loadSecrets(id);
       // Google يلغي دخول العميل كله، فخدماته الثانية المربوطة تنقطع معه
       const revoke = this.relatives(id).some((x) => read().some((a) => a.id === x && !a.expired)) ? undefined : this.specs[id].revoke;
-      if (s && revoke) await this.fetch(revoke, { method: "POST", body: new URLSearchParams({ token: s.refresh ?? s.access }), redirect: "error", signal: AbortSignal.timeout(CALL_MS) }).catch(() => log.warn("ما قدرنا نلغي الدخول عند الخدمة", { data: { app: id } }));
+      if (s && revoke) await this.fetch(revoke, { method: "POST", body: new URLSearchParams({ token: s.refresh ?? s.access }), redirect: "error", signal: AbortSignal.timeout(CALL_MS) }).catch(() => log.warn("تعذّر إلغاء الدخول لدى الخدمة", { data: { app: id } }));
       try {
         for (let i = 0; i < saved.parts; i++) part(id, i).delete();
       } catch {
-        throw new Error("ما قدرنا نحذف الدخول من مخزن كلمات المرور.");
+        throw new Error("تعذّر حذف بيانات الدخول من مخزن كلمات المرور.");
       }
       write(read().filter((a) => a.id !== id));
     }
@@ -464,7 +464,7 @@ export class Connectors {
   private async listen(): Promise<void> {
     if (this.proxy) return;
     const server = (this.proxy = http.createServer((req, res) => void this.forward(req, res).catch((err: unknown) => {
-      log.warn("تعذّر تمرير طلب لتطبيق مربوط", { err });
+      log.warn("تعذّر تمرير طلب إلى تطبيق مربوط", { err });
       if (!res.headersSent) res.writeHead(502);
       res.end();
     })));

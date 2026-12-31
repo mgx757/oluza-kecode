@@ -90,16 +90,16 @@ export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }
     <details className="msg notice handoff">
       <summary>
         {item.superseded
-          ? tx(`ما وصل السياق إلى ${to}، واستُبدل بالنقل الكامل`, `Context didn’t reach ${to}; a full handoff replaced it`)
+          ? tx(`لم يصل السياق إلى ${to}، واستُبدل بالنقل الكامل`, `Context didn’t reach ${to}; a full handoff replaced it`)
           : tx(`انتقل السياق إلى ${to}`, `Context passed to ${to}`)}
       </summary>
       <p className="handoff-facts">
         {item.superseded
-          ? tx(`فشل استئناف جلسة ${to}، فما وصله اللي صار بعده مع ${from}.`, `Resuming ${to}’s session failed, so it didn’t get what happened with ${from} since it left.`)
+          ? tx(`فشل استئناف جلسة ${to}، فلم يصله ما حدث بعده مع ${from}.`, `Resuming ${to}’s session failed, so it didn’t get what happened with ${from} since it left.`)
           : item.since
-          ? tx(`اللي صار بعده مع ${from}.`, `What happened with ${from} since it left.`)
+          ? tx(`ما حدث بعده مع ${from}.`, `What happened with ${from} since it left.`)
           : item.from === item.to
-          ? tx("المحادثة انتقلت لمشروعها الجديد.", "The conversation moved to its new project.")
+          ? tx("انتقلت المحادثة إلى مشروعها الجديد.", "The conversation moved to its new project.")
           : tx(`من ${from}.`, `From ${from}.`)}
         {" "}{tx(`عدد الرسائل: ${item.messages}، والحجم: ~${size} حرف.`, `Messages: ${item.messages}, size: ~${size} chars.`)}
       </p>
@@ -220,7 +220,7 @@ function ActivityGroup({ items, cwd, renderItem }: { items: FeedItem[]; cwd: str
     <div className="tools activity">
       <button type="button" className="tools-toggle" aria-expanded={open} aria-controls={shown.length ? id : undefined} onClick={() => setOpen((v) => !v)}>
         <span>{summarizeActivity(items)}</span>
-        {risky > 0 && <span className="risk-badge"><IconWarn size={14} />{tx(`${num(risky)} خطر، انوافق عليه تلقائياً`, `${risky} risky, auto-approved`)}</span>}
+        {risky > 0 && <span className="risk-badge"><IconWarn size={14} />{tx(`${num(risky)} خطر، تمت الموافقة عليه تلقائياً`, `${risky} risky, auto-approved`)}</span>}
         {open ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
       </button>
       {shown.length > 0 && (
@@ -277,14 +277,14 @@ function EditBody({ file, pending }: { file: EditFile; pending: boolean }) {
   if (cut) {
     return (
       <div className="card-note">
-        {tx("التعديل كبير، فانحفظ ملخصه بس بدون المحتوى:", "The edit is large, so only its summary was saved, without content:")} <bdi dir="ltr">+{num(cut.added)} / −{num(cut.removed)}</bdi> {tx("سطر (تقريبي).", "lines (approximate).")}
+        {tx("التعديل كبير، فحُفظ ملخصه فقط بدون المحتوى:", "The edit is large, so only its summary was saved, without content:")} <bdi dir="ltr">+{num(cut.added)} / −{num(cut.removed)}</bdi> {tx("سطر (تقريبي).", "lines (approximate).")}
       </div>
     );
   }
   if (file.raw !== undefined) {
     return (
       <>
-        <div className="card-note">{tx("تعذّر تطبيق هذا التغيير على الملف الحالي، فهذا التغيير كما أرسله المحرّك. راجعه قبل ما تقرر.", "This change couldn't be applied to the current file, so it's shown as the engine sent it. Review it before deciding.")}</div>
+        <div className="card-note">{tx("تعذّر تطبيق هذا التغيير على الملف الحالي، فهذا التغيير كما أرسله المحرّك. راجعه قبل أن تقرر.", "This change couldn't be applied to the current file, so it's shown as the engine sent it. Review it before deciding.")}</div>
         <pre className="tool-input" dir="ltr">
           <Reveal text={file.raw} />
         </pre>
@@ -532,7 +532,7 @@ export function ApprovalFrame(props: {
         </header>
         <div className="px-gutter-sm pb-gutter-sm pt-0.5 space-y-gutter-sm">
           {danger && pending && (
-            <ul className="space-y-gutter-xs rounded-lg bg-light-error-container dark:bg-dark-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-error-container dark:text-dark-on-error-container" aria-label={tx("ليش هذا الأمر خطر", "Why this command is risky")}>
+            <ul className="space-y-gutter-xs rounded-lg bg-light-error-container dark:bg-dark-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-error-container dark:text-dark-on-error-container" aria-label={tx("لماذا هذا الأمر خطر", "Why this command is risky")}>
               {props.risks!.map((r) => <li key={r.kind + r.label} dir="auto">{serverText(r.label)}</li>)}
             </ul>
           )}
@@ -583,7 +583,7 @@ export function ApprovalFrame(props: {
         </header>
         <div className="space-y-gutter-sm">
           {danger && pending && (
-            <ul className="space-y-gutter-xs rounded-sm bg-light-error-container dark:bg-dark-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-error-container dark:text-dark-on-error-container" aria-label={tx("ليش هذا الأمر خطر", "Why this command is risky")}>
+            <ul className="space-y-gutter-xs rounded-sm bg-light-error-container dark:bg-dark-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-error-container dark:text-dark-on-error-container" aria-label={tx("لماذا هذا الأمر خطر", "Why this command is risky")}>
               {props.risks!.map((r) => <li key={r.kind + r.label} dir="auto">{serverText(r.label)}</li>)}
             </ul>
           )}
@@ -658,7 +658,7 @@ export function ApprovalFrame(props: {
       </header>
       <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
       {danger && pending && (
-        <ul className="risk-list" aria-label={tx("ليش هذا الأمر خطر", "Why this command is risky")}>
+        <ul className="risk-list" aria-label={tx("لماذا هذا الأمر خطر", "Why this command is risky")}>
           {props.risks!.map((r) => (
             <li key={r.kind + r.label} dir="auto">
               {serverText(r.label)}
@@ -775,7 +775,7 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       nav={props.nav}
       icon={command === null ? <IconFile size={16} /> : <IconTerminal size={16} />}
       copyText={command ?? chatMessage ?? input}
-      head={app ? app.head : chatMessage !== null ? tx("رسالة لمحادثة ثانية", "Message to another chat") : steps ? tx("ضغط وكتابة في المعاينة", "Click and type in the preview") : <>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
+      head={app ? app.head : chatMessage !== null ? tx("رسالة إلى محادثة أخرى", "Message to another chat") : steps ? tx("نقر وكتابة في المعاينة", "Click and type in the preview") : <>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
       details={input && <pre className="tool-input" dir="ltr"><Reveal text={input} /></pre>}
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
@@ -786,9 +786,9 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       {target && <ul className="approval-files" aria-label={tx("المسارات المتأثرة", "Affected paths")}><li><bdi dir="ltr" className="mono" title={target}><Reveal text={target} /></bdi></li></ul>}
       {chatMessage !== null && (
         <>
-          <p className="approval-description" dir="auto">{tx(`لوكيل محادثة «${String(request.input.chat)}» (${String(request.input.engine)}). `, `To the agent of chat “${String(request.input.chat)}” (${String(request.input.engine)}). `)}{request.input.access === "full"
-            ? tx("انتبه: هذي المحادثة بوصول كامل، فوكيلها بينفّذ بدون ما يسألك.", "Note: that chat has full access, so its agent will act without asking you.")
-            : tx("وكيلها يشتغل بصلاحيات محادثته.", "Its agent works with that chat's own permissions.")}</p>
+          <p className="approval-description" dir="auto">{tx(`إلى وكيل محادثة «${String(request.input.chat)}» (${String(request.input.engine)}). `, `To the agent of chat “${String(request.input.chat)}” (${String(request.input.engine)}). `)}{request.input.access === "full"
+            ? tx("انتبه: هذه المحادثة بوصول كامل، فسينفّذ وكيلها دون أن يسألك.", "Note: that chat has full access, so its agent will act without asking you.")
+            : tx("يعمل وكيلها بصلاحيات محادثته.", "Its agent works with that chat's own permissions.")}</p>
           <pre className="tool-input approval-command" dir="auto"><Reveal text={chatMessage} /></pre>
         </>
       )}
@@ -852,7 +852,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
   const unanimous = items.every((i) => i.state === items[0].state);
   const agg: Decision = pending ? "pending" : unanimous ? items[0].state : "cancelled";
   const allAuto = agg === "approved" && items.every((i) => i.auto);
-  const label = pending ? tx(`${num(remaining.length)} من ${num(items.length)} تنتظر`, `${remaining.length} of ${items.length} waiting`) : unanimous ? undefined : tx("انحسمت", "Decided");
+  const label = pending ? tx(`${num(remaining.length)} من ${num(items.length)} تنتظر`, `${remaining.length} of ${items.length} waiting`) : unanimous ? undefined : tx("حُسمت", "Decided");
 
   return (
     <ApprovalFrame
@@ -1009,7 +1009,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
               {q.header && <span className={SW_CHIP} dir="auto">{q.header}</span>}
               <span className="min-w-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface [overflow-wrap:anywhere]" dir="auto">{q.question}</span>
             </legend>
-            {q.multiSelect && pending && <p className={SW_LABEL} dir="auto">{tx("تقدر تختار أكثر من خيار", "You can pick more than one")}</p>}
+            {q.multiSelect && pending && <p className={SW_LABEL} dir="auto">{tx("يمكنك اختيار أكثر من خيار", "You can pick more than one")}</p>}
             <div className="space-y-gutter-xs">
               {q.options.map((o) => {
                 const on = shown[qi].chosen.includes(o.label);
@@ -1098,7 +1098,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
       }} />;
       return (
         <>
-          <p id={`card-${item.key}`} className="q-docked muted small-text"><Ms n="help" className="text-icon-md text-warning" />{dock.key === item.key ? tx("الوكيل سألك: جاوب من النافذة فوق مربع الكتابة", "The agent asked you something: answer in the panel above the message box") : tx("سؤال ثاني من الوكيل يطلع بعد ما تجاوب الأول", "Another question appears after you answer the first one")}</p>
+          <p id={`card-${item.key}`} className="q-docked muted small-text"><Ms n="help" className="text-icon-md text-warning" />{dock.key === item.key ? tx("سألك الوكيل: أجب من النافذة فوق مربع الكتابة", "The agent asked you something: answer in the panel above the message box") : tx("يظهر سؤال آخر من الوكيل بعد أن تجيب عن الأول", "Another question appears after you answer the first one")}</p>
           {dock.key === item.key && createPortal(
             <QuestionPanel
               panelRef={ref}
@@ -1148,7 +1148,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
         {showFoot && (
           <footer className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
             <span className={`flex min-w-0 items-center gap-gutter-sm ${SW_LABEL}`}>
-              {!ready && item.questions.length > 1 && <span>{tx("جاوب على كل الأسئلة", "Answer every question")}</span>}
+              {!ready && item.questions.length > 1 && <span>{tx("أجب عن كل الأسئلة", "Answer every question")}</span>}
               <NextPending nav={props.nav} />
             </span>
             {showSend && (
@@ -1184,7 +1184,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
               {q.question}
             </span>
           </legend>
-          {q.multiSelect && pending && <span className="muted small-text">{tx("تقدر تختار أكثر من خيار", "You can pick more than one")}</span>}
+          {q.multiSelect && pending && <span className="muted small-text">{tx("يمكنك اختيار أكثر من خيار", "You can pick more than one")}</span>}
           <div className="q-options">
             {q.options.map((o) => {
               const on = shown[qi].chosen.includes(o.label);
@@ -1291,7 +1291,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
             </button>
           )}
           <LockNote lock={lock} />
-          {!ready && item.questions.length > 1 && <span className="muted small-text">{tx("جاوب على كل الأسئلة", "Answer every question")}</span>}
+          {!ready && item.questions.length > 1 && <span className="muted small-text">{tx("أجب عن كل الأسئلة", "Answer every question")}</span>}
           <NextPending nav={props.nav} />
         </footer>
       )}
@@ -1330,8 +1330,8 @@ export function FeedEntry(props: { item: FeedItem; /** تنبيهات المحر
               type="button"
               className="msg-rewind icon-btn small"
               disabled={props.running}
-              title={props.running ? tx("أوقف الدور الحالي أول", "Stop the current turn first") : tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")}
-              aria-label={tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")}
+              title={props.running ? tx("أوقف الدور الحالي أولاً", "Stop the current turn first") : tx("أعد الملفات إلى حالتها قبل هذه الرسالة", "Restore files to before this message")}
+              aria-label={tx("أعد الملفات إلى حالتها قبل هذه الرسالة", "Restore files to before this message")}
               onClick={() => item.checkpoint && send({ type: "rewind-files", sessionId, checkpoint: item.checkpoint })}
             >
               <IconRetry size={14} />
@@ -1505,7 +1505,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const start = feedWindowStart(blocks, current.limit, (key) => key in navs);
   // وقت التفويض: الشغّال هو الوكيل الفرعي
   const now = props.running ? currentActivity(props.feed) : null;
-  const working = props.networkWait ? tx("الشبكة منقطعة، والدور يكمّل لحاله لما ترجع…", "Connection lost. The turn will continue when it’s back…") : props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : props.quietSince !== undefined ? tx(`${label} ممكن يكون معلّق.`, `${label} may be stuck.`) : !now ? <ThinkingLabel sessionId={props.sessionId} label={label} /> : tx(`${label} يعمل…`, `${label} is working…`);
+  const working = props.networkWait ? tx("الشبكة منقطعة، وسيكمل الدور تلقائياً عند عودتها…", "Connection lost. The turn will continue when it’s back…") : props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : props.quietSince !== undefined ? tx(`قد يكون ${label} معلّقاً.`, `${label} may be stuck.`) : !now ? <ThinkingLabel sessionId={props.sessionId} label={label} /> : tx(`${label} يعمل…`, `${label} is working…`);
   const retry = () => void props.send({ type: "prompt", sessionId: props.sessionId, text: continuePrompt() });
   const retryKey = useMemo(() => (props.canRetry && !props.running ? retryableError(props.feed) : null), [props.feed, props.canRetry, props.running]);
   const restore = useRef<{ scroller: HTMLElement; top: number; height: number } | null>(null);
@@ -1654,18 +1654,18 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
           </div>
         ) : null}
         {item.checkpoint && (
-          <button type="button" disabled={props.running} onClick={props.onRewind} title={props.running ? tx("أوقف الدور الحالي أول", "Stop the current turn first") : tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} aria-label={tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} className="absolute -bottom-3 end-2 hidden group-hover:inline-flex size-6 items-center justify-center rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <button type="button" disabled={props.running} onClick={props.onRewind} title={props.running ? tx("أوقف الدور الحالي أولاً", "Stop the current turn first") : tx("أعد الملفات إلى حالتها قبل هذه الرسالة", "Restore files to before this message")} aria-label={tx("أعد الملفات إلى حالتها قبل هذه الرسالة", "Restore files to before this message")} className="absolute -bottom-3 end-2 hidden group-hover:inline-flex size-6 items-center justify-center rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <Ms n="history" className="text-icon-sm" />
           </button>
         )}
       </div>
       {failure && (
-        <button type="button" className="msg-failed" aria-expanded={why} aria-controls={why ? whyId : undefined} title={tx("ما وصل رد على هذي الرسالة. اضغط لتشوف السبب.", "This message got no reply. Select to see why.")} aria-label={tx("ما وصل رد على هذي الرسالة: عرض السبب", "This message got no reply: show why")} onClick={() => setWhy((v) => !v)}>
+        <button type="button" className="msg-failed" aria-expanded={why} aria-controls={why ? whyId : undefined} title={tx("لم يصل رد على هذه الرسالة. اضغط لعرض السبب.", "This message got no reply. Select to see why.")} aria-label={tx("لم يصل رد على هذه الرسالة: عرض السبب", "This message got no reply: show why")} onClick={() => setWhy((v) => !v)}>
           <Ms n="error" className="text-icon-xl" />
         </button>
       )}
       {!failure && warnings && (
-        <button type="button" className="msg-failed warn" aria-expanded={why} aria-controls={why ? whyId : undefined} title={tx("فيه تنبيه على هذي الرسالة. اضغط لتقراه.", "There’s a note about this message. Select to read it.")} aria-label={tx("تنبيه على هذي الرسالة: عرضه", "A note about this message: show it")} onClick={() => setWhy((v) => !v)}>
+        <button type="button" className="msg-failed warn" aria-expanded={why} aria-controls={why ? whyId : undefined} title={tx("يوجد تنبيه على هذه الرسالة. اضغط لقراءته.", "There’s a note about this message. Select to read it.")} aria-label={tx("تنبيه على هذه الرسالة: عرضه", "A note about this message: show it")} onClick={() => setWhy((v) => !v)}>
           <Ms n="info" className="text-icon-xl" />
         </button>
       )}
@@ -1702,7 +1702,7 @@ function AgentLine({ engine, models, durationMs }: { engine: Engine; models?: st
     <div className="turn-agent">
       <span className="turn-agent-mark"><EngineIcon engine={engine} size={14} /></span>
       <span className="turn-agent-name">{ENGINES.find((e) => e.id === engine)?.label ?? engine}</span>
-      {models?.length ? <span className="turn-agent-model" title={tx("النموذج اللي اشتغل فعلاً في هذا الرد", "The model that actually produced this reply")}>{models.map((m) => modelLabel(m)).join(" + ")}</span> : null}
+      {models?.length ? <span className="turn-agent-model" title={tx("النموذج الذي عمل فعلاً في هذا الرد", "The model that actually produced this reply")}>{models.map((m) => modelLabel(m)).join(" + ")}</span> : null}
       {durationMs !== undefined && (
         <span className="turn-took" title={tx("مدة الدور", "Turn duration")}>
           {tx("استغرق", "Took")} <bdi className="mono" dir="ltr">{formatElapsed(durationMs)}</bdi>

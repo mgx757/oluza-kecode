@@ -82,7 +82,7 @@ export class DeviceStore {
   }
 
   add(input: { name: string; kind: string; spki: string }, address?: string): StoredDevice {
-    if (this.devices.size >= MAX_DEVICES) throw new Error(`وصلت الحد (${MAX_DEVICES} جهاز). اسحب جهاز قديم أول.`);
+    if (this.devices.size >= MAX_DEVICES) throw new Error(`وصلت إلى الحد (${MAX_DEVICES} جهاز). اسحب صلاحية جهاز قديم أولاً.`);
     const id = randomBytes(16).toString("base64url");
     const now = Date.now();
     const device: StoredDevice = { id, name: cleanName(input.name, input.kind || "جهاز"), kind: cleanName(input.kind, "جهاز"), spki: input.spki, createdAt: now, lastSeenAt: now, ...(address ? { lastAddress: address } : {}) };
@@ -99,7 +99,7 @@ export class DeviceStore {
 
   rename(id: string, name: unknown): StoredDevice {
     const d = this.devices.get(id);
-    if (!d) throw new Error("الجهاز غير موجود (يمكن انسحبت صلاحيته).");
+    if (!d) throw new Error("الجهاز غير موجود (ربما سُحبت صلاحيته).");
     d.name = cleanName(name, d.kind);
     this.save();
     return { ...d };
@@ -119,7 +119,7 @@ export class DeviceStore {
       const raw = JSON.parse(readFileSync(this.file, "utf8")) as { v?: number; devices?: unknown[] };
       for (const d of Array.isArray(raw.devices) ? raw.devices : []) if (validDevice(d)) this.devices.set(d.id, d);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّر قراءة قائمة الأجهزة؛ نبدأ بدون أجهزة", { err });
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّرت قراءة قائمة الأجهزة؛ البدء بدون أجهزة", { err });
     }
   }
 

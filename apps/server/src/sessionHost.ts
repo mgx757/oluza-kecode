@@ -223,7 +223,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
 
     onModelReplaced: (model, text) => {
       if (!active()) return;
-      s.log.warn("النموذج المختار ما يشتغل؛ كمّلت المحادثة بغيره", { data: { from: s.model ?? "default", to: model } });
+      s.log.warn("النموذج المختار لا يعمل؛ أُكملت المحادثة بغيره", { data: { from: s.model ?? "default", to: model } });
       s.model = normalizeModel(model);
       s.saveMeta();
       s.publish({ type: "notice", sessionId: s.id, warn: true, text });
@@ -250,7 +250,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     onCompacted: (before, after) => {
       if (!active()) return;
       const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
-      const text = !before ? "انضغط سياق المحادثة." : after ? `انضغط سياق المحادثة: من ${k(before)} إلى ${k(after)} توكن.` : `انضغط سياق المحادثة، وكان ${k(before)} توكن.`;
+      const text = !before ? "ضُغط سياق المحادثة." : after ? `ضُغط سياق المحادثة: من ${k(before)} إلى ${k(after)} توكن.` : `ضُغط سياق المحادثة، وكان ${k(before)} توكن.`;
       contextCompacted(s, after);
       s.publish({ type: "notice", sessionId: s.id, compact: true, text });
     },
@@ -263,7 +263,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
 
     onResumeFailed: (reason) => {
       if (!active()) return;
-      s.log.warn("تعذّر استئناف جلسة المحرّك؛ بدأت جلسة جديدة في نفس المجلد", { data: { reason: clip(reason, 200) } });
+      s.log.warn("تعذّر استئناف جلسة المحرّك؛ بدأت جلسة جديدة في المجلد نفسه", { data: { reason: clip(reason, 200) } });
       s.engineSessionId = undefined;
       s.saveMeta();
       s.publish({ type: "notice", sessionId: s.id, warn: true, text: RESUME_FAILED_NOTICE });

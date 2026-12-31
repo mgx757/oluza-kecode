@@ -202,7 +202,7 @@ describe("إصدار Node", () => {
   it("إصدار ما يناسب المشروع: سطر واحد في المحادثة وسطر للوكيل", async () => {
     writeFileSync(path.join(dir, ".nvmrc"), "1\n");
     const c = await boot();
-    await waitFor(() => c.of("notice").some((e) => /يطلب Node 1 \(من \.nvmrc\)/.test(e.text)), "التنبيه");
+    await waitFor(() => c.of("notice").some((e) => /يطلب المشروع Node 1 \(من \.nvmrc\)/.test(e.text)), "التنبيه");
     expect(toEnglish(c.of("notice").at(-1)!.text)).toMatch(/^This project asks for Node 1 \(from \.nvmrc\)/);
     expect(c.adapter.options.memory!()).toMatch(/# Node version/);
   });

@@ -25,7 +25,7 @@ describe("حدود الخطة بدون جلسة", () => {
   it("ناتج غير مفهوم أو أمر فاشل: ما فيه حدود، والمهلة خطأ واضح", async () => {
     for (const bad of ["", "not json", "{}", usage([])]) expect(parseAgyUsage(bad)).toBeNull();
     expect(await probePlan("antigravity", { createAdapter: never, run: async () => ({ kind: "done", code: 1, stdout: "", stderr: "signed out" }) })).toBeNull();
-    await expect(probePlan("antigravity", { createAdapter: never, run: async () => ({ kind: "timeout" }) })).rejects.toThrow("ما رد");
+    await expect(probePlan("antigravity", { createAdapter: never, run: async () => ({ kind: "timeout" }) })).rejects.toThrow("لم يردّ");
   });
 
   it("محرّك يعطي حدوده: نشغّله في مجلد مؤقت بدون رسالة، ونقفله ونمسح المجلد", async () => {
@@ -43,14 +43,14 @@ describe("حدود الخطة بدون جلسة", () => {
     expect(existsSync(cwd)).toBe(false);
     // معلّق: نوقف الانتظار ونقفله
     adapter.planUsage = () => new Promise(() => {});
-    await expect(probePlan("codex", { createAdapter: () => adapter, ms: 30 })).rejects.toThrow("ما رد");
+    await expect(probePlan("codex", { createAdapter: () => adapter, ms: 30 })).rejects.toThrow("لم يردّ");
     expect(closed).toBe(2);
     Object.defineProperty(adapter, "planUsage", { value: undefined });
     expect(await probePlan("cursor", { createAdapter: () => adapter })).toBe("unsupported");
   });
 
   it("الرسائل لها ترجمة", () => {
-    for (const m of ["Codex مو جاهز. جهّزه من إعدادات المحرّكات عشان تطلع حدوده.", "Cursor ما يعطي SeeWork حدود خطته.", "Codex مو جاهز الحين؛ هذي آخر قيم معروفة."])
+    for (const m of ["Codex غير جاهز. جهّزه من إعدادات المحرّكات لكي تظهر حدوده.", "Cursor لا يعطي SeeWork حدود خطته.", "Codex غير جاهز الآن؛ هذه آخر قيم معروفة."])
       expect(toEnglish(m)).not.toMatch(/[\u0600-\u06ff]/);
   });
 });

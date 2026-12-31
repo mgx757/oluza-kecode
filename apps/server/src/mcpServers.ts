@@ -53,7 +53,7 @@ function read(): Saved[] {
     return (v.servers as Saved[]).filter((s) => s && typeof s.name === "string" && NAME.test(s.name) && (typeof s.url === "string" || typeof s.command === "string"));
   } catch {
     // ما نكتب فوق ملف تالف: ممكن ينصلح باليد
-    throw new Error("ملف خوادم MCP تالف، فما نقدر نقراه.");
+    throw new Error("ملف خوادم MCP تالف، فلا يمكن قراءته.");
   }
 }
 const write = (servers: Saved[]) => atomicWriteFileSync(mcpFile(), JSON.stringify({ v: 1, servers }, null, 2));
@@ -73,23 +73,23 @@ function checkUrl(raw: string): string {
     throw new Error("رابط الخادم غير صالح.");
   }
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
-  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) throw new Error("الرابط لازم يبدأ بـ https، إلا لو الخادم على جهازك.");
-  if (u.username || u.password) throw new Error("لا تكتب كلمة المرور في الرابط. حطها في رمز الدخول.");
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) throw new Error("يجب أن يبدأ الرابط بـ https، إلا إذا كان الخادم على جهازك.");
+  if (u.username || u.password) throw new Error("لا تكتب كلمة المرور في الرابط. ضعها في رمز الدخول.");
   return u.href;
 }
 
 export function addMcp(d: McpDraft): void {
   const name = String(d.name ?? "").trim();
-  if (!NAME.test(name) || name === "seework") throw new Error("اسم الخادم حروف إنجليزية صغيرة وأرقام وشرطات بس، مثل figma.");
+  if (!NAME.test(name) || name === "seework") throw new Error("يتكون اسم الخادم من حروف إنجليزية صغيرة وأرقام وشرطات فقط، مثل figma.");
   const servers = read();
-  if (servers.some((s) => s.name === name)) throw new Error("فيه خادم بنفس الاسم. احذفه أول أو اختر اسم ثاني.");
-  if (servers.length >= MAX_SERVERS) throw new Error("وصلت الحد الأعلى لخوادم MCP.");
+  if (servers.some((s) => s.name === name)) throw new Error("يوجد خادم بالاسم نفسه. احذفه أولاً أو اختر اسماً آخر.");
+  if (servers.length >= MAX_SERVERS) throw new Error("وصلت إلى الحد الأعلى لخوادم MCP.");
   const saved: Saved = { name };
   const secrets: Record<string, string> = {};
   if (d.url !== undefined) {
     saved.url = checkUrl(String(d.url).trim());
     const token = String(d.token ?? "").trim();
-    if (/\s/.test(token)) throw new Error("رمز الدخول ما يصير فيه مسافات.");
+    if (/\s/.test(token)) throw new Error("لا يجوز أن يحتوي رمز الدخول على مسافات.");
     if (token) secrets.token = token;
   } else {
     const [command, ...args] = splitCommand(String(d.command ?? ""));
@@ -106,11 +106,11 @@ export function addMcp(d: McpDraft): void {
   }
   if (Object.keys(secrets).length) {
     const text = JSON.stringify(secrets);
-    if (text.length > MAX_SECRET) throw new Error("المفاتيح أطول من اللي يقبله مخزن كلمات المرور.");
+    if (text.length > MAX_SECRET) throw new Error("المفاتيح أطول مما يقبله مخزن كلمات المرور.");
     try {
       storeFor(name).set(text);
     } catch {
-      throw new Error("ما قدرنا نحفظ المفتاح في مخزن كلمات المرور.");
+      throw new Error("تعذّر حفظ المفتاح في مخزن كلمات المرور.");
     }
     saved.secrets = Object.keys(secrets);
   }
@@ -134,7 +134,7 @@ export function removeMcp(name: string): void {
     try {
       storeFor(name).delete();
     } catch {
-      throw new Error("ما قدرنا نحذف المفتاح من مخزن كلمات المرور.");
+      throw new Error("تعذّر حذف المفتاح من مخزن كلمات المرور.");
     }
   }
   write(servers.filter((s) => s !== found));
@@ -176,7 +176,7 @@ function launchOwn(): McpLaunch[] {
         if (!text) throw new Error("missing");
         secrets = JSON.parse(text) as Record<string, string>;
       } catch {
-        log.warn("مفتاح خادم MCP ما انقرا، فشغّلنا المحادثة بدونه", { data: { server: s.name } });
+        log.warn("تعذّرت قراءة مفتاح خادم MCP، فشُغّلت المحادثة بدونه", { data: { server: s.name } });
         return [];
       }
     }

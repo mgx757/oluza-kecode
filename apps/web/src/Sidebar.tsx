@@ -217,7 +217,7 @@ function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; tit
         <bdi className="sb-s-title">{props.title}</bdi>
         {hasUnmerged(s) && <UnmergedMark />}
         {props.pinned && <IconPin size={12} className="sb-pin" />}
-        {timer && <span className="sb-timer mono" dir="ltr" title={tx("مدة الدور الشغّال", "Running turn duration")}>{timer}</span>}
+        {timer && <span className="sb-timer mono" dir="ltr" title={tx("مدة الدور الجاري", "Running turn duration")}>{timer}</span>}
       </button>
       <EntryMenu kind="session" name={props.title} pinned={props.pinned} deleteDisabled={!!s.workspaceOp || s.switchingEngine} onDelete={() => acts.onDelete(s)} onPin={() => acts.onPin(s)} onRename={() => acts.onRename(s)} />
     </li>
@@ -453,7 +453,7 @@ export function Sidebar(props: {
       <nav aria-label={tx("المشاريع والمحادثات", "Projects and chats")} className={`sb-tree ${scrolled ? "scrolled" : ""}`} ref={treeRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}>
         {nothing && (
           <div className="sb-empty-card">
-            <span className="muted">{tx("ما فيه مشاريع بعد.", "No projects yet.")}</span>
+            <span className="muted">{tx("لا توجد مشاريع بعد.", "No projects yet.")}</span>
             <button type="button" className="btn small" disabled={!props.connected} onClick={props.onPickFolder}>
               <IconFolderPlus size={16} />
               {tx("فتح مجلد", "Open folder")}
@@ -463,7 +463,7 @@ export function Sidebar(props: {
         {noMatch && (
           <div className="sb-empty-card">
             <span className="muted">
-              {pick(<>ما فيه نتائج لـ «<bdi>{query.trim()}</bdi>».</>, <>No results for “<bdi>{query.trim()}</bdi>”.</>)}
+              {pick(<>لا توجد نتائج لـ «<bdi>{query.trim()}</bdi>».</>, <>No results for “<bdi>{query.trim()}</bdi>”.</>)}
             </span>
             <button
               type="button"
@@ -504,7 +504,7 @@ export function Sidebar(props: {
                             {p.name}
                           </bdi>
                           {projectPreferences[p.key]?.pinned && <IconPin size={12} className="sb-pin" />}
-                          {pulse && <i className={`sb-pulse ${pulse}`} title={pulse === "wait" ? tx("فيه جلسة تنتظرك", "A session is waiting for you") : tx("فيه جلسة تعمل", "A session is running")} aria-label={pulse === "wait" ? tx("فيه جلسة تنتظرك", "A session is waiting for you") : tx("فيه جلسة تعمل", "A session is running")} />}
+                          {pulse && <i className={`sb-pulse ${pulse}`} title={pulse === "wait" ? tx("توجد جلسة تنتظرك", "A session is waiting for you") : tx("توجد جلسة تعمل", "A session is running")} aria-label={pulse === "wait" ? tx("توجد جلسة تنتظرك", "A session is waiting for you") : tx("توجد جلسة تعمل", "A session is running")} />}
                           <span className="sb-count mono" dir="ltr">
                             {p.sessions.length}
                           </span>
