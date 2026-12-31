@@ -130,8 +130,6 @@
 @property --gh-turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 .gh-connect { position: relative; display: inline-flex; padding: 1.5px; border: 0; border-radius: calc(24px * var(--corner, 1)); cursor: pointer; background: conic-gradient(from var(--gh-turn), var(--line) 0 55%, var(--seework) 75%, var(--line) 95%); transition: box-shadow .2s, transform .2s; }
 .gh-connect-in { display: inline-flex; align-items: center; gap: 8px; block-size: 33px; padding-inline: 12px 16px; border-radius: inherit; background: var(--raised); color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap; }
-/* أيقونة بدون نص: مربع بنفس ارتفاع الزر */
-.gh-connect-in.gh-icon { justify-content: center; inline-size: 33px; padding-inline: 0; }
 .gh-connect-in > svg { transition: transform .35s cubic-bezier(.3, 1.6, .5, 1); }
 .gh-connect:is(:hover, :focus-visible, [aria-expanded="true"]) { background: conic-gradient(from var(--gh-turn), var(--seework) 0 20%, var(--line) 45% 60%, var(--seework) 100%); box-shadow: 0 4px 20px color-mix(in srgb, var(--seework) 28%, transparent); }
 /* الثابت: إطار كامل حول الزر */

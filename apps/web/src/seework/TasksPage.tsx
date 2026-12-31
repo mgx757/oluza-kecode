@@ -242,8 +242,8 @@ export function SwTasks(props: {
             <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="gh-connect">
               <span className="gh-connect-in"><GithubMark size={16} /><span>{L.fromGithub}</span></span>
             </button>
-            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setScheduling(true)} className="gh-connect">
-              <span className="gh-connect-in gh-icon"><Ms n="schedule" className="text-icon-lg" /></span>
+            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setScheduling(true)} className={TASK_BTN}>
+              <Ms n="schedule" className="text-icon-xl" />
             </button>
             <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setAdding(true)} className="size-9 inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-50 transition-opacity duration-state-change">
               <Ms n="add" className="text-icon-xl" />
@@ -439,13 +439,13 @@ function TaskGo(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
   const linked = r.session?.id;
   if (linked) return (
-    <button type="button" title={L.openSession} aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={`${TASK_BTN} border border-light-outline-variant dark:border-dark-outline-variant`}>
+    <button type="button" title={L.openSession} aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={TASK_BTN}>
       <Ms n="open_in_new" className="text-icon-xl" />
     </button>
   );
   if (r.column === "done" || r.queued.length) return null;
   return (
-    <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="shrink-0 inline-flex size-9 items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
+    <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className={TASK_BTN}>
       <Ms n="play_arrow" className="text-icon-2xl" />
     </button>
   );

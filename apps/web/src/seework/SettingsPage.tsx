@@ -124,9 +124,11 @@ export function SwSettings(props: {
                   <PaletteSwatches />
                 </Row>
               )}
-              <Row title={L.corners} setting="corners">
-                <CornersSlider design={props.design ?? DEFAULT_DESIGN} />
-              </Row>
+              {hasPalettes(props.design) && (
+                <Row title={L.corners} setting="corners">
+                  <CornersSlider design={props.design} />
+                </Row>
+              )}
               <Row title={L.glassEffect} setting="glass">
                 <select aria-label={L.glassEffect} value={glass ? "on" : "off"} onChange={(e) => setGlass(e.target.value === "on")} className={SELECT}>
                   <option value="off">{L.glassOff}</option>
