@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { type AppControlAction, ENGINES, type Engine, type SessionInfo } from "@seework/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { onPushOpen, takeSessionParam } from "./pushClient";
@@ -75,6 +75,9 @@ import { SessionDialogs } from "./SessionDialogs";
 import { StartDialogs } from "./StartDialogs";
 import { useSessionDialogs } from "./useSessionDialogs";
 import { useStartChat } from "./useStartChat";
+
+/** تصميم البوت العائم: في نسخة التطوير بس لين ينشغل فعلياً، وما يدخل في البناء */
+const AssistantBot = import.meta.env.DEV ? lazy(() => import("./assistant/AssistantBot")) : null;
 
 const PANEL_KEY = "seework.panel";
 
@@ -820,6 +823,7 @@ export function App() {
 
       {/* تأكيد «تثبيت/تسجيل الدخول/تحديث» وطرفيته المستقلة؛ آخر شي حتى يطلع فوق الإعدادات */}
       <EngineSetupDialog send={send} statuses={engines?.statuses} />
+      {AssistantBot && !mobile && <Suspense><AssistantBot /></Suspense>}
     </div>
   );
 }
