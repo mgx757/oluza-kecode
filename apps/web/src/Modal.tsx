@@ -29,7 +29,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
     const prev = document.activeElement as HTMLElement | null;
     // أول عنصر قابل للتركيز بعد زر الإغلاق (أول حقل أو زر في المحتوى)، وإلا النافذة نفسها
     const els = Array.from(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    (els[1] ?? els[0] ?? box.current)?.focus();
+    (box.current?.querySelector<HTMLElement>("[data-autofocus]") ?? els[1] ?? els[0] ?? box.current)?.focus();
     return () => prev?.focus?.();
   }, []);
 
@@ -41,7 +41,20 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
   }, [id]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !inTerminal(e.target) && stack[stack.length - 1] === id && dismiss();
+    const onKey = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== id || inTerminal(e.target)) return;
+      if (e.key === "Escape") return void dismiss();
+      if (e.key !== "Tab" || e.defaultPrevented) return;
+      // Tab يلف داخل النافذة بدل ما يطلع للصفحة وراها
+      const els = Array.from(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []).filter((el) => el.offsetParent !== null);
+      if (!els.length) return;
+      const now = document.activeElement;
+      const inside = !!now && !!box.current?.contains(now);
+      const edge = e.shiftKey ? els[0] : els[els.length - 1];
+      if (inside && now !== edge && now !== box.current) return;
+      e.preventDefault();
+      (e.shiftKey ? els[els.length - 1] : els[0])!.focus();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [id, dismiss]);

@@ -106,12 +106,13 @@ theme: {
         'dark-scrim': token('dark-scrim', '#000000'),
       },
       borderRadius: {
-        'sm': 'var(--sw-r-sm, 4px)',
-        'DEFAULT': 'var(--sw-r-default, 5px)',
-        'md': 'var(--sw-r-md, 6px)',
-        'lg': 'var(--sw-r-lg, 8px)',
-        'xl': 'var(--sw-r-xl, 10px)',
-        'full': '9999px',
+        'sm': 'var(--sw-r-sm, calc(4px * var(--corner, 1)))',
+        'DEFAULT': 'var(--sw-r-default, calc(5px * var(--corner, 1)))',
+        'md': 'var(--sw-r-md, calc(6px * var(--corner, 1)))',
+        'lg': 'var(--sw-r-lg, calc(8px * var(--corner, 1)))',
+        'xl': 'var(--sw-r-xl, calc(10px * var(--corner, 1)))',
+        // كبسولة لين ارتفاع 56px. الدوائر الحقيقية (النقاط ودوائر الألوان) ثابتة في seework.css
+        'full': 'calc(28px * var(--corner, 1))',
       },
       // طبقات z-index من src/tokens.css (z-raised و z-modal…). أرقام Tailwind (z-10…) ممنوعة في المكوّنات
       zIndex: {

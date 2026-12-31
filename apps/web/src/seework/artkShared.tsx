@@ -8,7 +8,7 @@ import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
 import { shareChat } from "../shareChat";
 import { L } from "./strings";
-import { isSearchKey } from "../shortcuts";
+import { ariaShortcut, isSearchKey, shortcutLabel } from "../shortcuts";
 import { DEFAULT_DESIGN } from "./design";
 import { DesignRow } from "./DesignRow";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
@@ -272,4 +272,10 @@ export function RenameField(props: { title: string; className: string; onSave: (
       <input name="name" aria-label={L.chatName(props.title)} defaultValue={props.title} maxLength={96} dir="auto" autoFocus onFocus={(e) => e.currentTarget.select()} onBlur={props.onDone} onKeyDown={(e) => e.key === "Escape" && props.onDone()} className={props.className} />
     </form>
   );
+}
+
+/** زر الطرفية في الشريط العلوي: التلميح فيه الاختصار، أو سبب إنها ما تنفتح */
+export function terminalButton(t: NonNullable<ShellProps["chatTools"]>["terminal"]) {
+  const blocked = t.off !== null && !t.open;
+  return { label: L.terminal, title: blocked ? t.off || L.terminal : `${L.terminal} (${shortcutLabel("terminal")})`, on: t.open, disabled: blocked, onClick: t.toggle, "aria-keyshortcuts": ariaShortcut("terminal") };
 }

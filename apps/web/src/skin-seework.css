@@ -73,11 +73,11 @@
   --speed: 100ms;
   --ease-enter: cubic-bezier(0.2, 0, 0, 1);
   --ease-exit: cubic-bezier(0.3, 0, 1, 1);
-  --radius-sm: 4px;
-  --radius: 5px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
-  --radius-xl: 10px;
+  --radius-sm: calc(4px * var(--corner, 1));
+  --radius: calc(5px * var(--corner, 1));
+  --radius-md: calc(6px * var(--corner, 1));
+  --radius-lg: calc(8px * var(--corner, 1));
+  --radius-xl: calc(10px * var(--corner, 1));
   --shadow-sm: 0 1px 2px var(--shadow-ink), inset 0 1px var(--edge);
   --shadow: 0 12px 32px -12px var(--shadow-ink), 0 2px 8px var(--shadow-ink);
   --signal-wash: color-mix(in srgb, var(--signal) 14%, transparent);
@@ -190,7 +190,7 @@
   gap: 4px;
   height: 20px;
   padding: 0 6px;
-  border-radius: var(--radius-sm, 4px);
+  border-radius: var(--radius-sm, calc(4px * var(--corner, 1)));
   font-size: 11px;
   font-weight: 500;
   line-height: 16px;

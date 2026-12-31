@@ -7,14 +7,13 @@ import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@seework/shared";
 import { relTime } from "../sidebarModel";
 import { Ms } from "./Ms";
-import { IconGlobe, SeeWorkIcon } from "../icons";
+import { SeeWorkIcon } from "../icons";
 import { L } from "./strings";
 import { ariaShortcut, shortcutLabel } from "../shortcuts";
-import { InspectorSlot } from "./inspectorSlot";
-import { ArtkUi } from "./design";
+import { ArtkPanelDock, ArtkPanelScope, useArtkPanel } from "./ArtkPanel";
 import { ArtkQuickSearch } from "./ArtkQuickSearch";
 import { bridge, navOn, useTreeModel, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
+import { ARTK_NAV, MoreMenu, NoticeBell, RenameField, UpdateButton, useChatMenu, useSearchKey, terminalButton } from "./artkShared";
 import { IconButton, iconLook } from "./artkUi";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { chatState, type ChatState } from "./chatState";
@@ -37,26 +36,22 @@ const groupName = (g: RailGroup, shell: ShellProps) => (g.project ? shell.projec
 
 export function Artk3Shell(props: ShellProps) {
   const [searchOpen, setSearchOpen] = useSearchKey();
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const panel = useArtkPanel(props);
   const groups = railGroups(useTreeModel(props));
-  const onChat = props.page === "chat";
-  const active = props.sessions.find((s) => s.id === props.activeId);
+  const { onChat } = panel;
   // المحادثات تبقى فوق في كل الصفحات؛ علامة المفتوح في صفحة المحادثة بس
   const group = groups.find((g) => g.sessions.some((s) => s.id === props.activeId));
-  const inspector = onChat && !!active && !!props.chatTools?.changes;
   return (
     <div className="sw-root">
       <div data-sw-canvas="" data-artk3="" className={`fixed inset-0 z-0 flex overflow-hidden bg-[var(--a3-frame)] ${INK} font-body`}>
         <ProjectRail {...props} groups={groups} current={onChat ? group : undefined} />
         <div className="flex-1 min-w-0 flex flex-col">
-          <Head {...props} group={group} inspector={inspector} onSearch={() => setSearchOpen(true)} />
-          <div data-artk3-sheet="" className="relative flex-1 min-h-0 flex overflow-hidden rounded-ss-[22px] bg-light-surface dark:bg-dark-surface">
+          <Head {...props} group={group} inspector={panel.open} onSearch={() => setSearchOpen(true)} />
+          <div data-artk3-sheet="" className="relative flex-1 min-h-0 flex overflow-hidden rounded-ss-[calc(22px*var(--corner,1))] bg-light-surface dark:bg-dark-surface">
             <main data-artk3-main="" className="flex-1 min-w-0 flex flex-col overflow-hidden">
-              <ArtkUi.Provider value={true}>
-                <InspectorSlot.Provider value={inspector ? slot : null}>{props.children}</InspectorSlot.Provider>
-              </ArtkUi.Provider>
+              <ArtkPanelScope panel={panel}>{props.children}</ArtkPanelScope>
             </main>
-            {inspector && <EnvPanel session={active} onClose={props.chatTools!.onChanges} slotRef={setSlot} />}
+            <ArtkPanelDock panel={panel} look={`border-s ${LINE} bg-light-surface-container-low dark:bg-dark-surface-container-low`} />
           </div>
         </div>
         {searchOpen && <ArtkQuickSearch {...props} onClose={() => setSearchOpen(false)} />}
@@ -84,7 +79,7 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
           return (
             <button key={g.key} type="button" title={g.state === "idle" ? name : `${name} · ${stateLabel(g.state)}`} aria-label={name} aria-current={on ? "true" : undefined} onClick={() => { const id = target(); if (id) props.onSelectSession(id); }} className="group relative w-full shrink-0 flex justify-center">
               <span className={`absolute start-0 top-1/2 -translate-y-1/2 w-1 rounded-e-full bg-[var(--a3-ink)] transition-all ${on ? "h-8" : "h-0 group-hover:h-4"}`} aria-hidden="true" />
-              <span className={`relative size-11 inline-flex items-center justify-center font-title text-title-md text-white transition-[border-radius] ${on ? "rounded-xl" : "rounded-[22px] group-hover:rounded-xl"} ${g.project ? "" : "bg-white/15"}`} style={g.project ? { background: colors[g.key] } : undefined}>
+              <span className={`relative size-11 inline-flex items-center justify-center font-title text-title-md text-white transition-[border-radius] ${on ? "rounded-xl" : "rounded-[calc(22px*var(--corner,1))] group-hover:rounded-xl"} ${g.project ? "" : "bg-white/15"}`} style={g.project ? { background: colors[g.key] } : undefined}>
                 {/* بدون مشروع: فقاعة محادثة، مو أيقونة صفحة «المحادثات» اللي تحت */}
                 {g.project ? <bdi>{initials(name)}</bdi> : <Ms n="chat_bubble" className="text-icon-xl" />}
                 {g.state !== "idle" && <span className={`absolute -bottom-0.5 -end-0.5 size-3.5 rounded-full border-[3px] border-[color:var(--a3-frame)] ${STATE_BG[g.state]}`} aria-hidden="true" />}
@@ -93,7 +88,7 @@ function ProjectRail(props: ShellProps & { groups: RailGroup[]; current?: RailGr
             </button>
           );
         })}
-        <button type="button" title={L.newProject} aria-label={L.newProject} onClick={props.onNewProject} className={`size-11 shrink-0 inline-flex items-center justify-center rounded-[22px] border border-dashed border-white/30 ${OFF_FRAME} hover:text-[color:var(--a3-ink)] hover:border-white/60 transition-colors`}><Ms n="add" className="text-icon-xl" /></button>
+        <button type="button" title={L.newProject} aria-label={L.newProject} onClick={props.onNewProject} className={`size-11 shrink-0 inline-flex items-center justify-center rounded-[calc(22px*var(--corner,1))] border border-dashed border-white/30 ${OFF_FRAME} hover:text-[color:var(--a3-ink)] hover:border-white/60 transition-colors`}><Ms n="add" className="text-icon-xl" /></button>
       </nav>
       <nav aria-label={L.sections} className="shrink-0 w-full flex flex-col items-center gap-0.5 py-gutter-sm border-t border-white/15">
         {ARTK_NAV.map((n) => {
@@ -121,13 +116,13 @@ function Head(props: ShellProps & { group?: RailGroup; inspector: boolean; onSea
       <IconButton look={FRAME} label={L.forward} disabled={!props.canForward} onClick={props.onForward}><Ms n="chevron_left" className="text-icon-lg ms-flip" /></IconButton>
       <h1 className="sr-only">{title}</h1>
       <Cards {...props} group={g} />
-      {tools?.onBrowser && props.page === "chat" && (
-        <IconButton look={FRAME} kind="toggle" label={L.browser} on={!!tools.browser} onClick={tools.onBrowser}>
-          <IconGlobe size={18} />
+      {tools && props.page === "chat" && (
+        <IconButton look={FRAME} kind="toggle" {...terminalButton(tools.terminal)}>
+          <Ms n="terminal" className="text-icon-lg" />
         </IconButton>
       )}
       {tools && props.page === "chat" && (
-        <IconButton look={FRAME} kind="toggle" label={L.environmentPanel} on={props.inspector} onClick={tools.onChanges}><Ms n="difference" className="text-icon-lg" /></IconButton>
+        <IconButton look={FRAME} kind="toggle" label={L.environmentPanel} on={props.inspector} onClick={tools.onChanges}><Ms n="dock_to_right" className="text-icon-lg" /></IconButton>
       )}
       {tools && props.page === "chat" && <span className="mx-1 h-5 w-px bg-white/20" aria-hidden="true" />}
       <IconButton look={FRAME} label={L.quickSearch} title={`${L.quickSearch} (${shortcutLabel("search")})`} aria-haspopup="dialog" aria-keyshortcuts={ariaShortcut("search")} onClick={props.onSearch}><Ms n="search" className="text-icon-lg" /></IconButton>
@@ -179,24 +174,5 @@ function Cards(props: ShellProps & { group?: RailGroup }) {
       </span>
       {chatMenu.menu}
     </div>
-  );
-}
-
-const PANEL_CLOSE = iconLook("size-8 rounded-md", `${MUTED} ${HOVER}`, "");
-
-/** لوحة البيئة داخل الورقة: الاستهلاك والمشروع والفرع، وتحتها ملخص الدور وتعديلات الوكيل */
-function EnvPanel(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
-  return (
-    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 xl:w-80 shrink-0 border-s ${LINE} bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col`}>
-      <div className="shrink-0 h-12 ps-gutter-lg pe-gutter-sm flex items-center justify-between">
-        <h2 className={`m-0 font-title text-title-md ${INK}`}>{L.envTitle}</h2>
-        <IconButton look={PANEL_CLOSE} label={L.closeEnvironment} onClick={props.onClose}><Ms n="close" className="text-icon-md" /></IconButton>
-      </div>
-      <div className="flex-1 min-h-0 flex flex-col gap-gutter-md overflow-y-auto px-gutter-md pb-gutter-md">
-        <div ref={props.slotRef} className="env-live peer empty:hidden" />
-        {/* لوحة فاضية (محادثة جديدة): جملة تشرح وش بيطلع هنا بدل لوحة بيضاء */}
-        <p data-env-empty="" className={`m-0 hidden peer-empty:block font-body text-body-sm ${MUTED}`}>{L.envEmpty}</p>
-      </div>
-    </aside>
   );
 }

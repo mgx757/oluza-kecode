@@ -69,14 +69,15 @@ const COMPONENTS = {
 
 /** الزجاج (glass.css): d = أدوار الداكن، l = أدوار الفاتح، g = طرفي تدرّج الداكن */
 const GLASS = {
-  dark: (d, g) => [
-    ["--sw-canvas", rgb(d.surface)], ["--sw-glow-a", rgb(d.primary, ".2")], ["--sw-glow-b", rgb(triplet(g[0]), ".24")], ["--sw-glow-c", rgb(triplet(g[1]), ".12")],
+  // glow: توهّج النمط اللي لونه الأساسي أبيض تقريباً (Warm Clay)، وإلا يفتّح الخلفية تحت النص
+  dark: (d, g, p) => [
+    ["--sw-canvas", rgb(d.surface)], ["--sw-glow-a", rgb(p.glow ?? d.primary, ".2")], ["--sw-glow-b", rgb(triplet(g[0]), ".24")], ["--sw-glow-c", rgb(triplet(g[1]), ".12")],
     ["--sw-glass-bar", rgb(d.container, "0.55")], ["--sw-glass-tree", rgb(d["container-low"], "0.55")], ["--sw-glass-panel", rgb(d["container-high"], "0.42")],
     ["--sw-glass-line", rgb(d.ink, "0.12")], ["--sw-glass-edge", rgb(d.ink, "0.09")], ["--sw-glass-shadow", "rgb(0 0 0 / 0.28)"],
     ["--sw-glass-success", rgb(d.success)], ["--sw-glass-warning", rgb(d.warning)], ["--sw-glass-error", rgb(d.error)], ["--sw-glass-added", rgb(d.success)],
   ],
   light: (d, g, l, p) => [
-    ["--sw-canvas", rgb(l.surface)], ["--sw-glow-a", rgb(triplet(g[1]), ".28")], ["--sw-glow-b", rgb(d.primary, ".1")], ["--sw-glow-c", rgb(p.lightGlow ?? l.bright, ".7")],
+    ["--sw-canvas", rgb(l.surface)], ["--sw-glow-a", rgb(triplet(g[1]), ".28")], ["--sw-glow-b", rgb(p.glow ?? d.primary, ".1")], ["--sw-glow-c", rgb(p.lightGlow ?? l.bright, ".7")],
     ["--sw-glass-bar", rgb(l.bright, "0.55")], ["--sw-glass-tree", rgb(l.bright, "0.45")], ["--sw-glass-panel", rgb(l.bright, "0.6")],
     ["--sw-glass-line", rgb(l["outline-variant"], "0.8")], ["--sw-glass-edge", "rgb(255 255 255 / 0.9)"], ["--sw-glass-shadow", rgb(l.ink, "0.12")],
     ["--sw-glass-success", rgb(l.success)], ["--sw-glass-warning", rgb(l.warning)], ["--sw-glass-error", rgb(l.error)], ["--sw-glass-added", rgb(l.success)],
@@ -114,7 +115,7 @@ export function renderPalettesCss(spec) {
     const run = (g, r) => `--run-gap: ${hex(r["primary-container"])}; --run-1: ${g[0]}; --run-2: ${hex(r.primary)}; --run-3: ${g[1]}; --run-glow: ${hex(r.primary)};`;
     out += `\n/* ================= ${p.name} ================= */\n`;
     out += block(root, [...sw("dark", d), ...COMPONENTS.dark(d, p)]);
-    out += "\n" + block(`${root}[data-glass="on"]`, GLASS.dark(d, p.grad.dark));
+    out += "\n" + block(`${root}[data-glass="on"]`, GLASS.dark(d, p.grad.dark, p));
     out += "\n" + block(light, [...sw("light", l), ...COMPONENTS.light(l, p)]);
     out += "\n" + block(`${light}[data-glass="on"]`, GLASS.light(d, p.grad.dark, l, p));
     out += `\n${root} { --a2-grad: ${grad(p.grad.dark, hex(d.primary))}; }\n`;

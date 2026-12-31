@@ -3,6 +3,7 @@ import { DEFAULT_MODEL, ENGINES, type ClientCommand, type Engine, type TaskSched
 import { isEnglish, serverText } from "../composerLocale";
 import { EngineIcon } from "../icons";
 import type { SchedulesInfo } from "../useServer";
+import { Modal } from "../Modal";
 import { Ms } from "./Ms";
 import { isRemoteMode } from "../deviceAuth";
 import { LimitFields, limitsText, limitsToDraft, parseLimitsDraft } from "./limits";
@@ -61,16 +62,27 @@ export function SchedulesPanel(props: {
   const [editing, setEditing] = useState<string | null>(null);
   const rows = props.projects.flatMap((p) => (p.info?.schedules ?? []).map((s) => ({ s, p })));
   const errors = props.projects.flatMap((p) => (p.info?.error ? [serverText(p.info.error)] : []));
-  if (!rows.length && !props.creating && !errors.length) return null;
-  return (
+  const edited = rows.find((r) => r.s.id === editing);
+  const forms = (
+    <>
+      {props.creating && (
+        <Modal title={L.newSchedule} className="form-modal" onClose={props.onCloseForm}>
+          <ScheduleForm projects={props.projects} engines={props.engines} {...(props.modelFor ? { modelFor: props.modelFor } : {})} send={props.send} onClose={props.onCloseForm} />
+        </Modal>
+      )}
+      {edited && (
+        <Modal title={L.editScheduleFor(edited.s.title)} className="form-modal" onClose={() => setEditing(null)}>
+          <ScheduleForm key={edited.s.id} schedule={edited.s} projects={[edited.p]} engines={props.engines} send={props.send} onClose={() => setEditing(null)} />
+        </Modal>
+      )}
+    </>
+  );
+  // النوافذ في مكان ثابت برا القسم: أول جدولة توصل من جهاز ثاني ما تمسح اللي ينكتب
+  const list = (rows.length > 0 || errors.length > 0) && (
     <section aria-label={L.schedules} className="space-y-gutter-sm">
       <h2 className={`font-title text-title-md ${TS}`}>{L.schedules}</h2>
       {errors.map((e) => <p key={e} role="alert" className="font-body text-body-sm text-error">{e}</p>)}
-      {props.creating && (
-        <ScheduleForm projects={props.projects} engines={props.engines} {...(props.modelFor ? { modelFor: props.modelFor } : {})} send={props.send} onClose={props.onCloseForm} />
-      )}
       {rows.map(({ s, p }) => {
-        if (editing === s.id) return <ScheduleForm key={s.id} schedule={s} projects={[p]} engines={props.engines} send={props.send} onClose={() => setEditing(null)} />;
         const last = lastRunText(s);
         const open = s.last?.sessionId;
         const { next: _next, last: _last, createdAt: _createdAt, limits, paused, ...rest } = s; // السقف ما ينرسل مع الإيقاف: الخادم يخليه مثل ما هو
@@ -106,6 +118,7 @@ export function SchedulesPanel(props: {
       })}
     </section>
   );
+  return <>{forms}{list}</>;
 }
 
 /** الساعة الجاية كاملة: بداية معقولة للتذكير */
@@ -189,8 +202,7 @@ export function ScheduleForm(props: {
     <form
       aria-label={old ? L.editScheduleFor(old.title) : L.newSchedule}
       onSubmit={(e) => { e.preventDefault(); submit(); }}
-      onKeyDown={(e) => e.key === "Escape" && props.onClose()}
-      className={`${BOX} space-y-gutter-sm p-gutter-md`}
+      className="space-y-gutter-sm"
     >
       <p className={`font-body text-body-sm ${TV}`}>{remind ? L.reminderHint : props.engines.length || old ? L.scheduleHint : L.noReadyEngines}</p>
       <div className="flex flex-wrap gap-gutter-md">
@@ -202,7 +214,7 @@ export function ScheduleForm(props: {
           <select value={project} onChange={(e) => setProject(e.target.value)} className={FIELD}>{props.projects.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</select>
         </label>
       )}
-      <input autoFocus type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={remind ? L.reminderTitleHint : L.scheduleTitleHint} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <input data-autofocus="" type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={remind ? L.reminderTitleHint : L.scheduleTitleHint} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
       <textarea dir={detail ? "auto" : undefined} aria-label={L.details} placeholder={L.detailsOptional} rows={3} maxLength={2000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} h-auto py-gutter-xs resize-none`} />
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
         <label className={label}><span>{L.scheduleTime}</span><input type="time" required value={time} onChange={(e) => setTime(e.target.value)} className={FIELD} /></label>

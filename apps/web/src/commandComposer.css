@@ -16,7 +16,7 @@
   position: relative;
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: calc(24px * var(--corner, 1));
   box-shadow: var(--shadow);
   transition: background-color var(--composer-transition), border-color var(--composer-transition), box-shadow var(--composer-transition);
 }
@@ -66,7 +66,7 @@
   max-inline-size: min(100%, 190px);
   block-size: 22px;
   padding-inline: 8px;
-  border-radius: 999px;
+  border-radius: calc(24px * var(--corner, 1));
   background: var(--composer-hover);
   color: var(--muted);
   font: 500 11.5px var(--mono);
@@ -81,7 +81,7 @@
   inset-block-start: 5px;
   inline-size: 1px;
   block-size: 17px;
-  border-radius: 1px;
+  border-radius: calc(1px * var(--corner, 1));
   background: var(--seework);
   opacity: .75;
   pointer-events: none;
@@ -115,25 +115,25 @@
   padding-block: 5px;
   padding-inline: 6px 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   background: var(--composer-chip);
 }
-.composer-attachment-icon { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; border-radius: 6px; color: var(--seework); background: var(--soft); }
+.composer-attachment-icon { display: grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; border-radius: calc(6px * var(--corner, 1)); color: var(--seework); background: var(--soft); }
 .composer-attachment-meta { display: flex; flex-direction: column; min-inline-size: 0; font-size: 12px; font-weight: 500; line-height: 1.35; }
 .composer-attachment-meta small { color: var(--muted); font-size: 10.5px; }
-.composer-command-badge { display: inline-flex; align-items: center; gap: 6px; block-size: 24px; padding-inline: 10px 8px; border-radius: 999px; background: var(--soft); color: var(--seework); font: 500 12px var(--mono); }
+.composer-command-badge { display: inline-flex; align-items: center; gap: 6px; block-size: 24px; padding-inline: 10px 8px; border-radius: calc(24px * var(--corner, 1)); background: var(--soft); color: var(--seework); font: 500 12px var(--mono); }
 .composer-command-row { display: flex; }
 
-.composer-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 6px; padding: 6px 10px; border-radius: 10px; background: var(--soft); color: var(--seework); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.composer-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 6px; padding: 6px 10px; border-radius: calc(10px * var(--corner, 1)); background: var(--soft); color: var(--seework); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 /* فوق المربع لثواني، بدون ما يحرّك اللي حوله */
-.composer-toast { position: absolute; inset-block-end: calc(100% + 8px); inset-inline: 0; z-index: var(--z-bar); inline-size: fit-content; max-inline-size: 90%; margin-inline: auto; padding: 8px 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--ink); box-shadow: var(--shadow); font-size: 13px; line-height: 1.6; text-align: center; animation: composer-toast 160ms ease-out; }
+.composer-toast { position: absolute; inset-block-end: calc(100% + 8px); inset-inline: 0; z-index: var(--z-bar); inline-size: fit-content; max-inline-size: 90%; margin-inline: auto; padding: 8px 16px; border: 1px solid var(--line); border-radius: calc(24px * var(--corner, 1)); background: var(--raised); color: var(--ink); box-shadow: var(--shadow); font-size: 13px; line-height: 1.6; text-align: center; animation: composer-toast 160ms ease-out; }
 @keyframes composer-toast { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { .composer-toast { animation: none; } }
 .voice-live { justify-content: flex-start; }
 .voice-live i { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); animation: voice-pulse 1.2s ease-in-out infinite; }
 .voice-live bdi { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .voice-models { display: grid; gap: 8px; }
-.voice-model { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.voice-model { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: calc(10px * var(--corner, 1)); cursor: pointer; }
 .voice-model:has(input:checked) { border-color: var(--seework); }
 .voice-model:has(input:disabled) { cursor: default; opacity: .7; }
 .voice-model input { margin-block-start: 5px; }
@@ -170,12 +170,12 @@
   max-inline-size: 100%;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: calc(24px * var(--corner, 1));
   background: transparent;
   color: var(--muted);
 }
 .composer-context-button, .composer-selector { font-size: 12.5px; font-weight: 500; white-space: nowrap; }
-.composer-context-button { block-size: 26px; padding-inline: 9px; border-radius: 8px; }
+.composer-context-button { block-size: 26px; padding-inline: 9px; border-radius: calc(8px * var(--corner, 1)); }
 .composer-tool, .composer-submit { flex: none; inline-size: 32px; block-size: 32px; }
 .composer-selector { inline-size: 100%; block-size: 32px; padding-inline: 6px; }
 .composer-selector > .seework-icon:last-child { inline-size: 14px; block-size: 14px; }
@@ -206,7 +206,7 @@
   overscroll-behavior: contain;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner, 1));
   background: var(--raised);
   box-shadow: var(--shadow);
 }
@@ -227,7 +227,7 @@
 .composer-effort .composer-menu-list { max-block-size: min(140px, 18dvh); }
 .composer-menu-text { display: flex; flex-direction: column; min-inline-size: 0; gap: 1px; overflow-wrap: anywhere; }
 .composer-menu-text small, .composer-popover :is(.cmd-desc, .cmd-source) { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
-.composer-popover :is(.composer-menu-item, .menu-row, .cmd-item) { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 10px; inline-size: 100%; min-block-size: auto; padding: 7px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: start; font-size: 13px; font-weight: 500; line-height: 1.35; }
+.composer-popover :is(.composer-menu-item, .menu-row, .cmd-item) { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 10px; inline-size: 100%; min-block-size: auto; padding: 7px 10px; border: 0; border-radius: calc(10px * var(--corner, 1)); background: transparent; color: var(--ink); text-align: start; font-size: 13px; font-weight: 500; line-height: 1.35; }
 .composer-popover :is(.composer-menu-item, .menu-row, .cmd-item):is(:hover:enabled, .active) { background: var(--composer-hover); }
 .composer-popover :is(.composer-menu-item, .menu-row)[aria-checked="true"] { background: var(--soft); }
 .composer-popover :is(.composer-menu-item, .menu-row, .cmd-item):focus-visible { outline-offset: -2px; }
@@ -268,7 +268,7 @@
 }
 
 /* قائمة المحرّكات: الجاهز بنقطة خضراء، والطافي معطّل ومعه علامة تنبيه تفتح إعدادات المحرّكات */
-.engine-settings { display: inline-flex; align-items: center; justify-content: center; flex: none; inline-size: 28px; block-size: 28px; margin-inline-end: -8px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.engine-settings { display: inline-flex; align-items: center; justify-content: center; flex: none; inline-size: 28px; block-size: 28px; margin-inline-end: -8px; padding: 0; border: 0; border-radius: calc(8px * var(--corner, 1)); background: transparent; color: var(--muted); cursor: pointer; }
 .engine-settings:hover { background: var(--composer-hover); color: var(--ink); }
 .engine-settings:focus-visible { outline: 2px solid var(--seework); outline-offset: 1px; }
 .engine-warn { display: inline-flex; color: var(--signal); }
@@ -278,19 +278,19 @@
 .engine-dot.checking { opacity: 0.55; }
 /* ألوان النص في الفاتح غامقة، والنقطة لازم تبان خضراء */
 :root[data-theme="light"][data-skin] .engine-dot.on { background: #16a34a; }
-.engine-setup { padding: 2px 10px; border: 1px solid var(--signal); border-radius: 999px; background: color-mix(in srgb, var(--signal) 16%, transparent); color: var(--signal); font-size: 11px; font-weight: 600; line-height: 1.6; cursor: pointer; }
+.engine-setup { padding: 2px 10px; border: 1px solid var(--signal); border-radius: calc(24px * var(--corner, 1)); background: color-mix(in srgb, var(--signal) 16%, transparent); color: var(--signal); font-size: 11px; font-weight: 600; line-height: 1.6; cursor: pointer; }
 .engine-setup:disabled { opacity: .55; cursor: default; }
 .engine-setup:hover:not(:disabled) { background: color-mix(in srgb, var(--signal) 28%, transparent); }
 .engine-setup:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
-.working .engine-setup { padding-inline: 14px; border-radius: 12px; }
+.working .engine-setup { padding-inline: 14px; border-radius: calc(12px * var(--corner, 1)); }
 .engine-error-message .engine-setup { margin-inline-start: 8px; vertical-align: middle; }
 
 /* سؤال الوكيل: نافذة صغيرة تطلع من مربع الكتابة، سؤال في كل صفحة */
 .q-dock-slot { margin-block-end: 4px; }
 .q-dock-slot:empty { display: none; }
 /* بعرض مربع الكتابة وملتصقة فيه: فاصل رفيع، والزوايا المتقابلة صغيرة، فتبان قطعتين من شكل واحد */
-.q-dock { display: flex; flex-direction: column; gap: 12px; inline-size: 100%; padding: 14px 16px 10px; border: 1px solid var(--line); border-radius: 20px 20px 6px 6px; background: var(--raised); box-shadow: var(--shadow); outline: none; transform-origin: 50% 100%; animation: q-dock-in 180ms cubic-bezier(.2, .8, .3, 1); }
-.composer:has(.q-dock) .command-composer { border-start-start-radius: 6px !important; border-start-end-radius: 6px !important; }
+.q-dock { display: flex; flex-direction: column; gap: 12px; inline-size: 100%; padding: 14px 16px 10px; border: 1px solid var(--line); border-radius: calc(20px * var(--corner, 1)) calc(20px * var(--corner, 1)) calc(6px * var(--corner, 1)) calc(6px * var(--corner, 1)); background: var(--raised); box-shadow: var(--shadow); outline: none; transform-origin: 50% 100%; animation: q-dock-in 180ms cubic-bezier(.2, .8, .3, 1); }
+.composer:has(.q-dock) .command-composer { border-start-start-radius: calc(6px * var(--corner, 1)) !important; border-start-end-radius: calc(6px * var(--corner, 1)) !important; }
 /* كل الخيارات ظاهرة. التمرير بس لو البطاقة أطول من الشاشة نفسها */
 .q-dock-body { max-block-size: calc(100dvh - 260px); overflow-y: auto; }
 .q-dock-body fieldset { margin: 0; padding: 0; border: 0; }
@@ -298,7 +298,7 @@
 .sw-root .q-dock-body :is(button, label)[class*="border"] { padding-block: 5px; }
 .q-dock-foot { display: flex; align-items: center; gap: 8px; }
 .q-dock-gap { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.q-arrow { display: inline-grid; place-items: center; inline-size: 56px; block-size: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; }
+.q-arrow { display: inline-grid; place-items: center; inline-size: 56px; block-size: 32px; padding: 0; border: 0; border-radius: calc(24px * var(--corner, 1)); background: transparent; color: var(--ink); cursor: pointer; }
 .q-arrow:hover:enabled { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .q-arrow:disabled { opacity: .3; cursor: default; }
 .q-arrow:focus-visible { outline: 2px solid var(--seework); outline-offset: 1px; }

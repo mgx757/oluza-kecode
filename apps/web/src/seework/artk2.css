@@ -7,11 +7,11 @@
   --sw-font-head: "SeeWork Text";
   --sw-font-label: "SeeWork Text";
   --sw-font-body: "SeeWork Text";
-  --sw-r-sm: 8px;
-  --sw-r-default: 12px;
-  --sw-r-md: 14px;
-  --sw-r-lg: 16px;
-  --sw-r-xl: 24px;
+  --sw-r-sm: calc(8px * var(--corner, 1));
+  --sw-r-default: calc(12px * var(--corner, 1));
+  --sw-r-md: calc(14px * var(--corner, 1));
+  --sw-r-lg: calc(16px * var(--corner, 1));
+  --sw-r-xl: calc(24px * var(--corner, 1));
 }
 
 :root[data-design="artk2"][data-skin="seework"],
@@ -47,10 +47,10 @@
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] [role="tablist"] {
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: calc(24px * var(--corner, 1));
   background: var(--soft);
 }
-:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] [role="tablist"] > [role="tab"] { border-radius: 999px; padding-inline: 14px; }
+:root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] [role="tablist"] > [role="tab"] { border-radius: calc(24px * var(--corner, 1)); padding-inline: 14px; }
 :root[data-design="artk2"][data-skin="seework"] .sw-root [data-artk2-main] [role="tablist"] > [role="tab"][aria-selected="true"] {
   background: var(--seework);
   color: var(--on-seework);

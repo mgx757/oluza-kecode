@@ -1,0 +1,87 @@
+/*
+ * بوت SeeWork العائم ونافذته. ألوانه من ألوان الثيم المفتوح، وزوايا النافذة تتبع شريط «الزوايا» (--corner).
+ * الكرة نفسها مرسومة في orb.ts.
+ */
+.bot { --bot: var(--artk1-accent, var(--seework)); --bot-ink: var(--artk1-on-accent, var(--on-seework)); --bot-out: cubic-bezier(.16, 1, .3, 1); }
+.bot-orb { position: fixed; z-index: var(--z-float); inset-block-start: 0; left: 0; pointer-events: none; will-change: transform; }
+.bot-orb canvas { display: block; inline-size: 100%; block-size: 100%; filter: drop-shadow(0 12px 16px rgb(0 0 0 / .3)); }
+.bot-hit { position: absolute; inset: 0; margin: auto; inline-size: 82px; block-size: 82px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: grab; pointer-events: auto; touch-action: none; }
+.bot-hit:active { cursor: grabbing; }
+.bot-hit:focus-visible { outline: 3px solid var(--bot); outline-offset: 6px; }
+
+/* كلامه وهو عائم */
+.bot-speech { position: fixed; z-index: var(--z-float); inset-block-start: 0; left: 0; inline-size: 0; block-size: 0; pointer-events: none; }
+.bot-bubble { position: absolute; inset-block-end: 0; inline-size: max-content; max-inline-size: 230px; margin: 0; padding: 9px 13px; border: 1px solid var(--line); border-radius: calc(14px * var(--corner, 1)); background: var(--raised); color: var(--ink); font-size: 13px; line-height: 1.6; text-wrap: balance; box-shadow: 0 10px 28px -10px var(--shadow-ink); animation: bot-bubble .42s var(--bot-out); }
+.bot-bubble[data-side="left"] { left: 0; transform-origin: 0 100%; }
+.bot-bubble[data-side="right"] { right: 0; transform-origin: 100% 100%; }
+@keyframes bot-bubble { from { opacity: 0; transform: translateY(8px) scale(.86); } }
+
+/* النافذة: الكرة تجلس على نص حافتها العليا، والضوء تحتها من لونها */
+.bot-panel { --lit: var(--bot); position: fixed; z-index: var(--z-float); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: calc(24px * var(--corner, 1)); background: radial-gradient(130% 210px at 50% 0, color-mix(in srgb, var(--lit) 20%, transparent), transparent 72%), var(--panel); color: var(--ink); box-shadow: 0 30px 70px -24px rgb(0 0 0 / .5), 0 6px 20px -8px rgb(0 0 0 / .28); animation: bot-open .5s var(--bot-out); }
+.bot-panel[data-side="left"] { transform-origin: 10% 90%; }
+.bot-panel[data-side="right"] { transform-origin: 90% 90%; }
+.bot-panel[data-mood="alert"] { --lit: var(--signal); }
+.bot-panel[data-mood="error"] { --lit: var(--danger); }
+.bot-panel[data-mood="happy"] { --lit: var(--success); }
+@keyframes bot-open { from { opacity: 0; transform: translateY(26px) scale(.9); clip-path: inset(38% 18% 0 18% round 60px); } to { clip-path: inset(-80px round 0); } }
+
+.bot-head { position: relative; flex: none; padding: 52px 20px 12px; text-align: center; }
+.bot-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.bot-head p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.bot-close { position: absolute; inset-block-start: 10px; inset-inline-end: 10px; display: grid; place-items: center; inline-size: 32px; block-size: 32px; border: 0; border-radius: calc(8px * var(--corner, 1)); background: none; color: var(--muted); cursor: pointer; }
+.bot-close:hover { background: color-mix(in srgb, currentColor 10%, transparent); color: var(--ink); }
+
+.bot-feed { flex: 1; min-block-size: 0; display: flex; flex-direction: column; gap: 12px; padding: 8px 18px 16px; overflow-y: auto; overscroll-behavior: contain; }
+.bot-start { margin-block: auto; }
+.bot-start strong { display: block; font-size: 21px; font-weight: 700; line-height: 1.5; text-wrap: balance; }
+.bot-start p { margin: 4px 0 16px; font-size: 14px; line-height: 1.8; color: var(--muted); text-wrap: pretty; }
+.bot-start ul { display: grid; margin: 0; padding: 0; list-style: none; border-block-start: 1px solid var(--line); }
+.bot-start li { border-block-end: 1px solid var(--line); animation: bot-rise .5s var(--bot-out) backwards; }
+.bot-start li button { inline-size: 100%; min-block-size: 46px; display: flex; align-items: center; gap: 12px; padding: 8px 6px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; text-align: start; cursor: pointer; transition: padding .25s var(--bot-out), color .15s; }
+.bot-start li button > .ms { color: var(--muted); transition: color .15s, transform .3s var(--bot-out); }
+.bot-start li button:hover { padding-inline-start: 12px; }
+.bot-start li button:hover > .ms { color: var(--bot); transform: scale(1.12); }
+@keyframes bot-rise { from { opacity: 0; transform: translateY(10px); } }
+
+.bot-feed > * { animation: bot-rise .38s var(--bot-out); }
+.bot-me { align-self: flex-start; max-inline-size: 86%; margin: 0; padding: 9px 14px; border-radius: calc(14px * var(--corner, 1)); background: var(--soft); font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.bot-say { margin: 0; font-size: 14px; line-height: 1.85; text-wrap: pretty; }
+
+/* خطوات الشغل: خط يوصلها، والشغّالة تنبض */
+.bot-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.bot-steps li { position: relative; display: flex; align-items: center; gap: 10px; animation: bot-rise .38s var(--bot-out); }
+.bot-steps li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 8.5px; inset-block: 20px -8px; inline-size: 1px; background: var(--line-strong); }
+.bot-steps i { flex: none; display: grid; place-items: center; inline-size: 18px; block-size: 18px; border: 2px solid color-mix(in srgb, var(--bot) 30%, transparent); border-block-start-color: var(--bot); border-radius: 50%; animation: bot-turn .8s linear infinite; }
+.bot-steps li[data-done] { color: var(--muted); }
+.bot-steps li[data-done] i { border: 0; background: color-mix(in srgb, var(--success) 20%, transparent); color: var(--success); animation: bot-tick .4s var(--bot-out); }
+@keyframes bot-turn { to { rotate: 360deg; } }
+@keyframes bot-tick { from { scale: .3; } }
+
+/* قرار ينتظر المستخدم */
+.bot-ask { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--signal); border-radius: calc(14px * var(--corner, 1)); background: color-mix(in srgb, var(--signal) 8%, var(--panel)); font-size: 14px; }
+.bot-ask strong { font-weight: 600; }
+.bot-ask code { padding: 8px 10px; border-radius: calc(8px * var(--corner, 1)); background: var(--term-bg); font: 13px/1.6 var(--mono); overflow-x: auto; }
+.bot-ask div { display: flex; gap: 8px; }
+.bot-ask button { flex: 1; min-block-size: 36px; border: 1px solid var(--line-strong); border-radius: calc(9px * var(--corner, 1)); background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.bot-ask button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.bot-ask button.yes { border-color: var(--ink); background: var(--ink); color: var(--surface); }
+.bot-ask button.yes:hover { opacity: .88; }
+.bot-ask[data-answer] { border-color: var(--line); background: none; }
+.bot-answered { font-size: 13px; color: var(--muted); }
+
+.bot-write { flex: none; display: flex; align-items: flex-end; gap: 8px; margin: 0 14px 10px; padding: 6px; padding-inline-start: 14px; border: 1px solid var(--line); border-radius: calc(16px * var(--corner, 1)); background: var(--raised); transition: border-color .2s; }
+.bot-write:focus-within { border-color: color-mix(in srgb, var(--bot) 65%, var(--line)); }
+.bot-write textarea { flex: 1; min-inline-size: 0; max-block-size: 120px; field-sizing: content; resize: none; padding: 7px 0; border: 0; outline: none !important; box-shadow: none !important; background: none; color: inherit; font: inherit; font-size: 14px; line-height: 1.6; }
+.bot-write textarea::placeholder { color: var(--muted); }
+.bot-write button { flex: none; display: grid; place-items: center; inline-size: 36px; block-size: 36px; border: 0; border-radius: calc(10px * var(--corner, 1)); background: var(--bot); color: var(--bot-ink); cursor: pointer; transition: opacity .15s, scale .15s; }
+.bot-write button:disabled { background: var(--soft); color: var(--muted); cursor: default; }
+.bot-write button:not(:disabled):active { scale: .92; }
+
+/* للمعاينة بس */
+.bot-moods { flex: none; display: flex; gap: 4px; padding: 0 14px 12px; overflow-x: auto; scrollbar-width: none; }
+.bot-moods button { flex: none; padding: 4px 9px; border: 1px dashed var(--line-strong); border-radius: calc(7px * var(--corner, 1)); background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.bot-moods button[aria-pressed="true"] { border-style: solid; border-color: var(--ink); color: var(--ink); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bot-bubble, .bot-panel, .bot-start li, .bot-feed > *, .bot-steps li, .bot-steps i { animation: none; }
+}

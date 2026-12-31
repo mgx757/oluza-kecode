@@ -118,7 +118,7 @@ export interface ShellProps {
   /** إصدار جديد: زر فوق «المزيد». percent = لسه ينزّل */
   update?: { version: string; percent: number | null; run: () => void } | null;
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
-  chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; browser?: boolean; onBrowser?: () => void };
+  chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: { open: boolean; /** سبب إنه ما ينفتح، وnull = متاح */ off: string | null; toggle: () => void } };
   /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
   /** الجوال وARTK2 وARTK3: مكان نقطة حالة الاتصال في الشريط العلوي */
   connSlot?: (el: HTMLElement | null) => void;

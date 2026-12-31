@@ -84,28 +84,31 @@ describe("واجهة اختيار النموذج", () => {
     expect(composer("codex", "opus")).toContain('aria-label="المحرّك: Codex، النموذج: ');
   });
 
-  it("القائمة: كل محرّك بشعاره ونماذجه جنبه، والطويلة تنطوي، وغير الجاهز له إعداد", () => {
-    const many = Array.from({ length: 12 }, (_, i) => ({ value: `m${i}`, label: `Model ${i}` }));
-    const engines = { git: null, statuses: [{ engine: "claude-code", state: "ready" }, { engine: "codex", state: "ready" }, { engine: "gemini", state: "needs-login" }] } as never;
-    const menu = (busy: boolean) => renderToStaticMarkup(createElement(EngineModelPicker, { engine: "claude-code", engines, model: "opus", models: LIST, modelsOf: (e: string) => (e === "codex" ? many : []), modelSupported: true, engineDisabled: busy, open: true, onOpenChange: () => {}, onPickEngine: () => {}, onPickModel: () => {} }));
-    const html = menu(false);
-    const row = (name: string) => html.slice(html.indexOf(`aria-label="${name} ·`)).split('class="em-row')[0]!;
-    expect(row("Claude")).toMatch(/aria-checked="true"[^>]*>[\s\S]*?Opus/);
-    expect(row("Codex")).toContain("Model 5");
-    expect(row("Codex")).not.toContain("Model 6<");
-    expect(row("Codex")).toContain("6 نموذج آخر");
-    expect(row("Codex")).not.toContain('aria-checked="true"');
-    expect(row("Gemini")).toContain("إعداد");
-    // الدور شغّال: نماذج الحالي تنختار، وغيره ينتظر
-    const busy = menu(true);
-    expect(busy.match(/<button[^>]*disabled=""[^>]*title="انتظر حتى ينتهي الوكيل/g)).toHaveLength(6);
+  it("القائمة: شعارات المتصلين بس، ونماذج المحرّك المختار، بأسمائها بدون وصف", () => {
+    const engines = { git: null, statuses: [{ engine: "claude-code", state: "ready" }, { engine: "codex", state: "ready" }, { engine: "opencode", state: "ready" }, { engine: "gemini", state: "needs-login" }] } as never;
+    const other = [{ value: "a/b", label: "OpenCode / Big Pickle", description: "وصف طويل" }];
+    const menu = (engine: "claude-code" | "opencode" | "gemini", models: typeof other) => renderToStaticMarkup(createElement(EngineModelPicker, { engine, engines, model: models[0]!.value, models, modelsOf: () => [{ value: "x", label: "Other model" }], modelSupported: true, open: true, onOpenChange: () => {}, onPickEngine: () => {}, onPickModel: () => {} }));
+    const html = menu("claude-code", LIST as typeof other);
+    expect(html.match(/class="em-logo/g)).toHaveLength(3);
+    expect(html).not.toContain("Gemini");
+    // محرّك المحادثة تعطّل: يبقى ظاهر ومعه زر إعداده
+    const broken = menu("gemini", [{ value: "g", label: "Gemini Pro", description: "" }]);
+    expect(broken.match(/class="em-logo/g)).toHaveLength(4);
+    expect(broken).toContain("إعداد Gemini");
+    expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="Claude ·/);
+    expect(html).toContain("Opus");
+    expect(html).not.toContain("الأقوى");
+    expect(html, "نماذج غيره ما تظهر لين ينضغط شعاره").not.toContain("Other model");
+    const open = menu("opencode", other);
+    expect(open).toContain(">Big Pickle<");
+    expect(open).not.toContain("وصف طويل");
   });
 
   it("القائمة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها", () => {
     const html = renderToStaticMarkup(createElement(ModelColumn, { models: LIST, current: "opus", onPick: () => {} }));
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-checked="true"[^>]*>.*?Opus/);
-    expect(html).toContain("الأقوى");
+    expect(html, "الاسم بس").not.toContain("الأقوى");
     const custom = renderToStaticMarkup(createElement(ModelColumn, { models: LIST, current: "claude-sonnet-4-5", onPick: () => {} }));
     expect(custom.indexOf("Sonnet 4.5")).toBeLessThan(custom.indexOf("Opus"));
   });

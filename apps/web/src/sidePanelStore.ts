@@ -2,24 +2,28 @@ import { createContext } from "react";
 import type { ServerEvent } from "@seework/shared";
 import { lsGet, lsSet } from "./sessionUi";
 
-/** صفحات القائمة اليسار في ARTK1، بترتيبها في الرئيسية */
+/** صفحات القائمة اليسار، بترتيبها في الرئيسية */
 export const PANEL_PAGES = ["env", "browser", "files", "diff", "pr", "linked", "device"] as const;
 export type PanelPage = (typeof PANEL_PAGES)[number];
+/** تبويب «الرئيسية» تبويب جديد: الصفحة اللي تختارها منه تاخذ مكانه */
+export type PanelTab = "home" | PanelPage;
 export interface PanelState {
-  tabs: PanelPage[];
-  active: "home" | PanelPage;
+  /** تبويب واحد على الأقل، وما يتكرر */
+  tabs: PanelTab[];
+  active: PanelTab;
 }
 
 const KEY = "artk1.panel";
-const START: PanelState = { tabs: ["browser"], active: "home" };
-const isPage = (v: unknown): v is PanelPage => PANEL_PAGES.includes(v as PanelPage);
+const START: PanelState = { tabs: ["home"], active: "home" };
+const isTab = (v: unknown): v is PanelTab => v === "home" || PANEL_PAGES.includes(v as PanelPage);
 
 function saved(): PanelState {
   try {
     const v = JSON.parse(lsGet(KEY) ?? "null") as { tabs?: unknown; active?: unknown } | null;
     if (!v || !Array.isArray(v.tabs)) return START;
-    const tabs = [...new Set(v.tabs.filter(isPage))];
-    return { tabs, active: isPage(v.active) && tabs.includes(v.active) ? v.active : "home" };
+    const tabs = [...new Set(v.tabs.filter(isTab))];
+    if (isTab(v.active) && tabs.includes(v.active)) return { tabs, active: v.active };
+    return { tabs: tabs.includes("home") ? tabs : [...tabs, "home"], active: "home" };
   } catch {
     return START;
   }
@@ -39,17 +43,21 @@ class SidePanelStore {
     lsSet(KEY, JSON.stringify(next));
     for (const l of this.listeners) l();
   }
-  open(page: "home" | PanelPage) {
-    const { tabs } = this.get();
-    this.set({ tabs: page === "home" || tabs.includes(page) ? tabs : [...tabs, page], active: page });
+  /** من «الرئيسية» تنفتح في نفس التبويب، ومن غيرها في تبويب جديد. المفتوحة من قبل ننتقل لها */
+  open(page: PanelTab) {
+    const { tabs, active } = this.get();
+    const fromHome = active === "home" && page !== "home";
+    if (tabs.includes(page)) this.set({ tabs: fromHome ? tabs.filter((t) => t !== "home") : tabs, active: page });
+    else this.set({ tabs: fromHome ? tabs.map((t) => (t === "home" ? page : t)) : [...tabs, page], active: page });
   }
   /** المفتوحة تنقفل: ننتقل للي جنبها */
-  close(page: PanelPage) {
+  close(page: PanelTab) {
     const { tabs, active } = this.get();
     const at = tabs.indexOf(page);
     if (at < 0) return;
     const left = tabs.filter((t) => t !== page);
-    this.set({ tabs: left, active: active === page ? left[Math.max(0, at - 1)] ?? "home" : active });
+    if (!left.length) this.set(START);
+    else this.set({ tabs: left, active: active === page ? left[Math.max(0, at - 1)]! : active });
   }
 }
 export const sidePanelStore = new SidePanelStore();

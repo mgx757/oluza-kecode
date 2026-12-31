@@ -1,4 +1,5 @@
 import { isEnglish } from "./composerLocale";
+import { keepPage } from "./resumePage";
 import { lsGet, lsSet } from "./sessionUi";
 
 /** لغة الواجهة: العربية (الافتراضي) أو الإنجليزية. النصوص تختار لغتها بـ composerText (tx) من lang في <html> */
@@ -21,6 +22,7 @@ export const activeLang = (): Lang => (isEnglish() ? "en" : "ar");
 /** يحفظ اللغة ويعيد تحميل الصفحة: النصوص تنحسب وقت العرض، والتحميل يضمن إن كل الواجهة تبدّلت مع الاتجاه */
 export function selectLang(lang: Lang) {
   lsSet(LANG_KEY, lang);
+  keepPage();
   const url = new URL(window.location.href);
   url.searchParams.delete("lang");
   window.location.replace(url.pathname + url.search + url.hash);

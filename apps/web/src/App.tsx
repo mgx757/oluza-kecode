@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { type AppControlAction, ENGINES, type Engine, type SessionInfo } from "@seework/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { onPushOpen, takeSessionParam } from "./pushClient";
@@ -24,6 +24,7 @@ import { lastModel, modelsFor, rememberModel } from "./models";
 import { activeWorktree, lsGet, lsSet } from "./sessionUi";
 import { folderName, isScratch, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
+import { dropKeptPage, keptPage, trackPage } from "./resumePage";
 import { hideProject, onAppControl } from "./appControl";
 import { unkeptScheduled, useListPreferences, useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
@@ -63,8 +64,6 @@ import "./seework/projectGit.css";
 import { AlertMark } from "./AlertMark";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
-import { useBrowserView } from "./BrowserPanel";
-import { browserStore } from "./browserStore";
 import { isRemoteMode } from "./deviceAuth";
 import { EngineSetupDialog } from "./EngineSetupDialog";
 import { ConnectionStatus } from "./OutboxView";
@@ -77,6 +76,9 @@ import { StartDialogs } from "./StartDialogs";
 import { useSessionDialogs } from "./useSessionDialogs";
 import { useStartChat } from "./useStartChat";
 
+/** تصميم البوت العائم: في نسخة التطوير بس لين ينشغل فعلياً، وما يدخل في البناء */
+const AssistantBot = import.meta.env.DEV ? lazy(() => import("./assistant/AssistantBot")) : null;
+
 const PANEL_KEY = "seework.panel";
 
 export function App() {
@@ -84,7 +86,11 @@ export function App() {
   const { sessions, feeds, lost, loaded, connected, lastError, engines, checking, folderInfo, nativeFolder, changes, result, modelsByEngine, send, loadHistory, deleting } = server;
   const [activeId, setActiveId] = useState<string | null>(() => lsGet("seework.activeSession"));
   /** صفحات SeeWork مع سجل تنقل (السابق والتالي في الشريط العلوي) */
-  const [swNav, setSwNav] = useState<{ stack: SwPage[]; i: number }>({ stack: ["chat"], i: 0 });
+  const [swNav, setSwNav] = useState<{ stack: SwPage[]; i: number }>(() => {
+    // بعد تبديل اللغة: نفس الصفحة اللي كان فيها
+    const kept = keptPage();
+    return kept && kept.page !== "chat" ? { stack: ["chat", kept.page], i: 1 } : { stack: ["chat"], i: 0 };
+  });
   const swPage = swNav.stack[swNav.i] ?? "chat";
   const goPage = (page: SwPage) => {
     // الاستهلاك نافذة فوق الصفحة الحالية، والإعدادات صفحة
@@ -225,7 +231,9 @@ export function App() {
     if (autoOn && connected) send({ type: "get-engine-stats", days: 30 });
   }, [autoOn, connected, swPage, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   /** مجلد المشروع المعروض في صفحة المشروع */
-  const [swProjectDir, setSwProjectDir] = useState("");
+  const [swProjectDir, setSwProjectDir] = useState(() => keptPage()?.dir ?? "");
+  useEffect(() => trackPage({ page: swPage, dir: swProjectDir }), [swPage, swProjectDir]);
+  useEffect(dropKeptPage, []);
   /** المختار في مربع الكتابة في صفحة المشروع؛ يبقى مع التنقل بين الصفحات */
   const [projectChoice, setProjectChoice] = useState<ProjectChoice>({});
   const openAgent = useRef<(engine: Engine | null) => void>(() => {});
@@ -277,7 +285,6 @@ export function App() {
   const showOnboarding = !onboarded && connected && !!engines && !list.length;
   const [swTerminal, setSwTerminal] = useState(false);
   const [swTerminalBlock, setSwTerminalBlock] = useState<string | null>(null);
-  const swBrowser = useBrowserView(activeId ?? undefined).open;
   useEffect(() => setSwTerminal(false), [activeId]);
 
   /** صفحة المهام، أو مهام مشروع واحد داخل صفحته */
@@ -434,7 +441,7 @@ export function App() {
           models={modelsFor(active.engine, modelsByEngine)}
           modelsOf={(e) => modelsFor(e, modelsByEngine)}
           onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
-          terminal={{ open: swTerminal, onOpen: setSwTerminal, button: !mobile }}
+          terminal={{ open: swTerminal, onOpen: setSwTerminal }}
           hideTools
           onTerminalBlock={setSwTerminalBlock}
           seework
@@ -529,8 +536,7 @@ export function App() {
           chatTools={active && swPage === "chat" ? {
             changes: showChanges,
             onChanges: () => setShowChanges(!showChanges),
-            browser: swBrowser,
-            ...(isRemoteMode() ? {} : { onBrowser: () => browserStore.toggle(active.id) }),
+            terminal: { open: swTerminal, off: swTerminalBlock, toggle: () => setSwTerminal((v) => !v) },
           } : undefined}
           connSlot={setConnSlot}
           chatTitle={active ? titleOf(active) : undefined}
@@ -817,6 +823,7 @@ export function App() {
 
       {/* تأكيد «تثبيت/تسجيل الدخول/تحديث» وطرفيته المستقلة؛ آخر شي حتى يطلع فوق الإعدادات */}
       <EngineSetupDialog send={send} statuses={engines?.statuses} />
+      {AssistantBot && !mobile && <Suspense><AssistantBot /></Suspense>}
     </div>
   );
 }

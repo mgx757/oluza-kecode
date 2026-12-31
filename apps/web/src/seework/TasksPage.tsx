@@ -23,6 +23,7 @@ import type { MsName } from "./icons.gen";
 import { MENU_ROW, useRowMenu } from "./Shell";
 import { EngineIcon } from "../icons";
 import { LimitFields, limitsText, limitsToDraft, parseLimitsDraft } from "./limits";
+import { Modal } from "../Modal";
 import { Ms } from "./Ms";
 import { L } from "./strings";
 import { ArtkUi } from "./design";
@@ -212,7 +213,7 @@ export function SwTasks(props: {
             <GithubMark size={16} />
             {L.fromGithub}
           </button>
-          <button type="button" aria-expanded={adding} disabled={!board.length || off} onClick={() => setAdding((v) => !v)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+          <button type="button" aria-haspopup="dialog" disabled={!board.length || off} onClick={() => setAdding(true)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
             <Ms n="add" className="text-icon-md" />
             {L.newTask}
           </button>
@@ -241,11 +242,11 @@ export function SwTasks(props: {
             <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="gh-connect">
               <span className="gh-connect-in"><GithubMark size={16} /><span>{L.fromGithub}</span></span>
             </button>
-            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="gh-connect">
-              <span className="gh-connect-in !text-light-primary dark:!text-dark-primary"><Ms n="schedule" className="text-icon-md" /><span>{L.schedule}</span></span>
+            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setScheduling(true)} className={TASK_BTN}>
+              <Ms n="schedule" className="text-icon-xl" />
             </button>
-            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="inline-flex h-9 items-center gap-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary ps-gutter-sm pe-gutter-md font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-50">
-              <Ms n="add" className="text-icon-lg" /><span>{L.newTask}</span>
+            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setAdding(true)} className="size-9 inline-flex items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-50 transition-opacity duration-state-change">
+              <Ms n="add" className="text-icon-xl" />
             </button>
             </div>
             {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
@@ -277,10 +278,10 @@ export function SwTasks(props: {
             <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <GithubMark size={16} />
             </button>
-            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+            <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setScheduling(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="schedule" className="text-icon-md" />
             </button>
-            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+            <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setAdding(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="add" className="text-icon-md" />
             </button>
           </div>
@@ -438,13 +439,13 @@ function TaskGo(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
   const linked = r.session?.id;
   if (linked) return (
-    <button type="button" title={L.openSession} aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={`${TASK_BTN} border border-light-outline-variant dark:border-dark-outline-variant`}>
+    <button type="button" title={L.openSession} aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={TASK_BTN}>
       <Ms n="open_in_new" className="text-icon-xl" />
     </button>
   );
   if (r.column === "done" || r.queued.length) return null;
   return (
-    <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="shrink-0 inline-flex size-9 items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
+    <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className={TASK_BTN}>
       <Ms n="play_arrow" className="text-icon-2xl" />
     </button>
   );
@@ -718,21 +719,6 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
   const [title, setTitle] = useState("");
   const [detail, setDetail] = useState("");
   const [done, setDone] = useState("");
-  const ref = useRef<HTMLFormElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  useEffect(() => input.current?.focus(), []);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
-    const away = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) props.onClose();
-    };
-    document.addEventListener("keydown", esc);
-    document.addEventListener("mousedown", away);
-    return () => {
-      document.removeEventListener("keydown", esc);
-      document.removeEventListener("mousedown", away);
-    };
-  }, [props]);
   const target = props.projects.find((p) => p.key === project);
   const submit = () => {
     const t = title.trim();
@@ -742,22 +728,21 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
     if (props.send({ type: "add-tasks", sessionId: target.sessionId, ...(target.general ? { general: true as const } : {}), tasks: [{ title: t, ...(d ? { detail: d } : {}), ...(criteria.length ? { criteria } : {}) }] }) !== false) props.onClose();
   };
   return (
+    <Modal title={L.newTask} className="form-modal" onClose={props.onClose}>
     <form
-      ref={ref}
       aria-label={L.newTask}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
       }}
-      className="absolute top-full end-0 mt-gutter-xs z-overlay w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-md space-y-gutter-sm"
+      className="space-y-gutter-sm"
     >
-      <h2 className={`font-title text-title-md ${TS}`}>{L.newTask}</h2>
       {props.projects.length > 1 && (
         <select aria-label={L.project} value={project} onChange={(e) => setProject(e.target.value)} className={FIELD}>
           {props.projects.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
         </select>
       )}
-      <input ref={input} type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <input type="text" data-autofocus="" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
       <textarea dir={detail ? "auto" : undefined} aria-label={L.details} placeholder={L.detailsOptional} rows={3} maxLength={2000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
       <DoneWhen value={done} onChange={setDone} />
       <div className="flex items-center justify-between">
@@ -768,6 +753,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
         </div>
       </div>
     </form>
+    </Modal>
   );
 }
 

@@ -37,7 +37,7 @@ describe("SeeWork للجوال: الهيكل", () => {
   it("الطرفية معطّلة بدون جلسة مفتوحة، وزر التغييرات يظهر بس لجلسة فيها نسخة مستقلة", () => {
     stubLang("en");
     expect(shell()).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*Terminal/s);
-    const chat = shell({ page: "chat", chatTitle: "Fix it", changeCount: 3, chatTools: { changes: false, onChanges: noop } });
+    const chat = shell({ page: "chat", chatTitle: "Fix it", changeCount: 3, chatTools: { changes: false, onChanges: noop, terminal: { open: false, off: null, toggle: noop } } });
     expect(chat).toContain("Fix it");
     expect(chat).toContain(L.agentChanges);
     expect(shell({ page: "chat", chatTitle: "Fix it" })).not.toContain(L.agentChanges);
