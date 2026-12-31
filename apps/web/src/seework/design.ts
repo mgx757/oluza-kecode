@@ -1,5 +1,6 @@
 import { createContext, useCallback, useState } from "react";
 import { lsGet, lsSet } from "../sessionUi";
+import { applyCorners } from "./corners";
 import { applyPalette } from "./palettes";
 
 /**
@@ -30,9 +31,10 @@ export function storedDesign(): Design {
   return DESIGNS.find((d) => d === saved) ?? DEFAULT_DESIGN;
 }
 
-export function applyDesign(design: Design, root: { dataset: DOMStringMap } = document.documentElement) {
+export function applyDesign(design: Design, root: { dataset: DOMStringMap; style?: CSSStyleDeclaration } = document.documentElement) {
   root.dataset.design = design;
-  applyPalette(design, root);
+  applyPalette(root);
+  applyCorners(design, root);
 }
 
 /** قبل أول رسم حتى ما يومض التصميم الثاني */

@@ -1,19 +1,18 @@
 /**
  * هيكل ARTK2: بدون قائمة جانبية. فوق تبويبات المحادثات المفتوحة (مثل المتصفح)، وعلى الجنب (اليمين بالعربي) شريط عائم
- * فيه الصفحات وأدوات المحادثة، والباقي كله للمحتوى. لوحة البيئة ورقة عائمة جنب المحادثة.
+ * فيه الصفحات وأدوات المحادثة، والباقي كله للمحتوى. القائمة اليسار (ArtkPanel.tsx) ورقة عائمة جنب المحادثة.
  * الألوان والخط والزوايا في artk2.css، والبيانات والأفعال نفسها من ShellProps.
  */
 import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@seework/shared";
 import { Ms } from "./Ms";
-import { IconGlobe, SeeWorkIcon } from "../icons";
+import { SeeWorkIcon } from "../icons";
 import { L } from "./strings";
 import { ariaShortcut, shortcutLabel } from "../shortcuts";
-import { InspectorSlot } from "./inspectorSlot";
-import { ArtkUi } from "./design";
+import { ArtkPanelDock, ArtkPanelScope, useArtkPanel } from "./ArtkPanel";
 import { ArtkQuickSearch } from "./ArtkQuickSearch";
 import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, UpdateButton, useChatMenu, useSearchKey } from "./artkShared";
+import { ARTK_NAV, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, UpdateButton, useChatMenu, useSearchKey, terminalButton } from "./artkShared";
 import { IconButton, iconLook } from "./artkUi";
 import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
@@ -33,24 +32,23 @@ const DOT: Record<ChatState, string> = {
 };
 const stateLabel = (s: ChatState) => ({ waiting: L.waitingYou, running: L.running, error: L.failedTurn, unmerged: L.notMerged, idle: L.ready })[s];
 
+/** القائمة اليسار ورقة عائمة بزوايا مدوّرة */
+const SHEET = `me-gutter-md mb-gutter-md rounded-xl border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low`;
+
 export function Artk2Shell(props: ShellProps) {
   const [searchOpen, setSearchOpen] = useSearchKey();
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const onChat = props.page === "chat";
-  const active = props.sessions.find((s) => s.id === props.activeId);
-  const inspector = onChat && !!active && !!props.chatTools?.changes;
+  const panel = useArtkPanel(props);
+  const { active } = panel;
   return (
     <div className="sw-root">
       <div data-sw-canvas="" data-artk2="" className={`fixed inset-0 z-0 flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface ${INK} font-body`}>
-        <TabBar {...props} active={active} inspector={inspector} />
+        <TabBar {...props} {...(active ? { active } : {})} inspector={panel.open} />
         <div className="flex-1 flex min-h-0">
           <Dock {...props} onSearch={() => setSearchOpen(true)} />
           <main data-artk2-main="" className="flex-1 min-w-0 flex flex-col overflow-hidden">
-            <ArtkUi.Provider value={true}>
-              <InspectorSlot.Provider value={inspector ? slot : null}>{props.children}</InspectorSlot.Provider>
-            </ArtkUi.Provider>
+            <ArtkPanelScope panel={panel}>{props.children}</ArtkPanelScope>
           </main>
-          {inspector && <EnvSheet session={active} onClose={props.chatTools!.onChanges} slotRef={setSlot} />}
+          <ArtkPanelDock panel={panel} look={SHEET} />
         </div>
         {searchOpen && <ArtkQuickSearch {...props} onClose={() => setSearchOpen(false)} />}
       </div>
@@ -149,19 +147,17 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
   );
 }
 
-/** المتصفح ولوحة البيئة، جنب التنبيهات. تطلع مع المحادثة بس */
+/** الطرفية والقائمة اليسار، جنب التنبيهات. تطلع مع المحادثة بس */
 function ChatTools(props: ShellProps & { inspector: boolean }) {
   const tools = props.chatTools;
   if (!tools) return null;
   return (
     <div role="group" aria-label={L.chatTools} data-artk2-tools="" className="flex shrink-0 items-center gap-gutter-xs">
-      {tools.onBrowser && (
-        <IconButton look={ROUND} kind="toggle" label={L.browser} on={!!tools.browser} onClick={tools.onBrowser}>
-          <IconGlobe size={18} />
-        </IconButton>
-      )}
+      <IconButton look={ROUND} kind="toggle" {...terminalButton(tools.terminal)}>
+        <Ms n="terminal" className="text-icon-lg" />
+      </IconButton>
       <IconButton look={ROUND} kind="toggle" label={L.environmentPanel} on={props.inspector} disabled={!tools.onChanges} onClick={tools.onChanges}>
-        <Ms n="difference" className="text-icon-lg" />
+        <Ms n="dock_to_right" className="text-icon-lg" />
       </IconButton>
     </div>
   );
@@ -195,24 +191,5 @@ function Dock(props: ShellProps & { onSearch: () => void }) {
         <MoreMenu {...props} beside className={DOCK.off}><Ms n="menu" className="text-icon-lg" /></MoreMenu>
       </nav>
     </RailHover>
-  );
-}
-
-const SHEET_CLOSE = iconLook("size-7 rounded-full", `${MUTED} ${HOVER}`, "");
-
-/** ورقة البيئة: الاستهلاك والمشروع والفرع، وتحتها ملخص الدور وتعديلات الوكيل */
-function EnvSheet(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
-  return (
-    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-72 shrink-0 me-gutter-md mb-gutter-md rounded-xl border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low flex flex-col overflow-hidden`}>
-      <div className="flex-1 min-h-0 flex flex-col gap-gutter-md overflow-y-auto p-gutter-md">
-        <div className="shrink-0 flex items-center justify-between">
-          <h2 className={`m-0 font-title text-title-md ${INK}`}>{L.envTitle}</h2>
-          <IconButton look={SHEET_CLOSE} label={L.closeEnvironment} onClick={props.onClose}><Ms n="close" className="text-icon-md" /></IconButton>
-        </div>
-        <div ref={props.slotRef} className="env-live peer empty:hidden" />
-        {/* لوحة فاضية (محادثة جديدة): جملة تشرح وش بيطلع هنا بدل لوحة بيضاء */}
-        <p data-env-empty="" className={`m-0 hidden peer-empty:block font-body text-body-sm ${MUTED}`}>{L.envEmpty}</p>
-      </div>
-    </aside>
   );
 }

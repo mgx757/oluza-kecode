@@ -1,8 +1,42 @@
 /*
- * تصميم ARTK1 (seework/ArtkShell.tsx): الإطار المُدمج. نفس ألوان SeeWork وخطوطه، والهيكل في ArtkShell.
- * هنا تعديلات الأشكال على الصفحات داخل اللوح الأوسط: زوايا أنعم (8 و10px). المحادثة شكلها في chat.css.
- * كل القواعد تحت :root[data-design="artk1"]، فتصميم SeeWork ما يتأثر.
+ * تصميم ARTK1 (seework/ArtkShell.tsx): مسطّح وهادئ بألوان دافئة. الألوان الأساسية نمط «clay» (palettes.json).
+ * هنا اللون المميّز وأشكال المحادثة (متغيّرات chat.css) وزوايا الصفحات داخل اللوح الأوسط.
+ * كل القواعد تحت :root[data-design="artk1"]، فالتصاميم الثانية ما تتأثر.
  */
+
+/* ===== اللون المميّز: زر الإرسال بس. الباقي محايد ===== */
+:root[data-design="artk1"] {
+  --artk1-accent: #c6613f;
+  --artk1-on-accent: #ffffff;
+  --switch-on: #2c84db;
+}
+:root[data-design="artk1"]:is([data-palette="clay"], [data-palette="seework"]) {
+  --chat-send: var(--artk1-accent);
+  --chat-send-ink: var(--artk1-on-accent);
+  --chat-focus: color-mix(in srgb, var(--line-strong) 60%, var(--line));
+  --chat-quote: var(--line-strong);
+}
+:root[data-design="artk1"][data-palette="clay"] { --chat-bubble: #1a1918; }
+:root[data-design="artk1"][data-palette="clay"][data-theme="light"] { --chat-bubble: #f0eee6; }
+:root[data-design="artk1"]:not([data-palette="clay"], [data-palette="seework"]) {
+  --artk1-accent: var(--seework);
+  --artk1-on-accent: var(--on-seework);
+}
+
+/* ===== أشكال المحادثة ===== */
+:root[data-design="artk1"] {
+  --chat-bubble-r: calc(12px * var(--corner, 1));
+  --chat-bubble-tip: calc(12px * var(--corner, 1));
+  --chat-composer-r: calc(20px * var(--corner, 1));
+  --chat-composer-shadow: 0 4px 20px rgb(0 0 0 / 5%);
+  --chat-tool-r: calc(8px * var(--corner, 1));
+}
+/* المحادثة الفاضية: سؤال كبير هادئ بدون الحلقة. الإنجليزي بخط مسنّن، والعربي بخط التطبيق */
+:root[data-design="artk1"] .sw-root .hero-ring { display: none; }
+:root[data-design="artk1"] .sw-root .chat-hero { min-block-size: 0 !important; --hero: var(--muted); }
+:root[data-design="artk1"] .sw-root .chat-hero > :is(strong, .hero-line, span) { max-inline-size: 620px; }
+:root[data-design="artk1"] .sw-root .chat-hero > strong { font-family: Georgia, "SeeWork Text", serif; font-size: clamp(24px, 3vw, 32px); font-weight: 500; }
+:root[data-design="artk1"] .sw-root .chat-hero > .hero-line { font-size: 13px; font-weight: 400; color: var(--muted); background: none; animation: none; }
 
 /* أخضر النجاح في الوضع الفاتح: الأصلي مضبوط للداكن */
 :root[data-design="artk1"][data-theme="light"] {
@@ -19,27 +53,27 @@
  * ARTK1 الوحيد اللي قيمه للاثنين مختلفة، فيعطيها هنا. باقي التصاميم --radius-* تطلع من --sw-r-* (seework.css).
  */
 :root[data-design="artk1"] .sw-root {
-  --sw-r-sm: 6px;
-  --sw-r-default: 8px;
+  --sw-r-sm: calc(6px * var(--corner, 1));
+  --sw-r-default: calc(8px * var(--corner, 1));
 }
-:root[data-design="artk1"] .sw-root :is([data-artk1-main], [role="dialog"], [role="menu"]) { --sw-r-md: 10px; }
+:root[data-design="artk1"] .sw-root :is([data-artk1-main], [role="dialog"], [role="menu"]) { --sw-r-md: calc(10px * var(--corner, 1)); }
 :root[data-design="artk1"] {
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
+  --radius-sm: calc(6px * var(--corner, 1));
+  --radius: calc(8px * var(--corner, 1));
+  --radius-md: calc(8px * var(--corner, 1));
+  --radius-lg: calc(10px * var(--corner, 1));
+  --radius-xl: calc(12px * var(--corner, 1));
 }
 
 /* ===== الصفحات: أشرطة التصفية كمجموعة أزرار (segmented) ===== */
 :root[data-design="artk1"] .sw-root [data-artk1-main] [role="tablist"] {
   gap: 4px;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner, 1));
   border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
   background: var(--panel);
 }
-:root[data-design="artk1"] .sw-root [data-artk1-main] [role="tablist"] > [role="tab"] { border-radius: 6px; }
+:root[data-design="artk1"] .sw-root [data-artk1-main] [role="tablist"] > [role="tab"] { border-radius: calc(6px * var(--corner, 1)); }
 :root[data-design="artk1"] .sw-root [data-artk1-main] [role="tablist"] > [role="tab"][aria-selected="true"] {
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line), 0 1px 2px var(--shadow-ink);

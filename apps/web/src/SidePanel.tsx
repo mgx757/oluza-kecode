@@ -11,9 +11,8 @@ import { externalHref, EXTERNAL_REL } from "./safeUrl";
 import { gitStore } from "./seework/gitStore";
 import { Ms } from "./seework/Ms";
 import { PullRow } from "./seework/ProjectGit";
-import { fileTree, filesStore, PANEL_PAGES, sidePanelStore, type PanelPage, type TreeNode } from "./sidePanelStore";
+import { fileTree, filesStore, PANEL_PAGES, sidePanelStore, type PanelPage, type TreeNode, type PanelTab } from "./sidePanelStore";
 import { projectDir, projectKey } from "./sidebarModel";
-import { useDismiss } from "./useDismiss";
 import type { ChangesInfo } from "./useServer";
 import { statusLetter, statusName } from "./Workspace";
 
@@ -36,44 +35,30 @@ export function pagesFor(session: Pick<SessionInfo, "workspace">, remote: boolea
 
 export const useSidePanel = () => useSyncExternalStore(sidePanelStore.subscribe, sidePanelStore.get, sidePanelStore.get);
 
+const tabLabel = (t: PanelTab) => (t === "home" ? tx("الرئيسية", "Home") : PAGES[t].label());
+
 /** page = المعروضة فعلاً: المحفوظة ممكن ما تنفع لهذي المحادثة، فتنعرض الرئيسية */
-export function PanelTabs({ page: active, pages, onClose }: { page: "home" | PanelPage; pages: PanelPage[]; onClose: () => void }) {
+export function PanelTabs({ page: active, pages, onClose }: { page: PanelTab; pages: PanelPage[]; onClose: () => void }) {
   const { tabs } = useSidePanel();
-  const [adding, setAdding] = useState(false);
-  const menu = useRef<HTMLDivElement>(null);
-  useDismiss(menu, adding, () => setAdding(false));
-  const shown = tabs.filter((t) => pages.includes(t));
-  const rest = pages.filter((p) => !shown.includes(p));
+  const usable = tabs.filter((t) => t === "home" || pages.includes(t));
+  const shown = usable.includes(active) ? usable : [...usable, active];
   const list = useRef<HTMLDivElement>(null);
   // بأقواس: scrollIntoView ترجّع Promise في Chrome الجديد، وReact يحسبه دالة تنظيف
   useEffect(() => {
     list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  }, [active]);
+  }, [active, shown.length]);
   return (
     <div className="sp-bar">
       <div className="sp-tabs" role="tablist" aria-label={tx("صفحات القائمة", "Panel pages")} ref={list}>
-        <button type="button" role="tab" aria-selected={active === "home"} className="sp-tab" onClick={() => sidePanelStore.open("home")}><Ms n="home" className="text-icon-md" />{tx("الرئيسية", "Home")}</button>
         {shown.map((t) => (
-          <span key={t} className="sp-tab-wrap">
-            <button type="button" role="tab" aria-selected={active === t} className="sp-tab" title={PAGES[t].label()} onClick={() => sidePanelStore.open(t)}><span className="sp-label">{PAGES[t].label()}</span></button>
-            <button type="button" className="sp-x" aria-label={tx(`أغلق ${PAGES[t].label()}`, `Close ${PAGES[t].label()}`)} onClick={() => sidePanelStore.close(t)}><IconClose size={12} /></button>
+          <span key={t} className={shown.length > 1 ? "sp-tab-wrap" : "sp-tab-wrap one"}>
+            <button type="button" role="tab" aria-selected={active === t} className="sp-tab" title={tabLabel(t)} onClick={() => sidePanelStore.open(t)}>{t === "home" && <Ms n="home" className="text-icon-md" />}<span className="sp-label">{tabLabel(t)}</span></button>
+            {shown.length > 1 && <button type="button" className="sp-x" aria-label={tx(`أغلق ${tabLabel(t)}`, `Close ${tabLabel(t)}`)} onClick={() => sidePanelStore.close(t)}><IconClose size={12} /></button>}
           </span>
         ))}
       </div>
-      <div className="sp-add" ref={menu}>
-        <button type="button" className="sp-btn" aria-haspopup="menu" aria-expanded={adding} aria-label={tx("افتح صفحة", "Open a page")} title={tx("افتح صفحة", "Open a page")} disabled={!rest.length} onClick={() => setAdding(!adding)}><Ms n="add" className="text-icon-lg" /></button>
-        {adding && (
-          <div role="menu" className="sp-menu">
-            {rest.map((p) => (
-              <button key={p} type="button" role="menuitem" onClick={() => {
-                setAdding(false);
-                sidePanelStore.open(p);
-              }}><span className="sp-icon">{PAGES[p].icon}</span>{PAGES[p].label()}</button>
-            ))}
-          </div>
-        )}
-      </div>
-      <button type="button" className="sp-btn" aria-label={tx("أغلق القائمة", "Close the panel")} title={tx("أغلق القائمة", "Close the panel")} onClick={onClose}><IconClose size={14} /></button>
+      <button type="button" className="sp-btn" aria-label={tx("تبويب جديد", "New tab")} title={tx("تبويب جديد", "New tab")} onClick={() => sidePanelStore.open("home")}><Ms n="add" className="text-icon-lg" /></button>
+      <button type="button" className="sp-btn sp-close" aria-label={tx("أغلق القائمة", "Close the panel")} title={tx("أغلق القائمة", "Close the panel")} onClick={onClose}><IconClose size={14} /></button>
     </div>
   );
 }

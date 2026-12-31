@@ -32,6 +32,7 @@ import { DEFAULT_DESIGN, DESIGN_NAMES, type Design, DESIGNS } from "./design";
 import { hasPalettes } from "./palettes";
 import { ShortcutsPanel } from "./ShortcutsPanel";
 import { PaletteSwatches } from "./PaletteRow";
+import { CornersSlider } from "./CornersSlider";
 import { DefaultPolicy } from "./DefaultPolicy";
 import { defaultApprovalMode } from "../approvalMode";
 
@@ -120,9 +121,12 @@ export function SwSettings(props: {
               )}
               {hasPalettes(props.design) && (
                 <Row title={L.palette} setting="palette" stacked>
-                  <PaletteSwatches design={props.design} />
+                  <PaletteSwatches />
                 </Row>
               )}
+              <Row title={L.corners} setting="corners">
+                <CornersSlider design={props.design ?? DEFAULT_DESIGN} />
+              </Row>
               <Row title={L.glassEffect} setting="glass">
                 <select aria-label={L.glassEffect} value={glass ? "on" : "off"} onChange={(e) => setGlass(e.target.value === "on")} className={SELECT}>
                   <option value="off">{L.glassOff}</option>

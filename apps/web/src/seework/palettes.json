@@ -23,6 +23,260 @@
   },
   "palettes": [
     {
+      "id": "clay",
+      "name": "Warm Clay",
+      "dark": {
+        "primary": "250 249 245",
+        "on-primary": "31 30 29",
+        "primary-container": "61 60 56",
+        "on-primary-container": "250 249 245",
+        "muted": "184 181 170",
+        "surface": "38 38 36",
+        "container": "48 48 46",
+        "ink": "250 249 245",
+        "container-high": "58 57 54",
+        "dim": "31 30 29",
+        "bright": "70 69 65",
+        "container-low": "43 43 41",
+        "outline": "140 138 130",
+        "outline-variant": "62 61 57",
+        "warning": "227 171 88",
+        "on-warning": "32 24 12",
+        "warning-container": "61 48 30",
+        "on-warning-container": "242 215 175",
+        "error": "240 150 142"
+      },
+      "light": {
+        "primary": "20 20 19",
+        "primary-container": "232 230 220",
+        "on-primary-container": "20 20 19",
+        "muted": "94 93 89",
+        "surface": "250 249 245",
+        "container": "245 244 237",
+        "ink": "20 20 19",
+        "container-high": "240 238 230",
+        "bright": "255 255 255",
+        "highest": "232 230 220",
+        "outline": "128 127 120",
+        "outline-variant": "222 220 209",
+        "warning": "133 90 16",
+        "warning-container": "246 230 207",
+        "on-warning-container": "85 58 10"
+      },
+      "grad": {
+        "dark": [
+          "#d97757",
+          "#e8c4b0"
+        ],
+        "light": [
+          "#8a3f26",
+          "#5e5d59"
+        ]
+      },
+      "lightInset": "#f5f4ed",
+      "glow": "70 48 40",
+      "swatch": [
+        "#c6613f",
+        "#d97757",
+        "#f0eee6"
+      ]
+    },
+    {
+      "id": "seework",
+      "name": "SeeWork",
+      "dark": {
+        "primary": "234 232 230",
+        "on-primary": "32 30 28",
+        "primary-container": "58 52 49",
+        "on-primary-container": "234 232 230",
+        "muted": "186 180 175",
+        "surface": "32 30 28",
+        "container": "48 43 41",
+        "ink": "234 232 230",
+        "container-high": "58 52 49",
+        "dim": "25 23 22",
+        "bright": "69 62 59",
+        "container-low": "39 36 34",
+        "outline": "125 118 113",
+        "outline-variant": "58 52 49",
+        "success": "34 197 94",
+        "on-success": "5 46 22",
+        "success-container": "20 46 31",
+        "on-success-container": "134 239 172",
+        "warning": "245 158 11",
+        "on-warning": "69 26 3",
+        "warning-container": "51 37 18",
+        "on-warning-container": "252 211 77",
+        "error": "240 150 142"
+      },
+      "light": {
+        "primary": "44 42 40",
+        "on-primary": "245 244 243",
+        "primary-container": "218 216 214",
+        "on-primary-container": "44 42 40",
+        "muted": "87 83 78",
+        "surface": "245 244 243",
+        "container": "231 229 227",
+        "ink": "44 42 40",
+        "container-high": "222 220 217",
+        "bright": "255 255 255",
+        "highest": "206 203 200",
+        "outline": "114 108 103",
+        "outline-variant": "214 211 209",
+        "warning": "133 90 16",
+        "warning-container": "246 230 207",
+        "on-warning-container": "85 58 10",
+        "error": "160 40 40"
+      },
+      "grad": {
+        "dark": [
+          "#a8a29e",
+          "#eae8e6"
+        ],
+        "light": [
+          "#3a3734",
+          "#57534e"
+        ]
+      },
+      "glow": "44 40 37",
+      "swatch": [
+        "#57534e",
+        "#a8a29e",
+        "#eae8e6"
+      ],
+      "lightInset": "#ffffff"
+    },
+    {
+      "id": "purple",
+      "name": "Royal Purple",
+      "dark": {
+        "primary": "192 161 255",
+        "on-primary": "36 10 87",
+        "primary-container": "75 42 143",
+        "on-primary-container": "233 221 255",
+        "muted": "181 168 207",
+        "surface": "21 16 34",
+        "container": "37 28 59",
+        "ink": "239 233 251",
+        "container-high": "50 38 78",
+        "dim": "13 9 23",
+        "bright": "65 50 100",
+        "container-low": "28 21 45",
+        "on-error": "75 6 24",
+        "outline": "133 119 165",
+        "outline-variant": "53 41 79",
+        "error": "255 146 165",
+        "error-container": "78 23 40",
+        "on-error-container": "255 201 211",
+        "success": "87 217 163",
+        "on-success": "3 42 27",
+        "success-container": "18 68 58",
+        "on-success-container": "170 242 211",
+        "warning": "255 198 107",
+        "on-warning": "61 37 0",
+        "warning-container": "69 49 15",
+        "on-warning-container": "255 224 168"
+      },
+      "light": {
+        "primary": "109 40 217",
+        "on-primary": "255 255 255",
+        "primary-container": "230 216 255",
+        "on-primary-container": "60 16 128",
+        "muted": "87 74 112",
+        "surface": "251 249 255",
+        "container": "236 228 251",
+        "ink": "31 18 53",
+        "container-high": "222 210 245",
+        "bright": "255 255 255",
+        "highest": "207 192 238",
+        "outline": "120 106 148",
+        "outline-variant": "214 202 236",
+        "error": "179 20 42",
+        "error-container": "255 224 230",
+        "on-error-container": "125 12 29",
+        "success": "21 104 64",
+        "success-container": "211 241 225",
+        "on-success-container": "11 69 40",
+        "warning": "138 78 0",
+        "warning-container": "255 233 194",
+        "on-warning-container": "94 52 0"
+      },
+      "grad": {
+        "dark": [
+          "#a884f0",
+          "#dccbff"
+        ],
+        "light": [
+          "#4a1d96",
+          "#6d28d9"
+        ]
+      },
+      "swatch": [
+        "#3a1c71",
+        "#6d28d9",
+        "#c0a1ff"
+      ],
+      "lightInset": "#ffffff"
+    },
+    {
+      "id": "black",
+      "name": "Pure Black",
+      "dark": {
+        "primary": "245 245 245",
+        "on-primary": "0 0 0",
+        "primary-container": "34 34 34",
+        "on-primary-container": "245 245 245",
+        "muted": "166 166 166",
+        "surface": "0 0 0",
+        "container": "22 22 22",
+        "ink": "245 245 245",
+        "container-high": "32 32 32",
+        "dim": "0 0 0",
+        "bright": "44 44 44",
+        "container-low": "13 13 13",
+        "outline": "122 122 122",
+        "outline-variant": "42 42 42",
+        "warning": "227 171 88",
+        "on-warning": "32 24 12",
+        "warning-container": "52 40 24",
+        "on-warning-container": "242 215 175"
+      },
+      "light": {
+        "primary": "10 10 10",
+        "primary-container": "229 229 229",
+        "on-primary-container": "10 10 10",
+        "muted": "92 92 92",
+        "surface": "255 255 255",
+        "container": "246 246 246",
+        "ink": "10 10 10",
+        "container-high": "239 239 239",
+        "bright": "255 255 255",
+        "highest": "229 229 229",
+        "outline": "125 125 125",
+        "outline-variant": "222 222 222",
+        "warning": "133 90 16",
+        "warning-container": "246 230 207",
+        "on-warning-container": "85 58 10"
+      },
+      "grad": {
+        "dark": [
+          "#bdbdbd",
+          "#ffffff"
+        ],
+        "light": [
+          "#3a3a3a",
+          "#5c5c5c"
+        ]
+      },
+      "glow": "48 48 48",
+      "swatch": [
+        "#000000",
+        "#111111",
+        "#3a3a3a"
+      ],
+      "lightInset": "#fafafa"
+    },
+    {
       "id": "ocean",
       "name": "Deep Ocean",
       "dark": {

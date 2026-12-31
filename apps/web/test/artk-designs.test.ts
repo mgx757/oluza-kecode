@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyUsage, type SessionInfo } from "@seework/shared";
 import { groupProjects, type Project } from "../src/sidebarModel";
-import { applyPalette, PALETTE_KEYS, PALETTES as SETS, setPalette, storedPalette } from "../src/seework/palettes";
+import { PALETTE_KEY, PALETTES as SETS, setPalette, storedPalette } from "../src/seework/palettes";
 import { closeTab, firstTabs, MAX_TABS, openTab, readTabs, saveTabs, startTabs, TABS_KEY } from "../src/seework/artk2Tabs";
 import { chatState } from "../src/seework/chatState";
 import { AVATAR_COLORS, avatarColors, entryChat, initials, LOOSE_KEY, railGroups, topState } from "../src/seework/artk3Projects";
@@ -20,7 +20,7 @@ const rootOf = (design: string) => {
   const [name, pal] = design.split(":");
   return pal ? `:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="${pal}"]` : `:root[data-design="${name}"][data-skin="seework"]`;
 };
-const PALETTES = SETS.artk2.map((p) => `palettes:${p.id}`);
+const PALETTES = SETS.map((p) => `palettes:${p.id}`);
 
 function rules(design: string) {
   const css = sheetOf(design).replace(/\/\*[\s\S]*?\*\//g, "");
@@ -153,6 +153,10 @@ const GRADIENTS: Record<string, { dark: string[]; light: string[] }> = {
   "palettes:orchid": { dark: ["#ac61cc", "#f487df", "#febcd4"], light: ["#75388e", "#9b458b", "#c45a88"] },
   "palettes:gold": { dark: ["#b17318", "#cdaa2d", "#dad25b"], light: ["#744a08", "#79630e", "#888015"] },
   "palettes:silver": { dark: ["#808080", "#adadad", "#cecece"], light: ["#535353", "#656565", "#7e7e7e"] },
+  "palettes:seework": { dark: ["#a8a29e", "#eae8e6", "#eae8e6"], light: ["#3a3734", "#2c2a28", "#57534e"] },
+  "palettes:purple": { dark: ["#a884f0", "#c0a1ff", "#dccbff"], light: ["#4a1d96", "#6d28d9", "#6d28d9"] },
+  "palettes:black": { dark: ["#bdbdbd", "#f5f5f5", "#ffffff"], light: ["#3a3a3a", "#0a0a0a", "#5c5c5c"] },
+  "palettes:clay": { dark: ["#d97757", "#faf9f5", "#e8c4b0"], light: ["#8a3f26", "#141413", "#5e5d59"] },
 };
 describe.each(PALETTES)("تدرّج %s", (design) => {
   const css = sheetOf(design).replace(/\r\n/g, "\n");
@@ -198,40 +202,41 @@ describe("أنماط ARTK2 وARTK3", () => {
     expect(src).toMatch(/green: v\("--success"\)/);
   });
 
-  it("لكل تصميم اختياره، ينحفظ وينكتب على الجذر مع التصميم، والمحذوف أو المجهول يرجع للأساسي", () => {
-    const store = new Map<string, string>();
-    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+  const stub = (entries: [string, string][] = []) => {
+    const store = new Map(entries);
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
     const root = { dataset: {} as DOMStringMap };
     vi.stubGlobal("document", { documentElement: root });
-    expect([storedPalette("artk2"), storedPalette("artk3")]).toEqual(["ocean", "purple"]);
-    for (const gone of ["mocha", "emerald", "rose", "coral", "olive", "lava", "purple"]) {
-      store.set(PALETTE_KEYS.artk2, gone);
-      expect(storedPalette("artk2"), gone).toBe("ocean");
+    return { store, root };
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("لون واحد للكل: تبديل التصميم ما يغيّره، والمحذوف أو المجهول يرجع للأساسي", () => {
+    const { store, root } = stub();
+    expect(storedPalette()).toBe("clay");
+    for (const gone of ["mocha", "emerald", "lava", ""]) {
+      store.set(PALETTE_KEY, gone);
+      expect(storedPalette(), gone).toBe("clay");
     }
-    setPalette("artk2", "teal");
-    setPalette("artk3", "gold");
-    expect([store.get("seework.artk2.palette"), store.get("seework.artk3.palette"), root.dataset.palette]).toEqual(["teal", "gold", "gold"]);
-    applyDesign("artk2");
-    expect(root.dataset.palette).toBe("teal");
-    // ARTK1 له اختياره لحاله، وبدون اختيار ألوانه الأصلية
-    applyDesign("artk1");
-    expect(root.dataset.palette).toBe("seework");
-    applyPalette("artk3", root);
-    expect(root.dataset.palette).toBe("gold");
-    vi.unstubAllGlobals();
+    setPalette("teal");
+    expect([store.get(PALETTE_KEY), root.dataset.palette]).toEqual(["teal", "teal"]);
+    for (const design of DESIGNS) {
+      applyDesign(design);
+      expect(root.dataset.palette, design).toBe("teal");
+    }
   });
 
-  it("ألوان ARTK3 المحفوظة بالمفتاح القديم (artk4) تنتقل للجديد، والجديد لو موجود يغلب", () => {
-    const store = new Map<string, string>([["seework.artk4.palette", "teal"]]);
-    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) });
-    expect(storedPalette("artk3")).toBe("teal");
-    expect(store.get(PALETTE_KEYS.artk3)).toBe("teal");
-    store.set("seework.artk4.palette", "gold");
-    expect(storedPalette("artk3")).toBe("teal");
-    store.clear();
-    store.set("seework.artk4.palette", "lava");
-    expect(storedPalette("artk3")).toBe("purple");
-    vi.unstubAllGlobals();
+  it("اللي يحدّث من لون لكل تصميم: لون التصميم المفتوح يصير لون الكل", () => {
+    const from = (...entries: [string, string][]) => { const { store } = stub(entries); return [storedPalette(), store.get(PALETTE_KEY)]; };
+    expect(from(["seework.design", "artk2"], ["seework.artk2.palette", "teal"], ["seework.artk1.palette", "gold"])).toEqual(["teal", "teal"]);
+    expect(from(["seework.artk1.palette", "seework"])).toEqual(["seework", "seework"]);
+    expect(from(["seework.design", "artk4"], ["seework.artk4.palette", "gold"])).toEqual(["gold", "gold"]);
+    // بدون اختيار: لون التصميم الأساسي وقتها
+    expect(from(["seework.design", "artk2"])[0]).toBe("ocean");
+    expect(from(["seework.design", "artk3"])[0]).toBe("purple");
+    expect(from()[0]).toBe("clay");
+    // اختيار جديد يغلب القديم
+    expect(from([PALETTE_KEY, "black"], ["seework.design", "artk3"], ["seework.artk3.palette", "gold"])[0]).toBe("black");
   });
 
   it("«متصل» و«جاهز» يبقون أخضر، مو باللون الرئيسي", () => {

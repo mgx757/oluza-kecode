@@ -142,7 +142,7 @@ export function SessionView(props: {
   onSetApprovalMode?: (mode: ApprovalMode) => void;
   /** واجهة SeeWork: الطرفية يتحكم فيها الشريط العلوي، وأدوات المحادثة هناك بدل فوق المحادثة */
   /** button: زرها جنب استهلاك المحادثة (الجوال زره في الشريط السفلي) */
-  terminal?: { open: boolean; onOpen: (open: boolean) => void; button?: boolean };
+  terminal?: { open: boolean; onOpen: (open: boolean) => void };
   hideTools?: boolean;
   /** واجهة SeeWork: المحادثة ترسم markup التصميم */
   seework?: boolean;
@@ -431,7 +431,7 @@ export function SessionView(props: {
       <QuestionDock.Provider value={questionDock}>
       <div className={props.seework ? "work sw-work" : "work"}>
         <section aria-label={tx("المحادثة", "Chat")} className={props.seework ? "chat sw-chat" : "chat"}>
-          {props.seework && <ChatUsage session={session} {...(props.terminal?.button ? { terminal: { open: showTerminal, off: terminalUnavailable ? terminalBlock ?? "" : null, toggle: () => setShowTerminal((v) => !v) } } : {})} />}
+          {props.seework && <ChatUsage session={session} />}
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll" ref={viewRef}>
             {props.seework && <MessageRail items={railItems} view={viewRef} onJump={jumpTo} />}

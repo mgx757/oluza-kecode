@@ -9,11 +9,12 @@ import { isShortcut, shortcutLabel } from "./shortcuts";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
 import { EngineModelPicker } from "./EngineModelPicker";
+import { EditModeIcon, PlanModeIcon } from "./modeIcons";
 import { ApprovalModePill } from "./ApprovalModeUi";
 import { EffortPicker, EffortSelector } from "./EffortSelector";
 import { ComposerPopover } from "./ComposerPopover";
 import { modelAction } from "./enginePicker";
-import { IconBrain, IconBranch, IconCheck, IconChevron, IconClose, IconFolder, IconMic, IconPaperclip, IconPlus, IconSend, IconStop } from "./icons";
+import { IconBranch, IconCheck, IconChevron, IconClose, IconFolder, IconMic, IconPaperclip, IconPlus, IconSend, IconStop } from "./icons";
 import { lsGet } from "./sessionUi";
 import { folderName, projectKey, visibleProjects } from "./sidebarModel";
 import { composerText as tx } from "./composerLocale";
@@ -549,8 +550,8 @@ export function Composer(props: {
                 : tx(`حتى ${formatSize(MAX_ATTACHMENT_BYTES)} لكل ملف`, `Up to ${formatSize(MAX_ATTACHMENT_BYTES)} per file`)}</small></span></button>
             </ComposerPopover>}
           </div>
-          {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={props.planMode ? tx("تخطيط: الوكيل يقرأ ويخطط فقط. اضغط للتعديل", "Plan: the agent only reads and plans. Select to edit") : tx("تعديل: الوكيل يعدّل الملفات. اضغط للتخطيط", "Edit: the agent changes files. Select to plan")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
-            {sw ? <Ms n={props.planMode ? "lightbulb" : "edit"} className="text-icon-md" /> : <IconBrain size={16} />}
+          {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={props.planMode ? tx("تخطيط", "Plan") : tx("تعديل", "Edit")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
+            {props.planMode ? <PlanModeIcon /> : <EditModeIcon />}
           </button>}
         </div>
         <div className="composer-toolbar-center">

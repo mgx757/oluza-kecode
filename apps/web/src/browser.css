@@ -5,7 +5,7 @@
 @media (max-width: 767px) { .work > .drag-bar { display: none; } }
 .browser-panel { position: relative; flex: var(--browser-size, 3 1 0); min-width: 280px; min-height: 0; height: 100%; display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); background: var(--raised); }
 .browser-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-.browser-address { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--canvas-inset); color: var(--ink); font: 400 13px/1 var(--mono, ui-monospace, monospace); text-align: start; }
+.browser-address { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--control-line); border-radius: calc(8px * var(--corner, 1)); background: var(--canvas-inset); color: var(--ink); font: 400 13px/1 var(--mono, ui-monospace, monospace); text-align: start; }
 .browser-address::placeholder { font-family: var(--sans, inherit); }
 .browser-progress { height: 2px; flex: none; overflow: hidden; }
 .browser-progress.on::before { content: ""; display: block; width: 40%; height: 100%; background: var(--seework); animation: browser-load 1.1s ease-in-out infinite; }
@@ -42,9 +42,9 @@
 .browser-log.open { flex: 0 0 38%; }
 .browser-log-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 4px 8px; }
 .browser-log-space { flex: 1; }
-.browser-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font: 500 12px/1 inherit; font-family: inherit; cursor: pointer; }
+.browser-tab { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 0; border-radius: calc(6px * var(--corner, 1)); background: transparent; color: var(--muted); font: 500 12px/1 inherit; font-family: inherit; cursor: pointer; }
 .browser-tab:hover, .browser-tab.on { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
-.browser-badge { min-width: 18px; padding: 2px 5px; border-radius: 9px; background: var(--del-bg); color: var(--danger); font-size: 11px; line-height: 14px; text-align: center; }
+.browser-badge { min-width: 18px; padding: 2px 5px; border-radius: calc(9px * var(--corner, 1)); background: var(--del-bg); color: var(--danger); font-size: 11px; line-height: 14px; text-align: center; }
 .browser-only { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); cursor: pointer; }
 .browser-log-list { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--line); font: 400 12px/1.5 var(--mono); text-align: left; }
 .browser-line { display: flex; align-items: baseline; gap: 8px; padding: 3px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent); color: var(--ink); }
@@ -57,10 +57,10 @@
 .browser-method, .browser-count { flex: none; color: var(--muted); }
 .browser-at { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
 .browser-none { margin: 0; padding: 12px; color: var(--muted); font-family: var(--sans, inherit); }
-.browser-dialog { position: absolute; inset-block-start: 16px; inset-inline: 16px; margin-inline: auto; max-width: 380px; padding: 14px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
+.browser-dialog { position: absolute; inset-block-start: 16px; inset-inline: 16px; margin-inline: auto; max-width: 380px; padding: 14px; display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line-strong); border-radius: calc(10px * var(--corner, 1)); background: var(--raised); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
 .browser-dialog small { color: var(--muted); }
 .browser-dialog p { margin: 0; max-height: 40vh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.browser-dialog input { height: 34px; padding: 0 10px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--canvas-inset); color: var(--ink); }
+.browser-dialog input { height: 34px; padding: 0 10px; border: 1px solid var(--control-line); border-radius: calc(8px * var(--corner, 1)); background: var(--canvas-inset); color: var(--ink); }
 .browser-dialog-actions { display: flex; gap: 8px; }
 .issues-picker .issues-list { display: flex; flex-direction: column; gap: 8px; }
 .issues-picker .issues-list strong { display: block; font-weight: 500; }
@@ -68,10 +68,10 @@
 .browser-page.picking .browser-input { cursor: crosshair; }
 .browser-pick-box { position: absolute; pointer-events: none; outline: 2px solid var(--seework); outline-offset: -1px; background: color-mix(in srgb, var(--seework) 14%, transparent); }
 .browser-pick-box.picked { background: color-mix(in srgb, var(--seework) 22%, transparent); }
-.browser-pick-box span { position: absolute; left: 0; bottom: 100%; max-width: 260px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px 4px 0 0; background: var(--ink); color: var(--raised); font: 500 11px/16px var(--mono, ui-monospace, monospace); }
-.browser-pick-box span.inside { bottom: auto; top: 0; border-radius: 0 0 4px 0; }
+.browser-pick-box span { position: absolute; left: 0; bottom: 100%; max-width: 260px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: calc(4px * var(--corner, 1)) calc(4px * var(--corner, 1)) 0 0; background: var(--ink); color: var(--raised); font: 500 11px/16px var(--mono, ui-monospace, monospace); }
+.browser-pick-box span.inside { bottom: auto; top: 0; border-radius: 0 0 calc(4px * var(--corner, 1)) 0; }
 /* بطاقة العنصر: فوق الصفحة وما تغيّر مقاسها، في النص اللي ما فيه العنصر */
-.browser-card { position: absolute; z-index: 1; inset-inline: 12px; inset-block-start: 12px; max-height: calc(50% - 16px); min-height: 150px; margin-inline: auto; max-width: 620px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
+.browser-card { position: absolute; z-index: 1; inset-inline: 12px; inset-block-start: 12px; max-height: calc(50% - 16px); min-height: 150px; margin-inline: auto; max-width: 620px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line-strong); border-radius: calc(10px * var(--corner, 1)); background: var(--raised); color: var(--ink); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
 .browser-card.low { inset-block: auto 12px; }
 .browser-card.full { inset-block: 12px; max-width: none; max-height: none; }
 .browser-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -79,8 +79,8 @@
 .browser-card-head strong { font-size: 13px; }
 .browser-card-head .file { flex: 1; }
 .browser-card-head small { flex: 1; color: var(--muted); font-size: 11px; text-align: start; }
-.browser-card-head select { flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--control-line); border-radius: 8px; background: var(--canvas-inset); color: var(--ink); font-size: 12px; }
-.browser-card-code { flex: 1; min-height: 0; margin: 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas-inset); color: var(--ink); font: 400 12px/18px var(--mono, ui-monospace, monospace); text-align: left; white-space: pre; tab-size: 2; }
+.browser-card-head select { flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--control-line); border-radius: calc(8px * var(--corner, 1)); background: var(--canvas-inset); color: var(--ink); font-size: 12px; }
+.browser-card-code { flex: 1; min-height: 0; margin: 0; padding: 8px 10px; overflow: auto; border: 1px solid var(--line); border-radius: calc(8px * var(--corner, 1)); background: var(--canvas-inset); color: var(--ink); font: 400 12px/18px var(--mono, ui-monospace, monospace); text-align: left; white-space: pre; tab-size: 2; }
 textarea.browser-card-code { resize: none; }
 .browser-card-code code { font: inherit; }
 .browser-card-note { margin: 0; font-size: 12px; color: var(--muted); }
@@ -88,9 +88,9 @@ textarea.browser-card-code { resize: none; }
 .browser-card-ask { flex: 1; align-self: center; font-size: 13px; }
 /* قائمة المقاس والبحث */
 .browser-menu { position: relative; flex: none; }
-.browser-menu-list { position: absolute; z-index: 5; inset-block-start: calc(100% + 6px); right: 0; width: 230px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
+.browser-menu-list { position: absolute; z-index: 5; inset-block-start: calc(100% + 6px); right: 0; width: 230px; padding: 6px; display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: calc(10px * var(--corner, 1)); background: var(--raised); box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); }
 .browser-menu-list > small { padding: 6px 8px 4px; font-size: 11px; color: var(--muted); }
-.browser-menu-list > button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.browser-menu-list > button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: calc(6px * var(--corner, 1)); background: transparent; color: var(--ink); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
 .browser-menu-list > button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 .browser-menu-list > button > span { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .browser-menu-list > button small { font-size: 11px; color: var(--muted); }

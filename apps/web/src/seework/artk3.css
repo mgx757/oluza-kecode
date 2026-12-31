@@ -10,11 +10,11 @@
   --sw-font-head: "SeeWork Text";
   --sw-font-label: "SeeWork Text";
   --sw-font-body: "SeeWork Text";
-  --sw-r-sm: 6px;
-  --sw-r-default: 8px;
-  --sw-r-md: 10px;
-  --sw-r-lg: 12px;
-  --sw-r-xl: 18px;
+  --sw-r-sm: calc(6px * var(--corner, 1));
+  --sw-r-default: calc(8px * var(--corner, 1));
+  --sw-r-md: calc(10px * var(--corner, 1));
+  --sw-r-lg: calc(12px * var(--corner, 1));
+  --sw-r-xl: calc(18px * var(--corner, 1));
 }
 
 :root[data-design="artk3"][data-skin="seework"],
@@ -269,7 +269,7 @@
 :root[data-design="artk3"][data-skin="seework"] .sw-root [data-artk3-main] [role="tablist"] { gap: 6px; border: 0; background: transparent; }
 :root[data-design="artk3"][data-skin="seework"] .sw-root [data-artk3-main] [role="tablist"] > [role="tab"] {
   padding-inline: 14px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   background: var(--soft);
 }
 :root[data-design="artk3"][data-skin="seework"] .sw-root [data-artk3-main] [role="tablist"] > [role="tab"][aria-selected="true"] {

@@ -1,8 +1,6 @@
 /**
- * هيكل ARTK1 (تصميم «الإطار المُدمج»): شريط نافذة موحّد بدون حدود، وتحته ثلاث ألواح عائمة بزوايا مدوّرة
- * فوق خلفية أغمق: القائمة الجانبية الموحّدة (التنقل والمثبّتة والمحادثات والمستخدم)، وسطح العمل في الوسط،
- * ولوحة البيئة يسار المحادثة (المشروع والفرع والاستهلاك وتعديلات الوكيل).
- * نفس بيانات هيكل SeeWork (Shell.tsx) ونفس الألوان؛ الاختلاف في الترتيب والأشكال بس.
+ * هيكل ARTK1: مسطّح وهادئ. القائمة الجانبية بطول النافذة (التنقل والمثبّتة والمحادثات والمستخدم)، وجنبها سطح واحد
+ * فيه شريط المحادثة والمحادثة، والقائمة اليسار (ArtkPanel.tsx) بعد خط رفيع. الألوان الأساسية نمط «clay» في palettes.json.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ENGINES, isMerged, type SessionInfo } from "@seework/shared";
@@ -12,25 +10,18 @@ import { groupProjects, relTime } from "../sidebarModel";
 import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { taskStatus } from "../Tasks";
 import { Ms } from "./Ms";
-import { IconGlobe, SeeWorkIcon } from "../icons";
+import { SeeWorkIcon } from "../icons";
 import type { MsName } from "./icons.gen";
 import { UsageMini } from "./UsageButton";
 import { shareChat } from "../shareChat";
 import { L } from "./strings";
 import { ariaShortcut, isSearchKey, shortcutLabel } from "../shortcuts";
-import { InspectorSlot } from "./inspectorSlot";
-import { DragBar } from "../DragBar";
-import { PanelHome, PanelTabs, pagesFor, useSidePanel } from "../SidePanel";
-import { PanelPageContext, sidePanelStore, type PanelPage } from "../sidePanelStore";
-import { useBrowserView } from "../BrowserPanel";
-import { browserStore } from "../browserStore";
-import { ArtkUi, DEFAULT_DESIGN } from "./design";
+import { DEFAULT_DESIGN } from "./design";
+import { activeTitle, ArtkPanelDock, ArtkPanelScope, useArtkPanel } from "./ArtkPanel";
 import { DesignRow } from "./DesignRow";
 import { bridge, MENU_ROW, navOn, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
-import { composerText as tx } from "../composerLocale";
-import { isRemoteMode } from "../deviceAuth";
 import { useMediaQuery } from "../mobile";
-import { ARTK_HIDDEN_PAGES, artkShown, HOVER, INK, MUTED, NoticeBell, UpdateButton } from "./artkShared";
+import { ARTK_HIDDEN_PAGES, artkShown, HOVER, INK, MUTED, NoticeBell, UpdateButton, terminalButton } from "./artkShared";
 import { IconButton, iconLook } from "./artkUi";
 import { ArtkQuickSearch } from "./ArtkQuickSearch";
 
@@ -39,23 +30,22 @@ import { ArtkQuickSearch } from "./ArtkQuickSearch";
 const A1_HOVER = "transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
 /** أزرار الشريط العلوي: شكلها ما يتغيّر لما تنضغط (القائمة الجانبية ظاهرة قدامك) */
 const HDR = (() => { const l = iconLook("size-8 rounded-lg", `${MUTED} ${A1_HOVER}`, ""); return { off: l.off, on: l.off }; })();
-/** أدوات المحادثة داخل الكبسولة */
-const PILL = iconLook("size-7 rounded-md", `${MUTED} ${HOVER}`, `bg-light-surface-container-high dark:bg-dark-surface-container-high ${INK} transition-colors duration-state-change`);
-/** السابق والتالي داخل كبسولة السجل */
-const HIST = iconLook("size-6 rounded-md", `${MUTED} ${HOVER}`, "");
-const PILL_GROUP = "flex items-center gap-0.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-0.5";
+/** أدوات المحادثة */
+const PILL = iconLook("size-8 rounded-lg", `${MUTED} ${HOVER}`, `bg-light-surface-container-high dark:bg-dark-surface-container-high ${INK} transition-colors duration-state-change`);
+const PILL_GROUP = "flex items-center gap-0.5";
 /** التنقل أيقونات بس، والاسم في التلميح ولقارئ الشاشة */
-const NAV_ROW = "w-full h-9 px-gutter-sm flex items-center gap-gutter-sm rounded-lg border font-label text-label-lg text-start transition-colors duration-state-change";
-const NAV_ROW_OFF = `${NAV_ROW} border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface`;
-const NAV_ROW_ON = `${NAV_ROW} border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface shadow-sm`;
-const PANEL = "rounded-xl bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/60 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col overflow-hidden";
+/** المفتوح في القائمة: خلفية أغمق درجة، بدون حد ولا ظل */
+const ROW_ON = "bg-light-surface-container-highest dark:bg-dark-surface-container text-light-on-surface dark:text-dark-on-surface";
+const NAV_ROW = "w-full h-8 px-gutter-sm flex items-center gap-gutter-sm rounded-lg font-label text-label-lg text-start transition-colors duration-state-change";
+const NAV_ROW_OFF = `${NAV_ROW} text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface`;
+const NAV_ROW_ON = `${NAV_ROW} ${ROW_ON}`;
 const HAIR = "border-light-outline-variant/60 dark:border-dark-outline-variant/60";
 const MENU_ITEM = "w-full px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-sm text-start text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high focus:outline-none transition-colors";
 const SECTION_LABEL = "font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const SEP = "h-4 w-px bg-light-outline-variant dark:bg-dark-outline-variant";
 
 const INSPECTOR_KEY = "artk1.inspector";
-/** تحت هالعرض القائمة ولوحة البيئة ما يتسعون مع المحادثة (256 + 260 + المحادثة)، فيطلع واحد منهم بس */
+/** تحت هالعرض القائمة ولوحة البيئة ما يتسعون مع المحادثة (288 + 260 + المحادثة)، فيطلع واحد منهم بس */
 const ONE_PANEL_QUERY = "(max-width: 1099px)";
 
 /** أحدث المحادثات في القائمة، والباقي في صفحة المحادثات */
@@ -74,7 +64,6 @@ const NAV: Array<{ page: SwPage; icon: MsName; label: string }> = [
 export function ArtkShell(props: ShellProps) {
   const [sideOpen, setSideOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isSearchKey(e)) {
@@ -85,36 +74,18 @@ export function ArtkShell(props: ShellProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  const active = props.sessions.find((s) => s.id === props.activeId);
-  // لوحة البيئة: في المحادثة تتبع زر «التعديلات» (عشان صندوق التعديلات ينطلب)، وفي باقي الصفحات اختيار محفوظ
-  const [pageInspector, setPageInspector] = useState(() => lsGet(INSPECTOR_KEY) !== "0");
+  const panel = useArtkPanel(props);
+  const { active, onChat } = panel;
+  // لوحة البيئة: في المحادثة تتبع زر «التعديلات» (عشان صندوق التعديلات ينطلب)، وفي باقي الصفحات مقفولة لين يفتحها، واختياره محفوظ
+  const [pageInspector, setPageInspector] = useState(() => lsGet(INSPECTOR_KEY) === "1");
   const togglePageInspector = () => {
     setPageInspector((v) => {
       lsSet(INSPECTOR_KEY, v ? "0" : "1");
       return !v;
     });
   };
-  const onChat = props.page === "chat";
-  const inspector = onChat ? !!props.chatTools?.changes && !!active : pageInspector;
+  const inspector = onChat ? panel.open : pageInspector;
   const toggleInspector = onChat ? props.chatTools?.onChanges : togglePageInspector;
-  const panel = useSidePanel();
-  const pages = active ? pagesFor(active, isRemoteMode()) : [];
-  const page = panel.active !== "home" && pages.includes(panel.active) ? panel.active : "home";
-  const tools = props.chatTools;
-  const showPage = (p: PanelPage) => {
-    sidePanelStore.open(p);
-    if (!tools?.changes) tools?.onChanges();
-  };
-  // طلب يفتح المتصفح (رابط في المحادثة، أو الوكيل بدأ يستخدمه): صفحته في القائمة اليسار
-  const wantsBrowser = useBrowserView(active?.id).open;
-  useEffect(() => {
-    // في صفحة ثانية الطلب يبقى لين يرجع للمحادثة
-    if (!wantsBrowser || !active || !onChat) return;
-    browserStore.patch(active.id, { open: false });
-    showPage(page === "device" ? "device" : "browser");
-  }, [wantsBrowser, onChat, active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const onBrowserPage = inspector && page === "browser";
-  const chatTools = tools?.onBrowser ? { ...tools, browser: onBrowserPage, onBrowser: () => (onBrowserPage ? tools.onChanges() : showPage("browser")) } : tools;
   // النافذة الضيقة: لوح جانبي واحد. لوحة البيئة المفتوحة تخفي القائمة (وترجع لما تنقفل)، وفتح القائمة يقفل اللوحة،
   // عشان المحادثة ما تنضغط لعمود ضيق حرف بسطر
   const narrow = useMediaQuery(ONE_PANEL_QUERY);
@@ -128,25 +99,18 @@ export function ArtkShell(props: ShellProps) {
 
   return (
     <div className="sw-root">
-      <div data-sw-canvas="" data-artk1="" className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-light-surface-container dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-body">
-        <ArtkTitleBar {...props} {...(chatTools ? { chatTools } : {})} sideOpen={showSide} onToggleSide={toggleSide} inspector={inspector} onToggleInspector={toggleInspector} />
-        <div className="flex-1 flex min-h-0 px-gutter-sm pb-gutter-sm gap-gutter-sm">
-          {showSide && <ArtkSidebar {...props} onSearch={() => setSearchOpen(true)} />}
-          <main data-artk1-main="" className="flex-1 min-w-0 flex flex-col rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface shadow-sm overflow-hidden">
-            <ArtkUi.Provider value={true}>
-              <PanelPageContext.Provider value={page}>
-                <InspectorSlot.Provider value={inspector && onChat ? slot : null}>{props.children}</InspectorSlot.Provider>
-              </PanelPageContext.Provider>
-            </ArtkUi.Provider>
-          </main>
-          {inspector && onChat && active && (
-            <>
-              {/* key: كل مقاس له عرضه المحفوظ، وDragBar يقراه أول ما ينرسم */}
-              <DragBar key={WIDE_PAGES.includes(page) ? "wide" : "size"} name={`panel-${WIDE_PAGES.includes(page) ? "wide" : "size"}`} axis="x" of="next" min={260} rest={680} label={tx("اسحب لتغيير العرض، وانقر نقرتين لإعادته", "Drag to change the width, double-click to reset")} />
-              <ArtkInspector page={page} pages={pages} onClose={props.chatTools!.onChanges} slotRef={setSlot} />
-            </>
-          )}
-          {inspector && !onChat && <ArtkPageInspector {...props} active={active} onClose={togglePageInspector} />}
+      {/* مسطّح: القائمة بطول النافذة بلون أغمق درجة، والمحادثة سطح واحد معها شريطها، والحدود خطوط رفيعة */}
+      <div data-sw-canvas="" data-artk1="" className="fixed inset-0 z-0 flex overflow-hidden bg-light-surface-container dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface font-body">
+        {showSide && <ArtkSidebar {...props} onSearch={() => setSearchOpen(true)} head={<SideControls {...props} sideOpen onToggleSide={toggleSide} />} />}
+        <div className="flex-1 min-w-0 flex flex-col bg-light-surface dark:bg-dark-surface">
+          <ArtkTitleBar {...props} title={activeTitle(props, active)} sideOpen={showSide} onToggleSide={toggleSide} inspector={inspector} onToggleInspector={toggleInspector} />
+          <div className="flex-1 flex min-h-0">
+            <main data-artk1-main="" className="flex-1 min-w-0 flex flex-col overflow-hidden">
+              <ArtkPanelScope panel={panel}>{props.children}</ArtkPanelScope>
+            </main>
+            <ArtkPanelDock panel={panel} look={`border-s ${HAIR} bg-light-surface dark:bg-dark-surface`} />
+            {inspector && !onChat && <ArtkPageInspector {...props} active={active} onClose={togglePageInspector} />}
+          </div>
         </div>
         {searchOpen && <ArtkQuickSearch {...props} onClose={() => setSearchOpen(false)} />}
       </div>
@@ -154,40 +118,49 @@ export function ArtkShell(props: ShellProps) {
   );
 }
 
-function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () => void; inspector: boolean; onToggleInspector?: () => void }) {
+/** طي القائمة وسجل التنقل: فوق القائمة، ولو انقفلت ينتقلون لشريط المحادثة */
+function SideControls(props: ShellProps & { sideOpen: boolean; onToggleSide: () => void }) {
+  return (
+    <div className="flex items-center gap-0.5">
+      <IconButton look={HDR} kind="toggle" label={L.toggleSidebar} on={props.sideOpen} onClick={props.onToggleSide}>
+        <Ms n="dock_to_right" className="text-icon-lg ms-flip" />
+      </IconButton>
+      <div className="flex items-center gap-0.5" role="group" aria-label={L.navHistory}>
+        <IconButton look={HDR} label={L.back} disabled={!props.canBack} onClick={props.onBack}>
+          <Ms n="chevron_right" className="text-icon-lg ms-flip" />
+        </IconButton>
+        <IconButton look={HDR} label={L.forward} disabled={!props.canForward} onClick={props.onForward}>
+          <Ms n="chevron_left" className="text-icon-lg ms-flip" />
+        </IconButton>
+      </div>
+    </div>
+  );
+}
+
+function ArtkTitleBar(props: ShellProps & { title: string | null; sideOpen: boolean; onToggleSide: () => void; inspector: boolean; onToggleInspector?: () => void }) {
   const frameless = !!bridge()?.frameless;
   const tools = props.chatTools;
   return (
     <header data-sw-glass="bar" className={`h-12 shrink-0 px-gutter-md flex items-center justify-between gap-gutter-md${frameless ? " sw-drag" : ""}`}>
-      {/* يمين: طي القائمة الجانبية، وسجل التنقل */}
-      <div className="flex items-center gap-gutter-xs">
-        <IconButton look={HDR} kind="toggle" label={L.toggleSidebar} on={props.sideOpen} onClick={props.onToggleSide}>
-          <Ms n="dock_to_right" className="text-icon-md ms-flip" />
-        </IconButton>
-        <div className="flex items-center gap-0.5 rounded-lg bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/70 p-0.5 border border-light-outline-variant/60 dark:border-dark-outline-variant/60" aria-label={L.navHistory}>
-          <IconButton look={HIST} label={L.back} disabled={!props.canBack} onClick={props.onBack}>
-            <Ms n="chevron_right" className="text-icon-md ms-flip" />
-          </IconButton>
-          <IconButton look={HIST} label={L.forward} disabled={!props.canForward} onClick={props.onForward}>
-            <Ms n="chevron_left" className="text-icon-md ms-flip" />
-          </IconButton>
-        </div>
+      <div className="min-w-0 flex items-center gap-gutter-sm">
+        {!props.sideOpen && <SideControls {...props} />}
+        {props.title && <span dir="auto" className="min-w-0 truncate font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{props.title}</span>}
       </div>
       {/* يسار: مجموعة أدوات المحادثة، والتنبيهات، والمظهر، وأزرار النافذة */}
-      <div className="flex items-center gap-gutter-sm">
+      <div className="shrink-0 flex items-center gap-gutter-sm">
         <div className={PILL_GROUP} role="group" aria-label={L.chatTools}>
           {!ARTK_HIDDEN_PAGES.includes("git") && (
             <IconButton look={PILL} kind="toggle" label={L.reviewGit} on={props.page === "git"} onClick={() => props.onPage("git")}>
               <Ms n="commit" className="text-icon-md" />
             </IconButton>
           )}
-          {tools?.onBrowser && (
-            <IconButton look={PILL} kind="toggle" label={L.browser} on={!!tools.browser} onClick={tools.onBrowser}>
-              <IconGlobe size={16} />
+          {tools && (
+            <IconButton look={PILL} kind="toggle" {...terminalButton(tools.terminal)}>
+              <Ms n="terminal" className="text-icon-lg" />
             </IconButton>
           )}
           <IconButton look={PILL} kind="toggle" label={L.environmentPanel} on={props.inspector} disabled={!props.onToggleInspector} onClick={props.onToggleInspector}>
-            <Ms n="dock_to_right" className="text-icon-md" />
+            <Ms n="dock_to_right" className="text-icon-lg" />
           </IconButton>
         </div>
         {/* نقطة «متصل» هنا بدل زاوية الشاشة (كانت تغطي الجرس وأزرار النافذة). ARTK2 وARTK3 ما يعرضونها */}
@@ -202,7 +175,10 @@ function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () 
 
 const MENU_ICON = "text-icon-sm text-light-on-surface-variant dark:text-dark-on-surface-variant";
 
-/** صف محادثة في القائمة الجانبية: الزر الأيمن (أو Shift+F10) يفتح قائمة (تثبيت، إعادة تسمية، حذف). الحذف يمر بنافذة التأكيد المعتادة */
+/** زر ⋯ في صفوف القائمة */
+const ROW_MENU = "shrink-0 inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-opacity";
+
+/** صف محادثة في القائمة الجانبية: زر ⋯ أو الزر الأيمن (أو Shift+F10) يفتح قائمة (تثبيت، إعادة تسمية، حذف). الحذف يمر بنافذة التأكيد المعتادة */
 function ChatRow(props: {
   session: SessionInfo;
   icon: MsName;
@@ -222,7 +198,7 @@ function ChatRow(props: {
   // ما ينحذف وهو يبدّل محرّكه أو فيه عملية على نسخته (نفس شرط القائمة القديمة)
   const deleteDisabled = !!props.session.workspaceOp || !!props.session.switchingEngine;
   return (
-    <div ref={wrap} onContextMenu={(e) => { if (renaming) return; e.preventDefault(); setMenu(true); }} className={`group relative flex items-center gap-1 rounded-lg ${on ? "bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant shadow-sm" : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"} ps-gutter-sm pe-1 py-1`}>
+    <div ref={wrap} onContextMenu={(e) => { if (renaming) return; e.preventDefault(); setMenu(true); }} className={`group relative flex items-center gap-1 rounded-lg ${on ? ROW_ON : "text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors"} ps-gutter-sm pe-1 py-1`}>
       {renaming ? (
         <form
           className="flex-1 min-w-0 flex items-center gap-gutter-sm"
@@ -248,11 +224,16 @@ function ChatRow(props: {
           />
         </form>
       ) : (
-        <button ref={trigger} type="button" data-session={props.session.id} aria-current={on ? "page" : undefined} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
-          {on ? <span className="size-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true" /> : <Ms n={icon} className={`text-icon-sm shrink-0${icon === "push_pin" ? " text-light-primary dark:text-dark-primary" : ""}`} />}
+        <button type="button" data-session={props.session.id} aria-current={on ? "page" : undefined} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
+          {icon === "push_pin" && <Ms n={icon} className="text-icon-sm shrink-0" />}
           <span className={on ? "flex-1 truncate font-body text-body-sm font-medium text-light-on-surface dark:text-dark-on-surface" : "flex-1 truncate font-body text-body-sm"}>{title}</span>
           {props.project && <span className="shrink-0 max-w-[72px] truncate font-label text-label-sm opacity-70"><bdi>{props.project}</bdi></span>}
           {hasUnmerged(props.session) && <UnmergedMark />}
+        </button>
+      )}
+      {!renaming && (
+        <button ref={trigger} type="button" title={L.optionsFor(title)} aria-label={L.optionsFor(title)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${ROW_MENU} ${menu ? "opacity-100" : on ? "opacity-70 hover:opacity-100 focus:opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}>
+          <Ms n="more_horiz" className="text-icon-md" />
         </button>
       )}
       {menu && (
@@ -281,7 +262,7 @@ function ProjectRow(props: { name: string; dir: string; pinned: boolean; onOpen:
   return (
     <div ref={wrap} className="group relative flex items-center gap-1 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors ps-gutter-sm pe-1 py-1">
       <button type="button" title={props.dir} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
-        <Ms n="folder" className="text-icon-sm shrink-0 text-light-primary dark:text-dark-primary" />
+        <Ms n="folder" className="text-icon-sm shrink-0" />
         <span className="flex-1 truncate font-body text-body-sm"><bdi>{props.name}</bdi></span>
       </button>
       <button ref={trigger} type="button" title={L.optionsFor(props.name)} aria-label={L.optionsFor(props.name)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100 bg-light-surface-container-high dark:bg-dark-surface-container-high" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} shrink-0 inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-all`}>
@@ -305,7 +286,8 @@ function ProjectRow(props: { name: string; dir: string; pinned: boolean; onOpen:
 }
 
 /** القائمة اليمين: محادثة جديدة والبحث والمشاريع والمهام، ثم المثبّتة، ثم أحدث المحادثات */
-export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
+export function ArtkSidebar(props: ShellProps & { onSearch: () => void; head?: ReactNode }) {
+  const frameless = !!bridge()?.frameless;
   const { projects, pinnedList, chats } = useTreeModel(props);
   const pinnedProjects = groupProjects(props.sessions)
     .filter((p) => props.projectPreferences[p.key]?.pinned)
@@ -313,7 +295,7 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
   const recent = [...chats.map((s) => ({ s, project: undefined as string | undefined })), ...projects.flatMap((p) => p.sessions.map((s) => ({ s, project: p.name as string | undefined })))].sort((a, b) => b.s.lastActivity - a.s.lastActivity);
   const nav = (key: string, icon: MsName, label: string, run: () => void, on = false, search?: true) => (
     <button key={key} type="button" aria-current={on ? "page" : undefined} {...(search ? { "aria-keyshortcuts": ariaShortcut("search") } : {})} className={on ? NAV_ROW_ON : NAV_ROW_OFF} onClick={run}>
-      <Ms n={icon} className="text-icon-lg shrink-0" />
+      <span className="size-5 shrink-0 inline-flex items-center justify-center"><Ms n={icon} className="text-icon-lg" /></span>
       <span className="flex-1 min-w-0 truncate">{label}</span>
       {search && <kbd dir="ltr" className="shrink-0 font-mono text-mono-xs opacity-60">{shortcutLabel("search")}</kbd>}
     </button>
@@ -334,8 +316,9 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
     />
   );
   return (
-    <aside aria-label={L.unifiedSidebar} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
-      <nav aria-label={L.sections} className={`shrink-0 p-gutter-sm space-y-0.5 border-b ${HAIR}`}>
+    <aside aria-label={L.unifiedSidebar} data-sw-glass="tree" className={`w-72 shrink-0 flex flex-col overflow-hidden border-e ${HAIR}`}>
+      {props.head && <div className={`h-12 shrink-0 px-gutter-sm flex items-center${frameless ? " sw-drag" : ""}`}>{props.head}</div>}
+      <nav aria-label={L.sections} className="shrink-0 px-gutter-sm pb-gutter-sm space-y-0.5">
         {nav("new", "add_comment", L.newChat, props.onNewChat)}
         {nav("search", "search", L.search, props.onSearch, false, true)}
         {NAV.filter((n) => n.page !== "chats" && artkShown(n.page)).map((n) => nav(n.page, n.icon, n.label, () => props.onPage(n.page), navOn(props.page, n.page)))}
@@ -362,7 +345,6 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
                 {pinnedList.map((s) => row(s, "push_pin"))}
               </div>
             </section>
-            <div className={`border-t ${HAIR}`} />
           </>
         )}
         <section aria-label={L.chats} className="space-y-gutter-xs">
@@ -453,21 +435,6 @@ function UserMenu(props: ShellProps) {
   );
 }
 
-/** صفحات تحتاج عرض أكبر، ولها عرض محفوظ لحالها */
-const WIDE_PAGES: readonly string[] = ["browser", "device", "files", "diff"];
-
-/** القائمة اليسار جنب المحادثة: تبويباتها، والرئيسية، والصفحة المفتوحة (المحادثة ترسمها في slot) */
-export function ArtkInspector(props: { page: "home" | PanelPage; pages: PanelPage[]; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
-  const wide = WIDE_PAGES.includes(props.page);
-  return (
-    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`min-w-[260px] ${PANEL}`} style={{ flex: wide ? "var(--panel-wide, 0 1 460px)" : "var(--panel-size, 0 1 300px)" }}>
-      <PanelTabs page={props.page} pages={props.pages} onClose={props.onClose} />
-      {props.page === "home" ? <div className="flex-1 min-h-0 overflow-y-auto"><PanelHome pages={props.pages} /></div>
-        : <div key={props.page} ref={props.slotRef} data-panel-page={props.page} className={props.page === "env" ? "env-live flex-1 min-h-0 overflow-y-auto p-gutter-sm" : "flex-1 min-h-0 flex flex-col"} />}
-    </aside>
-  );
-}
-
 /** لوحة البيئة في باقي الصفحات: المشروع الحالي، والنسخ المستقلة، وآخر النشاط؛ وفي المهام: اللوحة وأعداد الحالات */
 export function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; onClose: () => void }) {
   const s = props.active;
@@ -514,7 +481,7 @@ export function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; on
       </div>
     );
     return (
-      <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
+      <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 flex flex-col overflow-hidden border-s ${HAIR}`}>
         <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
           <section aria-label={L.envTitle} className="space-y-gutter-xs">
             {head(L.envTitle, null, true)}
@@ -541,7 +508,7 @@ export function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; on
   const worktrees = props.sessions.filter((x) => x.workspace?.mode === "worktree" && x.workspace.branch);
   const recent = [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity).slice(0, 3);
   return (
-    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
+    <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 flex flex-col overflow-hidden border-s ${HAIR}`}>
       <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
         <section aria-label={L.envTitle} className="space-y-gutter-xs">
           {head(L.envTitle, null, true)}

@@ -4,62 +4,60 @@ import type { Design } from "./design";
 import spec from "./palettes.json";
 
 /**
- * أنماط ألوان التصاميم الثلاثة. الألوان في palettes.json، وpalettes.css يتولّد منها (scripts/gen-palettes.mjs).
- * لكل تصميم اختياره المحفوظ، وينكتب data-palette على الجذر مع التصميم.
- * أول نمط في قائمة كل تصميم ألوانه الأصلية وله بس: «seework» لـ ARTK1 (skin-seework.css) و«purple» لـ ARTK3 (artk3.css)،
- * وARTK2 أساسيه Deep Ocean من الأنماط المشتركة.
+ * ألوان الواجهة: اختيار واحد للتصاميم الثلاثة، فتبديل التصميم يغيّر الشكل بس. ينكتب data-palette على الجذر.
+ * الألوان في palettes.json، وpalettes.css يتولّد منها (scripts/gen-palettes.mjs).
  */
-export type PaletteId = "seework" | "purple" | (typeof spec.palettes)[number]["id"];
-export type PaletteDesign = Design;
+export type PaletteId = (typeof spec.palettes)[number]["id"];
 type Palette = { id: PaletteId; name: string; swatch: readonly [string, string, string] };
 
 const hex = (t: string) => "#" + t.split(" ").map((n) => Number(n).toString(16).padStart(2, "0")).join("");
-/** swatch = تدرّج النمط الداكن (--a2-grad)، للدائرة في قوائم الاختيار */
-const SHARED: readonly Palette[] = spec.palettes.map((p) => ({ id: p.id, name: p.name, swatch: [p.grad.dark[0]!, hex(p.dark.primary), p.grad.dark[1]!] }));
-/** أول واحد في القائمة هو الأساسي */
-export const PALETTES: Record<PaletteDesign, readonly Palette[]> = {
-  artk1: [{ id: "seework", name: "SeeWork", swatch: ["#57534e", "#a8a29e", "#eae8e6"] }, ...SHARED],
-  artk2: SHARED,
-  artk3: [{ id: "purple", name: "Royal Purple", swatch: ["#3a1c71", "#6d28d9", "#c0a1ff"] }, ...SHARED],
-};
-export const PALETTE_KEYS: Record<PaletteDesign, string> = { artk1: "seework.artk1.palette", artk2: "seework.artk2.palette", artk3: "seework.artk3.palette" };
-/** كل تصاميم الكمبيوتر لها أنماط؛ الجوال (بدون تصميم) ما له */
-export const hasPalettes = (design: Design | undefined): design is PaletteDesign => design !== undefined && design in PALETTES;
+/** أول واحد هو الأساسي. swatch = الدائرة في قوائم الاختيار: تدرّج النمط الداكن (--a2-grad)، إلا اللي كتب دائرته بنفسه */
+export const PALETTES: readonly Palette[] = spec.palettes.map((p) => ({ id: p.id, name: p.name, swatch: ("swatch" in p ? p.swatch : [p.grad.dark[0]!, hex(p.dark.primary), p.grad.dark[1]!]) as [string, string, string] }));
+export const PALETTE_KEY = "seework.palette";
+/** كل تصاميم الكمبيوتر لها ألوان؛ الجوال (بدون تصميم) ما له */
+export const hasPalettes = (design: Design | undefined): design is Design => design !== undefined;
 
-/** مفاتيح الاختيار قبل تغيير المعرّف: ARTK3 كان artk4 لين 0.4.0-beta.32 */
-const OLD_KEYS: Partial<Record<PaletteDesign, string>> = { artk3: "seework.artk4.palette" };
+const known = (id: string | null) => PALETTES.find((p) => p.id === id)?.id;
 
-/** نمط محذوف أو مجهول يرجع للأساسي. الاختيار المحفوظ بالمفتاح القديم ينتقل للجديد مرة وحدة */
-export function storedPalette(design: PaletteDesign): PaletteId {
-  let saved = lsGet(PALETTE_KEYS[design]);
-  const old = OLD_KEYS[design];
-  if (saved === null && old) {
-    saved = lsGet(old);
-    if (saved !== null) lsSet(PALETTE_KEYS[design], saved);
+/**
+ * لين 0.4.0-beta.33 كان لكل تصميم لونه: لون التصميم المفتوح يصير لون الكل مرة وحدة، فما يتغيّر شي على اللي يحدّث.
+ * artk4 معرّف ARTK3 القديم. بدون اختيار: اللون الأساسي للتصميم وقتها.
+ */
+function fromOldChoice(): PaletteId | undefined {
+  const design = lsGet("seework.design");
+  const keys = design === "artk3" || design === "artk4" ? ["artk3", "artk4"] : [design === "artk2" ? "artk2" : "artk1"];
+  for (const k of keys) {
+    const old = known(lsGet(`seework.${k}.palette`));
+    if (old) return old;
   }
-  return (PALETTES[design].find((p) => p.id === saved) ?? PALETTES[design][0]!).id;
+  return design === "artk2" ? "ocean" : design === "artk3" || design === "artk4" ? "purple" : undefined;
 }
 
-const current: Partial<Record<PaletteDesign, PaletteId>> = {};
+/** نمط محذوف أو مجهول يرجع للأساسي */
+export function storedPalette(): PaletteId {
+  const saved = lsGet(PALETTE_KEY);
+  if (saved !== null) return known(saved) ?? PALETTES[0]!.id;
+  const old = fromOldChoice();
+  if (old) lsSet(PALETTE_KEY, old);
+  return old ?? PALETTES[0]!.id;
+}
+
+let current: PaletteId | null = null;
 const listeners = new Set<() => void>();
-const read = (design: PaletteDesign) => (current[design] ??= storedPalette(design));
+const read = () => (current ??= storedPalette());
 
-/** مع كل تصميم نمطه؛ اللي ما له أنماط ينشال عنه data-palette */
-export function applyPalette(design: Design, root: { dataset: DOMStringMap } = document.documentElement) {
-  if (hasPalettes(design)) root.dataset.palette = read(design);
-  else delete root.dataset.palette;
+export function applyPalette(root: { dataset: DOMStringMap } = document.documentElement) {
+  root.dataset.palette = read();
 }
 
-/** الاختيار يصير من التصميم المفتوح نفسه، فينطبق على طول */
-export function setPalette(design: PaletteDesign, next: PaletteId) {
-  current[design] = next;
-  lsSet(PALETTE_KEYS[design], next);
-  applyPalette(design);
+export function setPalette(next: PaletteId) {
+  current = next;
+  lsSet(PALETTE_KEY, next);
+  applyPalette();
   for (const fn of listeners) fn();
 }
 
 /** قائمة التطبيق والإعدادات يعرضون نفس الاختيار */
-export function usePalette(design: PaletteDesign): PaletteId {
-  const get = () => read(design);
-  return useSyncExternalStore((fn) => (listeners.add(fn), () => listeners.delete(fn)), get, get);
+export function usePalette(): PaletteId {
+  return useSyncExternalStore((fn) => (listeners.add(fn), () => listeners.delete(fn)), read, read);
 }

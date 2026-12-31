@@ -6,6 +6,722 @@
  * التباين وتطابق المتغيّرات مفحوصين في test/artk-designs.test.ts وtest/glass-theme.test.ts.
  */
 
+/* ================= Warm Clay ================= */
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"] {
+  --sw-dark-primary: 250 249 245;
+  --sw-dark-on-primary: 31 30 29;
+  --sw-dark-primary-container: 61 60 56;
+  --sw-dark-on-primary-container: 250 249 245;
+  --sw-dark-secondary: 184 181 170;
+  --sw-dark-on-secondary: 38 38 36;
+  --sw-dark-secondary-container: 48 48 46;
+  --sw-dark-on-secondary-container: 250 249 245;
+  --sw-dark-tertiary: 184 181 170;
+  --sw-dark-on-tertiary: 38 38 36;
+  --sw-dark-tertiary-container: 58 57 54;
+  --sw-dark-on-tertiary-container: 250 249 245;
+  --sw-dark-error: 240 150 142;
+  --sw-dark-on-error: 32 19 18;
+  --sw-dark-error-container: 62 39 37;
+  --sw-dark-on-error-container: 244 197 194;
+  --sw-dark-background: 38 38 36;
+  --sw-dark-on-background: 250 249 245;
+  --sw-dark-surface: 38 38 36;
+  --sw-dark-surface-dim: 31 30 29;
+  --sw-dark-surface-bright: 70 69 65;
+  --sw-dark-surface-container-lowest: 31 30 29;
+  --sw-dark-surface-container-low: 43 43 41;
+  --sw-dark-surface-container: 48 48 46;
+  --sw-dark-surface-container-high: 58 57 54;
+  --sw-dark-surface-container-highest: 70 69 65;
+  --sw-dark-on-surface: 250 249 245;
+  --sw-dark-surface-variant: 48 48 46;
+  --sw-dark-on-surface-variant: 184 181 170;
+  --sw-dark-outline: 140 138 130;
+  --sw-dark-outline-variant: 62 61 57;
+  --sw-dark-inverse-surface: 250 249 245;
+  --sw-dark-inverse-on-surface: 38 38 36;
+  --sw-dark-inverse-primary: 61 60 56;
+  --sw-success: 108 189 138;
+  --sw-on-success: 15 26 19;
+  --sw-success-container: 38 52 43;
+  --sw-on-success-container: 184 223 199;
+  --sw-warning: 227 171 88;
+  --sw-on-warning: 32 24 12;
+  --sw-warning-container: 61 48 30;
+  --sw-on-warning-container: 242 215 175;
+  --surface: #262624;
+  --canvas-inset: #1f1e1d;
+  --panel: #2b2b29;
+  --raised: #30302e;
+  --term-bg: #1f1e1d;
+  --hover: #3a3936;
+  --line: #3e3d39;
+  --line-strong: #8c8a82;
+  --control-line: #8c8a82;
+  --ink: #faf9f5;
+  --muted: #b8b5aa;
+  --seework: #faf9f5;
+  --on-seework: #1f1e1d;
+  --mark-arrow: #faf9f5;
+  --soft: #3a3936;
+  --signal: #e3ab58;
+  --danger: #f0968e;
+  --on-danger: #201312;
+  --success: #6cbd8a;
+  --add-bg: #26342b;
+  --del-bg: #3e2725;
+  --scrim: rgb(0 0 0 / 60%);
+  --shadow-ink: rgb(0 0 0 / 42%);
+  --edge: rgb(250 249 245 / 4%);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"][data-glass="on"] {
+  --sw-canvas: rgb(38 38 36);
+  --sw-glow-a: rgb(70 48 40 / .2);
+  --sw-glow-b: rgb(217 119 87 / .24);
+  --sw-glow-c: rgb(232 196 176 / .12);
+  --sw-glass-bar: rgb(48 48 46 / 0.55);
+  --sw-glass-tree: rgb(43 43 41 / 0.55);
+  --sw-glass-panel: rgb(58 57 54 / 0.42);
+  --sw-glass-line: rgb(250 249 245 / 0.12);
+  --sw-glass-edge: rgb(250 249 245 / 0.09);
+  --sw-glass-shadow: rgb(0 0 0 / 0.28);
+  --sw-glass-success: rgb(108 189 138);
+  --sw-glass-warning: rgb(227 171 88);
+  --sw-glass-error: rgb(240 150 142);
+  --sw-glass-added: rgb(108 189 138);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"][data-theme="light"] {
+  --sw-light-primary: 20 20 19;
+  --sw-light-on-primary: 255 255 255;
+  --sw-light-primary-container: 232 230 220;
+  --sw-light-on-primary-container: 20 20 19;
+  --sw-light-secondary: 94 93 89;
+  --sw-light-on-secondary: 250 249 245;
+  --sw-light-secondary-container: 245 244 237;
+  --sw-light-on-secondary-container: 20 20 19;
+  --sw-light-tertiary: 94 93 89;
+  --sw-light-on-tertiary: 250 249 245;
+  --sw-light-tertiary-container: 240 238 230;
+  --sw-light-on-tertiary-container: 20 20 19;
+  --sw-light-error: 179 55 54;
+  --sw-light-on-error: 255 255 255;
+  --sw-light-error-container: 250 219 216;
+  --sw-light-on-error-container: 115 35 35;
+  --sw-light-background: 250 249 245;
+  --sw-light-on-background: 20 20 19;
+  --sw-light-surface: 250 249 245;
+  --sw-light-surface-dim: 240 238 230;
+  --sw-light-surface-bright: 255 255 255;
+  --sw-light-surface-container-lowest: 255 255 255;
+  --sw-light-surface-container-low: 255 255 255;
+  --sw-light-surface-container: 245 244 237;
+  --sw-light-surface-container-high: 240 238 230;
+  --sw-light-surface-container-highest: 232 230 220;
+  --sw-light-on-surface: 20 20 19;
+  --sw-light-surface-variant: 245 244 237;
+  --sw-light-on-surface-variant: 94 93 89;
+  --sw-light-outline: 128 127 120;
+  --sw-light-outline-variant: 222 220 209;
+  --sw-light-inverse-surface: 20 20 19;
+  --sw-light-inverse-on-surface: 250 249 245;
+  --sw-light-inverse-primary: 232 230 220;
+  --sw-success: 34 109 67;
+  --sw-on-success: 255 255 255;
+  --sw-success-container: 219 237 224;
+  --sw-on-success-container: 22 70 43;
+  --sw-warning: 133 90 16;
+  --sw-on-warning: 255 255 255;
+  --sw-warning-container: 246 230 207;
+  --sw-on-warning-container: 85 58 10;
+  --surface: #faf9f5;
+  --canvas-inset: #f5f4ed;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --term-bg: #f5f4ed;
+  --hover: #f0eee6;
+  --line: #dedcd1;
+  --line-strong: #807f78;
+  --control-line: #807f78;
+  --ink: #141413;
+  --muted: #5e5d59;
+  --seework: #141413;
+  --on-seework: #ffffff;
+  --mark-arrow: #141413;
+  --soft: #f0eee6;
+  --signal: #855a10;
+  --danger: #b33736;
+  --on-danger: #ffffff;
+  --success: #226d43;
+  --add-bg: #dbede0;
+  --del-bg: #fadbd8;
+  --scrim: rgb(20 20 19 / 42%);
+  --shadow-ink: rgb(20 20 19 / 14%);
+  --edge: rgb(255 255 255 / 70%);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"][data-theme="light"][data-glass="on"] {
+  --sw-canvas: rgb(250 249 245);
+  --sw-glow-a: rgb(232 196 176 / .28);
+  --sw-glow-b: rgb(70 48 40 / .1);
+  --sw-glow-c: rgb(255 255 255 / .7);
+  --sw-glass-bar: rgb(255 255 255 / 0.55);
+  --sw-glass-tree: rgb(255 255 255 / 0.45);
+  --sw-glass-panel: rgb(255 255 255 / 0.6);
+  --sw-glass-line: rgb(222 220 209 / 0.8);
+  --sw-glass-edge: rgb(255 255 255 / 0.9);
+  --sw-glass-shadow: rgb(20 20 19 / 0.12);
+  --sw-glass-success: rgb(34 109 67);
+  --sw-glass-warning: rgb(133 90 16);
+  --sw-glass-error: rgb(179 55 54);
+  --sw-glass-added: rgb(34 109 67);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"] { --a2-grad: linear-gradient(135deg, #d97757 0%, #faf9f5 50%, #e8c4b0 100%); }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"][data-theme="light"] { --a2-grad: linear-gradient(135deg, #8a3f26 0%, #141413 50%, #5e5d59 100%); }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"][data-theme="light"] .sw-root [data-artk2-dock] { background: #f5f4ed; }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"] .sw-root .sw-chat .command-composer { --run-gap: #3d3c38; --run-1: #d97757; --run-2: #faf9f5; --run-3: #e8c4b0; --run-glow: #faf9f5; }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="clay"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #e8e6dc; --run-1: #8a3f26; --run-2: #141413; --run-3: #5e5d59; --run-glow: #141413; }
+
+/* ================= SeeWork ================= */
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"] {
+  --sw-dark-primary: 234 232 230;
+  --sw-dark-on-primary: 32 30 28;
+  --sw-dark-primary-container: 58 52 49;
+  --sw-dark-on-primary-container: 234 232 230;
+  --sw-dark-secondary: 186 180 175;
+  --sw-dark-on-secondary: 32 30 28;
+  --sw-dark-secondary-container: 48 43 41;
+  --sw-dark-on-secondary-container: 234 232 230;
+  --sw-dark-tertiary: 186 180 175;
+  --sw-dark-on-tertiary: 32 30 28;
+  --sw-dark-tertiary-container: 58 52 49;
+  --sw-dark-on-tertiary-container: 234 232 230;
+  --sw-dark-error: 240 150 142;
+  --sw-dark-on-error: 32 19 18;
+  --sw-dark-error-container: 62 39 37;
+  --sw-dark-on-error-container: 244 197 194;
+  --sw-dark-background: 32 30 28;
+  --sw-dark-on-background: 234 232 230;
+  --sw-dark-surface: 32 30 28;
+  --sw-dark-surface-dim: 25 23 22;
+  --sw-dark-surface-bright: 69 62 59;
+  --sw-dark-surface-container-lowest: 25 23 22;
+  --sw-dark-surface-container-low: 39 36 34;
+  --sw-dark-surface-container: 48 43 41;
+  --sw-dark-surface-container-high: 58 52 49;
+  --sw-dark-surface-container-highest: 69 62 59;
+  --sw-dark-on-surface: 234 232 230;
+  --sw-dark-surface-variant: 48 43 41;
+  --sw-dark-on-surface-variant: 186 180 175;
+  --sw-dark-outline: 125 118 113;
+  --sw-dark-outline-variant: 58 52 49;
+  --sw-dark-inverse-surface: 234 232 230;
+  --sw-dark-inverse-on-surface: 32 30 28;
+  --sw-dark-inverse-primary: 58 52 49;
+  --sw-success: 34 197 94;
+  --sw-on-success: 5 46 22;
+  --sw-success-container: 20 46 31;
+  --sw-on-success-container: 134 239 172;
+  --sw-warning: 245 158 11;
+  --sw-on-warning: 69 26 3;
+  --sw-warning-container: 51 37 18;
+  --sw-on-warning-container: 252 211 77;
+  --surface: #201e1c;
+  --canvas-inset: #191716;
+  --panel: #272422;
+  --raised: #302b29;
+  --term-bg: #191716;
+  --hover: #3a3431;
+  --line: #3a3431;
+  --line-strong: #7d7671;
+  --control-line: #7d7671;
+  --ink: #eae8e6;
+  --muted: #bab4af;
+  --seework: #eae8e6;
+  --on-seework: #201e1c;
+  --mark-arrow: #eae8e6;
+  --soft: #3a3431;
+  --signal: #f59e0b;
+  --danger: #f0968e;
+  --on-danger: #201312;
+  --success: #22c55e;
+  --add-bg: #142e1f;
+  --del-bg: #3e2725;
+  --scrim: rgb(0 0 0 / 60%);
+  --shadow-ink: rgb(0 0 0 / 42%);
+  --edge: rgb(234 232 230 / 4%);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"][data-glass="on"] {
+  --sw-canvas: rgb(32 30 28);
+  --sw-glow-a: rgb(44 40 37 / .2);
+  --sw-glow-b: rgb(168 162 158 / .24);
+  --sw-glow-c: rgb(234 232 230 / .12);
+  --sw-glass-bar: rgb(48 43 41 / 0.55);
+  --sw-glass-tree: rgb(39 36 34 / 0.55);
+  --sw-glass-panel: rgb(58 52 49 / 0.42);
+  --sw-glass-line: rgb(234 232 230 / 0.12);
+  --sw-glass-edge: rgb(234 232 230 / 0.09);
+  --sw-glass-shadow: rgb(0 0 0 / 0.28);
+  --sw-glass-success: rgb(34 197 94);
+  --sw-glass-warning: rgb(245 158 11);
+  --sw-glass-error: rgb(240 150 142);
+  --sw-glass-added: rgb(34 197 94);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"][data-theme="light"] {
+  --sw-light-primary: 44 42 40;
+  --sw-light-on-primary: 245 244 243;
+  --sw-light-primary-container: 218 216 214;
+  --sw-light-on-primary-container: 44 42 40;
+  --sw-light-secondary: 87 83 78;
+  --sw-light-on-secondary: 245 244 243;
+  --sw-light-secondary-container: 231 229 227;
+  --sw-light-on-secondary-container: 44 42 40;
+  --sw-light-tertiary: 87 83 78;
+  --sw-light-on-tertiary: 245 244 243;
+  --sw-light-tertiary-container: 222 220 217;
+  --sw-light-on-tertiary-container: 44 42 40;
+  --sw-light-error: 160 40 40;
+  --sw-light-on-error: 245 244 243;
+  --sw-light-error-container: 250 219 216;
+  --sw-light-on-error-container: 115 35 35;
+  --sw-light-background: 245 244 243;
+  --sw-light-on-background: 44 42 40;
+  --sw-light-surface: 245 244 243;
+  --sw-light-surface-dim: 222 220 217;
+  --sw-light-surface-bright: 255 255 255;
+  --sw-light-surface-container-lowest: 255 255 255;
+  --sw-light-surface-container-low: 255 255 255;
+  --sw-light-surface-container: 231 229 227;
+  --sw-light-surface-container-high: 222 220 217;
+  --sw-light-surface-container-highest: 206 203 200;
+  --sw-light-on-surface: 44 42 40;
+  --sw-light-surface-variant: 231 229 227;
+  --sw-light-on-surface-variant: 87 83 78;
+  --sw-light-outline: 114 108 103;
+  --sw-light-outline-variant: 214 211 209;
+  --sw-light-inverse-surface: 44 42 40;
+  --sw-light-inverse-on-surface: 245 244 243;
+  --sw-light-inverse-primary: 218 216 214;
+  --sw-success: 34 109 67;
+  --sw-on-success: 245 244 243;
+  --sw-success-container: 219 237 224;
+  --sw-on-success-container: 22 70 43;
+  --sw-warning: 133 90 16;
+  --sw-on-warning: 245 244 243;
+  --sw-warning-container: 246 230 207;
+  --sw-on-warning-container: 85 58 10;
+  --surface: #f5f4f3;
+  --canvas-inset: #ffffff;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --term-bg: #ffffff;
+  --hover: #dedcd9;
+  --line: #d6d3d1;
+  --line-strong: #726c67;
+  --control-line: #726c67;
+  --ink: #2c2a28;
+  --muted: #57534e;
+  --seework: #2c2a28;
+  --on-seework: #f5f4f3;
+  --mark-arrow: #2c2a28;
+  --soft: #dedcd9;
+  --signal: #855a10;
+  --danger: #a02828;
+  --on-danger: #f5f4f3;
+  --success: #226d43;
+  --add-bg: #dbede0;
+  --del-bg: #fadbd8;
+  --scrim: rgb(44 42 40 / 42%);
+  --shadow-ink: rgb(44 42 40 / 14%);
+  --edge: rgb(255 255 255 / 70%);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"][data-theme="light"][data-glass="on"] {
+  --sw-canvas: rgb(245 244 243);
+  --sw-glow-a: rgb(234 232 230 / .28);
+  --sw-glow-b: rgb(44 40 37 / .1);
+  --sw-glow-c: rgb(255 255 255 / .7);
+  --sw-glass-bar: rgb(255 255 255 / 0.55);
+  --sw-glass-tree: rgb(255 255 255 / 0.45);
+  --sw-glass-panel: rgb(255 255 255 / 0.6);
+  --sw-glass-line: rgb(214 211 209 / 0.8);
+  --sw-glass-edge: rgb(255 255 255 / 0.9);
+  --sw-glass-shadow: rgb(44 42 40 / 0.12);
+  --sw-glass-success: rgb(34 109 67);
+  --sw-glass-warning: rgb(133 90 16);
+  --sw-glass-error: rgb(160 40 40);
+  --sw-glass-added: rgb(34 109 67);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"] { --a2-grad: linear-gradient(135deg, #a8a29e 0%, #eae8e6 50%, #eae8e6 100%); }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"][data-theme="light"] { --a2-grad: linear-gradient(135deg, #3a3734 0%, #2c2a28 50%, #57534e 100%); }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"][data-theme="light"] .sw-root [data-artk2-dock] { background: #e7e5e3; }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"] .sw-root .sw-chat .command-composer { --run-gap: #3a3431; --run-1: #a8a29e; --run-2: #eae8e6; --run-3: #eae8e6; --run-glow: #eae8e6; }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="seework"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #dad8d6; --run-1: #3a3734; --run-2: #2c2a28; --run-3: #57534e; --run-glow: #2c2a28; }
+
+/* ================= Royal Purple ================= */
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"] {
+  --sw-dark-primary: 192 161 255;
+  --sw-dark-on-primary: 36 10 87;
+  --sw-dark-primary-container: 75 42 143;
+  --sw-dark-on-primary-container: 233 221 255;
+  --sw-dark-secondary: 181 168 207;
+  --sw-dark-on-secondary: 21 16 34;
+  --sw-dark-secondary-container: 37 28 59;
+  --sw-dark-on-secondary-container: 239 233 251;
+  --sw-dark-tertiary: 181 168 207;
+  --sw-dark-on-tertiary: 21 16 34;
+  --sw-dark-tertiary-container: 50 38 78;
+  --sw-dark-on-tertiary-container: 239 233 251;
+  --sw-dark-error: 255 146 165;
+  --sw-dark-on-error: 75 6 24;
+  --sw-dark-error-container: 78 23 40;
+  --sw-dark-on-error-container: 255 201 211;
+  --sw-dark-background: 21 16 34;
+  --sw-dark-on-background: 239 233 251;
+  --sw-dark-surface: 21 16 34;
+  --sw-dark-surface-dim: 13 9 23;
+  --sw-dark-surface-bright: 65 50 100;
+  --sw-dark-surface-container-lowest: 13 9 23;
+  --sw-dark-surface-container-low: 28 21 45;
+  --sw-dark-surface-container: 37 28 59;
+  --sw-dark-surface-container-high: 50 38 78;
+  --sw-dark-surface-container-highest: 65 50 100;
+  --sw-dark-on-surface: 239 233 251;
+  --sw-dark-surface-variant: 37 28 59;
+  --sw-dark-on-surface-variant: 181 168 207;
+  --sw-dark-outline: 133 119 165;
+  --sw-dark-outline-variant: 53 41 79;
+  --sw-dark-inverse-surface: 239 233 251;
+  --sw-dark-inverse-on-surface: 21 16 34;
+  --sw-dark-inverse-primary: 75 42 143;
+  --sw-success: 87 217 163;
+  --sw-on-success: 3 42 27;
+  --sw-success-container: 18 68 58;
+  --sw-on-success-container: 170 242 211;
+  --sw-warning: 255 198 107;
+  --sw-on-warning: 61 37 0;
+  --sw-warning-container: 69 49 15;
+  --sw-on-warning-container: 255 224 168;
+  --surface: #151022;
+  --canvas-inset: #0d0917;
+  --panel: #1c152d;
+  --raised: #251c3b;
+  --term-bg: #0d0917;
+  --hover: #32264e;
+  --line: #35294f;
+  --line-strong: #8577a5;
+  --control-line: #8577a5;
+  --ink: #efe9fb;
+  --muted: #b5a8cf;
+  --seework: #c0a1ff;
+  --on-seework: #240a57;
+  --mark-arrow: #c0a1ff;
+  --soft: #32264e;
+  --signal: #ffc66b;
+  --danger: #ff92a5;
+  --on-danger: #4b0618;
+  --success: #57d9a3;
+  --add-bg: #12443a;
+  --del-bg: #4e1728;
+  --scrim: rgb(0 0 0 / 60%);
+  --shadow-ink: rgb(0 0 0 / 42%);
+  --edge: rgb(239 233 251 / 4%);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"][data-glass="on"] {
+  --sw-canvas: rgb(21 16 34);
+  --sw-glow-a: rgb(192 161 255 / .2);
+  --sw-glow-b: rgb(168 132 240 / .24);
+  --sw-glow-c: rgb(220 203 255 / .12);
+  --sw-glass-bar: rgb(37 28 59 / 0.55);
+  --sw-glass-tree: rgb(28 21 45 / 0.55);
+  --sw-glass-panel: rgb(50 38 78 / 0.42);
+  --sw-glass-line: rgb(239 233 251 / 0.12);
+  --sw-glass-edge: rgb(239 233 251 / 0.09);
+  --sw-glass-shadow: rgb(0 0 0 / 0.28);
+  --sw-glass-success: rgb(87 217 163);
+  --sw-glass-warning: rgb(255 198 107);
+  --sw-glass-error: rgb(255 146 165);
+  --sw-glass-added: rgb(87 217 163);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"][data-theme="light"] {
+  --sw-light-primary: 109 40 217;
+  --sw-light-on-primary: 255 255 255;
+  --sw-light-primary-container: 230 216 255;
+  --sw-light-on-primary-container: 60 16 128;
+  --sw-light-secondary: 87 74 112;
+  --sw-light-on-secondary: 251 249 255;
+  --sw-light-secondary-container: 236 228 251;
+  --sw-light-on-secondary-container: 31 18 53;
+  --sw-light-tertiary: 87 74 112;
+  --sw-light-on-tertiary: 251 249 255;
+  --sw-light-tertiary-container: 222 210 245;
+  --sw-light-on-tertiary-container: 31 18 53;
+  --sw-light-error: 179 20 42;
+  --sw-light-on-error: 255 255 255;
+  --sw-light-error-container: 255 224 230;
+  --sw-light-on-error-container: 125 12 29;
+  --sw-light-background: 251 249 255;
+  --sw-light-on-background: 31 18 53;
+  --sw-light-surface: 251 249 255;
+  --sw-light-surface-dim: 222 210 245;
+  --sw-light-surface-bright: 255 255 255;
+  --sw-light-surface-container-lowest: 255 255 255;
+  --sw-light-surface-container-low: 255 255 255;
+  --sw-light-surface-container: 236 228 251;
+  --sw-light-surface-container-high: 222 210 245;
+  --sw-light-surface-container-highest: 207 192 238;
+  --sw-light-on-surface: 31 18 53;
+  --sw-light-surface-variant: 236 228 251;
+  --sw-light-on-surface-variant: 87 74 112;
+  --sw-light-outline: 120 106 148;
+  --sw-light-outline-variant: 214 202 236;
+  --sw-light-inverse-surface: 31 18 53;
+  --sw-light-inverse-on-surface: 251 249 255;
+  --sw-light-inverse-primary: 230 216 255;
+  --sw-success: 21 104 64;
+  --sw-on-success: 255 255 255;
+  --sw-success-container: 211 241 225;
+  --sw-on-success-container: 11 69 40;
+  --sw-warning: 138 78 0;
+  --sw-on-warning: 255 255 255;
+  --sw-warning-container: 255 233 194;
+  --sw-on-warning-container: 94 52 0;
+  --surface: #fbf9ff;
+  --canvas-inset: #ffffff;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --term-bg: #ffffff;
+  --hover: #ded2f5;
+  --line: #d6caec;
+  --line-strong: #786a94;
+  --control-line: #786a94;
+  --ink: #1f1235;
+  --muted: #574a70;
+  --seework: #6d28d9;
+  --on-seework: #ffffff;
+  --mark-arrow: #6d28d9;
+  --soft: #ded2f5;
+  --signal: #8a4e00;
+  --danger: #b3142a;
+  --on-danger: #ffffff;
+  --success: #156840;
+  --add-bg: #d3f1e1;
+  --del-bg: #ffe0e6;
+  --scrim: rgb(31 18 53 / 42%);
+  --shadow-ink: rgb(31 18 53 / 14%);
+  --edge: rgb(255 255 255 / 70%);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"][data-theme="light"][data-glass="on"] {
+  --sw-canvas: rgb(251 249 255);
+  --sw-glow-a: rgb(220 203 255 / .28);
+  --sw-glow-b: rgb(192 161 255 / .1);
+  --sw-glow-c: rgb(255 255 255 / .7);
+  --sw-glass-bar: rgb(255 255 255 / 0.55);
+  --sw-glass-tree: rgb(255 255 255 / 0.45);
+  --sw-glass-panel: rgb(255 255 255 / 0.6);
+  --sw-glass-line: rgb(214 202 236 / 0.8);
+  --sw-glass-edge: rgb(255 255 255 / 0.9);
+  --sw-glass-shadow: rgb(31 18 53 / 0.12);
+  --sw-glass-success: rgb(21 104 64);
+  --sw-glass-warning: rgb(138 78 0);
+  --sw-glass-error: rgb(179 20 42);
+  --sw-glass-added: rgb(21 104 64);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"] { --a2-grad: linear-gradient(135deg, #a884f0 0%, #c0a1ff 50%, #dccbff 100%); }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"][data-theme="light"] { --a2-grad: linear-gradient(135deg, #4a1d96 0%, #6d28d9 50%, #6d28d9 100%); }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"][data-theme="light"] .sw-root [data-artk2-dock] { background: #ece4fb; }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"] .sw-root .sw-chat .command-composer { --run-gap: #4b2a8f; --run-1: #a884f0; --run-2: #c0a1ff; --run-3: #dccbff; --run-glow: #c0a1ff; }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="purple"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #e6d8ff; --run-1: #4a1d96; --run-2: #6d28d9; --run-3: #6d28d9; --run-glow: #6d28d9; }
+
+/* ================= Pure Black ================= */
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"] {
+  --sw-dark-primary: 245 245 245;
+  --sw-dark-on-primary: 0 0 0;
+  --sw-dark-primary-container: 34 34 34;
+  --sw-dark-on-primary-container: 245 245 245;
+  --sw-dark-secondary: 166 166 166;
+  --sw-dark-on-secondary: 0 0 0;
+  --sw-dark-secondary-container: 22 22 22;
+  --sw-dark-on-secondary-container: 245 245 245;
+  --sw-dark-tertiary: 166 166 166;
+  --sw-dark-on-tertiary: 0 0 0;
+  --sw-dark-tertiary-container: 32 32 32;
+  --sw-dark-on-tertiary-container: 245 245 245;
+  --sw-dark-error: 232 135 127;
+  --sw-dark-on-error: 32 19 18;
+  --sw-dark-error-container: 62 39 37;
+  --sw-dark-on-error-container: 244 197 194;
+  --sw-dark-background: 0 0 0;
+  --sw-dark-on-background: 245 245 245;
+  --sw-dark-surface: 0 0 0;
+  --sw-dark-surface-dim: 0 0 0;
+  --sw-dark-surface-bright: 44 44 44;
+  --sw-dark-surface-container-lowest: 0 0 0;
+  --sw-dark-surface-container-low: 13 13 13;
+  --sw-dark-surface-container: 22 22 22;
+  --sw-dark-surface-container-high: 32 32 32;
+  --sw-dark-surface-container-highest: 44 44 44;
+  --sw-dark-on-surface: 245 245 245;
+  --sw-dark-surface-variant: 22 22 22;
+  --sw-dark-on-surface-variant: 166 166 166;
+  --sw-dark-outline: 122 122 122;
+  --sw-dark-outline-variant: 42 42 42;
+  --sw-dark-inverse-surface: 245 245 245;
+  --sw-dark-inverse-on-surface: 0 0 0;
+  --sw-dark-inverse-primary: 34 34 34;
+  --sw-success: 108 189 138;
+  --sw-on-success: 15 26 19;
+  --sw-success-container: 38 52 43;
+  --sw-on-success-container: 184 223 199;
+  --sw-warning: 227 171 88;
+  --sw-on-warning: 32 24 12;
+  --sw-warning-container: 52 40 24;
+  --sw-on-warning-container: 242 215 175;
+  --surface: #000000;
+  --canvas-inset: #000000;
+  --panel: #0d0d0d;
+  --raised: #161616;
+  --term-bg: #000000;
+  --hover: #202020;
+  --line: #2a2a2a;
+  --line-strong: #7a7a7a;
+  --control-line: #7a7a7a;
+  --ink: #f5f5f5;
+  --muted: #a6a6a6;
+  --seework: #f5f5f5;
+  --on-seework: #000000;
+  --mark-arrow: #f5f5f5;
+  --soft: #202020;
+  --signal: #e3ab58;
+  --danger: #e8877f;
+  --on-danger: #201312;
+  --success: #6cbd8a;
+  --add-bg: #26342b;
+  --del-bg: #3e2725;
+  --scrim: rgb(0 0 0 / 60%);
+  --shadow-ink: rgb(0 0 0 / 42%);
+  --edge: rgb(245 245 245 / 4%);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"][data-glass="on"] {
+  --sw-canvas: rgb(0 0 0);
+  --sw-glow-a: rgb(48 48 48 / .2);
+  --sw-glow-b: rgb(189 189 189 / .24);
+  --sw-glow-c: rgb(255 255 255 / .12);
+  --sw-glass-bar: rgb(22 22 22 / 0.55);
+  --sw-glass-tree: rgb(13 13 13 / 0.55);
+  --sw-glass-panel: rgb(32 32 32 / 0.42);
+  --sw-glass-line: rgb(245 245 245 / 0.12);
+  --sw-glass-edge: rgb(245 245 245 / 0.09);
+  --sw-glass-shadow: rgb(0 0 0 / 0.28);
+  --sw-glass-success: rgb(108 189 138);
+  --sw-glass-warning: rgb(227 171 88);
+  --sw-glass-error: rgb(232 135 127);
+  --sw-glass-added: rgb(108 189 138);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"][data-theme="light"] {
+  --sw-light-primary: 10 10 10;
+  --sw-light-on-primary: 255 255 255;
+  --sw-light-primary-container: 229 229 229;
+  --sw-light-on-primary-container: 10 10 10;
+  --sw-light-secondary: 92 92 92;
+  --sw-light-on-secondary: 255 255 255;
+  --sw-light-secondary-container: 246 246 246;
+  --sw-light-on-secondary-container: 10 10 10;
+  --sw-light-tertiary: 92 92 92;
+  --sw-light-on-tertiary: 255 255 255;
+  --sw-light-tertiary-container: 239 239 239;
+  --sw-light-on-tertiary-container: 10 10 10;
+  --sw-light-error: 179 55 54;
+  --sw-light-on-error: 255 255 255;
+  --sw-light-error-container: 250 219 216;
+  --sw-light-on-error-container: 115 35 35;
+  --sw-light-background: 255 255 255;
+  --sw-light-on-background: 10 10 10;
+  --sw-light-surface: 255 255 255;
+  --sw-light-surface-dim: 239 239 239;
+  --sw-light-surface-bright: 255 255 255;
+  --sw-light-surface-container-lowest: 255 255 255;
+  --sw-light-surface-container-low: 255 255 255;
+  --sw-light-surface-container: 246 246 246;
+  --sw-light-surface-container-high: 239 239 239;
+  --sw-light-surface-container-highest: 229 229 229;
+  --sw-light-on-surface: 10 10 10;
+  --sw-light-surface-variant: 246 246 246;
+  --sw-light-on-surface-variant: 92 92 92;
+  --sw-light-outline: 125 125 125;
+  --sw-light-outline-variant: 222 222 222;
+  --sw-light-inverse-surface: 10 10 10;
+  --sw-light-inverse-on-surface: 255 255 255;
+  --sw-light-inverse-primary: 229 229 229;
+  --sw-success: 34 109 67;
+  --sw-on-success: 255 255 255;
+  --sw-success-container: 219 237 224;
+  --sw-on-success-container: 22 70 43;
+  --sw-warning: 133 90 16;
+  --sw-on-warning: 255 255 255;
+  --sw-warning-container: 246 230 207;
+  --sw-on-warning-container: 85 58 10;
+  --surface: #ffffff;
+  --canvas-inset: #fafafa;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --term-bg: #fafafa;
+  --hover: #efefef;
+  --line: #dedede;
+  --line-strong: #7d7d7d;
+  --control-line: #7d7d7d;
+  --ink: #0a0a0a;
+  --muted: #5c5c5c;
+  --seework: #0a0a0a;
+  --on-seework: #ffffff;
+  --mark-arrow: #0a0a0a;
+  --soft: #efefef;
+  --signal: #855a10;
+  --danger: #b33736;
+  --on-danger: #ffffff;
+  --success: #226d43;
+  --add-bg: #dbede0;
+  --del-bg: #fadbd8;
+  --scrim: rgb(10 10 10 / 42%);
+  --shadow-ink: rgb(10 10 10 / 14%);
+  --edge: rgb(255 255 255 / 70%);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"][data-theme="light"][data-glass="on"] {
+  --sw-canvas: rgb(255 255 255);
+  --sw-glow-a: rgb(255 255 255 / .28);
+  --sw-glow-b: rgb(48 48 48 / .1);
+  --sw-glow-c: rgb(255 255 255 / .7);
+  --sw-glass-bar: rgb(255 255 255 / 0.55);
+  --sw-glass-tree: rgb(255 255 255 / 0.45);
+  --sw-glass-panel: rgb(255 255 255 / 0.6);
+  --sw-glass-line: rgb(222 222 222 / 0.8);
+  --sw-glass-edge: rgb(255 255 255 / 0.9);
+  --sw-glass-shadow: rgb(10 10 10 / 0.12);
+  --sw-glass-success: rgb(34 109 67);
+  --sw-glass-warning: rgb(133 90 16);
+  --sw-glass-error: rgb(179 55 54);
+  --sw-glass-added: rgb(34 109 67);
+}
+
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"] { --a2-grad: linear-gradient(135deg, #bdbdbd 0%, #f5f5f5 50%, #ffffff 100%); }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"][data-theme="light"] { --a2-grad: linear-gradient(135deg, #3a3a3a 0%, #0a0a0a 50%, #5c5c5c 100%); }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"][data-theme="light"] .sw-root [data-artk2-dock] { background: #f6f6f6; }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"] .sw-root .sw-chat .command-composer { --run-gap: #222222; --run-1: #bdbdbd; --run-2: #f5f5f5; --run-3: #ffffff; --run-glow: #f5f5f5; }
+:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="black"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #e5e5e5; --run-1: #3a3a3a; --run-2: #0a0a0a; --run-3: #5c5c5c; --run-glow: #0a0a0a; }
+
 /* ================= Deep Ocean ================= */
 :root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="ocean"] {
   --sw-dark-primary: 73 186 225;

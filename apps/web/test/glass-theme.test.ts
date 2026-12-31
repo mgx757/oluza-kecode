@@ -63,7 +63,7 @@ describe("تأثير الزجاج: وش يلمس", () => {
         expect(tag, f).not.toMatch(/awaitingYou|role="(?:menu|dialog)"|shadow-lg|SW_CARD/);
       }
     }
-    expect(marked.sort()).toEqual(["AboutPage", "ActivityPage", "Artk2Shell", "Artk3Shell", "ArtkShell", "ChatsPage", "EngineResults", "GitPage", "MobileShell", "Onboarding", "Overview", "ProjectGit", "ProjectPage", "Projects", "SettingsPage", "Shell", "TasksPage", "WorkspacePage"].map((n) => `seework/${n}.tsx`));
+    expect(marked.sort()).toEqual(["AboutPage", "ActivityPage", "Artk2Shell", "ArtkPanel", "ArtkShell", "ChatsPage", "EngineResults", "GitPage", "MobileShell", "Onboarding", "Overview", "ProjectGit", "ProjectPage", "Projects", "SettingsPage", "Shell", "TasksPage", "WorkspacePage"].map((n) => `seework/${n}.tsx`));
   });
 
   it("العناصر المتكررة (article) بدون blur، والـ blur على ::before بس", () => {
@@ -127,7 +127,7 @@ const THEMES = [
 ].map((t) => ({ ...t, vars: Object.fromEntries(VARS.map((v) => [v, skinVar(t.skin, v)])) }));
 
 /** ARTK3 والأنماط المشتركة مع ARTK2 يغيّرون ألوان الزجاج والنص في ملفاتهم: نفس الفحص بألوانهم */
-const DESIGN_THEMES = ["artk3", ...PALETTES.artk2.map((p) => `palettes:${p.id}`)].flatMap((design) => {
+const DESIGN_THEMES = ["artk3", ...PALETTES.map((p) => `palettes:${p.id}`)].flatMap((design) => {
   const [base, pal] = design.split(":");
   const sheet = readFileSync(path.join(src, "seework", `${base}.css`), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const root = pal ? `:root:is([data-design="artk1"], [data-design="artk2"], [data-design="artk3"])[data-skin="seework"][data-palette="${pal}"]` : `:root[data-design="${base}"][data-skin="seework"]`;

@@ -28,7 +28,7 @@ export function DesignRow(props: { design: Design; onDesign: (d: Design) => void
               );
             })}
           </span>
-          {hasPalettes(props.design) && <PaletteRow design={props.design} />}
+          {hasPalettes(props.design) && <PaletteRow />}
         </div>
       )}
     </>

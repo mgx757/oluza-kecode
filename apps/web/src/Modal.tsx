@@ -29,7 +29,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
     const prev = document.activeElement as HTMLElement | null;
     // أول عنصر قابل للتركيز بعد زر الإغلاق (أول حقل أو زر في المحتوى)، وإلا النافذة نفسها
     const els = Array.from(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
-    (els[1] ?? els[0] ?? box.current)?.focus();
+    (box.current?.querySelector<HTMLElement>("[data-autofocus]") ?? els[1] ?? els[0] ?? box.current)?.focus();
     return () => prev?.focus?.();
   }, []);
 

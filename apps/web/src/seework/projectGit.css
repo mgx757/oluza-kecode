@@ -1,20 +1,20 @@
 /* تبويب Git في صفحة المشروع (ProjectGit.tsx). العرض حسب مساحة التبويب نفسه، مو الشاشة: اللوحات تاخذ من عرضه */
 .pg { container-type: inline-size; display: grid; gap: 14px; color: var(--ink); font-size: 14px; line-height: 1.6; }
 .pg-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.pg-branch { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 100%; padding: 4px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.pg-branch { display: inline-flex; align-items: center; gap: 6px; max-inline-size: 100%; padding: 4px 12px; border: 1px solid var(--line); border-radius: calc(24px * var(--corner, 1)); background: var(--raised); font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 .pg-sync { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 13px; }
 .pg-sync > b { color: var(--signal); font-weight: 600; }
-.pg-btn { display: inline-flex; align-items: center; gap: 6px; min-block-size: 34px; margin-inline-start: auto; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.pg-btn { display: inline-flex; align-items: center; gap: 6px; min-block-size: 34px; margin-inline-start: auto; padding: 0 14px; border: 1px solid var(--line); border-radius: calc(24px * var(--corner, 1)); background: transparent; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .pg-btn:hover:not(:disabled) { background: var(--raised); }
 .pg-btn:disabled { opacity: .55; cursor: default; }
 .pg-spin { animation: pg-spin 1s linear infinite; }
 @keyframes pg-spin { to { transform: rotate(-360deg); } }
 @media (prefers-reduced-motion: reduce) { .pg-spin { animation: none; } }
-.pg-error { margin: 0; padding: 8px 14px; border-radius: 10px; background: var(--del-bg); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
+.pg-error { margin: 0; padding: 8px 14px; border-radius: calc(10px * var(--corner, 1)); background: var(--del-bg); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
 /* بعرض ضيق الطلبات قبل السجل: السجل طويل ويدفنها */
 .pg-cols { display: grid; grid-template: "changes" "pulls" "log" / minmax(0, 1fr); gap: 14px; align-items: start; }
 @container (min-width: 860px) { .pg-cols { grid-template: "changes pulls" auto "log pulls" 1fr / minmax(0, 3fr) minmax(0, 2fr); } }
-.pg-card { min-inline-size: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); overflow: hidden; }
+.pg-card { min-inline-size: 0; border: 1px solid var(--line); border-radius: calc(14px * var(--corner, 1)); background: var(--surface); overflow: hidden; }
 .pg-card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-block-size: 46px; padding: 6px 16px; border-block-end: 1px solid var(--line); }
 .pg-card h2 { margin: 0; font-size: 15px; font-weight: 650; }
 .pg-card h2 > span { color: var(--muted); font-weight: 400; }
@@ -22,13 +22,13 @@
 .pg-item + .pg-item { border-block-start: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .pg-row { display: flex; align-items: center; gap: 10px; inline-size: 100%; padding: 9px 16px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .pg-row:hover, .pg-row[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.pg :is(.pg-row, .pg-btn, .pg-more, .pg-link, .pg-switch button, a):focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; border-radius: 6px; }
+.pg :is(.pg-row, .pg-btn, .pg-more, .pg-link, .pg-switch button, a):focus-visible { outline: 2px solid var(--signal); outline-offset: -2px; border-radius: calc(6px * var(--corner, 1)); }
 .pg-row > code { flex: none; color: var(--muted); font-family: var(--mono); font-size: 12px; }
 .pg-main { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
 .pg-title { overflow: hidden; color: var(--ink); font-weight: 500; text-overflow: ellipsis; }
 .pg-row .pg-title { white-space: nowrap; }
 .pg-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; color: var(--muted); font-size: 12px; }
-.pg-chip { padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 11.5px; line-height: 20px; overflow-wrap: anywhere; }
+.pg-chip { padding: 0 8px; border-radius: calc(24px * var(--corner, 1)); background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 11.5px; line-height: 20px; overflow-wrap: anywhere; }
 .pg-chip.ok { background: var(--add-bg); color: var(--code-str); }
 .pg-chip.bad { background: var(--del-bg); color: var(--danger); }
 .pg-chip.warn { background: color-mix(in srgb, var(--signal) 15%, transparent); color: var(--signal); }
@@ -46,8 +46,8 @@
 .pg-nested { border-block-start: 1px solid var(--line); background: color-mix(in srgb, var(--ink) 3%, transparent); padding-inline-start: 12px; }
 .pg-more { inline-size: 100%; min-block-size: 40px; border: 0; border-block-start: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .pg-more:hover:not(:disabled) { color: var(--ink); }
-.pg-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; }
-.pg-switch button { min-block-size: 26px; padding: 0 10px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.pg-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: calc(24px * var(--corner, 1)); }
+.pg-switch button { min-block-size: 26px; padding: 0 10px; border: 0; border-radius: calc(24px * var(--corner, 1)); background: transparent; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 .pg-switch button[aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--ink); }
 .pg-pull { display: grid; gap: 4px; padding: 11px 16px; }
 .pg-pull a.pg-title { text-decoration: none; overflow-wrap: anywhere; }

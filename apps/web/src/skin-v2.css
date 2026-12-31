@@ -68,7 +68,7 @@
 }
 
 :root[data-skin="seework"] .btn {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
   background-color: var(--raised);
   font-weight: 500;
 }
@@ -115,7 +115,7 @@
   height: 40px;
   padding: 6px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   background: var(--raised);
   box-shadow: var(--shadow-sm);
 }
@@ -134,7 +134,7 @@
 
 :root[data-skin="seework"] .sb-search {
   border: 1px solid var(--control-line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
   background: var(--surface);
   transition: border-color var(--speed), box-shadow var(--speed);
 }
@@ -186,13 +186,13 @@
   height: 18px;
   padding-inline: 5px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner, 1));
   background: var(--panel);
   line-height: 16px;
 }
 
 :root[data-skin="seework"] .sb-project-head {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .sb-project-toggle {
@@ -212,12 +212,12 @@
   height: 26px;
   background: var(--raised);
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .sb-session {
   position: relative;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] :is(.sb-project-head, .sb-session):hover {
@@ -236,7 +236,7 @@
   inset-inline-start: 0;
   inset-block: 8px;
   width: 3px;
-  border-radius: 3px;
+  border-radius: calc(3px * var(--corner, 1));
   background: var(--seework);
   pointer-events: none;
 }
@@ -274,7 +274,7 @@
 
 :root[data-skin="seework"] .sb-empty-card {
   border-style: solid;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   padding: 16px;
   gap: 6px;
   background: var(--surface);
@@ -283,14 +283,14 @@
 :root[data-skin="seework"] :is(.popover, .menu, .about-card) {
   border-color: var(--line-strong);
   background: var(--glass);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   backdrop-filter: blur(14px);
   box-shadow: var(--shadow);
   transition: opacity var(--speed), translate var(--speed);
 }
 
 :root[data-skin="seework"] .menu-row {
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
 }
 
 @starting-style {
@@ -329,7 +329,7 @@
   margin-inline: 16px;
   padding: 2px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   background: var(--glass);
   box-shadow: var(--shadow-sm);
 }
@@ -366,7 +366,7 @@
   width: 54px;
   height: 54px;
   margin: 0 auto 18px;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--corner, 1));
   box-shadow: 0 0 0 5px var(--surface), 0 0 0 6px var(--line);
 }
 
@@ -386,8 +386,8 @@
   max-width: min(85%, 62ch);
   padding: 11px 18px;
   border: 1px solid var(--line);
-  border-radius: 13px;
-  border-end-end-radius: 4px;
+  border-radius: calc(13px * var(--corner, 1));
+  border-end-end-radius: calc(4px * var(--corner, 1));
   background: var(--panel);
 }
 
@@ -407,7 +407,7 @@
   inline-size: 26px;
   block-size: 26px;
   margin-block-start: 3px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
   outline: 1px solid var(--line);
 }
 
@@ -423,7 +423,7 @@
 :root[data-skin="seework"] .code-block {
   background: var(--canvas-inset);
   padding: 12px 16px;
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   line-height: 1.8;
   tab-size: 2;
 }
@@ -447,7 +447,7 @@
 }
 
 :root[data-skin="seework"] .msg:is(.notice, .error) {
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner, 1));
   border-inline-start: 3px solid;
   padding: 10px 14px;
 }
@@ -465,7 +465,7 @@
   gap: 10px;
   height: auto;
   min-height: 30px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
   padding: 2px 0;
   font-size: 13px;
 }
@@ -485,7 +485,7 @@
   gap: 8px;
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   background: var(--raised);
 }
 
@@ -497,7 +497,7 @@
 
 :root[data-skin="seework"] :is(.edit-card, .install-card-box) {
   background: var(--raised);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .edit-card {
@@ -544,7 +544,7 @@
 
 :root[data-skin="seework"] .edit-state {
   padding: 1px 7px;
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner, 1));
   background: var(--canvas-inset);
   line-height: 1.65;
 }
@@ -562,7 +562,7 @@
 }
 
 :root[data-skin="seework"] .risk-badge {
-  border-radius: 5px;
+  border-radius: calc(5px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .risk-list {
@@ -642,7 +642,7 @@
 
 :root[data-skin="seework"] .q-option {
   padding: 8px 12px;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
   background: var(--raised);
 }
 
@@ -661,7 +661,7 @@
 
 :root[data-skin="seework"] .attach-chip {
   background: var(--panel);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .bulk {
@@ -669,7 +669,7 @@
   flex-wrap: wrap;
   padding: 7px 10px;
   border: 1px solid var(--signal-line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner, 1));
   background: var(--signal-wash);
 }
 
@@ -757,7 +757,7 @@
   text-align: start;
   background: var(--clear);
   border: 1px solid var(--clear);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .welcome-hero::before,
@@ -862,7 +862,7 @@
   padding: 18px;
   gap: 7px;
   background: var(--panel);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .welcome-sec .engine-card > strong {
@@ -906,7 +906,7 @@
 
 :root[data-skin="seework"] .welcome-sec .recent {
   background: var(--panel);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .welcome-sec .recent li {
@@ -924,7 +924,7 @@
   block-size: 36px;
   padding: 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner, 1));
   color: var(--muted);
   background: var(--raised);
 }
@@ -988,7 +988,7 @@
 
 :root[data-skin="seework"] .modal {
   border-color: var(--line-strong);
-  border-radius: 16px;
+  border-radius: calc(16px * var(--corner, 1));
   background: var(--panel);
   transition: translate var(--speed) ease;
 }
@@ -1017,7 +1017,7 @@
   content: "";
   width: 4px;
   height: 18px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--corner, 1));
   background: var(--seework);
 }
 
@@ -1025,7 +1025,7 @@
   width: 32px;
   height: 32px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .modal-foot {
@@ -1058,7 +1058,7 @@
 
 :root[data-skin="seework"] .seg {
   max-inline-size: 100%;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner, 1));
   background: var(--canvas-inset);
 }
 
@@ -1082,11 +1082,11 @@
 :root[data-skin="seework"] :is(.input, .textarea, .q-other, .edit-foot input) {
   border-color: var(--control-line);
   background: var(--canvas-inset);
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .choice {
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   background: var(--surface);
 }
 
@@ -1095,7 +1095,7 @@
 }
 
 :root[data-skin="seework"] :is(.box, .modal .engine-card, .total-cost) {
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   background: var(--raised);
 }
 
@@ -1220,7 +1220,7 @@
 
 :root[data-skin="seework"] .sb-tree::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
-  border-radius: 8px;
+  border-radius: calc(8px * var(--corner, 1));
   background: transparent;
   background-clip: padding-box;
 }
@@ -1267,7 +1267,7 @@
   min-width: 16px;
   padding-inline: 4px;
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(4px * var(--corner, 1));
   background: color-mix(in srgb, var(--ink) 7%, transparent);
   font-size: 10px;
   font-weight: 500;
@@ -1277,7 +1277,7 @@
 /* Project rows: medium weight. */
 :root[data-skin="seework"] .sb-project-head {
   gap: 0;
-  border-radius: 6px;
+  border-radius: calc(6px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .sb-project-toggle {
@@ -1364,7 +1364,7 @@
   inset-inline-start: 0;
   inset-block: 8px;
   width: 2px;
-  border-radius: 2px;
+  border-radius: calc(2px * var(--corner, 1));
 }
 
 :root[data-skin="seework"] .sb-session.active .sb-s-more {
@@ -1452,7 +1452,7 @@
 :root[data-skin="seework"] .clone-progress {
   padding: 12px 14px;
   border: 1px solid var(--glass-border);
-  border-radius: 10px;
+  border-radius: calc(10px * var(--corner, 1));
   background: color-mix(in srgb, var(--surface) 70%, transparent);
 }
 
