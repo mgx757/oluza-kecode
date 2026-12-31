@@ -91,7 +91,8 @@ export function EngineModelPicker(props: {
     close();
     openAgents(engine);
   };
-  const rows = list.map(({ id, status, ready, selectable }) => {
+  // المتصلين بس، ومعهم محرّك المحادثة لو تعطّل. الباقي يتركّب ويتسجّل من الإعدادات (زر الترس)
+  const rows = list.filter((e) => e.selectable).map(({ id, status, ready }) => {
     const name = ENGINES.find((e) => e.id === id)?.label ?? id;
     const on = id === props.engine;
     const state = !status ? tx("جارٍ الفحص…", "Checking…") : ready ? tx("يعمل", "Ready") : stateLabel(status.state);
@@ -100,11 +101,11 @@ export function EngineModelPicker(props: {
     // نموذج محفوظ برا القائمة يظهر وينلقى بالبحث مثل غيره
     const models = known.length ? (on && !known.some((m) => m.value === model) ? [{ value: model, label: selected }, ...known] : known) : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }];
     // اسم النموذج بس: «OpenCode / Big Pickle» تحت OpenCode يكفيه «Big Pickle»
-    return { id, name, status, ready, selectable, on, state, models: models.map((m) => (m.label.startsWith(`${name} / `) ? { ...m, label: m.label.slice(name.length + 3) } : m)) };
+    return { id, name, status, ready, on, state, models: models.map((m) => (m.label.startsWith(`${name} / `) ? { ...m, label: m.label.slice(name.length + 3) } : m)) };
   });
   const shown = rows.find((r) => r.id === (seen ?? props.engine)) ?? rows[0];
   // البحث في كل المحرّكات: نماذج كل محرّك تحت اسمه، والشعارات مكانها
-  const found = q ? rows.filter((r) => r.selectable).map((r) => ({ ...r, models: r.name.toLowerCase().includes(q) ? r.models : r.models.filter((m) => `${m.label} ${m.value}`.toLowerCase().includes(q)) })).filter((r) => r.models.length) : [];
+  const found = q ? rows.map((r) => ({ ...r, models: r.name.toLowerCase().includes(q) ? r.models : r.models.filter((m) => `${m.label} ${m.value}`.toLowerCase().includes(q)) })).filter((r) => r.models.length) : [];
   const models = (r: (typeof rows)[number]) => (
     <ModelColumn label={r.name} models={r.models} current={r.on && r.models.some((m) => m.value === model) ? model : ""} disabled={!r.on && props.engineDisabled ? tx("انتظر حتى ينتهي الوكيل، ثم بدّل المحرّك.", "Wait for the agent to finish, then switch engines.") : undefined} onPick={(m) => {
       close();
@@ -142,7 +143,7 @@ export function EngineModelPicker(props: {
               {rows.map((r) => {
                 const active = !q && r === shown;
                 return (
-                  <button key={r.id} type="button" data-nav aria-pressed={active} aria-controls="em-models" tabIndex={r === shown ? 0 : -1} className={`em-logo${r.selectable ? "" : " off"}`} aria-label={`${r.name} · ${r.state}`} title={`${r.name} · ${r.state}`} onClick={() => {
+                  <button key={r.id} type="button" data-nav aria-pressed={active} aria-controls="em-models" tabIndex={r === shown ? 0 : -1} className={`em-logo${r.ready || !r.status ? "" : " off"}`} aria-label={`${r.name} · ${r.state}`} title={`${r.name} · ${r.state}`} onClick={() => {
                     setSeen(r.id);
                     setQuery("");
                   }}>
@@ -158,7 +159,7 @@ export function EngineModelPicker(props: {
                   <p className="em-name muted"><bdi>{r.name}</bdi></p>
                   {models(r)}
                 </div>
-              )) : shown && (shown.selectable ? (
+              )) : shown && (
                 <>
                   <p className="em-name muted"><bdi>{shown.name}</bdi></p>
                   {models(shown)}
@@ -168,15 +169,15 @@ export function EngineModelPicker(props: {
                       <span>{tx("أضف مفتاحه مرة واحدة وستظهر نماذجه هنا", "Add its key once and its models appear here")}</span>
                     </button>
                   )}
+                  {/* محرّك المحادثة تعطّل: سببه وطريق حلّه */}
+                  {shown.status && !shown.ready && (
+                    <div className="em-off">
+                      <span className="muted">{shown.state}</span>
+                      <button type="button" data-nav className="btn small" aria-label={tx(`إعداد ${shown.name}`, `Set up ${shown.name}`)} onClick={() => settings(shown.id)}>{tx("إعداد", "Set up")}</button>
+                    </div>
+                  )}
                 </>
-              ) : (
-                // غير جاهز: التعليمات والأوامر في إعدادات الوكيل، مو في المحادثة
-                <div className="em-off">
-                  <strong><bdi>{shown.name}</bdi></strong>
-                  <span className="muted">{shown.state}</span>
-                  {shown.status && <button type="button" data-nav className="btn small" aria-label={tx(`إعداد ${shown.name}`, `Set up ${shown.name}`)} onClick={() => settings(shown.id)}>{tx("إعداد", "Set up")}</button>}
-                </div>
-              ))}
+              )}
               {q && found.length === 0 && <p className="muted em-none">{tx("لم نعثر على نموذج بهذا الاسم.", "No model matches that name.")}</p>}
             </div>
           </div>

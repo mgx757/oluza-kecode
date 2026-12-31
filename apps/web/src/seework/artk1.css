@@ -31,12 +31,8 @@
   --chat-composer-shadow: 0 4px 20px rgb(0 0 0 / 5%);
   --chat-tool-r: calc(8px * var(--corner, 1));
 }
-/* المحادثة الفاضية: سؤال كبير هادئ بدون الحلقة. الإنجليزي بخط مسنّن، والعربي بخط التطبيق */
-:root[data-design="artk1"] .sw-root .hero-ring { display: none; }
-:root[data-design="artk1"] .sw-root .chat-hero { min-block-size: 0 !important; --hero: var(--muted); }
-:root[data-design="artk1"] .sw-root .chat-hero > :is(strong, .hero-line, span) { max-inline-size: 620px; }
+/* المحادثة الفاضية: سؤال كبير هادئ. الإنجليزي بخط مسنّن، والعربي بخط التطبيق */
 :root[data-design="artk1"] .sw-root .chat-hero > strong { font-family: Georgia, "SeeWork Text", serif; font-size: clamp(24px, 3vw, 32px); font-weight: 500; }
-:root[data-design="artk1"] .sw-root .chat-hero > .hero-line { font-size: 13px; font-weight: 400; color: var(--muted); background: none; animation: none; }
 
 /* أخضر النجاح في الوضع الفاتح: الأصلي مضبوط للداكن */
 :root[data-design="artk1"][data-theme="light"] {

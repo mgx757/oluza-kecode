@@ -460,7 +460,7 @@ export function SessionView(props: {
               <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />)}
             <div className="chat-col">
               {(props.seework ? feed.every(isEngineSwitch) : feed.length === 0) && (
-                <ChatHero />
+                <ChatHero engine={session.engine} engines={props.engines} disabled={!props.connected || busy || !!session.switchingEngine} onPick={(engine) => props.onPickEngine(engine)} />
               )}
               <ActionLock.Provider value={lock}><PrComments.Provider value={props.prComments ?? NO_PR_COMMENTS}>
               <OutboxContext.Provider value={props.outbox ?? null}>

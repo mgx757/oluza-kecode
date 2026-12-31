@@ -1335,6 +1335,9 @@ button.media-file-open:hover:enabled, .media-file .media-save:hover:enabled { ba
 .sp-home { display: grid; gap: 2px; margin: 0; padding: 8px; list-style: none; }
 .sp-home button { padding: 10px; border-radius: calc(10px * var(--corner, 1)); }
 .sp-home button:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.sp-home .sp-text { flex: 1; min-inline-size: 0; }
+.sp-home button[aria-disabled] { cursor: not-allowed; background: none; }
+.sp-home button[aria-disabled] :is(.sp-icon, strong) { opacity: .45; }
 .sp-home strong { display: block; font-size: 14px; font-weight: 500; }
 .sp-home small { display: block; font-size: 12px; line-height: 1.5; color: var(--muted); }
 .sp-page { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }

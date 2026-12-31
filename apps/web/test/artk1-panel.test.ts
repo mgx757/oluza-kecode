@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo, TaskSchedule } from "@seework/shared";
 import { Artk2Shell } from "../src/seework/Artk2Shell";
 import { fileTree, PANEL_PAGES, sidePanelStore } from "../src/sidePanelStore";
-import { pagesFor } from "../src/SidePanel";
+import { PanelHome, pagesFor } from "../src/SidePanel";
 import { ArtkPageInspector, ArtkShell, ArtkSidebar } from "../src/seework/ArtkShell";
 import { ArtkInspector } from "../src/seework/ArtkPanel";
 import { ArtkQuickSearch } from "../src/seework/ArtkQuickSearch";
@@ -115,6 +115,18 @@ describe("ARTK1: القائمة اليسار", () => {
       expect(read(f), f).toMatch(/<ArtkPanelDock panel=\{panel\} look=/);
       expect(read(f), f).not.toMatch(/InspectorSlot|envEmpty/);
     }
+  });
+
+  it("الرئيسية تعرض كل الصفحات دائماً، واللي ما تنفع للمحادثة مقفولة بسببها", () => {
+    stubLang("en");
+    const home = (pages: (typeof PANEL_PAGES)[number][]) => renderToStaticMarkup(createElement(PanelHome, { pages }));
+    const quick = home(pagesFor({ workspace: { mode: "direct", originalDir: "D:/c", git: false, scratch: true } }, false));
+    expect(quick.match(/<li>/g)).toHaveLength(PANEL_PAGES.length);
+    expect(quick.match(/aria-disabled="true"/g)).toHaveLength(3);
+    expect(quick.match(/Only in project chats/g)).toHaveLength(3);
+    const remote = home(pagesFor({ workspace: { mode: "direct", originalDir: "D:/p", git: true } }, true));
+    expect(remote.match(/Only on the computer/g)).toHaveLength(2);
+    expect(home([...PANEL_PAGES])).not.toContain("aria-disabled");
   });
 
   it("محادثة بدون مشروع أو من جهاز بعيد: بدون الصفحات اللي ما تنفع لها", () => {

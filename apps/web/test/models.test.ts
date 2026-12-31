@@ -84,12 +84,17 @@ describe("واجهة اختيار النموذج", () => {
     expect(composer("codex", "opus")).toContain('aria-label="المحرّك: Codex، النموذج: ');
   });
 
-  it("القائمة: شعارات كل المحرّكات ثابتة، ونماذج المحرّك المختار بس، بأسمائها بدون وصف", () => {
+  it("القائمة: شعارات المتصلين بس، ونماذج المحرّك المختار، بأسمائها بدون وصف", () => {
     const engines = { git: null, statuses: [{ engine: "claude-code", state: "ready" }, { engine: "codex", state: "ready" }, { engine: "opencode", state: "ready" }, { engine: "gemini", state: "needs-login" }] } as never;
     const other = [{ value: "a/b", label: "OpenCode / Big Pickle", description: "وصف طويل" }];
     const menu = (engine: "claude-code" | "opencode" | "gemini", models: typeof other) => renderToStaticMarkup(createElement(EngineModelPicker, { engine, engines, model: models[0]!.value, models, modelsOf: () => [{ value: "x", label: "Other model" }], modelSupported: true, open: true, onOpenChange: () => {}, onPickEngine: () => {}, onPickModel: () => {} }));
     const html = menu("claude-code", LIST as typeof other);
-    expect(html.match(/class="em-logo/g)!.length).toBeGreaterThanOrEqual(4);
+    expect(html.match(/class="em-logo/g)).toHaveLength(3);
+    expect(html).not.toContain("Gemini");
+    // محرّك المحادثة تعطّل: يبقى ظاهر ومعه زر إعداده
+    const broken = menu("gemini", [{ value: "g", label: "Gemini Pro", description: "" }]);
+    expect(broken.match(/class="em-logo/g)).toHaveLength(4);
+    expect(broken).toContain("إعداد Gemini");
     expect(html).toMatch(/aria-pressed="true"[^>]*aria-label="Claude ·/);
     expect(html).toContain("Opus");
     expect(html).not.toContain("الأقوى");

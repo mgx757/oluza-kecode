@@ -63,17 +63,24 @@ export function PanelTabs({ page: active, pages, onClose }: { page: PanelTab; pa
   );
 }
 
+/** ليش الصفحة مقفولة في هذي المحادثة (نفس شروط pagesFor) */
+const lockedHint = (p: PanelPage) => (p === "browser" || p === "device" ? tx("متاح على الكمبيوتر فقط", "Only on the computer") : tx("متاح في محادثات المشاريع", "Only in project chats"));
+
+/** كل الصفحات دائماً وبنفس الترتيب؛ اللي ما تنفع لهذي المحادثة مقفولة ومعها السبب */
 export function PanelHome({ pages }: { pages: PanelPage[] }) {
   return (
     <ul className="sp-home">
-      {pages.map((p) => (
-        <li key={p}>
-          <button type="button" onClick={() => sidePanelStore.open(p)}>
-            <span className="sp-icon">{PAGES[p].icon}</span>
-            <span><strong>{PAGES[p].label()}</strong><small>{PAGES[p].hint()}</small></span>
-          </button>
-        </li>
-      ))}
+      {PANEL_PAGES.map((p) => {
+        const locked = !pages.includes(p);
+        return (
+          <li key={p}>
+            <button type="button" aria-disabled={locked || undefined} onClick={() => !locked && sidePanelStore.open(p)}>
+              <span className="sp-icon">{PAGES[p].icon}</span>
+              <span className="sp-text"><strong>{PAGES[p].label()}</strong><small>{locked ? lockedHint(p) : PAGES[p].hint()}</small></span>
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
