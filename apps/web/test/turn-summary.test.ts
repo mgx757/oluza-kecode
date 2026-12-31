@@ -63,7 +63,7 @@ describe("ملخص الدور", () => {
   it("سطر الأرقام بالعربي والإنجليزي", () => {
     const s: TurnSummary = { files: [{ path: "a", status: "added" }, { path: "b", status: "modified" }], commands: 1, rejected: 3, checks: true, headline: "" };
     stubLang("ar");
-    expect(summaryLine(s)).toBe("غيّر ملفين · نفّذ أمراً · رفضت 3 طلبات · الفحوص نجحت");
+    expect(summaryLine(s)).toBe("غيّر ملفين · نفّذ أمراً · رفضت 3 طلبات · نجحت الفحوص");
     stubLang("en");
     expect(summaryLine(s)).toBe("changed 2 files · ran 1 command · you rejected 3 requests · checks passed");
   });

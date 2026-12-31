@@ -46,7 +46,7 @@ describe("نافذة ذاكرة المشروع", () => {
   it("تعرض الأقسام والمدخلات وأزرار التعديل والحذف وملخص الجلسة، بالعربي وبالإنجليزي", () => {
     stubLang("ar");
     const ar = render();
-    for (const t of ["ذاكرة المشروع", "القرارات", "ملاحظات", "ملخصات الجلسات", "نستخدم pnpm فقط", "هذي الجلسة", "احفظ ملخص الجلسة", "أضف", "D:/proj"]) expect(ar).toContain(t);
+    for (const t of ["ذاكرة المشروع", "القرارات", "ملاحظات", "ملخصات الجلسات", "نستخدم pnpm فقط", "هذه الجلسة", "احفظ ملخص الجلسة", "أضف", "D:/proj"]) expect(ar).toContain(t);
     stubLang("en");
     const en = render();
     for (const t of ["Project memory", "Decisions", "Notes", "Session summaries", "this session", "Save session summary", "Add", "Search memory"]) expect(en).toContain(t);
@@ -70,7 +70,7 @@ describe("نافذة ذاكرة المشروع", () => {
     for (const t of ["الذاكرة العامة", "جاوبني باختصار", "كل مشاريعك"]) expect(user).toContain(t);
     for (const t of ["نستخدم pnpm فقط", "احفظ ملخص الجلسة", "D:/proj"]) expect(user).not.toContain(t);
     expect(render({ general })).not.toContain("جاوبني باختصار");
-    expect(render({ about: "user", general: { dir: null, entries: [], at } })).toContain("كل وكيل يعرفه عنك");
+    expect(render({ about: "user", general: { dir: null, entries: [], at } })).toContain("يعرفه كل وكيل عنك");
   });
 
   it("بطاقة الاقتراح: وين بينحفظ، والتعديل قبل وبعد، والحذف زره واضح", () => {
@@ -80,17 +80,17 @@ describe("نافذة ذاكرة المشروع", () => {
     expect(card({})).toContain("هذا المشروع");
     expect(card({ action: "edit", before: "قديم" })).toMatch(/<del><bdi>قديم[\s\S]*جديد[\s\S]*احفظ التعديل/);
     expect(card({ action: "delete", before: "جديد" })).toMatch(/<del><bdi>جديد[\s\S]*احذفها/);
-    expect(card({ action: "delete", state: "accepted" })).toContain("انحذفت");
+    expect(card({ action: "delete", state: "accepted" })).toContain("حُذفت");
   });
 
   it("ملخص الوكيل: الزر وحالته وسبب الفشل، وعلامة على المدخل", () => {
     stubLang("ar");
-    expect(render()).toContain("خلّ الوكيل يكتب الملخص");
+    expect(render()).toContain("دع الوكيل يكتب الملخص");
     summaryStore.handle({ type: "summary-run", sessionId: "s1", running: true });
     expect(render()).toMatch(/disabled=""[^>]*>الوكيل يكتب الملخص…/);
-    summaryStore.handle({ type: "summary-run", sessionId: "s1", running: false, error: "انلغى الملخص." });
-    expect(render()).toContain("انلغى الملخص.");
-    expect(render({ about: "user" })).not.toContain("خلّ الوكيل يكتب الملخص");
+    summaryStore.handle({ type: "summary-run", sessionId: "s1", running: false, error: "أُلغي الملخص." });
+    expect(render()).toContain("أُلغي الملخص.");
+    expect(render({ about: "user" })).not.toContain("دع الوكيل يكتب الملخص");
     expect(render({ memory: { dir: null, at, entries: [{ ...entries[0]!, agent: { text: "x", messages: 1 } }] } })).toContain("كتبه الوكيل");
   });
 

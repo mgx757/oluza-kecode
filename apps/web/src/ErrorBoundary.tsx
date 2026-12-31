@@ -20,10 +20,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (!error) return this.props.children;
     return (
       <div className="crash">
-        <h2>{tx("صار خطأ في الواجهة", "Something went wrong in the interface")}</h2>
+        <h2>{tx("حدث خطأ في الواجهة", "Something went wrong in the interface")}</h2>
         <pre dir="ltr">{`${error.name}: ${error.message}\n\n${error.stack ?? ""}`}</pre>
         <button className="primary" onClick={() => this.setState({ error: null })}>
-          {tx("حاول مرة ثانية", "Try again")}
+          {tx("حاول مرة أخرى", "Try again")}
         </button>
       </div>
     );

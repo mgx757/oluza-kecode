@@ -41,5 +41,5 @@ export async function useStoreNpm(env: NodeJS.ProcessEnv = process.env, read: ()
   mkdirSync(dir, { recursive: true });
   env.npm_config_prefix = dir;
   env.PATH = [dir, env.PATH].filter(Boolean).join(";");
-  log.info("أدوات npm العامة تتثبّت في مجلد SeeWork (نسخة المتجر)");
+  log.info("تُثبَّت أدوات npm العامة في مجلد SeeWork (نسخة المتجر)");
 }

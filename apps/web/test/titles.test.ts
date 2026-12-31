@@ -32,6 +32,10 @@ describe("عنوان الجلسة", () => {
     expect(sessionTitle(session(true, { ...zero, inputTokens: 10 }), undefined, undefined)).toMatch(/^جلسة /);
   });
 
+  it("التاريخ والوقت كل واحد معزول لحاله، عشان قص التبويب الضيق ياخذ من الوقت مو من أول التاريخ", () => {
+    expect(sessionTitle(session(false), undefined, [])).toMatch(/^جلسة \u2066\d{2}\/\d{2}\u2069 · \u2066\d{2}:\d{2}\u2069$/);
+  });
+
   it("جلسة مشروع فاضية تبقى بتاريخها", () => {
     expect(sessionTitle(session(false), undefined, [])).toMatch(/^جلسة /);
   });

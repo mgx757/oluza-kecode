@@ -72,10 +72,10 @@ export function SwWorkspace(props: {
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-6xl mx-auto space-y-gutter-md">
         <section aria-label={L.sessionMetrics} className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
-          <Metric label={L.activeSessionsTitle} value={active.length} side={<Ms n="bolt" className="text-[15px] text-success" />} />
-          <Metric label={L.tasksRunning} value={tasks.filter((t) => t.sessionId && !t.doneAt).length} side={<Ms n="checklist" className={`text-[15px] ${TV}`} />} />
+          <Metric label={L.activeSessionsTitle} value={active.length} side={<Ms n="bolt" className="text-icon-md text-success" />} />
+          <Metric label={L.tasksRunning} value={tasks.filter((t) => t.sessionId && !t.doneAt).length} side={<Ms n="checklist" className={`text-icon-md ${TV}`} />} />
           <Metric label={L.filesChanged} value={files.length} side={<span dir="ltr" className="font-mono text-mono-sm text-on-success-container bg-success-container px-gutter-xs rounded-sm tabular-nums">+{added} / -{removed}</span>} />
-          <Metric label={L.needsApproval} value={pending} side={<Ms n="verified_user" className="text-[15px] text-warning" />} />
+          <Metric label={L.needsApproval} value={pending} side={<Ms n="verified_user" className="text-icon-md text-warning" />} />
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
@@ -117,7 +117,7 @@ export function SwWorkspace(props: {
                 {tasks.map((t) => (
                   <li key={t.id} className="flex items-center justify-between gap-gutter-sm">
                     <span className={`flex items-center gap-gutter-xs ${t.doneAt || t.sessionId ? TS : TV} min-w-0`}>
-                      <Ms n={t.doneAt ? "check_circle" : t.sessionId ? "pending" : "radio_button_unchecked"} className={`text-[14px] ${t.doneAt ? "text-success" : t.sessionId ? "text-warning" : ""}`} />
+                      <Ms n={t.doneAt ? "check_circle" : t.sessionId ? "pending" : "radio_button_unchecked"} className={`text-icon-sm ${t.doneAt ? "text-success" : t.sessionId ? "text-warning" : ""}`} />
                       <span className="truncate">{t.title}</span>
                     </span>
                     <span className={`font-label text-label-sm ${TV} shrink-0`}>{t.doneAt ? L.completed : t.sessionId ? L.taskOngoing : L.taskNext}</span>
@@ -132,7 +132,7 @@ export function SwWorkspace(props: {
               <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                 <div className="flex flex-wrap items-center gap-gutter-xs">
                   {steps.map((st, i) => st.done ? (
-                    <span key={st.label} className="inline-flex items-center gap-gutter-xs rounded-sm bg-success-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-success-container"><Ms n="check" className="text-[13px]" /> {st.label}</span>
+                    <span key={st.label} className="inline-flex items-center gap-gutter-xs rounded-sm bg-success-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-success-container"><Ms n="check" className="text-icon-sm" /> {st.label}</span>
                   ) : i === current ? (
                     <span key={st.label} className={`inline-flex items-center gap-gutter-xs rounded-sm border border-light-outline dark:border-dark-outline ${BGC} px-gutter-sm py-gutter-xs font-label text-label-sm ${TS}`}>{st.label}</span>
                   ) : (
@@ -190,7 +190,7 @@ export function SwWorkspace(props: {
                   <div className={`flex flex-wrap items-center gap-gutter-md font-label text-label-sm ${TV}`}>
                     {lastChecks.results.map((r) => (
                       <span key={r.command} className="inline-flex items-center gap-gutter-xs" dir="ltr">
-                        <Ms n={r.ok ? "check_circle" : "error"} className={`text-[13px] ${r.ok ? "text-success" : "text-light-error dark:text-dark-error"}`} /> {r.command}
+                        <Ms n={r.ok ? "check_circle" : "error"} className={`text-icon-sm ${r.ok ? "text-success" : "text-light-error dark:text-dark-error"}`} /> {r.command}
                       </span>
                     ))}
                   </div>
@@ -198,13 +198,13 @@ export function SwWorkspace(props: {
               </div>
               <div className="flex items-center gap-gutter-xs">
                 <button type="button" title={L.rejectMergeAsk} aria-label={L.rejectMerge} onClick={props.onChat} className={`inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container transition-colors duration-state-change`}>
-                  <Ms n="close" className="text-[16px]" />
+                  <Ms n="close" className="text-icon-md" />
                 </button>
                 <button type="button" title={L.postpone} aria-label={L.postpone} onClick={props.onBack} className={`inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change`}>
-                  <Ms n="schedule" className="text-[16px]" />
+                  <Ms n="schedule" className="text-icon-md" />
                 </button>
                 <button type="button" title={L.approveMerge} aria-label={L.approveMerge} disabled={!worktree || !files.length} onClick={props.onMerge} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change disabled:opacity-40">
-                  <Ms n="check" className="text-[16px]" />
+                  <Ms n="check" className="text-icon-md" />
                 </button>
               </div>
             </section>

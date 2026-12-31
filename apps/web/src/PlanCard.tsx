@@ -9,7 +9,7 @@ import { composerText as tx, isEnglish } from "./composerLocale";
 import { guardDecision, useArmed } from "./armDelay";
 import { useSeework } from "./seework/ui";
 import { Ms } from "./seework/Ms";
-import { SW_BADGE, SW_BTN, SW_BTN_PRIMARY, SW_CARD, SW_INPUT, SW_LABEL, SW_TITLE } from "./seework/cardUi";
+import { SW_BADGE, SW_BTN, SW_BTN_PRIMARY, SW_CARD, SW_INPUT, SW_TITLE } from "./seework/cardUi";
 
 const NO_MODELS = (): ModelChoice[] => [];
 
@@ -45,8 +45,8 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
   });
   const runWith = tx("نفّذها بـ…", "Run it with…");
   const runWithHint = engine && runners.includes(engine)
-    ? tx("خطّط بنموذج قوي ونفّذ بنموذج أرخص، أو خلّ محرّك ثاني ينفّذها في نفس المجلد بنفس الموافقات", "Plan with a strong model and run it with a cheaper one, or let another engine run it in the same folder with the same approvals")
-    : tx("محرّك ثاني ينفّذ الخطة في نفس المجلد، وطلباته تطلع لك بنفس الموافقات", "Another engine carries out the plan in the same folder; its requests come to you with the same approvals");
+    ? tx("خطّط بنموذج قوي ونفّذ بنموذج أرخص، أو دع محرّكاً آخر ينفّذها في المجلد نفسه بالموافقات نفسها", "Plan with a strong model and run it with a cheaper one, or let another engine run it in the same folder with the same approvals")
+    : tx("محرّك آخر ينفّذ الخطة في المجلد نفسه، وتظهر لك طلباته بالموافقات نفسها", "Another engine carries out the plan in the same folder; its requests come to you with the same approvals");
   const first = runners[0];
   const picker = picking && !editing && first ? (
     <PlanRunnerPicker planner={engine} runners={runners} modelsOf={modelsOf} disabled={disabled} arming={arming} seework={sw} onRun={run}
@@ -59,7 +59,7 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
       <section className={`${SW_CARD} sw-bidi`} aria-labelledby={title} data-plan-card="">
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
-            <Ms n="checklist" className="text-[15px] text-warning" />
+            <Ms n="checklist" className="text-icon-md text-warning" />
             <h3 id={title} className={`${SW_TITLE} truncate`}>{tx("الخطة المقترحة", "Proposed plan")}</h3>
           </div>
           <span className={editing ? SW_BADGE.neutral : SW_BADGE.pending} role="status">{editing ? tx("تعديل", "Editing") : tx("تنتظر قرارك", "Awaiting your decision")}</span>
@@ -82,12 +82,12 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
             <button type="button" className={SW_BTN} disabled={disabled} data-plan-action="cancel" onClick={() => send({ type: "cancel-plan", ...target })}>{tx("إلغاء الخطة", "Cancel plan")}</button>
             <div className="flex flex-wrap items-center gap-gutter-sm">
               <button type="button" className={SW_BTN} disabled={disabled} onClick={() => setEditing(true)}>
-                <Ms n="edit" className="text-[14px]" />
+                <Ms n="edit" className="text-icon-sm" />
                 <span>{tx("تعديل", "Edit")}</span>
               </button>
               {onSplit && (
                 <button type="button" className={SW_BTN} disabled={disabled} title={tx("كل خطوة مهمة في لوحة المشروع تبدأ جلستها الخاصة", "Each step becomes a task on the project board with its own session")} onClick={onSplit}>
-                  <Ms n="format_list_bulleted" className="text-[14px]" />
+                  <Ms n="format_list_bulleted" className="text-icon-sm" />
                   <span>{tx("قسّمها لمهام", "Split into tasks")}</span>
                 </button>
               )}
@@ -99,12 +99,12 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
               )}
               {first && (
                 <button type="button" className={SW_BTN} disabled={disabled} aria-expanded={picking} title={runWithHint} onClick={() => setPicking(!picking)}>
-                  <Ms n="call_split" className="text-[14px]" />
+                  <Ms n="call_split" className="text-icon-sm" />
                   <span>{saved ? tx("غيّر المنفّذ", "Change runner") : runWith}</span>
                 </button>
               )}
               <button type="button" className={SW_BTN_PRIMARY} disabled={disabled} {...arming} data-plan-action="run" onClick={() => guardDecision(armed, () => send({ type: "execute-plan", ...target }))}>
-                <Ms n="play_arrow" className="text-[14px]" />
+                <Ms n="play_arrow" className="text-icon-sm" />
                 <span>{tx("تنفيذ الخطة", "Run the plan")}</span>
               </button>
             </div>

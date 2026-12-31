@@ -167,7 +167,7 @@ describe("نقل المحادثة لمشروع ثاني", () => {
     writeFileSync(path.join(cwd, "new.txt"), "شغل\n");
     const r = await t.move(id, docs);
     expect(r).toMatchObject({ ok: false });
-    expect(r.message).toContain("تعديلات ما انضمت لمشروعها (1)");
+    expect(r.message).toContain("تعديلات لم تُضمّ إلى مشروعها (1)");
     expect(toEnglish(r.message!)).toContain("aren’t in its project yet (1)");
     expect(t.info(id)).toMatchObject({ cwd });
     expect(t.info(id).workspaceOp).toBeUndefined();
@@ -192,12 +192,12 @@ describe("نقل المحادثة لمشروع ثاني", () => {
   it("ترفض: مشروع مو معروف، ونفس المشروع، وهي تشتغل", async () => {
     const t = await boot();
     const id = await t.open({ cwd: store });
-    expect((await t.move(id, docs)).message).toBe("المشروع ما عاد موجود في مشاريعك.");
+    expect((await t.move(id, docs)).message).toBe("المشروع لم يعد موجوداً في مشاريعك.");
     expect((await t.move(id, store)).message).toBe("المحادثة في هذا المشروع أصلاً.");
     await t.open({ cwd: docs });
     t.ws.send(JSON.stringify({ type: "prompt", sessionId: id, text: "اشتغل" }));
     await waitFor(() => t.adapters[0]!.sent.length === 1, "الدور");
-    expect((await t.move(id, docs)).message).toContain("المحادثة تشتغل الحين");
+    expect((await t.move(id, docs)).message).toContain("المحادثة تعمل الآن");
     expect(worktrees()).toHaveLength(2);
   });
 

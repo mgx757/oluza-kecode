@@ -54,7 +54,7 @@ export function FolderPicker(props: {
       </form>
 
       <div className="dir-list">
-        {!listing && <div className="dir-empty">{tx("جاري التحميل…", "Loading…")}</div>}
+        {!listing && <div className="dir-empty">{tx("جارٍ التحميل…", "Loading…")}</div>}
         {listing?.error && <div className="dir-empty error-text">{serverText(listing.error)}</div>}
         {listing && !listing.error && listing.entries.length === 0 && <div className="dir-empty">{tx("لا توجد مجلدات فرعية هنا", "No subfolders here")}</div>}
         {listing?.entries.map((d) => (

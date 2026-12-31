@@ -55,7 +55,7 @@ describe("سطر نقل السياق", () => {
     const base = { sessions: [], engines: null, checking: false, theme: "dark" as const, onTheme: () => {}, alerts: { sound: true, volume: 0.5, notify: false }, onAlerts: () => {}, onRecheck: () => {},
       claudeAuth: null, keyTest: null, onClearKeyTest: () => {}, connected: true, send: () => true, trustList: { entries: [] }, onClose: () => {} };
     const on = renderToStaticMarkup(createElement(SettingsDialog, { ...base, preferences: { ...DEFAULT_PREFERENCES, handoff: true } }));
-    expect(on).toContain("انقل سياق المحادثة للمحرّك الجديد");
+    expect(on).toContain("انقل سياق المحادثة إلى المحرّك الجديد");
     expect(on).toMatch(/<input type="checkbox" checked=""[^>]*>انقل سياق المحادثة/);
     const off = renderToStaticMarkup(createElement(SettingsDialog, { ...base, preferences: { ...DEFAULT_PREFERENCES, handoff: false } }));
     expect(off).not.toMatch(/<input type="checkbox" checked=""[^>]*>انقل سياق المحادثة/);

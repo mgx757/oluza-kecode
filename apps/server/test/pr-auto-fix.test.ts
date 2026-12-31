@@ -98,7 +98,7 @@ describe("الإصلاح التلقائي لفحوص طلب الدمج", () => {
     y.checks(failed(2));
     await y.step();
     expect(y.auto()).toBeUndefined();
-    expect(y.t.notices.at(-1)).toContain("نفس الخطأ");
+    expect(y.t.notices.at(-1)).toContain("الخطأ نفسه");
     expect(toEnglish(y.t.notices.at(-1)!)).not.toMatch(/[\u0600-\u06ff]/);
   });
 

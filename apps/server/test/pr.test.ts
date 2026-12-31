@@ -141,7 +141,7 @@ describe("طلب دمج (PR) من SeeWork بأداة gh", () => {
   it("gh مو مثبّت أو مو مسجّل أو المستودع مو على GitHub: رسالة واضحة بدون أي تغيير", async () => {
     const missing = fakeGh({ version: { code: -1, stdout: "", stderr: "" } });
     const c = await boot(missing.gh);
-    expect((await c.ask({ type: "prepare-pr", sessionId: c.id }, "pr-result")).error).toMatch(/GitHub CLI \(gh\) مو مثبّتة/);
+    expect((await c.ask({ type: "prepare-pr", sessionId: c.id }, "pr-result")).error).toMatch(/GitHub CLI \(gh\) غير مثبّتة/);
     c.ws.close();
     const noAuth = fakeGh({ auth: { code: 1, stdout: "", stderr: "not logged in" } });
     const c2 = await boot(noAuth.gh);

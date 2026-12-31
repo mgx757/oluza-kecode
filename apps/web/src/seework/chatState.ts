@@ -1,4 +1,4 @@
-/** حالة المحادثة في قوائم ARTK2 وARTK4: لون النقطة والعلامة */
+/** حالة المحادثة في قوائم ARTK2 وARTK3: لون النقطة والعلامة */
 import type { SessionInfo } from "@seework/shared";
 import { hasUnmerged } from "../UnmergedBar";
 

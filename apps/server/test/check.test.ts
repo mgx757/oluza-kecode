@@ -168,7 +168,7 @@ describe("مهلة فحص OpenCode", () => {
   it("opencode --version المعلّق: الفحص يرجع error بسبب واضح، وبقية المحرّكات ما تتأثر", async () => {
     const r = await checkEngines(async (cmd) => (cmd === "opencode" ? { kind: "timeout" } : { kind: "not-found" }));
     expect(find(r, "opencode")).toMatchObject({ state: "error" });
-    expect(find(r, "opencode").message).toBe("انتهت مهلة تشغيل opencode (10 ثواني).");
+    expect(find(r, "opencode").message).toBe("انتهت مهلة تشغيل opencode (10 ثوانٍ).");
     expect(find(r, "claude-code").state).toBe("not-installed");
   });
 

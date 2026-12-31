@@ -76,7 +76,7 @@ describe("دور شغّال وما يوصل منه شي", () => {
     expect(c.info().status).toBe("running");
     expect(c.info().quietSince).toBeLessThan(Date.now());
     c.a.host.onText("رجعت");
-    await waitFor(() => c.info().quietSince === undefined, "انلغى");
+    await waitFor(() => c.info().quietSince === undefined, "أُلغي");
     c.a.host.onTurnDone({ isError: false });
     await waitFor(() => c.info().status === "idle", "انتهى");
     await sleep(200);

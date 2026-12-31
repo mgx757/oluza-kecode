@@ -62,7 +62,7 @@ export interface EngineProvider {
 }
 
 const byPlatform = (windows: string, unix: string) => (platform: NodeJS.Platform) => (platform === "win32" ? windows : unix);
-const LOGIN_CHECK_TIMEOUT = { state: "error", slow: true, message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." } as const;
+const LOGIN_CHECK_TIMEOUT = { state: "error", slow: true, message: "انتهت مهلة فحص تسجيل الدخول (10 ثوانٍ)." } as const;
 const LOGIN_CHECK_FAILED = { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." } as const;
 const CURSOR_CONFIG = [".cursor/cli.json", ".cursor/mcp.json", ".cursor/permissions.json", ".cursor/sandbox.json", ".cursor/hooks.json"];
 
@@ -80,7 +80,7 @@ export const PROVIDERS: readonly EngineProvider[] = [
       if (r.kind !== "done") return LOGIN_CHECK_FAILED;
       if (r.code === 0) return { state: "ready" };
       if (r.code === 1) return { state: "needs-login" };
-      return { state: "unknown", message: `أمر الحالة رجع كوداً غير متوقع (${r.code}).` };
+      return { state: "unknown", message: `أرجع أمر الحالة رمزاً غير متوقع (${r.code}).` };
     },
     cliEnv: () => claudeLoginEnv(process.env) as NodeJS.ProcessEnv,
     signIn: { label: "Claude", args: ["auth", "login", "--claudeai"], hosts: /(^|\.)(claude\.com|claude\.ai|anthropic\.com)$/ },
@@ -95,12 +95,12 @@ export const PROVIDERS: readonly EngineProvider[] = [
     // كود الفشل عند عدم الدخول غير موثّق، فأي كود غير صفر نسمّيه «غير معروف» ولا نخمّن
     async login(run) {
       const auth = codexAuthInfo();
-      if (auth.mode === "apiKey") return auth.keySaved ? { state: "ready" } : { state: "needs-api-key", message: "ما فيه مفتاح API محفوظ لـ Codex. افتح إعدادات Codex وأدخل المفتاح، أو اختر حساب ChatGPT." };
+      if (auth.mode === "apiKey") return auth.keySaved ? { state: "ready" } : { state: "needs-api-key", message: "لا يوجد مفتاح API محفوظ لـ Codex. افتح إعدادات Codex وأدخل المفتاح، أو اختر حساب ChatGPT." };
       const r = await run(["login", "status"]);
       if (r.kind === "timeout") return LOGIN_CHECK_TIMEOUT;
       if (r.kind !== "done") return LOGIN_CHECK_FAILED;
       if (r.code === 0) return { state: "ready" };
-      return { state: "unknown", message: `التوثيق الرسمي لا يحدد معنى الكود ${r.code}؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً.` };
+      return { state: "unknown", message: `التوثيق الرسمي لا يحدد معنى الرمز ${r.code}؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً.` };
     },
     minVersion: MIN_CODEX_VERSION,
     updateCommand: "npm install -g @openai/codex@latest",

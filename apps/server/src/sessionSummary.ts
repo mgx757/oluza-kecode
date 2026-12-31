@@ -51,12 +51,12 @@ export function sinceText(agent: { text: string; messages: number }, events: rea
 
 /** يرمي لو ما ينفع الحين، وإلا يبدأ في الخلفية: البداية والنهاية بـ summary-run، والملخص مع memory */
 export function writeSummary(ctx: Pick<ServerCtx, "broadcast" | "createAdapter">, s: Session): void {
-  if (s.closed || s.workspaceOp) throw new Error("انتظر انتهاء العملية الحالية، وبعدها اطلب الملخص.");
-  if (s.summaryRun) throw new Error("الوكيل يكتب الملخص الحين.");
-  if (s.busy || s.inFlight > 0) throw new Error("انتظر الوكيل يخلص دوره، وبعدها اطلب الملخص.");
+  if (s.closed || s.workspaceOp) throw new Error("انتظر انتهاء العملية الحالية، ثم اطلب الملخص.");
+  if (s.summaryRun) throw new Error("الوكيل يكتب الملخص الآن.");
+  if (s.busy || s.inFlight > 0) throw new Error("انتظر حتى ينهي الوكيل دوره، ثم اطلب الملخص.");
   const events = s.allEvents();
   const prompt = summaryPrompt(events);
-  if (!prompt) throw new Error("المحادثة فاضية، ما فيه شي يتلخص.");
+  if (!prompt) throw new Error("المحادثة فارغة، ولا يوجد ما يُلخَّص.");
   const tell = (running: boolean, error?: string) => ctx.broadcast({ type: "summary-run", sessionId: s.id, running, ...(error ? { error } : {}) });
   const abort = new AbortController();
   const started = Date.now();
@@ -67,17 +67,17 @@ export function writeSummary(ctx: Pick<ServerCtx, "broadcast" | "createAdapter">
   let adapter: EngineAdapter | null = null;
   const ask = async () => {
     adapter = s.delegationDeps ? await s.delegationDeps.prepare(s.engine, cwd) : ctx.createAdapter(s.engine);
-    if (abort.signal.aborted) throw new Error("انلغى الملخص.");
+    if (abort.signal.aborted) throw new Error("أُلغي الملخص.");
     const reply = clip((await askOnce(adapter, prompt, {
-      cwd, uploadsDir: s.uploadsDir, log: s.log, ...(s.model ? { model: s.model } : {}), signal: abort.signal, ms: summaryLimit.ms, timeout: "تأخر الوكيل في كتابة الملخص. حاول مرة ثانية.", aborted: "انلغى الملخص.",
+      cwd, uploadsDir: s.uploadsDir, log: s.log, ...(s.model ? { model: s.model } : {}), signal: abort.signal, ms: summaryLimit.ms, timeout: "تأخر الوكيل في كتابة الملخص. حاول مرة أخرى.", aborted: "أُلغي الملخص.",
     })).trim(), MAX_SUMMARY_CHARS);
-    if (!reply) throw new Error("الوكيل ما كتب ملخص. حاول مرة ثانية.");
+    if (!reply) throw new Error("لم يكتب الوكيل ملخصاً. حاول مرة أخرى.");
     const text = redactSecrets(reply);
     const agent = { text, messages: messages(events) };
     const { scope, dir } = s.memory;
     // المستخدم عدّل الملخص أو حذفه والوكيل يكتب: كلامه يبقى
     const now = mine();
-    if (before ? !now || (now.edited && (now.text !== before.text || !before.edited)) : now?.edited) throw new Error("تغيّر الملخص والوكيل يكتب، فخلينا تعديلك. اطلبه مرة ثانية لو تبيه.");
+    if (before ? !now || (now.edited && (now.text !== before.text || !before.edited)) : now?.edited) throw new Error("تغيّر الملخص أثناء كتابة الوكيل، فأُبقي تعديلك. اطلبه مرة أخرى إذا أردته.");
     // المستخدم ممكن كمّل المحادثة وهو يكتب
     const entries = saveSummary(scope, dir ?? "", s.id, sinceText(agent, s.allEvents()) ?? text, { force: true, agent }) ?? readMemory(scope);
     ctx.broadcast({ type: "memory", sessionId: s.id, scope, dir, entries });
@@ -88,7 +88,7 @@ export function writeSummary(ctx: Pick<ServerCtx, "broadcast" | "createAdapter">
   tell(true);
   run.done = ask()
     .then(() => undefined, (err: unknown) => {
-      if (!abort.signal.aborted) s.log.warn("ما كتب الوكيل ملخص الجلسة", { err });
+      if (!abort.signal.aborted) s.log.warn("لم يكتب الوكيل ملخص الجلسة", { err });
       return (err as Error).message;
     })
     .then(async (error) => {

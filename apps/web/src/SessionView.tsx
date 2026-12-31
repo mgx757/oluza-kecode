@@ -164,7 +164,7 @@ export function SessionView(props: {
   // الانقطاع ما يقفل الموافقات والإجابات: القرار ينحفظ في صندوق الصادر وينرسل لما يرجع الاتصال
   const lock = workspaceOp;
   const worktree = activeWorktree(session) && !props.lost;
-  const mergeBlock = mergeBlockReason(session, props.connected) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null);
+  const mergeBlock = mergeBlockReason(session, props.connected) ?? (switchingEngine ? tx("جارٍ تبديل المحرّك…", "Switching engine…") : null);
   const { showChanges, onShowChanges: setShowChanges } = props;
   // ARTK1: صندوق «تعديلات الوكيل» داخل لوحة البيئة يسار المحادثة بدل ما يطفو فوقها
   const inspectorSlot = useContext(InspectorSlot);
@@ -206,7 +206,7 @@ export function SessionView(props: {
     if (props.terminal) props.terminal.onOpen(next);
     else setOwnTerminal(next);
   };
-  const terminalBlock = props.lost ? tx("الجلسة منقطعة؛ ما تنفتح لها طرفية.", "The session is disconnected; no terminal can open for it.") : unusable ?? closedCopy ?? workspaceOp ?? (session.planMode ? tx("الطرفية معطّلة أثناء التخطيط.", "The terminal is disabled while planning.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
+  const terminalBlock = props.lost ? tx("الجلسة منقطعة؛ لا يمكن فتح طرفية لها.", "The session is disconnected; no terminal can open for it.") : unusable ?? closedCopy ?? workspaceOp ?? (session.planMode ? tx("الطرفية معطّلة أثناء التخطيط.", "The terminal is disabled while planning.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
   const terminalUnavailable = !!props.lost || !!unusable || !!closedCopy || !!session.planMode;
   const reportTerminalBlock = props.onTerminalBlock;
   useEffect(() => {
@@ -370,7 +370,7 @@ export function SessionView(props: {
     <>
       {session.unsaved && (
         <p className="notice-bar" role="alert">
-          {tx("تنبيه: الجلسة ما تنحفظ على القرص حالياً، فبتضيع لو أُعيد تشغيل الخادم. التفاصيل في السجل (pnpm logs).", "Warning: the session isn't being saved to disk right now, so it will be lost if the server restarts. Details are in the log (pnpm logs).")}
+          {tx("تنبيه: الجلسة لا تُحفظ على القرص حالياً، فستضيع إذا أُعيد تشغيل الخادم. التفاصيل في السجل (pnpm logs).", "Warning: the session isn't being saved to disk right now, so it will be lost if the server restarts. Details are in the log (pnpm logs).")}
         </p>
       )}
       {unusable && (
@@ -392,7 +392,7 @@ export function SessionView(props: {
         <MergeReviewCard
           message={props.result.message}
           review={props.result.review}
-          disabled={props.onReviewMerge ? mergeBlock : tx("افتح «حفظ ودمج» مرة ثانية للمتابعة.", "Open “Save and merge” again to continue.")}
+          disabled={props.onReviewMerge ? mergeBlock : tx("افتح «حفظ ودمج» مرة أخرى للمتابعة.", "Open “Save and merge” again to continue.")}
           onAction={(action, fingerprint) => props.onReviewMerge?.(action, fingerprint)}
           onCancel={() => props.onClearResult?.()}
           onOpenSettings={props.onOpenProjectSettings}
@@ -409,7 +409,7 @@ export function SessionView(props: {
               className="btn small primary ws-result-action"
               data-solve-conflict=""
               disabled={!!mergeBlock}
-              title={mergeBlock ?? tx("يجيب آخر الفرع الأصلي لنسخة الجلسة، والوكيل يحل التعارض فيها. مشروعك ما يتغيّر.", "Brings the latest original branch into the session copy, and the agent resolves the conflicts there. Your project doesn't change.")}
+              title={mergeBlock ?? tx("يجلب آخر الفرع الأصلي إلى نسخة الجلسة، ويحل الوكيل التعارض فيها. لا يتغيّر مشروعك.", "Brings the latest original branch into the session copy, and the agent resolves the conflicts there. Your project doesn't change.")}
               onClick={() => {
                 props.onClearResult?.();
                 send({ type: "update-workspace", sessionId: session.id, lang: isEnglish() ? "en" : "ar" });
@@ -450,7 +450,7 @@ export function SessionView(props: {
                 <ContextCard session={session} preferences={props.preferences} onCompact={onCompact} disabled={busy || offline || !!props.lost || !!workspaceOp || !!unusable || !!session.planMode} />
                 {turns > 0 && turnTools && <ActionLock.Provider value={lock}>{turnTools}</ActionLock.Provider>}
                 {panelSummary && <TurnSummaryCard docked summary={panelSummary.summary} cwd={session.cwd} {...(panelSummary.earlier ? { note: tx("من دور سابق", "from an earlier turn") } : {})} />}
-                {panelSummary && edited && <DragBar name="env-summary" axis="y" of="previous" min={64} rest={150} label={tx("اسحب لتغيير الارتفاع، وضغطتين ترجّعه", "Drag to change the height, double-click to reset")} />}
+                {panelSummary && edited && <DragBar name="env-summary" axis="y" of="previous" min={64} rest={150} label={tx("اسحب لتغيير الارتفاع، وانقر نقرتين لإعادته", "Drag to change the height, double-click to reset")} />}
                 {/* التغييرات تطلع لما يعدّل الوكيل ملفات أو يتبدّل المحرّك */}
                 {(edited || switched) && <SwChangesInspector docked session={session} changes={edited ? props.changes : undefined} loading={loadingChanges} note={switched ? tx(`تم التبديل إلى ${engineLabel}`, `Switched to ${engineLabel}`) : undefined} onClose={() => setShowChanges(false)} onOpenFull={props.onReviewChanges} />}
               </>,
@@ -486,7 +486,7 @@ export function SessionView(props: {
                   models={props.models}
                   modelSupported={!!ENGINES.find((e) => e.id === session.engine)?.models}
                   disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null}
-                  waitingFor={workspaceOp ?? (session.install?.running ? tx("بعد تثبيت الحزم", "After packages are installed") : null) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null)}
+                  waitingFor={workspaceOp ?? (session.install?.running ? tx("بعد تثبيت الحزم", "After packages are installed") : null) ?? (switchingEngine ? tx("جارٍ تبديل المحرّك…", "Switching engine…") : null)}
                   send={send}
                 />
               ) : null}
@@ -519,7 +519,7 @@ export function SessionView(props: {
               queueMode={busy || !!workspaceOp || switchingEngine || !!session.queue?.length}
               held={!!workspaceOp || switchingEngine}
               onQueue={(text) => send({ type: "queue-add", sessionId: session.id, text, ...(session.model ? { model: session.model } : {}) })}
-              disabledHint={switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : unusable ?? workspaceOp ?? undefined}
+              disabledHint={switchingEngine ? tx("جارٍ تبديل المحرّك…", "Switching engine…") : unusable ?? workspaceOp ?? undefined}
               offline={offline}
               cwd={ws?.originalDir ?? session.cwd}
               branch={props.branch ?? ws?.branch}
@@ -561,7 +561,7 @@ export function SessionView(props: {
         </section>
 
         {showBrowser && !panelPage && !isRemoteMode() && (
-          <DragBar name="browser-size" axis="x" of="next" min={280} rest={330} label={tx("اسحب لتغيير العرض، وضغطتين ترجّعه", "Drag to change the width, double-click to reset")} />
+          <DragBar name="browser-size" axis="x" of="next" min={280} rest={330} label={tx("اسحب لتغيير العرض، وانقر نقرتين لإعادته", "Drag to change the width, double-click to reset")} />
         )}
         {showBrowser && !panelPage && !isRemoteMode() && (
           <BrowserPanel key={session.id} {...browserProps} onClose={() => browserStore.patch(session.id, { open: false })} />

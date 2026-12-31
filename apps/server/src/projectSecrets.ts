@@ -50,22 +50,22 @@ function write(scope: string, dir: string, secrets: ProjectSecret[]) {
 /** value بدون قيمة = تغيير السماح للوكيل بس */
 export function saveSecret(scope: string, dir: string, raw: { name: unknown; value?: unknown; agent?: unknown }): void {
   const name = typeof raw.name === "string" ? raw.name.trim().toUpperCase() : "";
-  if (!SECRET_NAME.test(name)) throw new SecretError("اسم السر حروف إنجليزية وأرقام و _ بس، ويبدأ بحرف. مثل DATABASE_URL.");
-  if (SYSTEM_NAMES.test(name)) throw new SecretError("هذا الاسم يستخدمه النظام أو أدواته، فما ينحفظ كسر. اختر اسماً ثانياً.");
+  if (!SECRET_NAME.test(name)) throw new SecretError("يتكون اسم السر من حروف إنجليزية وأرقام و _ فقط، ويبدأ بحرف. مثل DATABASE_URL.");
+  if (SYSTEM_NAMES.test(name)) throw new SecretError("هذا الاسم يستخدمه النظام أو أدواته، فلا يمكن حفظه كسر. اختر اسماً آخر.");
   const agent = raw.agent === true;
-  if (agent && ENGINE_NAMES.test(name)) throw new SecretError("هذا الاسم يستخدمه المحرّك لدخوله، فما ينعطى للوكيل. احفظه للطرفية بس، أو غيّر اسمه.");
+  if (agent && ENGINE_NAMES.test(name)) throw new SecretError("هذا الاسم يستخدمه المحرّك لدخوله، فلا يُعطى للوكيل. احفظه للطرفية فقط، أو غيّر اسمه.");
   const secrets = listSecrets(scope);
   const known = secrets.find((s) => s.name === name);
   if (raw.value === undefined) {
     if (!known) throw new SecretError("السر غير موجود.");
   } else {
-    if (typeof raw.value !== "string" || !raw.value || raw.value.length > MAX_SECRET_CHARS || raw.value.includes("\0")) throw new SecretError(`قيمة السر لازم تكون من 1 إلى ${MAX_SECRET_CHARS} حرف.`);
+    if (typeof raw.value !== "string" || !raw.value || raw.value.length > MAX_SECRET_CHARS || raw.value.includes("\0")) throw new SecretError(`يجب أن تكون قيمة السر من 1 إلى ${MAX_SECRET_CHARS} حرف.`);
     if (!known && secrets.length >= MAX_PROJECT_SECRETS) throw new SecretError(`الحد ${MAX_PROJECT_SECRETS} سر لكل مشروع.`);
     getLogger().addSecret(raw.value);
     storeFor(scope, name).set(raw.value);
   }
   write(scope, dir, [...secrets.filter((s) => s.name !== name), { name, agent }].sort((a, b) => a.name.localeCompare(b.name)));
-  log.info("انحفظ سر للمشروع", { data: { name, agent, value: raw.value !== undefined } });
+  log.info("حُفظ سر للمشروع", { data: { name, agent, value: raw.value !== undefined } });
 }
 
 export function deleteSecret(scope: string, dir: string, name: unknown): void {
@@ -75,7 +75,7 @@ export function deleteSecret(scope: string, dir: string, name: unknown): void {
   // القيمة أول: لو فشل حذفها يبقى الاسم ظاهر ويقدر يعيد المحاولة
   storeFor(scope, known.name).delete();
   write(scope, dir, secrets.filter((s) => s !== known));
-  log.info("انحذف سر من المشروع", { data: { name: known.name } });
+  log.info("حُذف سر من المشروع", { data: { name: known.name } });
 }
 
 /** متغيّرات البيئة لعملية في المشروع. سر ما انقرأ ينقص لحاله بدون ما يوقف التشغيل */

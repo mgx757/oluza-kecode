@@ -162,7 +162,7 @@ export function DiffView({ before, after, pending = false, split = false, notes 
     </div>
     {below > 0 && (
       <div className="diff-more" role="status" data-diff-more={below}>
-        ↓ {tx(`${below} سطر إضافي تحت`, `${below} more ${below === 1 ? "line" : "lines"} below`)}
+        ↓ {tx(`${below} سطر إضافي أدناه`, `${below} more ${below === 1 ? "line" : "lines"} below`)}
       </div>
     )}
     </>
@@ -201,7 +201,7 @@ function MoreRows({ left, onMore }: { left: number; onMore: () => void }) {
   }, [left]);
   return (
     <button ref={ref} type="button" className="diff-rest" dir={isEnglish() ? "ltr" : "rtl"} data-diff-rest={left} onClick={onMore}>
-      ↓ {tx(`باقي ${left} سطر`, `${left} more ${left === 1 ? "line" : "lines"}`)}
+      ↓ {tx(`بقي ${left} سطر`, `${left} more ${left === 1 ? "line" : "lines"}`)}
     </button>
   );
 }
@@ -217,7 +217,7 @@ function NoteEditor({ initial, onSave, onCancel }: { initial: string; onSave: (t
         rows={2}
         value={text}
         aria-label={tx("ملاحظتك على السطر", "Your comment on this line")}
-        placeholder={tx("وش تبي يتغيّر هنا؟", "What should change here?")}
+        placeholder={tx("ماذا تريد أن يتغيّر هنا؟", "What should change here?")}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") {

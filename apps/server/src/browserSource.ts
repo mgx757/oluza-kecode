@@ -170,13 +170,13 @@ interface Loaded {
 
 async function load(root: string, rel: string): Promise<Loaded> {
   const full = inside(root, rel);
-  if (!full) throw new Error("ما نقدر نفتح هذا الملف.");
+  if (!full) throw new Error("لا يمكن فتح هذا الملف.");
   const bytes = await readFile(full);
   const raw = bytes.toString("utf8");
-  if (raw.length > MAX_SOURCE_CHARS) throw new Error("الملف كبير على هذا المحرر. افتحه في محررك.");
+  if (raw.length > MAX_SOURCE_CHARS) throw new Error("الملف أكبر من أن يفتحه هذا المحرر. افتحه في محررك.");
   const crlf = raw.includes("\r\n");
   // ترميز ثاني أو نهايات أسطر مخلوطة: الحفظ بيغيّر أسطر ما لمسها المستخدم
-  if (!Buffer.from(raw, "utf8").equals(bytes) || raw.includes("\0") || /\r(?!\n)/.test(raw) || (crlf && /(^|[^\r])\n/.test(raw))) throw new Error("ترميز هذا الملف ما يتعدّل من هنا. افتحه في محررك.");
+  if (!Buffer.from(raw, "utf8").equals(bytes) || raw.includes("\0") || /\r(?!\n)/.test(raw) || (crlf && /(^|[^\r])\n/.test(raw))) throw new Error("لا يمكن تعديل ترميز هذا الملف من هنا. افتحه في محررك.");
   const bom = raw.startsWith("\uFEFF");
   return { full, text: (bom ? raw.slice(1) : raw).replaceAll("\r\n", "\n"), hash: hashOf(bytes), bom, crlf };
 }
@@ -204,11 +204,11 @@ export async function saveSource(root: string, rel: string, hash: string, text: 
 
 async function write(root: string, rel: string, hash: string, text: string): Promise<string> {
   const now = await load(root, rel);
-  if (now.hash !== hash) throw new Error("الملف تغيّر بعد ما فتحته. انسخ تعديلك وافتحه من جديد.");
+  if (now.hash !== hash) throw new Error("تغيّر الملف بعد أن فتحته. انسخ تعديلك وافتحه من جديد.");
   const lf = text.replaceAll("\r\n", "\n");
   const body = (now.bom ? "\uFEFF" : "") + (now.crlf ? lf.replaceAll("\n", "\r\n") : lf);
   // نفس حد الفتح، وإلا ينحفظ وما ينفتح مرة ثانية
-  if (body.length > MAX_SOURCE_CHARS) throw new Error("الملف كبير على هذا المحرر. افتحه في محررك.");
+  if (body.length > MAX_SOURCE_CHARS) throw new Error("الملف أكبر من أن يفتحه هذا المحرر. افتحه في محررك.");
   const bytes = Buffer.from(body, "utf8");
   await writeFile(now.full, bytes);
   return hashOf(bytes);

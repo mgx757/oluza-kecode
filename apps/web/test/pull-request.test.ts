@@ -34,7 +34,7 @@ describe("نافذة طلب الدمج", () => {
     expect(blocked).toMatch(/<button type="submit" class="btn primary" disabled=""/);
     stubLang("ar");
     const ar = renderToStaticMarkup(createElement(PrDialog, { ...base, draft }));
-    for (const t of ["افتح طلب دمج (PR)", "المستودع", "افتح الطلب", "أداة gh حقتك"]) expect(ar).toContain(t);
+    for (const t of ["افتح طلب دمج (PR)", "المستودع", "افتح الطلب", "أداة gh الخاصة بك"]) expect(ar).toContain(t);
   });
 
   it("حدثا الطلب ما يدخلون المحادثة، والعملية الشغّالة لها وصف", () => {

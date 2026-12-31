@@ -112,7 +112,7 @@ export function tailOutput(s: string, max = MAX_INSTALL_OUTPUT): string {
   const c = cleanOutput(s).trim();
   if (c.length <= max) return c;
   const cut = c.slice(c.length - max);
-  return `… (مقطوع، هذا آخر ${max} حرف)\n${cut.slice(cut.indexOf("\n") + 1)}`;
+  return `… (مقطوع، هذه آخر ${max} حرف)\n${cut.slice(cut.indexOf("\n") + 1)}`;
 }
 
 const SAFE_ARG = /^[\w.:=-]+$/;
@@ -136,7 +136,7 @@ export function runProcess(command: string, args: readonly string[], cwd: string
   const done = new Promise<ProcResult>((resolve) => {
     if (!argPattern.test(command) || !args.every((a) => argPattern.test(a))) return resolve({ kind: "failed", output: "", message: "وسائط غير آمنة" });
     const resolved = resolveCommand(command);
-    if (!resolved) return resolve({ kind: "not-found", output: "", message: `${command} غير مثبّت على هذا الجهاز أو مو في PATH.` });
+    if (!resolved) return resolve({ kind: "not-found", output: "", message: `${command} غير مثبّت على هذا الجهاز أو ليس في PATH.` });
     // shims الـ npm/pnpm في ويندوز ملفات .cmd: تمر عبر cmd.exe؛ التغليف بعلامتين يحمي مسار فيه مسافات
     const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(resolved);
     const child = isBatch

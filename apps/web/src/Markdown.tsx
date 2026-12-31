@@ -52,7 +52,7 @@ function Block({ block: b, base }: { block: MdBlock; base: Dir }): React.ReactNo
       const dir = textDir(blockText(b), base);
       const items = b.items.map((it, i) => (
         <li key={i} className={it.done === undefined ? undefined : "md-task"}>
-          {it.done !== undefined && <span className={`md-check${it.done ? " done" : ""}`} role="img" aria-label={it.done ? tx("تم", "Done") : tx("لسه", "Not done")}>{it.done ? "✓" : ""}</span>}
+          {it.done !== undefined && <span className={`md-check${it.done ? " done" : ""}`} role="img" aria-label={it.done ? tx("تم", "Done") : tx("ليس بعد", "Not done")}>{it.done ? "✓" : ""}</span>}
           {it.blocks.map((x, k) => (x.t === "p" ? <div key={k} className="md-item"><Run text={x.text} dir={dir} /></div> : <Block key={k} block={x} base={dir} />))}
         </li>
       ));

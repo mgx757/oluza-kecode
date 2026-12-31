@@ -76,7 +76,7 @@ describe("مخزن الطرفيات", () => {
     expect(st.buffered("t1")).toBe("abc");
     st.handle(ev({ type: "terminal-exit", terminalId: "t1", code: 2 }));
     expect(st.list("s1")[0].exited).toEqual({ code: 2 });
-    expect(exitLabel(2)).toBe("انتهت الطرفية (الكود 2)");
+    expect(exitLabel(2)).toBe("انتهت الطرفية (الرمز 2)");
     expect(exitLabel(null)).toBe("انتهت الطرفية");
   });
 

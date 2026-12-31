@@ -44,7 +44,7 @@ function configFile(top: string): string {
   const file = path.join(projectsDir(), `${repoKey(top)}.json`);
   const rel = path.relative(path.resolve(top), file);
   if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
-    throw new ProjectConfigError("مجلد بيانات SeeWork داخل المشروع نفسه؛ ما نحفظ إعداد المشروع داخل المستودع. غيّر SEEWORK_DATA_DIR لمكان برا المشروع.");
+    throw new ProjectConfigError("مجلد بيانات SeeWork داخل المشروع نفسه؛ لا يُحفظ إعداد المشروع داخل المستودع. غيّر SEEWORK_DATA_DIR إلى مكان خارج المشروع.");
   }
   return file;
 }
@@ -58,20 +58,20 @@ const hasDotGit = (segments: string[]) => segments.some((s) => s.toLowerCase() =
  * الصيغة: * أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. النمط بدون / يطابق الجذر فقط (للبحث في كل المجلدات اكتب نجمتين وبعدهم / قبل الاسم).
  */
 export function normalizePattern(raw: string): string {
-  if (typeof raw !== "string") throw new ProjectConfigError("النمط لازم يكون نص.");
+  if (typeof raw !== "string") throw new ProjectConfigError("يجب أن يكون النمط نصاً.");
   let p = raw.trim().replace(/\\/g, "/");
   while (p.startsWith("./")) p = p.slice(2);
-  if (!p) throw new ProjectConfigError("النمط فاضي.");
+  if (!p) throw new ProjectConfigError("النمط فارغ.");
   if (p.length > MAX_PATTERN_LENGTH) throw new ProjectConfigError(`النمط أطول من ${MAX_PATTERN_LENGTH} حرف.`);
   // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x1f\x7f]/.test(p)) throw new ProjectConfigError("النمط فيه رموز تحكم.");
+  if (/[\x00-\x1f\x7f]/.test(p)) throw new ProjectConfigError("يحتوي النمط على رموز تحكم.");
   if (p.startsWith("/") || /^[a-zA-Z]:/.test(p) || path.isAbsolute(p)) throw new ProjectConfigError(`«${raw.trim()}»: المسار المطلق ممنوع؛ اكتب المسار نسبةً لجذر المشروع.`);
   if (p.startsWith("!")) throw new ProjectConfigError("النفي (!) غير مدعوم.");
   const segments = p.split("/");
   if (segments.some((s) => s === "..")) throw new ProjectConfigError(`«${raw.trim()}»: .. ممنوع؛ الأنماط تطابق ملفات داخل المشروع فقط.`);
   if (segments.some((s) => s === "" ) ) throw new ProjectConfigError(`«${raw.trim()}»: مسار غير صالح.`);
-  if (hasDotGit(segments)) throw new ProjectConfigError(`«${raw.trim()}»: ما ننسخ مجلد .git أبداً.`);
-  if (p.endsWith("/")) throw new ProjectConfigError(`«${raw.trim()}»: النمط لازم يكون ملفاً مو مجلداً.`);
+  if (hasDotGit(segments)) throw new ProjectConfigError(`«${raw.trim()}»: لا يُنسخ مجلد .git أبداً.`);
+  if (p.endsWith("/")) throw new ProjectConfigError(`«${raw.trim()}»: يجب أن يكون النمط ملفاً لا مجلداً.`);
   return p;
 }
 
@@ -132,12 +132,12 @@ export function readProjectConfig(top: string): ProjectConfig | null {
       try {
         ok.push(normalizePattern(p as string));
       } catch (err) {
-        log.warn("نمط غير صالح في إعداد المشروع؛ تجاهلته", { data: { reason: (err as Error).message } });
+        log.warn("نمط غير صالح في إعداد المشروع؛ تم تجاهله", { data: { reason: (err as Error).message } });
       }
     }
     return { copyFiles: ok };
   } catch (err) {
-    log.warn("تعذّرت قراءة إعداد المشروع؛ نعتبره بدون إعداد", { err });
+    log.warn("تعذّرت قراءة إعداد المشروع؛ يُعتبر بدون إعداد", { err });
     return null;
   }
 }
@@ -180,12 +180,12 @@ export function writeProjectConfig(top: string, copyFiles: unknown): ProjectConf
 
 /** نمط اسم واحد (مجلد أو ملف): * و ? فقط، وبدون / */
 function normalizeNamePattern(raw: unknown, allowNegation: boolean): string {
-  if (typeof raw !== "string") throw new ProjectConfigError("النمط لازم يكون نص.");
+  if (typeof raw !== "string") throw new ProjectConfigError("يجب أن يكون النمط نصاً.");
   const p = raw.trim();
-  if (!p || p === "!") throw new ProjectConfigError("النمط فاضي.");
+  if (!p || p === "!") throw new ProjectConfigError("النمط فارغ.");
   if (p.length > MERGE_GUARD_LIMITS.patternLength) throw new ProjectConfigError(`النمط أطول من ${MERGE_GUARD_LIMITS.patternLength} حرف.`);
   // eslint-disable-next-line no-control-regex
-  if (/[\x00-\x1f\x7f]/.test(p)) throw new ProjectConfigError("النمط فيه رموز تحكم.");
+  if (/[\x00-\x1f\x7f]/.test(p)) throw new ProjectConfigError("يحتوي النمط على رموز تحكم.");
   if (/[/\\]/.test(p)) throw new ProjectConfigError(`«${p}»: اكتب اسماً بدون / (النمط يطابق اسم مجلد أو ملف في أي مكان).`);
   if (p.startsWith("!") && !allowNegation) throw new ProjectConfigError("النفي (!) غير مدعوم في أنماط المجلدات.");
   if (/^!?\.{1,2}$/.test(p)) throw new ProjectConfigError(`«${p}»: نمط غير صالح.`);
@@ -204,7 +204,7 @@ function namePatterns(list: unknown, allowNegation: boolean): string[] {
 }
 
 function boundedInt(v: unknown, [min, max]: readonly [number, number], label: string): number {
-  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) throw new ProjectConfigError(`${label} لازم يكون رقماً صحيحاً من ${min} إلى ${max}.`);
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) throw new ProjectConfigError(`يجب أن يكون ${label} عدداً صحيحاً من ${min} إلى ${max}.`);
   return v;
 }
 
@@ -237,7 +237,7 @@ export function readMergeGuard(top: string): MergeGuardInfo {
     return { settings: normalizeMergeGuard(raw), custom: true };
   } catch (err) {
     // ملف الإعداد ممكن يتعدّل يدوياً: الغلط يرجّعنا للافتراضي (الأحوط)، مو يطفّي الفحص
-    log.warn("إعداد فحص الدمج غير صالح؛ نستخدم الافتراضي", { data: { reason: (err as Error).message } });
+    log.warn("إعداد فحص الدمج غير صالح؛ يُستخدم الافتراضي", { data: { reason: (err as Error).message } });
     return fallback();
   }
 }
@@ -246,7 +246,7 @@ export function readMergeGuard(top: string): MergeGuardInfo {
 export function writeMergeGuard(top: string, raw: unknown): MergeGuardInfo {
   if (raw === null) {
     writeField(top, "mergeGuard", undefined);
-    log.info("رجع فحص الدمج للافتراضي");
+    log.info("عاد فحص الدمج إلى الافتراضي");
     return { settings: structuredClone(DEFAULT_MERGE_GUARD), custom: false };
   }
   const settings = normalizeMergeGuard(raw);
@@ -313,9 +313,9 @@ export function sourceProblem(top: string, rel: string): string | null {
   } catch {
     return "الملف غير موجود";
   }
-  if (!inside(realpathSync.native(top), real)) return "رابط رمزي يطلع برا المستودع";
+  if (!inside(realpathSync.native(top), real)) return "رابط رمزي يشير إلى خارج المستودع";
   const st = statSync(real);
-  if (!st.isFile()) return "مو ملف عادي";
+  if (!st.isFile()) return "ليس ملفاً عادياً";
   if (st.size > MAX_COPY_FILE_BYTES) return "الملف كبير";
   return null;
 }
@@ -366,11 +366,11 @@ export async function copyConfiguredFiles(top: string, worktreePath: string): Pr
       }
     }
   } catch (err) {
-    log.warn("تعذّر نسخ ملفات المشروع للنسخة", { err });
+    log.warn("تعذّر نسخ ملفات المشروع إلى النسخة", { err });
     result.skipped.push({ path: "", reason: (err as Error).message });
   }
   // أسماء فقط، بدون محتوى
-  log.info("نُسخت ملفات المشروع للنسخة", { data: { copied: result.copied.join(", "), skipped: result.skipped.map((s) => `${s.path}: ${s.reason}`).join(", ") } });
+  log.info("نُسخت ملفات المشروع إلى النسخة", { data: { copied: result.copied.join(", "), skipped: result.skipped.map((s) => `${s.path}: ${s.reason}`).join(", ") } });
   return result;
 }
 
@@ -378,8 +378,8 @@ export async function copyConfiguredFiles(top: string, worktreePath: string): Pr
 export function describeCopy(r: CopyResult): string | null {
   if (!r.copied.length && !r.skipped.length) return null;
   const parts: string[] = [];
-  if (r.copied.length) parts.push(`نُسخ ${r.copied.length === 1 ? "ملف" : `${r.copied.length} ملفات`} من المجلد الأصلي لنسخة الجلسة (ما تجي مع الـ commit): ${r.copied.join("، ")}.`);
-  if (r.skipped.length) parts.push(`ما نُسخ: ${r.skipped.map((s) => (s.path ? `${s.path} (${s.reason})` : s.reason)).join("، ")}.`);
+  if (r.copied.length) parts.push(`نُسخ ${r.copied.length === 1 ? "ملف" : `${r.copied.length} ملفات`} من المجلد الأصلي إلى نسخة الجلسة (لا تأتي مع الـ commit): ${r.copied.join("، ")}.`);
+  if (r.skipped.length) parts.push(`لم يُنسخ: ${r.skipped.map((s) => (s.path ? `${s.path} (${s.reason})` : s.reason)).join("، ")}.`);
   return parts.join(" ");
 }
 

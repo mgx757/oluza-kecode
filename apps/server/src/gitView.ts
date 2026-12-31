@@ -18,7 +18,7 @@ const MAX_SKIP = 100_000;
 
 async function repoAt(dir: string): Promise<RepoLocation> {
   const loc = await locateRepo(dir);
-  if (!loc) throw new GitViewError("المجلد مو مستودع git.");
+  if (!loc) throw new GitViewError("المجلد ليس مستودع git.");
   // الفرع والسجل للمستودع كله، فالتغييرات كذلك حتى لو المشروع مجلد داخله
   return { top: loc.top, prefix: "" };
 }
@@ -129,7 +129,7 @@ export async function gitPulls(dir: string, all: boolean, gh: GhRunner): Promise
     // نسأل عن gh والدخول والمستودع بعد الفشل بس: ثلاث طلبات تأخّر كل فتحة للتبويب
     const { repo } = await githubRepo(dir, gh);
     r = await ask(repo);
-    if (r.code !== 0) throw new PrError(`ما قدرت أجيب طلبات الدمج من ${repo}: ${errorLines(r.stderr)}`);
+    if (r.code !== 0) throw new PrError(`تعذّر جلب طلبات الدمج من ${repo}: ${errorLines(r.stderr)}`);
   }
   let list: unknown;
   try {

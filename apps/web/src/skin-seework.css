@@ -118,7 +118,7 @@
 }
 
 /* ===== المعاني: النجاح أخضر (التمييز في التصميم محفوظ للـ diff والموافقات) ===== */
-:root[data-skin="seework"] :is(.state-badge.ready, .ws-result.ok) {
+:root[data-skin="seework"] .ws-result.ok {
   color: var(--success);
 }
 

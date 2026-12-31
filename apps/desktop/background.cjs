@@ -39,15 +39,15 @@ const startedHidden = (argv) => argv.includes(HIDDEN_ARG);
 
 const STRINGS = {
   ar: {
-    tooltip: "SeeWork: يشتغل بالخلفية",
+    tooltip: "SeeWork: يعمل في الخلفية",
     open: "فتح SeeWork",
-    keepRunning: "يبقى شغّال لما تقفل النافذة",
+    keepRunning: "يبقى قيد التشغيل عند إغلاق النافذة",
     startAtLogin: "يبدأ مع ويندوز",
-    startAtLoginInstalled: "يبدأ مع ويندوز (في النسخة المثبّتة بس)",
+    startAtLoginInstalled: "يبدأ مع ويندوز (في النسخة المثبّتة فقط)",
     startAtLoginStore: "يبدأ مع ويندوز (من إعدادات ويندوز ← التطبيقات ← بدء التشغيل)",
     quit: "خروج من SeeWork",
-    hintTitle: "SeeWork ما زال شغّال",
-    hintBody: "الوكلاء يكملون بالخلفية. افتحه من الأيقونة جنب الساعة، أو اطلع منه من قائمتها.",
+    hintTitle: "SeeWork ما زال يعمل",
+    hintBody: "يواصل الوكلاء العمل في الخلفية. افتحه من الأيقونة بجانب الساعة، أو اخرج منه من قائمتها.",
   },
   en: {
     tooltip: "SeeWork: running in the background",

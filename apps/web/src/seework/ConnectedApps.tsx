@@ -99,7 +99,7 @@ export function ConnectedApps(props: { apps: AppConnectorState[] | null; connect
                 <p className={`font-label text-label-md ${TS}`}><bdi>{a.label}</bdi></p>
                 {(state === "waiting" || state === "expired") && (
                   <p className={`font-body text-body-sm ${TV}`}>
-                    {state === "waiting" ? tx("أكمل تسجيل الدخول في متصفحك", "Finish signing in in your browser") : tx("انتهى الدخول، ويحتاج ربط من جديد", "The sign-in ended. Connect it again")}
+                    {state === "waiting" ? tx("أكمل تسجيل الدخول في متصفحك", "Finish signing in in your browser") : tx("انتهى الدخول، ويحتاج إلى ربط من جديد", "The sign-in ended. Connect it again")}
                   </p>
                 )}
                 {s?.error && <p className="error-text" role="alert">{serverText(s.error)}</p>}
@@ -112,15 +112,15 @@ export function ConnectedApps(props: { apps: AppConnectorState[] | null; connect
               ) : removing === a.id && state !== "off" ? (
                 <>
                   <button type="button" className={BTN} onClick={() => { send({ type: "disconnect-app", id: a.id }); setRemoving(null); }}>{tx("نعم، افصله", "Yes, disconnect")}</button>
-                  <button type="button" className={BTN} onClick={() => setRemoving(null)}>{tx("خله", "Keep")}</button>
+                  <button type="button" className={BTN} onClick={() => setRemoving(null)}>{tx("اتركه", "Keep")}</button>
                 </>
               ) : (
                 <>
-                  {state === "on" && <Ms n="check" className="text-[18px] text-success" />}
+                  {state === "on" && <Ms n="check" className="text-icon-lg text-success" />}
                   {state === "on" && <span className="sr-only">{tx("مربوط", "Connected")}</span>}
                   {state === "off" && s?.error && !("setup" in a) && <button type="button" className={BTN} onClick={() => setSetup(a.id)}>{tx("بيانات عميل", "Use my client")}</button>}
-                  {state !== "on" && <button type="button" className={ICON} disabled={!connected || !apps} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} ${a.label}`} onClick={start}><Ms n="link" className="text-[18px]" /></button>}
-                  {state !== "off" && <button type="button" className={ICON} disabled={!connected} title={tx("افصل", "Disconnect")} aria-label={`${tx("افصل", "Disconnect")} ${a.label}`} onClick={() => setRemoving(a.id)}><Ms n="link_off" className="text-[18px]" /></button>}
+                  {state !== "on" && <button type="button" className={ICON} disabled={!connected || !apps} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} ${a.label}`} onClick={start}><Ms n="link" className="text-icon-lg" /></button>}
+                  {state !== "off" && <button type="button" className={ICON} disabled={!connected} title={tx("افصل", "Disconnect")} aria-label={`${tx("افصل", "Disconnect")} ${a.label}`} onClick={() => setRemoving(a.id)}><Ms n="link_off" className="text-icon-lg" /></button>}
                 </>
               )}
             </li>
@@ -130,8 +130,8 @@ export function ConnectedApps(props: { apps: AppConnectorState[] | null; connect
           <span className="shrink-0 inline-flex"><AppLogo id="figma" label="Figma" /></span>
           <p className={`min-w-28 flex-1 font-label text-label-md ${TS}`}><bdi>Figma</bdi></p>
           {props.figma.on
-            ? <><Ms n="check" className="text-[18px] text-success" /><span className="sr-only">{tx("مربوط", "Connected")}</span></>
-            : <button type="button" className={ICON} disabled={!connected} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} Figma`} onClick={props.figma.add}><Ms n="link" className="text-[18px]" /></button>}
+            ? <><Ms n="check" className="text-icon-lg text-success" /><span className="sr-only">{tx("مربوط", "Connected")}</span></>
+            : <button type="button" className={ICON} disabled={!connected} title={tx("ربط", "Connect")} aria-label={`${tx("ربط", "Connect")} Figma`} onClick={props.figma.add}><Ms n="link" className="text-icon-lg" /></button>}
         </li>
       </ul>
       {setup && <ClientDialog id={setup} onClose={() => setSetup(null)} onSubmit={(clientId, clientSecret) => { send({ type: "connect-app", id: setup, ...(clientId ? { clientId } : {}), ...(clientSecret ? { clientSecret } : {}) }); setSetup(null); }} />}
@@ -154,13 +154,13 @@ function ClientDialog(props: { id: AppConnectorId; onClose: () => void; onSubmit
         <div className="modal-body">
           {token ? (
             <ol className="mcp-steps">
-              <li><a href={externalHref(GITHUB_TOKENS)} target="_blank" rel={EXTERNAL_REL}>{tx("افتح صفحة التوكن في GitHub", "Open GitHub’s token page")}</a>{tx(" واختر المستودعات اللي تبي الوكيل يوصلها بس.", " and choose only the repositories the agent should reach.")}</li>
-              <li>{tx("أعطه الصلاحيات اللي تحتاجها، مثل Contents وIssues وPull requests.", "Give it the permissions you need, such as Contents, Issues and Pull requests.")}</li>
-              <li>{tx("انسخ التوكن والصقه هنا.", "Copy the token and paste it here.")}</li>
+              <li><a href={externalHref(GITHUB_TOKENS)} target="_blank" rel={EXTERNAL_REL}>{tx("افتح صفحة التوكن في GitHub", "Open GitHub’s token page")}</a>{tx(" واختر المستودعات التي تريد أن يصل إليها الوكيل فقط.", " and choose only the repositories the agent should reach.")}</li>
+              <li>{tx("أعطه الصلاحيات التي يحتاجها، مثل Contents وIssues وPull requests.", "Give it the permissions you need, such as Contents, Issues and Pull requests.")}</li>
+              <li>{tx("انسخ الرمز المميز (التوكن) والصقه هنا.", "Copy the token and paste it here.")}</li>
             </ol>
           ) : kind === "slack" ? (
             <>
-              <p className="muted">{tx("Slack يطلب تطبيق خاص في مساحة عملك. تسويه مرة وحدة، وممكن يحتاج موافقة مسؤول المساحة.", "Slack asks for an app of your own in your workspace. You do this once, and the workspace admin may need to approve it.")}</p>
+              <p className="muted">{tx("يطلب Slack تطبيقاً خاصاً في مساحة عملك. تنشئه مرة واحدة، وقد يحتاج إلى موافقة مسؤول المساحة.", "Slack asks for an app of your own in your workspace. You do this once, and the workspace admin may need to approve it.")}</p>
               <ol className="mcp-steps">
                 <li><a href={externalHref("https://api.slack.com/apps?new_app=1")} target="_blank" rel={EXTERNAL_REL}>{tx("افتح صفحة تطبيقات Slack", "Open Slack’s apps page")}</a>{tx(" واختر From a manifest.", " and choose From a manifest.")}</li>
                 <li>{tx("الصق هذا التعريف الجاهز: ", "Paste this ready manifest: ")}<CopyButton text={SLACK_MANIFEST} /></li>
@@ -169,24 +169,24 @@ function ClientDialog(props: { id: AppConnectorId; onClose: () => void; onSubmit
             </>
           ) : google ? (
             <>
-              <p className="muted">{tx("Google تطلب من كل مستخدم ينشئ رقم ربط خاص فيه. تسويها مرة وحدة.", "Google asks each user to create their own client. You do this once.")}</p>
+              <p className="muted">{tx("تطلب Google من كل مستخدم إنشاء رقم ربط خاص به. تفعل ذلك مرة واحدة.", "Google asks each user to create their own client. You do this once.")}</p>
               <ol className="mcp-steps">
                 <li><a href={externalHref(GOOGLE_SETUP)} target="_blank" rel={EXTERNAL_REL}>{tx("افتح صفحة إعداد Google", "Open the Google setup page")}</a>{tx(" وسجّل بحسابك.", " and sign in.")}</li>
-                <li>{tx("كمّل الخطوات، واختر نوع التطبيق Desktop app.", "Follow the steps and choose Desktop app as the application type.")}</li>
+                <li>{tx("أكمل الخطوات، واختر نوع التطبيق Desktop app.", "Follow the steps and choose Desktop app as the application type.")}</li>
                 <li>{tx("انسخ Client ID وClient secret والصقهم هنا.", "Copy the Client ID and Client secret and paste them here.")}</li>
               </ol>
-              <p className="muted">{tx("لو تركت التطبيق في وضع Testing عند Google، ينتهي الدخول كل 7 أيام وتربطه من جديد.", "If the app stays in Testing at Google, the sign-in ends every 7 days and you connect it again.")}</p>
+              <p className="muted">{tx("إذا تركت التطبيق في وضع Testing لدى Google، فينتهي الدخول كل 7 أيام وتربطه من جديد.", "If the app stays in Testing at Google, the sign-in ends every 7 days and you connect it again.")}</p>
             </>
           ) : (
-            <p className="muted">{tx("أنشئ عميل OAuth في حسابك عند الخدمة، وحط عنوان الرجوع هذا فيه:", "Create an OAuth client in your account at the service, with this redirect address:")} <bdi dir="ltr">http://127.0.0.1:47613/callback</bdi></p>
+            <p className="muted">{tx("أنشئ عميل OAuth في حسابك لدى الخدمة، وضع فيه عنوان الرجوع هذا:", "Create an OAuth client in your account at the service, with this redirect address:")} <bdi dir="ltr">http://127.0.0.1:47613/callback</bdi></p>
           )}
           {!token && <label className="pr-review-field">Client ID<input type="text" dir="ltr" required autoComplete="off" spellCheck={false} value={id} onChange={(e) => setId(e.target.value)} /></label>}
-          {kind !== "slack" && <label className="pr-review-field">{token ? tx("التوكن", "Token") : google ? "Client secret" : tx("Client secret (اختياري)", "Client secret (optional)")}<input type="password" dir="ltr" required={google || token} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} /></label>}
-          <p className="muted">{tx("تنحفظ في مخزن كلمات المرور على جهازك، والوكيل ما يشوفها.", "They are kept in your computer's password store, and the agent never sees them.")}</p>
+          {kind !== "slack" && <label className="pr-review-field">{token ? tx("الرمز المميز (التوكن)", "Token") : google ? "Client secret" : tx("Client secret (اختياري)", "Client secret (optional)")}<input type="password" dir="ltr" required={google || token} autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} /></label>}
+          <p className="muted">{tx("تُحفظ في مخزن كلمات المرور على جهازك، ولا يراها الوكيل.", "They are kept in your computer's password store, and the agent never sees them.")}</p>
         </div>
         <footer className="modal-foot">
           <button type="button" className="btn" onClick={props.onClose}>{tx("إلغاء", "Cancel")}</button>
-          <button type="submit" className="btn primary" disabled={!ready}>{token ? tx("ربط", "Connect") : tx("كمّل لتسجيل الدخول", "Continue to sign-in")}</button>
+          <button type="submit" className="btn primary" disabled={!ready}>{token ? tx("ربط", "Connect") : tx("أكمل لتسجيل الدخول", "Continue to sign-in")}</button>
         </footer>
       </form>
     </Modal>

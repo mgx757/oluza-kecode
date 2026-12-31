@@ -67,7 +67,7 @@ export function MemoryDialog(props: {
   const memory = user ? props.general : props.memory;
   const entries = memory?.entries;
   const tabs = [
-    ["project", props.scratch ? tx("هذي المحادثة", "This chat") : tx("هذا المشروع", "This project"), props.memory],
+    ["project", props.scratch ? tx("هذه المحادثة", "This chat") : tx("هذا المشروع", "This project"), props.memory],
     ["user", tx("عنك، لكل المحادثات", "About you, for all chats"), props.general],
   ] as const;
   const groups = groupMemory(entries ?? [], query);
@@ -90,10 +90,10 @@ export function MemoryDialog(props: {
         </div>
         <p className="muted">
           {user
-            ? tx("أسلوبك وتفضيلاتك وقراراتك. تنضاف لتعليمات أي محرّك في كل محادثاتك وكل مشاريعك، من المحادثة الجاية.", "How you like to work, your preferences and your decisions. Added to any engine's instructions in all your chats and projects, from the next chat on.")
+            ? tx("أسلوبك وتفضيلاتك وقراراتك. تُضاف إلى تعليمات أي محرّك في كل محادثاتك وكل مشاريعك، بدءاً من المحادثة التالية.", "How you like to work, your preferences and your decisions. Added to any engine's instructions in all your chats and projects, from the next chat on.")
             : props.scratch
-            ? tx("تخص هذي المحادثة لحالها، وتبقى معها حتى لو بدّلت المحرّك.", "Belongs to this chat only, and stays with it even if you switch engines.")
-            : tx("تنضاف لتعليمات أي محرّك في كل جلسة جديدة على هذا المشروع. تنحفظ في مجلد بيانات SeeWork، مو في المستودع.", "Added to any engine's instructions in every new session on this project. Stored in SeeWork's data folder, not in the repository.")}
+            ? tx("تخص هذه المحادثة وحدها، وتبقى معها حتى لو بدّلت المحرّك.", "Belongs to this chat only, and stays with it even if you switch engines.")
+            : tx("تُضاف إلى تعليمات أي محرّك في كل جلسة جديدة على هذا المشروع. تُحفظ في مجلد بيانات SeeWork، وليس في المستودع.", "Added to any engine's instructions in every new session on this project. Stored in SeeWork's data folder, not in the repository.")}
         </p>
         <form
           className="memory-add"
@@ -108,14 +108,14 @@ export function MemoryDialog(props: {
             rows={3}
             value={text}
             aria-label={tx("نص جديد للذاكرة", "New memory text")}
-            placeholder={user ? tx("مثال: جاوبني بالعربي وباختصار، وقل لي رأيك بصراحة.", "Example: keep replies short, and tell me when you disagree.") : props.scratch ? tx("مثال: ردودك هنا بالعربي ومختصرة.", "Example: keep replies here short.") : tx("مثال: نستخدم pnpm فقط، والرسائل في الواجهة بالعربي.", "Example: we only use pnpm, and UI text is in Arabic.")}
+            placeholder={user ? tx("مثال: أجبني بالعربية وباختصار، وأخبرني برأيك بصراحة.", "Example: keep replies short, and tell me when you disagree.") : props.scratch ? tx("مثال: ردودك هنا بالعربية ومختصرة.", "Example: keep replies here short.") : tx("مثال: نستخدم pnpm فقط، والرسائل في الواجهة بالعربية.", "Example: we only use pnpm, and UI text is in Arabic.")}
             onChange={(e) => setText(e.target.value)}
           />
           <div className="memory-add-row">
             <div role="radiogroup" aria-label={tx("النوع", "Type")} className="memory-kinds">
               {NOTE_KINDS.map((k) => (
                 <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}>
-                  <Ms n={KIND_ICON[k]} className="text-[18px]" />
+                  <Ms n={KIND_ICON[k]} className="text-icon-lg" />
                   {kindLabel(k)}
                 </button>
               ))}
@@ -135,13 +135,13 @@ export function MemoryDialog(props: {
         {entries && entries.length > 0 && (
           <input type="search" className="memory-search" dir="auto" value={query} placeholder={tx("ابحث في الذاكرة…", "Search memory…")} aria-label={tx("بحث في الذاكرة", "Search memory")} onChange={(e) => setQuery(e.target.value)} />
         )}
-        {!entries && <p className="muted">{tx("جاري التحميل…", "Loading…")}</p>}
-        {entries && entries.length === 0 && <p className="muted">{user ? tx("ما فيه شي للحين. اكتب أول شي تبي كل وكيل يعرفه عنك.", "Nothing here yet. Write the first thing every agent should know about you.") : tx("الذاكرة فاضية. ملخص الجلسة ينكتب تلقائياً بعد أول دور.", "Memory is empty. The session summary is written automatically after the first turn.")}</p>}
-        {entries && entries.length > 0 && groups.length === 0 && <p className="muted">{tx("ما فيه نتائج.", "No matches.")}</p>}
+        {!entries && <p className="muted">{tx("جارٍ التحميل…", "Loading…")}</p>}
+        {entries && entries.length === 0 && <p className="muted">{user ? tx("لا يوجد شيء حتى الآن. اكتب أول شيء تريد أن يعرفه كل وكيل عنك.", "Nothing here yet. Write the first thing every agent should know about you.") : tx("الذاكرة فارغة. يُكتب ملخص الجلسة تلقائياً بعد أول دور.", "Memory is empty. The session summary is written automatically after the first turn.")}</p>}
+        {entries && entries.length > 0 && groups.length === 0 && <p className="muted">{tx("لا توجد نتائج.", "No matches.")}</p>}
 
         {groups.map((group) => (
           <section key={group.kind} aria-label={sectionTitle(group.kind)} className="memory-section">
-            <h3><Ms n={KIND_ICON[group.kind]} className="text-[18px]" />{sectionTitle(group.kind)}<small>{group.items.length}</small></h3>
+            <h3><Ms n={KIND_ICON[group.kind]} className="text-icon-lg" />{sectionTitle(group.kind)}<small>{group.items.length}</small></h3>
             <ul className="memory-list">
               {group.items.map((e) => (
                 <li key={e.id} className="memory-item">
@@ -170,14 +170,14 @@ export function MemoryDialog(props: {
                       <div className="memory-meta">
                         <span className="muted small-text">
                           {formatDate(e.at)}
-                          {e.sessionId === sessionId ? ` · ${tx("هذي الجلسة", "this session")}` : ""}
+                          {e.sessionId === sessionId ? ` · ${tx("هذه الجلسة", "this session")}` : ""}
                           {e.kind === "summary" && e.edited ? ` · ${tx("معدّل يدوياً", "edited by hand")}` : e.agent ? ` · ${tx("كتبه الوكيل", "written by the agent")}` : ""}
                         </span>
                         <button type="button" className="icon-btn small" aria-label={tx("تعديل", "Edit")} title={tx("تعديل", "Edit")} disabled={offline} onClick={() => setEditing({ id: e.id, text: e.text })}>
-                          <Ms n="edit" className="text-[18px]" />
+                          <Ms n="edit" className="text-icon-lg" />
                         </button>
                         <button type="button" className="icon-btn small" aria-label={tx("حذف", "Delete")} title={tx("حذف", "Delete")} disabled={offline} onClick={() => send({ type: "delete-memory", sessionId, ...g, id: e.id })}>
-                          <Ms n="delete" className="text-[18px]" />
+                          <Ms n="delete" className="text-icon-lg" />
                         </button>
                       </div>
                     </>
@@ -190,9 +190,9 @@ export function MemoryDialog(props: {
         {!user && writing.error && <p className="error-text" role="alert">{serverText(writing.error)}</p>}
         {!user && <footer className="memory-foot">
           <button type="button" className="btn small" disabled={offline || writing.running} title={tx("الوكيل يقرأ المحادثة ويكتب ملخصها. يستهلك من اشتراكك", "The agent reads the chat and writes its summary. It uses your plan")} onClick={() => send({ type: "write-summary", sessionId })}>
-            {writing.running ? tx("الوكيل يكتب الملخص…", "The agent is writing…") : tx("خلّ الوكيل يكتب الملخص", "Let the agent write the summary")}
+            {writing.running ? tx("الوكيل يكتب الملخص…", "The agent is writing…") : tx("دع الوكيل يكتب الملخص", "Let the agent write the summary")}
           </button>
-          <button type="button" className="btn small" disabled={offline} title={tx("ملخص سريع بدون وكيل: أول طلب والملفات وآخر رد. يستبدل الملخص الحالي، ويتحدّث لحاله بعد كل دور", "A quick summary without an agent: first request, files and last reply. It replaces the current one and updates after every turn")} onClick={() => send({ type: "save-summary", sessionId })}>
+          <button type="button" className="btn small" disabled={offline} title={tx("ملخص سريع بدون وكيل: أول طلب والملفات وآخر رد. يستبدل الملخص الحالي، ويتحدّث تلقائياً بعد كل دور", "A quick summary without an agent: first request, files and last reply. It replaces the current one and updates after every turn")} onClick={() => send({ type: "save-summary", sessionId })}>
             {tx("احفظ ملخص الجلسة", "Save session summary")}
           </button>
           {props.memory?.dir && <bdi dir="ltr" className="mono muted small-text" title={props.memory.dir}>{props.memory.dir}</bdi>}

@@ -22,9 +22,9 @@ export class PrError extends Error {}
 export class PrNeedsReview extends PrError {
   constructor(readonly scans: Required<Scans>, readonly fingerprint: string) {
     super(
-      scans.secrets.findings.length ? "ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت."
-      : scans.packages.findings.length ? "ما رفعت شي: فيه حزمة جديدة فيها ثغرة معروفة. راجعها تحت."
-      : "ما رفعت شي: فيه كود جديد ممكن يكون ثغرة. راجعه تحت.",
+      scans.secrets.findings.length ? "لم يُرفع شيء: يوجد سر محتمل سيُرفع مع الطلب. راجعه أدناه."
+      : scans.packages.findings.length ? "لم يُرفع شيء: توجد حزمة جديدة فيها ثغرة معروفة. راجعها أدناه."
+      : "لم يُرفع شيء: يوجد كود جديد قد يكون ثغرة. راجعه أدناه.",
     );
   }
 }
@@ -107,11 +107,11 @@ export function githubRepoOf(url: string): string | null {
 /** يتأكد إن gh مثبّت ومسجّل، ويعرف مستودع المجلد على GitHub وفرعه الأساسي */
 export async function githubRepo(cwd: string, gh: GhRunner): Promise<{ repo: string; defaultBranch?: string }> {
   const version = await gh(["--version"], { cwd });
-  if (version.code === -1) throw new PrError("أداة GitHub CLI (gh) مو مثبّتة. ثبّتها من cli.github.com وسجّل دخولك بـ gh auth login، ثم جرّب مرة ثانية.");
+  if (version.code === -1) throw new PrError("أداة GitHub CLI (gh) غير مثبّتة. ثبّتها من cli.github.com وسجّل دخولك بـ gh auth login، ثم حاول مرة أخرى.");
   const auth = await gh(["auth", "status"], { cwd });
-  if (auth.code !== 0) throw new PrError("gh مو مسجّل دخول. شغّل gh auth login بنفسك في الطرفية، ثم جرّب مرة ثانية.");
+  if (auth.code !== 0) throw new PrError("gh غير مسجّل الدخول. شغّل gh auth login بنفسك في الطرفية، ثم حاول مرة أخرى.");
   const view = await gh(["repo", "view", "--json", "nameWithOwner,defaultBranchRef"], { cwd });
-  if (view.code !== 0) throw new PrError(`ما قدرت أعرف مستودع GitHub لهذا المشروع (يحتاج remote على GitHub): ${errorLines(view.stderr)}`);
+  if (view.code !== 0) throw new PrError(`تعذّر تحديد مستودع GitHub لهذا المشروع (يحتاج إلى remote على GitHub): ${errorLines(view.stderr)}`);
   try {
     const j = JSON.parse(view.stdout) as { nameWithOwner?: unknown; defaultBranchRef?: { name?: unknown } };
     if (typeof j.nameWithOwner !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(j.nameWithOwner)) throw new Error("repo");
@@ -123,16 +123,16 @@ export async function githubRepo(cwd: string, gh: GhRunner): Promise<{ repo: str
 
 /** المستودع والفرع الأساسي وفرع الجلسة (في fork: owner:branch) */
 export async function prTarget(ws: WorkspaceInfo, gh: GhRunner): Promise<PrTarget> {
-  if (ws.mode !== "worktree" || !ws.worktreePath || !ws.branch) throw new PrError("طلب الدمج يحتاج جلسة بنسخة مستقلة (فرعها الخاص).");
+  if (ws.mode !== "worktree" || !ws.worktreePath || !ws.branch) throw new PrError("يحتاج طلب الدمج إلى جلسة بنسخة مستقلة (فرعها الخاص).");
   const branch = assertSessionBranch(ws.branch);
   const cwd = ws.worktreePath;
   const { repo, defaultBranch } = await githubRepo(cwd, gh);
   const baseName = ws.baseBranch ?? defaultBranch;
-  if (!baseName) throw new PrError("ما عرفت الفرع الأساسي للطلب.");
+  if (!baseName) throw new PrError("تعذّر تحديد الفرع الأساسي للطلب.");
   const base = assertBranchName(baseName);
   // fork: الفرع ينرفع لـ origin (نسخة المستخدم)، والطلب في المستودع الأصلي برأس owner:branch
   const origin = await git(["remote", "get-url", "origin"], { cwd, allowFail: true, timeoutMs: 10_000 });
-  if (origin.code !== 0) throw new PrError("المشروع ما له remote اسمه origin نرفع له فرع الجلسة.");
+  if (origin.code !== 0) throw new PrError("ليس للمشروع remote باسم origin لرفع فرع الجلسة إليه.");
   const originRepo = githubRepoOf(origin.stdout.toString("utf8"));
   const head = originRepo && originRepo.toLowerCase() !== repo.toLowerCase() ? `${originRepo.split("/")[0]}:${branch}` : branch;
   return { repo, head, base };
@@ -169,7 +169,7 @@ export function cleanPrText(title: unknown, body: unknown): { title: string; bod
  * لو فيه طلب مفتوح من قبل لنفس الفرع نرجّع رابطه.
  */
 export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title: string; body: string }, gh: GhRunner, allow?: string): Promise<{ url: string; existed: boolean; commits: number; unscanned: boolean }> {
-  if (!ws.worktreePath || !ws.branch || !ws.baseCommit) throw new PrError("الجلسة ما لها نسخة.");
+  if (!ws.worktreePath || !ws.branch || !ws.baseCommit) throw new PrError("ليست للجلسة نسخة.");
   const cwd = ws.worktreePath;
   const branch = assertSessionBranch(ws.branch);
   const baseCommit = assertSha(ws.baseCommit);
@@ -187,14 +187,14 @@ export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title:
   if (staged.code !== 0 && staged.code !== 1) throw new PrError("تعذّر فحص تغييرات النسخة.");
   if (staged.code === 1 || (await mergePending(cwd))) await git(["commit", "-q", "-m", text.title], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
   const commits = Number(await gitText(["rev-list", "--count", `${baseCommit}..refs/heads/${branch}`], { cwd, timeoutMs: 60_000 }));
-  if (!commits) throw new PrError("ما فيه تغييرات في نسخة الجلسة نفتح لها طلب دمج.");
+  if (!commits) throw new PrError("لا توجد تغييرات في نسخة الجلسة لفتح طلب دمج لها.");
   const push = await git(["push", "-u", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, env: { LC_ALL: "C" }, timeoutMs: PUSH_TIMEOUT_MS });
-  if (push.code !== 0) throw new PrError(`تعذّر رفع الفرع ${branch} لـ origin: ${errorLines(push.stderr)}`);
+  if (push.code !== 0) throw new PrError(`تعذّر رفع الفرع ${branch} إلى origin: ${errorLines(push.stderr)}`);
   const created = await gh(["pr", "create", "--repo", target.repo, "--base", target.base, "--head", target.head, "--title", text.title, "--body-file", "-"], { cwd, input: text.body, timeoutMs: GH_TIMEOUT_MS * 2 });
   const url = (s: string) => /https:\/\/\S+\/pull\/\d+/.exec(s)?.[0];
   if (created.code === 0 && url(created.stdout)) return { url: url(created.stdout)!, existed: false, commits, unscanned: packages.failed };
   // gh يرفض لو فيه طلب مفتوح لنفس الفرع، ويذكر رابطه
   const existing = url(created.stderr);
   if (existing && /already exists/i.test(created.stderr)) return { url: existing, existed: true, commits, unscanned: packages.failed };
-  throw new PrError(`انرفع الفرع ${branch} لكن gh ما فتح الطلب: ${errorLines(created.stderr || created.stdout)}`);
+  throw new PrError(`رُفع الفرع ${branch} لكن gh لم يفتح الطلب: ${errorLines(created.stderr || created.stdout)}`);
 }

@@ -110,7 +110,7 @@ describe("سياق المحادثة", () => {
     await tick();
     expect(t.sent).toEqual(["ابدأ", "/compact"]);
     expect(t.s.status).toBe("idle");
-    expect(t.lines().at(-1)).toContain("ما انضغط السياق");
+    expect(t.lines().at(-1)).toContain("لم يُضغط السياق");
     await t.s.send("كمّل");
     t.done();
     expect(t.sent).toEqual(["ابدأ", "/compact", "كمّل", "/compact"]);

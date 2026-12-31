@@ -62,8 +62,8 @@ export function IssuesPicker(props: { projects: IssueProject[]; connected: boole
         </form>
         {event?.error && <p className="form-error" role="alert">{serverText(event.error)}</p>}
         <div className="issues-list" aria-busy={busy === "list"}>
-          {busy === "list" && <p className="muted" role="status">{tx("نجيب الـ Issues…", "Loading issues…")}</p>}
-          {!busy && event && !event.error && !issues.length && <p className="muted">{tx("ما فيه Issues مفتوحة.", "No open issues.")}</p>}
+          {busy === "list" && <p className="muted" role="status">{tx("جارٍ جلب الـ Issues…", "Loading issues…")}</p>}
+          {!busy && event && !event.error && !issues.length && <p className="muted">{tx("لا توجد Issues مفتوحة.", "No open issues.")}</p>}
           {busy !== "list" && issues.map((i) => {
             const have = taken(i.number);
             return (
@@ -87,7 +87,7 @@ export function IssuesPicker(props: { projects: IssueProject[]; connected: boole
           disabled={!picked.length || !!busy || !props.connected}
           onClick={() => project && props.send({ type: "add-issues", sessionId: project.sessionId, numbers: picked }) !== false && setBusy("add")}
         >
-          {busy === "add" ? tx("نضيفها…", "Adding…") : picked.length > 1 ? tx(`أضف ${picked.length} مهام`, `Add ${picked.length} tasks`) : tx("أضف المهمة", "Add task")}
+          {busy === "add" ? tx("جارٍ إضافتها…", "Adding…") : picked.length > 1 ? tx(`أضف ${picked.length} مهام`, `Add ${picked.length} tasks`) : tx("أضف المهمة", "Add task")}
         </button>
       </div>
     </Modal>

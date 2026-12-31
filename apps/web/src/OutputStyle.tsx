@@ -5,8 +5,8 @@ import { isRemoteMode } from "./deviceAuth";
 
 const label = (s: OutputStyle) => ({
   default: tx("العادي: أسلوب المحرّك نفسه", "Default: the engine's own style"),
-  concise: tx("مختصر: النتيجة أول وبدون شرح زايد", "Concise: the result first, no extra explanation"),
-  explain: tx("يشرح: ليش اختار هذا الحل، وبأمثلة", "Explains: why it chose the solution, with examples"),
+  concise: tx("مختصر: النتيجة أولاً وبدون شرح زائد", "Concise: the result first, no extra explanation"),
+  explain: tx("يشرح: لماذا اختار هذا الحل، وبأمثلة", "Explains: why it chose the solution, with examples"),
   custom: tx("خاص: تكتبه أنت", "Custom: you write it"),
 })[s];
 
@@ -28,7 +28,7 @@ export function OutputStyleSection(props: { preferences?: Preferences | null; co
       ))}
       {p?.outputStyle === "custom" && (
         <div className="pr-review-field">
-          <textarea dir="auto" rows={4} maxLength={MAX_OUTPUT_STYLE_TEXT} disabled={off} value={text} aria-label={tx("نص الأسلوب", "Style text")} placeholder={tx("مثال: رد بالعربي، وابدأ بجدول قصير للنتائج.", "Example: answer in English and start with a short results table.")} onChange={(e) => setText(e.target.value)} />
+          <textarea dir="auto" rows={4} maxLength={MAX_OUTPUT_STYLE_TEXT} disabled={off} value={text} aria-label={tx("نص الأسلوب", "Style text")} placeholder={tx("مثال: ردّ بالعربية، وابدأ بجدول قصير للنتائج.", "Example: answer in English and start with a short results table.")} onChange={(e) => setText(e.target.value)} />
           <div><button type="button" className="btn" disabled={off || text === saved} onClick={() => props.send({ type: "set-preference", key: "outputStyleText", value: text })}>{tx("احفظ الأسلوب", "Save style")}</button></div>
         </div>
       )}

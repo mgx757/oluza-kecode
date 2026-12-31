@@ -11,8 +11,8 @@ const SETUP_BUTTON = { install: ["تثبيت", "Install"], login: ["تسجيل �
 const STATE_LABELS: Record<EngineState, [string, string]> = {
   ready: ["متصل", "Connected"],
   "not-installed": ["غير مثبّت", "Not installed"],
-  "needs-login": ["يحتاج تسجيل دخول", "Needs sign-in"],
-  "needs-api-key": ["يحتاج مفتاح API", "Needs an API key"],
+  "needs-login": ["يحتاج إلى تسجيل دخول", "Needs sign-in"],
+  "needs-api-key": ["يحتاج إلى مفتاح API", "Needs an API key"],
   unsupported: ["إصدار غير مدعوم", "Unsupported version"],
   unknown: ["غير معروف", "Unknown"],
   error: ["تعذّر الفحص", "Check failed"],
@@ -41,9 +41,9 @@ export function hintFor(s: EngineStatus): { title: string; command?: string; set
   // وكيل ACP مضاف ما له أمر تثبيت: سبب الفحص نفسه (مثل «ما لقينا الأمر …»)
   if (s.state === "not-installed") return { title: !s.installCommand && s.message ? s.message : engineErrorText("missing_dependency"), command: s.installCommand || undefined };
   // دخول خاص بـ SeeWork: الأمر في طرفية عادية يسجّل في الأداة نفسها مو هنا، فما نعرضه للنسخ
-  if (s.state === "needs-login" && ENGINES.find((e) => e.id === s.engine)?.caps.ownLogin) return { title: tx("سجّل الدخول لتستخدم المحرّك. دخوله في SeeWork مستقل عن الطرفية وClaude Desktop.", "Sign in to use this engine. Its sign-in in SeeWork is separate from your terminal and Claude Desktop.") };
+  if (s.state === "needs-login" && ENGINES.find((e) => e.id === s.engine)?.caps.ownLogin) return { title: tx("سجّل الدخول لاستخدام المحرّك. دخوله في SeeWork مستقل عن الطرفية وClaude Desktop.", "Sign in to use this engine. Its sign-in in SeeWork is separate from your terminal and Claude Desktop.") };
   // Codex: زر «تسجيل الدخول» يسجّل بدون طرفية (والأمر للي يفضّل الطرفية)
-  if (s.state === "needs-login" && canLoginInApp(s.engine)) return { title: tx("سجّل الدخول لتستخدم المحرّك.", "Sign in to use this engine."), command: s.loginCommand };
+  if (s.state === "needs-login" && canLoginInApp(s.engine)) return { title: tx("سجّل الدخول لاستخدام المحرّك.", "Sign in to use this engine."), command: s.loginCommand };
   if (s.state === "needs-login") return { title: tx("سجّل الدخول من الطرفية ثم أعد الفحص.", "Sign in from the terminal, then recheck."), command: s.loginCommand };
   if (s.state === "unsupported") return { title: engineErrorText("unsupported_version"), command: s.installCommand };
   return { title: tx("تعذّر تحديد حالة المحرّك.", "The engine status could not be determined."), command: s.loginCommand };
@@ -86,7 +86,7 @@ export function EngineCards({ engines, inSettings }: { engines: EnginesInfo | nu
             <div className="engine-card-title"><EngineIcon engine={e.id} size={22} /><strong>{e.label}</strong></div>
             <span className={`engine-state ${ready ? "ready" : ""}`}>
               <i aria-hidden="true" />
-              {soon ? tx("قريباً", "Coming soon") : st ? stateLabel(st.state) : tx("جاري الفحص…", "Checking…")}
+              {soon ? tx("قريباً", "Coming soon") : st ? stateLabel(st.state) : tx("جارٍ الفحص…", "Checking…")}
             </span>
             {st?.issue && <span className="muted small-text">{engineTrouble(st)}</span>}
             {st?.version && (

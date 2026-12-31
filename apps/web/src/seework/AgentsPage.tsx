@@ -65,10 +65,10 @@ export function SwAgents(props: {
         </div>
         <div className="flex items-center gap-gutter-xs">
           <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded-lg ${TS} ${HV} disabled:opacity-40`}>
-            <Ms n="refresh" className={`text-[18px]${props.checking ? " animate-spin" : ""}`} />
+            <Ms n="refresh" className={`text-icon-lg${props.checking ? " animate-spin" : ""}`} />
           </button>
           <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={() => setAdding(true)} className={`inline-flex size-8 items-center justify-center rounded-lg ${TS} ${HV}`}>
-            <Ms n="add" className="text-[19px]" />
+            <Ms n="add" className="text-icon-xl" />
           </button>
         </div>
       </div>
@@ -84,11 +84,11 @@ export function SwAgents(props: {
                   <span id={`agent-info-${e.id}`} className={`block font-label text-label-sm ${TV} truncate`}>{on || !st ? <>{L.agentChats(total)}{active > 0 && ` · ${L.runningNow(active)}`}</> : serverText(st.message) ?? stateLabel(st.state)}</span>
                 </span>
                 {on ? <span id={`agent-state-${e.id}`} className={OK}>{L.connected}</span> : <span id={`agent-state-${e.id}`} className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? L.disconnected : L.checking}</span>}
-                <Ms n="chevron_left" className={`text-[16px] ms-flip ${TV}`} />
+                <Ms n="chevron_left" className={`text-icon-md ms-flip ${TV}`} />
               </button>
               {!on && setup && (
                 <button type="button" title={setup.action === "install" ? L.install : setup.action === "login" ? L.signIn : L.update} aria-label={L.runAgent(e.label)} disabled={!props.connected} onClick={() => engineSetupStore.ask({ engine: e.id, label: e.label, ...setup })} className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg ${TS} ${HV} disabled:opacity-40`}>
-                  <Ms n={setup.action === "login" ? "key" : "download"} className="text-[18px]" />
+                  <Ms n={setup.action === "login" ? "key" : "download"} className="text-icon-lg" />
                 </button>
               )}
             </li>

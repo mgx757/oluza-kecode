@@ -127,7 +127,7 @@ export function noteOutput(s: Session, output: string | undefined, deps: LockDep
     // الحزم مربوطة: إعادة البناء تغيّر مكتبات المشروع الأصلي، فالحل تثبيتها في النسخة
     const linked = hasLinkedPackages(s.workspace);
     const command = plan ? (linked ? plan.command : detectRebuild(root, plan).command) : undefined;
-    s.log.info("مكتبة أصلية مبنية لإصدار Node ثاني", { data: { built: found.built, running: found.running, command } });
+    s.log.info("مكتبة أصلية مبنية لإصدار Node آخر", { data: { built: found.built, running: found.running, command } });
     return set(s, { id, ...found, ...(command ? { command } : {}), ...(linked ? { linked: true as const } : {}) });
   }
   set(s, { id, kind: "locked", path: found.path, checking: true });
@@ -135,7 +135,7 @@ export function noteOutput(s: Session, output: string | undefined, deps: LockDep
     .catch(() => [] as FileHolder[])
     .then((list) => {
       if (s.closed || s.problem?.id !== id) return;
-      s.log.info("ملف مقفول", { data: { holders: list.length, ours: list.filter((h) => h.ours).length } });
+      s.log.info("ملف مقفل", { data: { holders: list.length, ours: list.filter((h) => h.ours).length } });
       set(s, { id, kind: "locked", path: found.path, holders: list, ...(exists(found.path) ? {} : { gone: true as const }) });
     });
 }
@@ -163,20 +163,20 @@ export function clearProblem(s: Session) {
 /** زر البطاقة: إعادة بناء المكتبات، أو إيقاف برنامج شغّله SeeWork وماسك الملف */
 export async function fixProblem(s: Session, id: unknown, pid?: unknown, deps: LockDeps = {}): Promise<void> {
   const p = s.problem;
-  if (!p || p.id !== id) throw new Error("المشكلة ما عادت موجودة.");
+  if (!p || p.id !== id) throw new Error("المشكلة لم تعد موجودة.");
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
   if (p.kind === "native") {
-    if (!p.command) throw new Error("ما لقيت ملف lock في المشروع، فما نعرف أمر إعادة البناء.");
+    if (!p.command) throw new Error("لم أجد ملف lock في المشروع، فأمر إعادة البناء غير معروف.");
     return p.linked ? s.installPackages() : s.rebuildPackages();
   }
   const holder = p.holders?.find((h) => h.pid === pid && h.ours);
-  if (!holder) throw new Error("نوقف بس البرامج اللي شغّلها SeeWork. أغلق البرنامج هذا بنفسك.");
+  if (!holder) throw new Error("لا نوقف إلا البرامج التي شغّلها SeeWork. أغلق هذا البرنامج بنفسك.");
   const table = await (deps.list ?? listProcesses)();
   const now = collectTree([{ pid: process.pid }], table).find((e) => e.pid === holder.pid);
   if (now && now.startedAt === holder.startedAt) {
     await (deps.kill ?? killProcessTree)(holder.pid);
-    s.log.info("أُوقف برنامج ماسك ملف بطلب المستخدم", { data: { pid: holder.pid, name: holder.name } });
+    s.log.info("أُوقف برنامج يقفل ملفاً بطلب المستخدم", { data: { pid: holder.pid, name: holder.name } });
   }
   if (s.problem?.id === id) set(s, null);
-  s.publish({ type: "notice", sessionId: s.id, text: `أوقفت ${holder.name} (${holder.pid}) اللي كان ماسك الملف. قل للوكيل يعيد المحاولة.` });
+  s.publish({ type: "notice", sessionId: s.id, text: `أُوقف ${holder.name} (${holder.pid}) الذي كان يقفل الملف. اطلب من الوكيل إعادة المحاولة.` });
 }

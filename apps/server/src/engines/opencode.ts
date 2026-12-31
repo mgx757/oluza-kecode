@@ -39,9 +39,9 @@ const FREE_DEFAULT = "big-pickle";
 const PROMPT_TIMEOUT_MS = 45_000;
 
 export const NOT_INSTALLED_MESSAGE = `OpenCode غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @opencode/cli@${MIN_OPENCODE_VERSION} ثم أرسل رسالتك من جديد.`;
-export const POLICY_MESSAGE = "OpenCode ما طبّق قواعد الموافقة المطلوبة على الجلسة (كل تعديل وأمر يطلب موافقة)، فأوقفته احتياطاً.";
+export const POLICY_MESSAGE = "لم يطبّق OpenCode قواعد الموافقة المطلوبة على الجلسة (كل تعديل وأمر يطلب موافقة)، فأُوقف احتياطاً.";
 export const crashMessage = (detail: string) =>
-  `توقفت عملية OpenCode بشكل غير متوقع (${detail}). الطلبات المعلّقة انلغت؛ أرسل رسالة جديدة لتشغيلها من جديد ومتابعة نفس المحادثة.`;
+  `توقفت عملية OpenCode بشكل غير متوقع (${detail}). أُلغيت الطلبات المعلّقة؛ أرسل رسالة جديدة لتشغيلها من جديد ومتابعة المحادثة نفسها.`;
 
 /** تعليمات وضع التخطيط: تنرسل مع كل رسالة (OpenCode ما عنده وضع خطة مقفول، فالقفل من قواعد PLAN_RULES) */
 const PLAN_INSTRUCTIONS =
@@ -192,7 +192,7 @@ export class OpenCodeAdapter implements EngineAdapter {
         delivered = true;
       } catch (err) {
         if (gen !== this.generation) return;
-        if (err instanceof OpenCodeHttpError) return this.log.debug("رفض OpenCode التوجيه؛ الرسالة ترجع للانتظار", { err });
+        if (err instanceof OpenCodeHttpError) return this.log.debug("رفض OpenCode التوجيه؛ تعود الرسالة إلى الانتظار", { err });
         this.fail(`تعذّر توجيه OpenCode: ${clip((err as Error).message, 300)}`, err);
       }
     });
@@ -296,7 +296,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       if (gen !== this.generation) return await server.kill();
       this.startingServer = null;
       this.server = server;
-      server.child.once("exit", (code, signal) => this.onExit(gen, signal ? `الإشارة ${signal}` : `الكود ${code}`));
+      server.child.once("exit", (code, signal) => this.onExit(gen, signal ? `الإشارة ${signal}` : `الرمز ${code}`));
       this.log.info("شُغّلت عملية OpenCode", { data: { pid: server.child.pid, version: server.version, engineSessionId: this.sessionId } });
       if (server.version !== MIN_OPENCODE_VERSION) return this.fail(versionMessage(server.version));
 
@@ -340,7 +340,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       const info = await this.ensureSession(server.client);
       if (gen !== this.generation) return;
       if (!hasRules(info.permissions, this.rules)) {
-        this.log.error("OpenCode رجّع صلاحيات جلسة غير المطلوبة", { data: { permissions: JSON.stringify(info.permissions ?? null) } });
+        this.log.error("أرجع OpenCode صلاحيات جلسة غير المطلوبة", { data: { permissions: JSON.stringify(info.permissions ?? null) } });
         return this.fail(POLICY_MESSAGE);
       }
       this.reportSessionId(info.id);
@@ -467,7 +467,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       // نموذج محفوظ باسم حساب OpenCode، والمستخدم عنده نفسه في Go
       return ref.providerID === "opencode" && !listed("opencode") && listed(GO) ? { ...ref, providerID: GO } : ref;
     }
-    if (v) this.log.warn("اسم نموذج مو بصيغة مزوّد/نموذج؛ نستخدم الافتراضي", { data: { model: v } });
+    if (v) this.log.warn("اسم النموذج ليس بصيغة مزوّد/نموذج؛ يُستخدم الافتراضي", { data: { model: v } });
     return this.defaultModel;
   }
 
@@ -510,7 +510,7 @@ export class OpenCodeAdapter implements EngineAdapter {
   }
 
   async loadEffortOptions() {
-    if (!(await this.awaitReady())) throw new Error("OpenCode مو جاهز.");
+    if (!(await this.awaitReady())) throw new Error("OpenCode غير جاهز.");
     if (this.catalog) return;
     await this.loadCatalog();
     this.host.onEffortOptionsChanged?.();
@@ -528,7 +528,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     try {
       await client.request("POST", `/api/session/${sessionId}/model`, { body: { model } });
     } catch (err) {
-      this.log.warn("تعذّر تغيير نموذج OpenCode؛ الدور يكمل بالنموذج الحالي", { err });
+      this.log.warn("تعذّر تغيير نموذج OpenCode؛ سيكمل الدور بالنموذج الحالي", { err });
     }
   }
 
@@ -542,8 +542,8 @@ export class OpenCodeAdapter implements EngineAdapter {
     this.options.model = next;
     this.modelDirty = true;
     this.host.onModelReplaced?.(next, this.goKey
-      ? `${from} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go، فكمّلت المحادثة بـ ${to}.`
-      : `${from} يحتاج مفتاح OpenCode Go، فكمّلت المحادثة بـ ${to}. احفظ المفتاح من الإعدادات عشان تستخدمه.`);
+      ? `${from} ليس ضمن النماذج التي يتيحها مفتاح OpenCode Go، فأُكملت المحادثة بـ ${to}.`
+      : `${from} يحتاج إلى مفتاح OpenCode Go، فأُكملت المحادثة بـ ${to}. احفظ المفتاح من الإعدادات لاستخدامه.`);
   }
 
   /** ينتظر جاهزية العملية والجلسة؛ false لو فشل التشغيل أو انتهت المهلة */
@@ -701,7 +701,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       else await client.request("POST", `/api/session/${sessionId}/prompt`, { timeoutMs: PROMPT_TIMEOUT_MS, body: { text, ...(files.length ? { files } : {}), delivery: "steer" } });
     } catch (err) {
       if (gen !== this.generation) return;
-      this.log.error("تعذّر إرسال الرسالة لـ OpenCode", { err });
+      this.log.error("تعذّر إرسال الرسالة إلى OpenCode", { err });
       // A timed-out request may have reached the engine. Close it before a retry can submit another turn.
       this.fail(`تعذّر إرسال الرسالة إلى OpenCode: ${clip((err as Error).message, 300)}`, err);
     }
@@ -711,7 +711,7 @@ export class OpenCodeAdapter implements EngineAdapter {
 
   /** نهاية الدور من session.execution.* */
   private finishTurn(kind: "succeeded" | "failed" | "interrupted", error?: { message?: string; type?: string }) {
-    if (!this.busy) return this.log.debug("نهاية دور ما بدأناه؛ تجاهلتها", { data: { kind } });
+    if (!this.busy) return this.log.debug("نهاية دور لم نبدأه؛ تم تجاهلها", { data: { kind } });
     this.flushDeltas();
     this.busy = false;
     this.stopping = false;
@@ -733,12 +733,12 @@ export class OpenCodeAdapter implements EngineAdapter {
   private accountProblem(type?: string): string | undefined {
     const ref = this.currentModel();
     if (!ref || (ref.providerID !== "opencode" && ref.providerID !== GO)) return undefined;
-    if (type === "provider.auth" && ref.providerID === GO) return "OpenCode رفض مفتاح Go المحفوظ. احفظ مفتاح جديد من الإعدادات وأرسل رسالتك مرة ثانية.";
+    if (type === "provider.auth" && ref.providerID === GO) return "رفض OpenCode مفتاح Go المحفوظ. احفظ مفتاحاً جديداً من الإعدادات وأرسل رسالتك مرة أخرى.";
     if (type !== "provider.no-route") return undefined;
     const name = `${ref.providerID}/${ref.id}`;
     return this.goKey
-      ? `${name} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go. اختر نموذج من القائمة.`
-      : `${name} يحتاج اشتراك OpenCode، وSeeWork ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.`;
+      ? `${name} ليس ضمن النماذج التي يتيحها مفتاح OpenCode Go. اختر نموذجاً من القائمة.`
+      : `${name} يحتاج إلى اشتراك OpenCode، وSeeWork لا يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذجاً مجانياً من القائمة.`;
   }
 
   /** الاستخدام تراكمياً منذ start() (يبقى بعد موت العملية) ونموذج الدور */
@@ -796,7 +796,7 @@ export class OpenCodeAdapter implements EngineAdapter {
    * null = OpenCode ما يبلّغ عن حدود (مو مسجّل في Console)، والخادم يكتب سطراً يقول كذا
    */
   async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
-    if (!(await this.awaitReady()) || !this.client) throw new Error("OpenCode مو جاهز.");
+    if (!(await this.awaitReady()) || !this.client) throw new Error("OpenCode غير جاهز.");
     const res = await this.client.request<{ data: UsageLimits | null }>("GET", "/api/experimental/usage/limits", { query: OpenCodeClient.location(this.options.cwd) });
     return res.data ? opencodePlan(res.data) : null;
   }
@@ -806,7 +806,7 @@ export class OpenCodeAdapter implements EngineAdapter {
   /** بعد رجوع بث الأحداث: طلبات الإذن والأسئلة اللي ممكن فاتتنا، ونهاية دور فاتت */
   private async resync(gen: number) {
     const { client, sessionId } = this;
-    this.log.info("رجع بث أحداث OpenCode؛ نعيد المزامنة");
+    this.log.info("عاد بث أحداث OpenCode؛ تُعاد المزامنة");
     if (!client || !sessionId || !this.busy || this.stopping) return;
     const turn = this.turnNumber;
     const current = () => gen === this.generation && turn === this.turnNumber && this.busy && !this.stopping;
@@ -946,7 +946,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       const req = this.toApproval(p, ac.signal);
       if (!req) {
         // ما نعرف وش التغيير: نرفض بدل ما نوافق على شي ما شافه المستخدم
-        this.log.warn("طلب إذن من OpenCode ما نقدر نعرضه؛ رفضته", { data: { action: p.action } });
+        this.log.warn("طلب إذن من OpenCode لا يمكن عرضه؛ تم رفضه", { data: { action: p.action } });
         return void (await this.reply(p, "reject", "SeeWork could not show this request to the user."));
       }
       const decision = await this.host.requestApproval(req);
@@ -969,7 +969,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       await client.request("POST", `/api/session/${p.sessionID}/permission/${p.id}/reply`, { body: { decision, ...(message ? { message } : {}) } });
     } catch (err) {
       // 404: OpenCode حلّه بنفسه (رفض طلب ثاني في نفس الخطوة يلغي الباقي)
-      if (err instanceof OpenCodeHttpError && err.status === 404) return this.log.debug("طلب إذن انحل قبل ردنا", { data: { action: p.action } });
+      if (err instanceof OpenCodeHttpError && err.status === 404) return this.log.debug("طلب إذن انتهى قبل ردنا", { data: { action: p.action } });
       if (gen === this.generation && !this.stopping) this.fail("تعذّر تأكيد رد الموافقة في OpenCode. أُغلقت عملية الجلسة.", err);
     }
   }
@@ -995,7 +995,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       case "websearch":
         return tool("WebSearch", { query: first });
       case "external_directory":
-        return tool("ExternalDirectory", { path: stripGlob(first), description: "الوصول لمسار برا مجلد الجلسة" });
+        return tool("ExternalDirectory", { path: stripGlob(first), description: "الوصول إلى مسار خارج مجلد الجلسة" });
       case "read":
         return tool("Read", { file_path: path.resolve(cwd, first) });
       case "glob":
@@ -1015,7 +1015,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     const client = this.client;
     if (!client) return;
     if (!questions) {
-      this.log.warn("سؤال من OpenCode بصيغة ما تدعمها بطاقة الأسئلة؛ ألغيته", { data: { fields: form.fields?.map((f) => f.type).join(",") } });
+      this.log.warn("سؤال من OpenCode بصيغة لا تدعمها بطاقة الأسئلة؛ تم إلغاؤه", { data: { fields: form.fields?.map((f) => f.type).join(",") } });
       this.answered.add(form.id);
       return void client.request("DELETE", `/api/session/${form.sessionID}/form/${form.id}`).catch((err) => this.log.debug("تعذّر إلغاء السؤال", { err }));
     }

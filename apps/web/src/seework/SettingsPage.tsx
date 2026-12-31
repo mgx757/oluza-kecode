@@ -106,7 +106,7 @@ export function SwSettings(props: {
                 <div role="group" aria-label={L.defaultTheme} className={`inline-flex items-center gap-0.5 rounded-full border ${BOV} bg-light-surface-container dark:bg-dark-surface-container p-0.5`}>
                   {(["light", "dark"] as const).map((t) => (
                     <button key={t} type="button" title={t === "dark" ? L.dark : L.light} aria-label={t === "dark" ? L.dark : L.light} aria-pressed={props.theme === t} onClick={() => props.onTheme(t)} className={`inline-flex h-7 w-10 items-center justify-center rounded-full transition-colors ${props.theme === t ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" : TV}`}>
-                      <Ms n={t === "dark" ? "dark_mode" : "light_mode"} className="text-[17px]" />
+                      <Ms n={t === "dark" ? "dark_mode" : "light_mode"} className="text-icon-lg" />
                     </button>
                   ))}
                 </div>
@@ -181,7 +181,7 @@ export function SwSettings(props: {
 
           <section id="sw-set-git" aria-label={L.githubAccount} data-sw-glass="panel" className={`${CARD} p-gutter-md flex items-center justify-between gap-gutter-md scroll-mt-gutter-md`}>
             <div className="flex items-center gap-gutter-sm">
-              <Ms n="commit" className={`text-[18px] ${TS}`} />
+              <Ms n="commit" className={`text-icon-lg ${TS}`} />
               <div>
                 <p className={`font-label text-label-lg ${TS}`}>Git</p>
                 <p className={`font-mono text-mono-sm ${TV}`}>
@@ -191,7 +191,7 @@ export function SwSettings(props: {
             </div>
             <div className="flex items-center gap-gutter-xs">
               <button type="button" title={L.recheck} aria-label={L.recheck} disabled={props.checking || !props.connected} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40`}>
-                <Ms n="sync" className="text-[15px]" />
+                <Ms n="sync" className="text-icon-md" />
               </button>
             </div>
           </section>

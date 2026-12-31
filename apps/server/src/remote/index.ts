@@ -65,9 +65,9 @@ export function remoteAttachmentProblem(cmd: Record<string, unknown>, limits: Pi
   else if (cmd.attachments && typeof cmd.attachments === "object") lists.push(...Object.values(cmd.attachments as Record<string, unknown>));
   const all = lists.flatMap((l) => (Array.isArray(l) ? (l as Attachment[]) : []));
   if (!all.length) return null;
-  if (all.length > limits.maxAttachments) return `من جهاز بعيد: ${limits.maxAttachments} مرفقات بالكثير في الرسالة.`;
+  if (all.length > limits.maxAttachments) return `من جهاز بعيد: ${limits.maxAttachments} مرفقات كحد أقصى في الرسالة.`;
   const total = all.reduce((n, a) => n + decodedBytes(a), 0);
-  if (total > limits.maxAttachmentBytes) return `من جهاز بعيد: حجم المرفقات ${Math.round(limits.maxAttachmentBytes / (1024 * 1024))} ميجا بالكثير في الرسالة.`;
+  if (total > limits.maxAttachmentBytes) return `من جهاز بعيد: حجم المرفقات ${Math.round(limits.maxAttachmentBytes / (1024 * 1024))} ميجابايت كحد أقصى في الرسالة.`;
   return null;
 }
 
@@ -132,7 +132,7 @@ export class RemoteAccess {
   /** عند تشغيل الخادم: لو كان مفعّل قبل، يرجع يشتغل (الفشل يظهر في الحالة، ما يوقف الخادم) */
   async restore(): Promise<void> {
     if (!this.enabled) return;
-    log.info("الوصول البعيد كان مفعّل؛ نشغّله");
+    log.info("كان الوصول البعيد مفعّلاً؛ جارٍ تشغيله");
     await this.serial(() => this.startListener());
   }
 
@@ -161,7 +161,7 @@ export class RemoteAccess {
     return this.serial(async () => {
       this.enabled = true;
       this.writeConfig();
-      log.info("تفعّل الوصول البعيد من الكمبيوتر");
+      log.info("فُعّل الوصول البعيد من الكمبيوتر");
       await this.startListener();
       return this.status();
     });
@@ -171,25 +171,25 @@ export class RemoteAccess {
     return this.serial(async () => {
       this.enabled = false;
       this.writeConfig();
-      await this.stopListener("انطفى الوصول البعيد من الكمبيوتر");
+      await this.stopListener("عُطّل الوصول البعيد من الكمبيوتر");
       return this.status();
     });
   }
 
   startPairing(): PairingInfo {
-    if (this.state !== "on" || !this.listener) throw new Error("شغّل الوصول البعيد أول.");
+    if (this.state !== "on" || !this.listener) throw new Error("شغّل الوصول البعيد أولاً.");
     return this.pairing.start(this.listener.origin);
   }
 
   /** يسحب صلاحية الجهاز: يحذف مفتاحه ويقطع كل اتصالاته فوراً */
   revoke(deviceId: string): void {
     const d = this.devices.get(deviceId);
-    if (!d) throw new Error("الجهاز غير موجود (يمكن انسحبت صلاحيته).");
+    if (!d) throw new Error("الجهاز غير موجود (ربما سُحبت صلاحيته).");
     this.devices.remove(deviceId);
-    const closed = this.closeDevice(deviceId, REMOTE_CLOSE.revoked, "انسحبت صلاحية الجهاز");
+    const closed = this.closeDevice(deviceId, REMOTE_CLOSE.revoked, "سُحبت صلاحية الجهاز");
     this.buckets.delete(deviceId);
     this.deps.onRevoked?.(deviceId);
-    log.info("انسحبت صلاحية جهاز", { data: { deviceId, closed } });
+    log.info("سُحبت صلاحية جهاز", { data: { deviceId, closed } });
     this.emitStatus();
   }
 
@@ -269,7 +269,7 @@ export class RemoteAccess {
     this.setState("starting");
     try {
       const webRoot = this.opts.webRoot === undefined ? defaultWebRoot() : this.opts.webRoot;
-      if (!webRoot || !existsSync(path.join(webRoot, "index.html"))) throw new RemoteSetupError("no-web-build", "ما فيه نسخة مبنية من الواجهة (pnpm build). الوصول البعيد يقدّم الواجهة المبنية بس.");
+      if (!webRoot || !existsSync(path.join(webRoot, "index.html"))) throw new RemoteSetupError("no-web-build", "لا توجد نسخة مبنية من الواجهة (pnpm build). الوصول البعيد يقدّم الواجهة المبنية فقط.");
       const info = await this.provider.status();
       const tls = await this.provider.certificate(info);
       if (!this.enabled || this.stopped) return this.setState("off");
@@ -296,7 +296,7 @@ export class RemoteAccess {
       this.certExpiresAt = tls.expiresAt;
       this.renewTimer = setInterval(() => void this.renew(), RENEW_CHECK_MS);
       this.renewTimer.unref();
-      log.info("الوصول البعيد شغّال", { data: { host: info.dnsName, ip: this.opts.bindHost ?? info.ip, port: this.port, certExpiresAt: new Date(tls.expiresAt).toISOString() } });
+      log.info("الوصول البعيد يعمل", { data: { host: info.dnsName, ip: this.opts.bindHost ?? info.ip, port: this.port, certExpiresAt: new Date(tls.expiresAt).toISOString() } });
       this.setState("on");
     } catch (err) {
       const problem = err instanceof RemoteSetupError ? err.problem : "failed";
@@ -320,7 +320,7 @@ export class RemoteAccess {
     this.certExpiresAt = undefined;
     if (listener) {
       await listener.stop();
-      log.info("انقفل المستمع البعيد", { data: { reason, closed } });
+      log.info("أُغلق المستمع البعيد", { data: { reason, closed } });
     }
     if (emit) this.setState("off");
     else this.state = "off";
@@ -350,15 +350,15 @@ export class RemoteAccess {
     if (!list.includes(WS_PROTOCOL)) return refuse("بروتوكول ناقص");
     const proofs = list.filter((p) => p.startsWith(WS_DEVICE_PREFIX));
     const proof = proofs.length === 1 ? parseDeviceProof(proofs[0]!, WS_DEVICE_PREFIX) : null;
-    if (!proof) return refuse("إثبات الجهاز ناقص أو غلط");
+    if (!proof) return refuse("إثبات الجهاز ناقص أو خاطئ");
     // الـ challenge يروح قبل أي فحص ثاني: ما ينفع مرة ثانية مهما كانت النتيجة
     const fresh = this.challenges.consume(proof.challenge);
     const device = this.devices.get(proof.deviceId);
     if (!device) return refuse("جهاز غير مقترن أو مسحوب", proof.deviceId);
     if (!fresh) return refuse("challenge منتهي أو مستخدم", device.id);
     const host = `${info.dnsName}:${this.port}`;
-    if (!verifyDeviceSignature(device.spki, proof.challenge, host, device.id, proof.signature)) return refuse("توقيع غلط", device.id);
-    if ((this.sockets.get(device.id)?.size ?? 0) >= this.limits.maxConnectionsPerDevice) return refuse("اتصالات الجهاز فوق الحد", device.id);
+    if (!verifyDeviceSignature(device.spki, proof.challenge, host, device.id, proof.signature)) return refuse("توقيع خاطئ", device.id);
+    if ((this.sockets.get(device.id)?.size ?? 0) >= this.limits.maxConnectionsPerDevice) return refuse("اتصالات الجهاز تجاوزت الحد", device.id);
     this.wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws, device, ip, offersResume(req.headers["sec-websocket-protocol"])));
   }
 

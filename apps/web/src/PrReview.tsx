@@ -32,7 +32,7 @@ export function PrReviewDialog(props: { sessionId: string; engines: Engine[]; bl
         <div className="modal-body">
           <p className="muted">
             {tx(
-              "المحرّك يقرأ تغييرات الطلب ويكتب ملاحظاته هنا، بدون ما يعدّل ملفات أو يشغّل أوامر. ما ينرسل شي لـ GitHub إلا لو علّقت بنفسك بعدها.",
+              "يقرأ المحرّك تغييرات الطلب ويكتب ملاحظاته هنا، دون أن يعدّل ملفات أو يشغّل أوامر. لا يُرسل شيء إلى GitHub إلا إذا علّقت بنفسك بعد ذلك.",
               "The engine reads the pull request's changes and writes its findings here. It edits no files and runs no commands. Nothing is sent to GitHub unless you post a comment yourself afterwards.",
             )}
           </p>
@@ -40,7 +40,7 @@ export function PrReviewDialog(props: { sessionId: string; engines: Engine[]; bl
             {tx("رابط الطلب", "Pull request link")}
             <input type="url" dir="ltr" autoFocus required value={url} placeholder="https://github.com/owner/repo/pull/12" aria-invalid={bad} onChange={(e) => setUrl(e.target.value)} />
           </label>
-          {bad && <p className="error-text" role="alert">{tx("هذا مو رابط طلب دمج من GitHub.", "This isn't a GitHub pull request link.")}</p>}
+          {bad && <p className="error-text" role="alert">{tx("هذا ليس رابط طلب دمج من GitHub.", "This isn't a GitHub pull request link.")}</p>}
           <label className="pr-review-field">
             {tx("ركّز على (اختياري)", "Focus on (optional)")}
             <input type="text" dir="auto" maxLength={2000} value={focus} onChange={(e) => setFocus(e.target.value)} />
@@ -80,11 +80,11 @@ export function PrReviewFoot(props: { sessionId: string; id: string; url: string
           {tx("علّق على GitHub…", "Comment on GitHub…")}
         </button>
       )}
-      {result?.ok && <span className="muted" role="status">{tx("انرسل التعليق.", "Comment posted.")}</span>}
+      {result?.ok && <span className="muted" role="status">{tx("أُرسل التعليق.", "Comment posted.")}</span>}
       {draft !== null && !result?.ok && (
         <div className="pr-comment">
           <label>
-            {tx("نص التعليق (يظهر باسمك لكل من يشوف الطلب)", "Comment text (posted under your name, visible to everyone who can see the pull request)")}
+            {tx("نص التعليق (يظهر باسمك لكل من يرى الطلب)", "Comment text (posted under your name, visible to everyone who can see the pull request)")}
             <textarea dir="auto" rows={8} value={draft} disabled={sending} onChange={(e) => setDraft(e.target.value)} />
           </label>
           {result?.error && <p className="error-text" role="alert">{serverText(result.error)}</p>}
@@ -98,7 +98,7 @@ export function PrReviewFoot(props: { sessionId: string; id: string; url: string
                 if (props.send({ type: "comment-pr", sessionId: props.sessionId, id: props.id, text: draft }) !== false) setSentAt(Date.now());
               }}
             >
-              {sending ? tx("ينرسل…", "Posting…") : tx("أرسل التعليق", "Post comment")}
+              {sending ? tx("جارٍ الإرسال…", "Posting…") : tx("أرسل التعليق", "Post comment")}
             </button>
           </div>
         </div>

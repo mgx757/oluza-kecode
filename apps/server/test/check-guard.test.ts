@@ -196,7 +196,7 @@ describe("الفحوص المعتمدة بعد تغيّر تعريفها", () =>
     await s.approve(waiting()[0]!);
     await edit;
     adapter.host.onTurnDone({ isError: false });
-    await until(() => ofType("notice").some((n) => n.text.includes("ما شغّلت الفحوص تلقائياً")), "التنبيه");
+    await until(() => ofType("notice").some((n) => n.text.includes("لم تُشغَّل الفحوص تلقائياً")), "التنبيه");
     expect(ofType("notice").at(-1)!.text).toContain("package.json");
     expect(s.info().checks).toBeUndefined();
     expect(pwned()).toBe(false);

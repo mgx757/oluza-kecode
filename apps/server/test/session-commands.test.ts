@@ -256,7 +256,7 @@ describe("/clear (clear-session)", () => {
 
     const refused = await c.ask({ type: "merge-workspace", sessionId: fresh.id, message: "merge" }, "workspace-result");
     expect(refused.ok).toBe(false);
-    expect(refused.message).toContain("جلسة ثانية");
+    expect(refused.message).toContain("جلسة أخرى");
     expect(existsSync(fresh.workspace.worktreePath!)).toBe(true);
 
     c.send({ type: "delete-session", sessionId: old.id });

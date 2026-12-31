@@ -12,7 +12,7 @@ export function queueChanged(s: Session) {
 
 export function queuedText(s: Session, text: unknown): string {
   const t = String(text ?? "").trim();
-  if (!t) throw new Error("الرسالة فاضية.");
+  if (!t) throw new Error("الرسالة فارغة.");
   if (t.length > MAX_QUEUED_CHARS) throw new Error("الرسالة أطول من الحد.");
   if (s.planning && /^\s*[!/]/.test(t)) throw new Error(PLAN_READ_ONLY);
   return t;
@@ -27,7 +27,7 @@ export function queueAdd(s: Session, text: unknown, model?: unknown, from?: Agen
   if (from) item.from = from;
   if (files?.length) item.files = files.map(({ name, mime, path }) => ({ name, mime, path }));
   s.queue.push(item);
-  s.log.info("أُضيفت رسالة لقائمة الانتظار", { data: { chars: item.text.length, queued: s.queue.length } });
+  s.log.info("أُضيفت رسالة إلى قائمة الانتظار", { data: { chars: item.text.length, queued: s.queue.length } });
   s.queueChanged();
   s.drainQueue();
   return item.id;
@@ -35,7 +35,7 @@ export function queueAdd(s: Session, text: unknown, model?: unknown, from?: Agen
 
 export function queueUpdate(s: Session, id: unknown, patch: { text?: unknown; model?: unknown }) {
   const item = s.queue.find((q) => q.id === id);
-  if (!item) throw new Error("الرسالة ما عادت في الانتظار (يمكن انرسلت).");
+  if (!item) throw new Error("الرسالة لم تعد في الانتظار (ربما أُرسلت).");
   if (patch.text !== undefined) item.text = s.queuedText(patch.text);
   if (patch.model !== undefined) {
     const m = normalizeModel(patch.model);
@@ -76,7 +76,7 @@ export function drainQueue(s: Session) {
   const next = s.queue.shift()!;
   s.draining = true;
   s.queueChanged();
-  s.log.info("انرسلت رسالة من قائمة الانتظار", { data: { chars: next.text.length, left: s.queue.length } });
+  s.log.info("أُرسلت رسالة من قائمة الانتظار", { data: { chars: next.text.length, left: s.queue.length } });
   void (async () => {
     try {
       if (next.model && next.model !== s.model && s.adapter.setModel) s.setModel(next.model);
@@ -92,7 +92,7 @@ export function drainQueue(s: Session) {
       if (!s.closed) {
         s.queue.unshift(next);
         s.queuePaused = true;
-        s.publish({ type: "error", sessionId: s.id, message: `ما انرسلت الرسالة اللي في الانتظار، ووقّفنا القائمة: ${(err as Error).message}` });
+        s.publish({ type: "error", sessionId: s.id, message: `لم تُرسل الرسالة التي في الانتظار، وأُوقفت القائمة: ${(err as Error).message}` });
       }
     } finally {
       s.draining = false;

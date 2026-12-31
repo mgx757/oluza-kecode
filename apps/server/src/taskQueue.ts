@@ -109,7 +109,7 @@ export class TaskQueue {
     try {
       await this.launch(x.engine, x.cmd, x.context);
     } catch (err) {
-      log.warn("ما بدأت المهمة لما وصل دورها", { data: { engine: x.engine }, err });
+      log.warn("لم تبدأ المهمة عندما حان دورها", { data: { engine: x.engine }, err });
       if (x.on.failed) await x.on.failed(err);
       else this.ctx.broadcast({ type: "error", message: clip((err as Error).message, 300) });
       return;

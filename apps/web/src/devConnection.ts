@@ -21,13 +21,13 @@ export function installDevConnectionTools(target: Target, api: DevConnectionApi)
   const tools: DevConnectionTools = {
     dropConnection() {
       api.drop();
-      return "انقطع الاتصال فجأة؛ إعادة الاتصال تشتغل عادي.";
+      return "انقطع الاتصال فجأة؛ إعادة الاتصال تعمل بشكل طبيعي.";
     },
     offline(seconds: number) {
       if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) throw new TypeError("offline(seconds): عدد ثواني موجب");
       api.block(seconds * 1000);
       api.drop();
-      return `منقطع ${seconds} ث؛ بعدها يرجع الاتصال طبيعي.`;
+      return `منقطع ${seconds} ث؛ بعدها يعود الاتصال طبيعياً.`;
     },
   };
   target.__seework = { ...target.__seework, ...tools };

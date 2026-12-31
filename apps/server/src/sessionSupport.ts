@@ -22,10 +22,10 @@ export function isEngineFailure(error: unknown): boolean {
 export const isShell = (tool: string) => (SHELL_TOOLS as readonly string[]).includes(tool);
 
 /** يظهر لما الجلسة ما تقدر تشتغل لأن نسختها انتهت أو انحذفت */
-export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا SeeWork، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
-export const WORKSPACE_ENDED_MESSAGE = "اندمجت تغييرات هذي الجلسة وانحذفت نسختها. أرسل رسالة وتنفتح لها نسخة جديدة.";
+export const WORKSPACE_MISSING_MESSAGE = "حُذفت نسخة هذه الجلسة (worktree) من خارج SeeWork، فلا يمكن تشغيل الجلسة. يمكنك حذفها من القائمة.";
+export const WORKSPACE_ENDED_MESSAGE = "دُمجت تغييرات هذه الجلسة وحُذفت نسختها. أرسل رسالة لتُفتح لها نسخة جديدة.";
 /** نسخة انتهت بغير الدمج: جلسات انحفظت قبل توحيد الحذف بحالة discarded («حذف النسخة» القديم) */
-export const WORKSPACE_GONE_MESSAGE = "انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
+export const WORKSPACE_GONE_MESSAGE = "انتهت نسخة هذه الجلسة (worktree)، فلا يمكن تشغيل الجلسة. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
 export const DELETE_FAILED_MESSAGE = "تعذّر حذف هذه الجلسة وتوقّف وكيلها؛ أعد محاولة الحذف من القائمة.";
 
 /** الملف المستهدف إن وُجد في مدخلات الأداة (نصّ فقط) */
@@ -44,12 +44,12 @@ export function withTimeout<T>(p: Promise<T>, ms: number, message: string): Prom
 export { INTERRUPTED_NOTICE } from "@seework/shared";
 /** يظهر لما المحرّك ما لقى جلسته السابقة وبدأ جلسة جديدة */
 export const RESUME_FAILED_NOTICE =
-  "ذاكرة المحادثة السابقة ما انحفظت عند المحرّك، فبدأت جلسة جديدة في نفس المجلد. السجل المعروض هنا باقي، لكن المحرّك ما يتذكّر ما قبل هذا السطر.";
+  "لم تُحفظ ذاكرة المحادثة السابقة لدى المحرّك، فبدأت جلسة جديدة في المجلد نفسه. السجل المعروض هنا باقٍ، لكن المحرّك لا يتذكر ما قبل هذا السطر.";
 
 /** تغيّرت الثقة وعملية المحرّك شغّالة بالإعدادات القديمة (يجي معه زر «إعادة التشغيل الآن») */
-export const TRUST_CHANGED_RUNNING_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد. تنطبق من التشغيل الجاي لـ Claude، أو أعد تشغيله الآن (المحادثة تكمل بنفس الذاكرة).";
-export const TRUST_CHANGED_IDLE_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد، وتنطبق من رسالتك الجاية.";
-export const ENGINE_RESTARTED_NOTICE = "أُعيد تشغيل Claude. الرسالة الجاية تشتغل بإعدادات المشروع الجديدة وبنفس المحادثة.";
+export const TRUST_CHANGED_RUNNING_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد. تسري من التشغيل التالي لـ Claude، أو أعد تشغيله الآن (تكمل المحادثة بالذاكرة نفسها).";
+export const TRUST_CHANGED_IDLE_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد، وتسري من رسالتك التالية.";
+export const ENGINE_RESTARTED_NOTICE = "أُعيد تشغيل Claude. ستعمل الرسالة التالية بإعدادات المشروع الجديدة وبالمحادثة نفسها.";
 /** نفس سطور الثقة باسم محرّك الجلسة (النص الأصلي مكتوب لـ Claude) */
 export const forEngine = (text: string, engine: Engine) => (engine === "claude-code" ? text : text.replace("Claude", ENGINES.find((e) => e.id === engine)?.label ?? engine));
 
@@ -74,7 +74,7 @@ export async function saveAttachments(uploadsDir: string, attachments: Attachmen
     if (planText() && !a.mime.startsWith("image/")) {
       if (data.length > MAX_PLAN_CHARS || data.includes(0)) throw new Error("أرفق صورة أو ملفاً نصياً بحجم 64 كيلوبايت أو أقل للتخطيط.");
       try { text = new TextDecoder("utf-8", { fatal: true }).decode(data); }
-      catch { throw new Error("ملف التخطيط النصي يحتاج ترميز UTF-8."); }
+      catch { throw new Error("يحتاج ملف التخطيط النصي إلى ترميز UTF-8."); }
     }
     // نأخذ اسم الملف فقط وننظفه، حتى ما يقدر اسم مثل ../../x يكتب خارج مجلد المرفقات
     const safe = path.basename(a.name).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "file";

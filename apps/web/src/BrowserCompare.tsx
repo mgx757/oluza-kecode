@@ -119,8 +119,8 @@ export function BrowserCompare(props: { before: BrowserShot; after: BrowserShot 
   }, [before, after]);
 
   const percent = diff ? Math.max(1, Math.round(diff.part * 100)) : 0;
-  const summary = !diff ? "" : diff.part === 0 ? tx("ما تغيّر شي في شكل الصفحة. لو الوكيل عدّل، جرّب «حدّث وقارن».", "The page looks the same. If the agent made changes, try “Reload and compare”.") : tx(`تغيّر حوالي ${percent}% من الصفحة.`, `About ${percent}% of the page changed.`);
-  const views = [["both", tx("جنب بعض", "Side by side")], ["before", tx("قبل", "Before")], ["after", tx("بعد", "After")]] as const;
+  const summary = !diff ? "" : diff.part === 0 ? tx("لم يتغيّر شيء في شكل الصفحة. إذا عدّل الوكيل، فجرّب «حدّث وقارن».", "The page looks the same. If the agent made changes, try “Reload and compare”.") : tx(`تغيّر نحو ${percent}% من الصفحة.`, `About ${percent}% of the page changed.`);
+  const views = [["both", tx("جنباً إلى جنب", "Side by side")], ["before", tx("قبل", "Before")], ["after", tx("بعد", "After")]] as const;
 
   return (
     <section className="browser-compare" aria-label={tx("مقارنة قبل وبعد", "Before and after")} aria-busy={props.busy}>
@@ -141,7 +141,7 @@ export function BrowserCompare(props: { before: BrowserShot; after: BrowserShot 
             {tx("علّم الفروق", "Mark changes")}
           </label>
         )}
-        <button type="button" className="icon-btn small" aria-label={tx("ارجع للصفحة", "Back to the page")} title={tx("ارجع للصفحة", "Back to the page")} onClick={props.onClose}>
+        <button type="button" className="icon-btn small" aria-label={tx("عُد إلى الصفحة", "Back to the page")} title={tx("عُد إلى الصفحة", "Back to the page")} onClick={props.onClose}>
           <IconClose size={14} />
         </button>
       </div>
@@ -153,7 +153,7 @@ export function BrowserCompare(props: { before: BrowserShot; after: BrowserShot 
           </div>
         ) : (
           <>
-            <p>{tx("ثبّتنا شكل الصفحة الحين. بعد ما يعدّل الوكيل اضغط «قارن».", "The page as it looks now is saved. After the agent makes changes, press Compare.")}</p>
+            <p>{tx("ثُبّت شكل الصفحة الآن. بعد أن يعدّل الوكيل اضغط «قارن».", "The page as it looks now is saved. After the agent makes changes, press Compare.")}</p>
             <div className="browser-shots before">
               <Shot shot={before} label={`${tx("قبل", "Before")} · ${time(before.at)}`} />
             </div>
@@ -167,9 +167,9 @@ export function BrowserCompare(props: { before: BrowserShot; after: BrowserShot 
         </span>
         <span className="browser-log-space" />
         <button type="button" className="btn small" disabled={props.disabled || props.busy} onClick={props.onKeep}>
-          {tx("خل شكلها الحين هو «قبل»", "Use the current look as “before”")}
+          {tx("اجعل شكلها الحالي «قبل»", "Use the current look as “before”")}
         </button>
-        <button type="button" className="btn small" disabled={props.disabled || props.busy} title={tx("يحدّث الصفحة أول، لو مشروعك ما يتحدّث لحاله", "Reloads the page first, if your project doesn’t refresh by itself")} onClick={() => props.onCompare(true)}>
+        <button type="button" className="btn small" disabled={props.disabled || props.busy} title={tx("يحدّث الصفحة أولاً، إذا كان مشروعك لا يتحدّث تلقائياً", "Reloads the page first, if your project doesn’t refresh by itself")} onClick={() => props.onCompare(true)}>
           <IconRetry size={14} /> {tx("حدّث وقارن", "Reload and compare")}
         </button>
       </div>

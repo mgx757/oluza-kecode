@@ -128,7 +128,7 @@ describe("بدء جلسة برسالتها الأولى: التأكيد", () => 
 
     const bad = starts.send(ws, { type: "start-session", cwd: "C:\\p", prompt: { text: "ابدأ" } });
     const badId = ws.sent[1]!.clientId as string;
-    starts.handle({ type: "error", message: "الرسالة فاضية.", clientId: badId });
-    await expect(bad).rejects.toThrow("الرسالة فاضية.");
+    starts.handle({ type: "error", message: "الرسالة فارغة.", clientId: badId });
+    await expect(bad).rejects.toThrow("الرسالة فارغة.");
   });
 });

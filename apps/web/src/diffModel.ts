@@ -144,7 +144,7 @@ const fenced = (code: string) => {
 /** رسالة وحدة للوكيل فيها كل الملاحظات، مرتبة بالملف ثم السطر */
 export function notesMessage(notes: readonly LineNote[]): string {
   const sorted = [...notes].sort((a, b) => a.path.localeCompare(b.path) || a.line - b.line);
-  const head = tx("راجعت تعديلاتك، وهذي ملاحظاتي على الأسطر. عالجها كلها:", "I reviewed your changes. These are my line comments; please address all of them:");
+  const head = tx("راجعت تعديلاتك، وهذه ملاحظاتي على الأسطر. عالجها كلها:", "I reviewed your changes. These are my line comments; please address all of them:");
   const items = sorted.map((n, i) => {
     const where = n.side === "old" ? tx(`السطر المحذوف ${n.line}`, `removed line ${n.line}`) : tx(`سطر ${n.line}`, `line ${n.line}`);
     return `${i + 1}. ${n.path} (${where})\n${fenced(n.code)}\n${n.text}`;

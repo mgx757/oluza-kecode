@@ -41,7 +41,7 @@ async function run(s: Session, job: Job): Promise<void> {
       for (const o of [s, ...s.sharers()]) setUnmerged(o, count);
     }
   } catch (err) {
-    s.log.warn("تعذّر عدّ التعديلات اللي ما اندمجت", { err });
+    s.log.warn("تعذّر عدّ التعديلات التي لم تُدمج", { err });
   } finally {
     counting.delete(s);
   }

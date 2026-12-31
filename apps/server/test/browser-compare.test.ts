@@ -92,7 +92,7 @@ describe.skipIf(!findBrowser())("قبل وبعد", () => {
   it("رسالة الصفحة لازم ينرد عليها أول", async () => {
     for (const event of ["down", "up"] as const) void b.act("s", { kind: "mouse", event, x: 20, y: 10, button: "left", clicks: 1, mods: 0, held: event === "down" ? 1 : 0 } as never).catch(() => {});
     await vi.waitFor(() => expect(state!.dialog).toBeTruthy(), { timeout: 5000 });
-    await expect(b.act("s", { kind: "compare", reload: false })).rejects.toThrow("رد عليها");
+    await expect(b.act("s", { kind: "compare", reload: false })).rejects.toThrow("ردّ عليها");
     await b.act("s", { kind: "dialog", accept: true });
     await b.act("s", { kind: "compare", reload: false });
     expect(got).toHaveLength(1);

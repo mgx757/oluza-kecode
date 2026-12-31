@@ -23,7 +23,7 @@ export function reviewEngines(current: Engine | null, statuses: readonly EngineS
 /** نص «أرسل الملاحظات للوكيل» */
 export function findingsPrompt(engine: Engine, text: string): string {
   const who = engineLabel(engine);
-  return `${tx(`راجع ${who} تغييراتك وهذي ملاحظاته. صلّح اللي تشوفه صحيح منها، وقل لي لو ما توافق على شي ولماذا:`, `${who} reviewed your changes and these are its findings. Fix the ones you agree with, and tell me if you disagree with any and why:`)}\n\n${text}`;
+  return `${tx(`راجع ${who} تغييراتك وهذه ملاحظاته. أصلح ما تراه صحيحاً منها، وأخبرني إذا لم توافق على شيء ولماذا:`, `${who} reviewed your changes and these are its findings. Fix the ones you agree with, and tell me if you disagree with any and why:`)}\n\n${text}`;
 }
 
 /** بطاقة نتيجة المراجعة بمحرّك ثاني، وزر يرسل الملاحظات لوكيل الجلسة */
@@ -61,7 +61,7 @@ export function ReviewCard({ item, sessionId, running, send }: { item: Extract<F
               if (send({ type: "prompt", sessionId, text: findingsPrompt(item.engine, item.text) }) !== false) setSent(true);
             }}
           >
-            {sent ? tx("انرسلت للوكيل", "Sent to the agent") : tx("أرسل الملاحظات للوكيل", "Send findings to the agent")}
+            {sent ? tx("أُرسلت إلى الوكيل", "Sent to the agent") : tx("أرسل الملاحظات إلى الوكيل", "Send findings to the agent")}
           </button>
         </footer>
       )}
@@ -69,7 +69,7 @@ export function ReviewCard({ item, sessionId, running, send }: { item: Extract<F
   );
 }
 
-/** زر «راجعها بـ…» تحت آخر دور، ووقت المراجعة: المحرّك وزر الإلغاء. المراجعة تفويض بوضع review (قراءة فقط) */
+/** زر «مراجعة بمحرّك ثاني» تحت آخر دور، ووقت المراجعة: المحرّك وزر الإلغاء. المراجعة تفويض بوضع review (قراءة فقط) */
 export function ReviewBar(props: { running?: DelegationRunning; disabled: string | null; onOpen: () => void; onCancel: () => void }) {
   const lock = useContext(ActionLock);
   // تفويض تنفيذ شغّال: كتلته في المحادثة فيها الإلغاء
@@ -86,8 +86,8 @@ export function ReviewBar(props: { running?: DelegationRunning; disabled: string
   }
   const why = lock ?? props.disabled;
   return (
-    <button type="button" className="btn small" disabled={!!why} title={why ?? tx("مراجعة التغييرات بمحرّك ثاني (قراءة فقط)", "Review the changes with another engine (read-only)")} onClick={props.onOpen}>
-      {tx("راجعها بـ…", "Review with…")}
+    <button type="button" className="btn small" disabled={!!why} title={why ?? tx("مراجعة التغييرات بمحرّك آخر (قراءة فقط)", "Review the changes with another engine (read-only)")} onClick={props.onOpen}>
+      {tx("مراجعة بمحرّك آخر", "Review with another engine")}
     </button>
   );
 }
@@ -97,7 +97,7 @@ export function ReviewDialog(props: { sessionId: string; engines: Engine[]; work
   const [engine, setEngine] = useState<Engine | undefined>(props.engines[0]);
   const [scope, setScope] = useState<ReviewScope>("turn");
   return (
-    <Modal title={tx("راجعها بـ…", "Review with…")} onClose={props.onClose} className="review-dialog">
+    <Modal title={tx("مراجعة بمحرّك آخر", "Review with another engine")} onClose={props.onClose} className="review-dialog">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -107,13 +107,13 @@ export function ReviewDialog(props: { sessionId: string; engines: Engine[]; work
         <div className="modal-body">
           <p className="muted">
             {tx(
-              "محرّك ثاني يقرأ التغييرات ويكتب ملاحظاته بوضع قراءة فقط: ما يعدّل ملفات ولا يشغّل أوامر. الملاحظات تطلع بطاقة وتقدر ترسلها لوكيل الجلسة.",
+              "يقرأ محرّك آخر التغييرات ويكتب ملاحظاته بوضع قراءة فقط: لا يعدّل ملفات ولا يشغّل أوامر. تظهر الملاحظات في بطاقة ويمكنك إرسالها إلى وكيل الجلسة.",
               "Another engine reads the changes and writes its findings in read-only mode: it edits no files and runs no commands. The findings show up as a card you can send to the session's agent.",
             )}
           </p>
           {props.engines.length === 0 ? (
             <p className="error-text" role="alert">
-              {tx("ما فيه محرّك ثاني جاهز. ثبّت أو سجّل دخول محرّك ثاني من الإعدادات.", "No other engine is ready. Install or sign in to another engine from Settings.")}
+              {tx("لا يوجد محرّك آخر جاهز. ثبّت محرّكاً آخر أو سجّل دخوله من الإعدادات.", "No other engine is ready. Install or sign in to another engine from Settings.")}
             </p>
           ) : (
             <fieldset className="review-choices">

@@ -50,7 +50,7 @@ const secretsInfo = (dir: string) => {
     return { list: listSecrets(memoryScope(dir)) };
   } catch (err) {
     log.warn("تعذّرت قراءة قائمة أسرار المشروع", { err });
-    return { list: [], error: "ملف أسرار المشروع ما ينقرأ." };
+    return { list: [], error: "تعذّرت قراءة ملف أسرار المشروع." };
   }
 };
 const policyInfo = (dir: string) => readPolicy(memoryScope(dir)) ?? { ...EMPTY_POLICY, broken: true as const };
@@ -147,7 +147,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
       else deleteSecret(memoryScope(dir), dir, cmd.name);
     } catch (err) {
       // سبب المخزن ما فيه القيمة، بس نقصّه احتياطاً
-      error = err instanceof SecretError ? err.message : `تعذّر الوصول لمخزن كلمات المرور في النظام: ${clip((err as Error).message, 200)}`;
+      error = err instanceof SecretError ? err.message : `تعذّر الوصول إلى مخزن كلمات المرور في النظام: ${clip((err as Error).message, 200)}`;
       log.warn("رُفض سر للمشروع", { data: { command: cmd.type, reason: error } });
     }
     const info = await inspectFolder(dir, await engines.currentGitProblem());
@@ -159,7 +159,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
     const loc = await locateRepo(dir).catch(() => null);
     // السقف لأي مجلد؛ النسخ وفحص الدمج للمستودعات بس
-    if (!loc && (cmd.copyFiles !== undefined || cmd.mergeGuard !== undefined)) throw new Error("المجلد مو مستودع git، فما له إعداد نسخ ملفات.");
+    if (!loc && (cmd.copyFiles !== undefined || cmd.mergeGuard !== undefined)) throw new Error("المجلد ليس مستودع git، فليس له إعداد نسخ ملفات.");
     let error: string | undefined;
     let guardError: string | undefined;
     let limitsError: string | undefined;

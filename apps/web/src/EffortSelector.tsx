@@ -47,7 +47,7 @@ export function EffortPicker({ levels, value, disabled, onLoad, onPick }: Parame
         if (!open && !levels) onLoad();
         setOpen(!open);
       }}>
-        <Ms n="psychology" className="text-[15px]" />
+        <Ms n="psychology" className="text-icon-md" />
         <span className="composer-selector-label">{tx(`الاستدلال: ${selected}`, `Effort: ${selected}`)}</span>
       </button>
       {open && !disabled && (
@@ -58,7 +58,7 @@ export function EffortPicker({ levels, value, disabled, onLoad, onPick }: Parame
                 setOpen(false);
                 onPick(effort);
               }} />
-            : <p className="composer-menu-title" role="status">{tx("جاري تحميل مستويات الاستدلال…", "Loading reasoning effort levels…")}</p>}
+            : <p className="composer-menu-title" role="status">{tx("جارٍ تحميل مستويات الاستدلال…", "Loading reasoning effort levels…")}</p>}
         </ComposerPopover>
       )}
     </div>
@@ -89,6 +89,6 @@ export function EffortSelector({ levels, value, disabled, onLoad, onPick }: {
         }} />
       : <p className="composer-menu-title" role="status">{disabled
         ? tx("تغيير الاستدلال غير متاح الآن.", "Reasoning effort can’t be changed right now.")
-        : tx("جاري تحميل مستويات الاستدلال…", "Loading reasoning effort levels…")}</p>}
+        : tx("جارٍ تحميل مستويات الاستدلال…", "Loading reasoning effort levels…")}</p>}
   </details>;
 }

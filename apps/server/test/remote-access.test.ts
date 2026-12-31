@@ -246,7 +246,7 @@ describe("الإقران", () => {
     // الجهاز البعيد ما يوصله أي حدث إدارة
     expect(c.events.some((e) => e.type.startsWith("remote-"))).toBe(false);
     const log = logText();
-    expect(log).toContain("انقرن جهاز جديد");
+    expect(log).toContain("اقترن جهاز جديد");
     expect(log).toContain("اتصل جهاز بعيد");
     expect(log).not.toContain(secret);
   });
@@ -276,7 +276,7 @@ describe("الإقران", () => {
     const d = await makeDevice();
     for (let i = 0; i < REMOTE_LIMITS.pairFailPerIpMax; i++) expect((await api("POST", "/api/pair", { secret: `wrong-${i}`, spki: d.spki })).status).toBe(403);
     expect((await api("POST", "/api/pair", { secret, spki: d.spki })).status).toBe(429);
-    expect(logText()).toContain("انقفل الإقران لهذا العنوان مؤقتاً");
+    expect(logText()).toContain("أُقفل الإقران لهذا العنوان مؤقتاً");
   });
 
   it("الرفض من الكمبيوتر: ما فيه جهاز، والاتصال بمعرّف مخترع ينرفض", async () => {
@@ -318,7 +318,7 @@ describe("المصادقة", () => {
     const ch = await challenge();
     const forged = await other.sign(authMessage(ch, `${DNS}:${rport}`, d.id));
     expect((await connect(d, { challenge: ch, signature: forged })).result).toBe(401);
-    expect(logText()).toContain("توقيع غلط");
+    expect(logText()).toContain("توقيع خاطئ");
   });
 
   it("challenge معاد (replay): المرة الثانية 401 حتى بتوقيع صحيح", async () => {
@@ -375,7 +375,7 @@ describe("السحب والإطفاء", () => {
     send(local, { type: "remote-device-revoke", deviceId: d.id });
     expect(await closed).toBe(REMOTE_CLOSE.revoked);
     expect(Date.now() - t0).toBeLessThan(1500);
-    expect(logText()).toContain("انسحبت صلاحية جهاز");
+    expect(logText()).toContain("سُحبت صلاحية جهاز");
   });
 
   it("الإطفاء يقطع كل الاتصالات البعيدة ويقفل المنفذ، والمحلي يبقى", async () => {
@@ -679,7 +679,7 @@ describe("إشعارات الجوال", () => {
     expect(localEvents.find((e) => e.type === "ack" && e.clientMsgId === "pg-1")).toMatchObject({ ok: false });
 
     send(local, { type: "remote-device-revoke", deviceId: d.id });
-    await waitFor(() => logText().includes("انطفت إشعارات جوال"));
+    await waitFor(() => logText().includes("عُطّلت إشعارات جوال"));
   });
 
   it("مسار الزر: رمز غلط أو طلب من موقع ثاني ينرفض", async () => {

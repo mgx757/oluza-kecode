@@ -211,7 +211,7 @@ export function setReminderTool(s: Session, args: Record<string, unknown>, now =
     // catchUp: لو التطبيق كان مقفول وقتها، يطلع أول ما ينفتح
     const saved = saveSchedule(scope, dir, { title, detail: text(args.detail), remind: true, engine: s.engine, approvalMode: "partial", lang, time, days, ...(date ? { date } : {}), catchUp: true }, now).at(-1)!;
     const next = nextSlot(saved, now);
-    s.log.info("أضاف الوكيل تذكير من المحادثة", { data: { once: !!date } });
+    s.log.info("أضاف الوكيل تذكيراً من المحادثة", { data: { once: !!date } });
     s.publish({ type: "tasks-added", sessionId: s.id, id: randomUUID(), tasks: [], schedule: { id: saved.id, title: saved.title, time, days, ...(date ? { date } : {}), remind: true, engine: saved.engine, approvalMode: saved.approvalMode } });
     s.delegationDeps?.tasksChanged?.(board, s);
     return ok([

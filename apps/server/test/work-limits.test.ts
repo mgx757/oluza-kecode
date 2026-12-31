@@ -78,7 +78,7 @@ describe("سقف التكلفة والوقت", () => {
     await t.s.send("سو");
     await waitFor(() => t.adapter.stops === 1, "الإيقاف");
     expect(t.s.info().limitHit).toBe("time");
-    expect(t.notices()).toEqual(["وقف SeeWork الشغل: وصل حد الوقت (1 دقيقة). أرسل رسالة لو تبي تكمّل."]);
+    expect(t.notices()).toEqual(["أوقف SeeWork العمل: وصل حد الوقت (1 دقيقة). أرسل رسالة إذا أردت المتابعة."]);
     t.done();
     limitClock.minuteMs = minuteMs;
     await t.s.send("كمّل");
@@ -118,7 +118,7 @@ describe("سقف التكلفة والوقت", () => {
     t.adapter.host.onUsage!({ costUsd: 1.9 });
     t.done(1.9);
     expect(t.adapter.stops).toBe(1);
-    expect(t.notices()).toEqual(["وقف SeeWork الشغل: وصلت التكلفة $1.10 والحد $1.00. أرسل رسالة لو تبي تكمّل."]);
+    expect(t.notices()).toEqual(["أوقف SeeWork العمل: وصلت التكلفة إلى $1.10 والحد $1.00. أرسل رسالة إذا أردت المتابعة."]);
     expect(t.s.info().limitHit).toBe("cost");
     expect(toEnglish(t.notices()[0]!)).toBe("SeeWork stopped the work: the cost reached $1.10 and the limit is $1.00. Send a message to continue.");
   });
@@ -131,7 +131,7 @@ describe("سقف التكلفة والوقت", () => {
     await sleep(80);
     expect(t.adapter.sent).toEqual(["أول"]);
     expect(t.adapter.stops).toBe(0);
-    expect(t.notices()[0]).toContain("فما بنبدأ شي جديد لحالنا");
+    expect(t.notices()[0]).toContain("فلن نبدأ شيئاً جديداً تلقائياً");
     t.s.queueResume();
     await waitFor(() => t.adapter.sent.length === 2, "رسالة القائمة");
     expect(t.s.info().limitHit).toBeUndefined();

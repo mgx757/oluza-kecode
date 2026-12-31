@@ -28,7 +28,7 @@ export function watchQuiet(s: Session, event?: HistoryEvent["type"]): boolean {
     s.quietTimer = null;
     if (s.closed || s.status !== "running") return;
     s.quietSince = since;
-    s.log.warn("الدور شغّال وما وصل منه شي", { data: { quietMs: Date.now() - since, afterTool: s.quietAfterTool } });
+    s.log.warn("الدور قيد التشغيل ولم يصل منه شيء", { data: { quietMs: Date.now() - since, afterTool: s.quietAfterTool } });
     s.emitLive({ type: "session", session: s.info() });
   }, s.quietAfterTool ? quietLimits.toolMs : quietLimits.modelMs);
   s.quietTimer.unref?.();

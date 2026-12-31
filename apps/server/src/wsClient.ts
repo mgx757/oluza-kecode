@@ -185,7 +185,7 @@ export class WsClient {
     this.pendingBytes += bytes;
     this.pending.set(`#${++this.extra}`, event);
     if (this.pendingBytes > this.limits.maxPendingBytes) {
-      this.log.warn("اتصال متأخر تجاوز حد المؤجّل؛ قطعناه ليرجع ويكمّل", { data: { conn: this.conn, bytes: this.pendingBytes } });
+      this.log.warn("اتصال متأخر تجاوز حد المؤجّل؛ قُطع ليعود ويكمل", { data: { conn: this.conn, bytes: this.pendingBytes } });
       this.ws.terminate();
     }
   }
@@ -193,7 +193,7 @@ export class WsClient {
   private startLag() {
     this.lagging = true;
     this.lagStart = Date.now();
-    this.log.info("اتصال متأخر؛ وقّفنا البث الحي عنه", { data: { conn: this.conn, buffered: this.ws.bufferedAmount } });
+    this.log.info("اتصال متأخر؛ أُوقف البث الحي عنه", { data: { conn: this.conn, buffered: this.ws.bufferedAmount } });
     this.timer ??= setInterval(() => this.check(), this.limits.drainCheckMs);
   }
 
@@ -201,7 +201,7 @@ export class WsClient {
     if (!this.open()) return this.close();
     if (this.ws.bufferedAmount <= this.limits.lowWater) return this.catchUp();
     if (Date.now() - this.lagStart > this.limits.maxLagMs) {
-      this.log.warn("اتصال بقي متأخر فوق المهلة؛ قطعناه ليرجع ويكمّل", { data: { conn: this.conn, buffered: this.ws.bufferedAmount } });
+      this.log.warn("اتصال بقي متأخراً بعد المهلة؛ قُطع ليعود ويكمل", { data: { conn: this.conn, buffered: this.ws.bufferedAmount } });
       this.close();
       this.ws.terminate();
     }
@@ -234,7 +234,7 @@ export class WsClient {
     this.pending.clear();
     this.pendingBytes = 0;
     this.lagging = false;
-    this.log.info("لحق الاتصال المتأخر؛ رجع البث الحي", { data: { conn: this.conn, replayed, deferred, lagMs: Date.now() - this.lagStart } });
+    this.log.info("لحق الاتصال المتأخر؛ عاد البث الحي", { data: { conn: this.conn, replayed, deferred, lagMs: Date.now() - this.lagStart } });
     if (this.ws.bufferedAmount > this.limits.highWater) this.startLag();
   }
 }

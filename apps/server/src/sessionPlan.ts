@@ -42,7 +42,7 @@ export async function setPlanMode(s: Session, enabled: unknown) {
 
 export function requirePlan(s: Session, id: unknown) {
   s.checkModeChange();
-  if (!s.planning || !s.pendingPlan || s.pendingPlan.id !== id) throw new Error("الخطة تغيّرت أو انتهت.");
+  if (!s.planning || !s.pendingPlan || s.pendingPlan.id !== id) throw new Error("تغيّرت الخطة أو انتهت.");
   return s.pendingPlan;
 }
 
@@ -63,7 +63,7 @@ export function cancelPlan(s: Session, id: unknown) {
 /** model: نموذج التنفيذ لو غير نموذج التخطيط؛ لو ما بدأ التنفيذ يرجع النموذج مع الخطة */
 export async function executePlan(s: Session, id: unknown, model?: unknown) {
   const plan = s.requirePlan(id);
-  if (!s.adapter.setPlanMode) throw new Error("المحرّك ما يدعم تنفيذ الخطة.");
+  if (!s.adapter.setPlanMode) throw new Error("المحرّك لا يدعم تنفيذ الخطة.");
   const planned = s.model;
   s.changingMode = true;
   try {

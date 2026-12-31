@@ -184,7 +184,7 @@ describe("prepareProjectLaunch", () => {
     expect(existsSync(path.join(cleanConfigDir("s-ok"), ".claude", "skills", "plain", "SKILL.md"))).toBe(true);
     expect(Object.keys(r.launch!.mcpServers)).toEqual(["db"]);
     expect(unwrap(r.launch!.mcpServers.db)).toEqual({ cwd: dir, projectDir: dir, command: "node", args: ["db.js", "--port 5"], env: { TOKEN: "secret" } });
-    expect(r.notices).toEqual(["خادم MCP «web» في المشروع وما وافقت عليه، فما شغّلناه."]);
+    expect(r.notices).toEqual(["خادم MCP «web» في المشروع ولم توافق عليه، فلم يُشغَّل."]);
   });
 
   it("خادم تغيّر أمره ما يشتغل ويطلع سطر يطلب موافقة جديدة", () => {

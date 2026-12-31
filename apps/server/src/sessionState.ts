@@ -133,13 +133,13 @@ export function history(s: Session): HistoryEvent[] {
 
 /** نسخة من معلومات مكان الجلسة (بدون الحقول اللي نحسبها)، لجلسة /clear الجديدة اللي تشاركها */
 export function workspaceForClear(s: Session): WorkspaceInfo {
-  if (s.switchingEngine) throw new Error("جاري تبديل المحرّك.");
-  if (s.changingMode) throw new Error("جاري تبديل وضع التخطيط.");
+  if (s.switchingEngine) throw new Error("جارٍ تبديل المحرّك.");
+  if (s.changingMode) throw new Error("جارٍ تبديل وضع التخطيط.");
   // الدمج والحذف يحسبون اللي يشاركون النسخة مرة وحدة في البداية: جلسة جديدة بعدها تنحذف نسختها من تحتها
-  if (s.workspaceOp === "merging") throw new Error("جاري حفظ ودمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.");
-  if (s.workspaceOp === "moving") throw new Error("جاري نقل المحادثة؛ انتظر يخلص.");
-  if (s.workspaceOp === "deleting" || s.deleteFailed) throw new Error("الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).");
-  if (s.workspace.mode === "worktree" && !s.hasActiveWorktree) throw new Error(s.unusable ?? "نسخة الجلسة ما عادت شغّالة.");
+  if (s.workspaceOp === "merging") throw new Error("جارٍ حفظ النسخة ودمجها؛ لا يمكنك بدء جلسة جديدة عليها (/clear) حتى ينتهي.");
+  if (s.workspaceOp === "moving") throw new Error("جارٍ نقل المحادثة؛ انتظر حتى ينتهي.");
+  if (s.workspaceOp === "deleting" || s.deleteFailed) throw new Error("جارٍ حذف الجلسة؛ لا يمكنك بدء جلسة جديدة عليها (/clear).");
+  if (s.workspace.mode === "worktree" && !s.hasActiveWorktree) throw new Error(s.unusable ?? "نسخة الجلسة لم تعد تعمل.");
   const { missing: _m, sharedBy: _s, mergedAt: _d, ...ws } = s.workspace;
   return ws;
 }
@@ -178,14 +178,14 @@ export function close(s: Session, opts?: CloseOptions): Promise<void> {
 export async function planUsage(s: Session): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
   if (s.changingMode || s.planning || s.switchingEngine) return null;
   if (!s.adapter.planUsage || s.closed || s.unusable) return null;
-  return withTimeout(s.track(() => s.adapter.planUsage!()), 15_000, "المحرّك ما رد بحدود الخطة");
+  return withTimeout(s.track(() => s.adapter.planUsage!()), 15_000, "لم يردّ المحرّك بحدود الخطة");
 }
 
 /** أوامر المحرّك وسكلزه لهذي الجلسة (قد يشغّل عملية المحرّك الخاملة)؛ الجلسة المنتهية ترجع آخر قائمة */
 export async function loadCommands(s: Session): Promise<EngineCommand[]> {
   if (s.planning || s.changingMode || s.switchingEngine) return [];
   if (!s.adapter.commands || s.closed || s.unusable) return s.commandsCache;
-  s.commandsCache = await withTimeout(s.track(() => s.adapter.commands!()), 30_000, "المحرّك ما رد بقائمة الأوامر");
+  s.commandsCache = await withTimeout(s.track(() => s.adapter.commands!()), 30_000, "لم يردّ المحرّك بقائمة الأوامر");
   return s.commandsCache;
 }
 
@@ -209,13 +209,13 @@ export function write(s: Session, op: (w: SessionWriter) => void) {
     op(s.writer);
     if (s.unsaved) {
       s.unsaved = false;
-      s.log.info("رجع حفظ الجلسة على القرص يشتغل");
+      s.log.info("عاد حفظ الجلسة على القرص إلى العمل");
       s.emitLive({ type: "session", session: s.info() });
     }
   } catch (err) {
     if (s.unsaved) return;
     s.unsaved = true;
-    s.log.error("تعذّر حفظ الجلسة على القرص؛ الجلسة تكمل بدون حفظ", { err });
+    s.log.error("تعذّر حفظ الجلسة على القرص؛ تكمل الجلسة بدون حفظ", { err });
     s.emitLive({ type: "session", session: s.info() });
   }
 }

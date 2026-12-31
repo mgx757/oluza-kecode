@@ -66,7 +66,7 @@ export function killTree(target: number | { pid?: number; exitCode: number | nul
       process.kill(-pid, "SIGKILL");
     } catch {
       /* انتهت قبل القتل */
-      log.debug("العملية انتهت قبل قتلها", { data: { pid } });
+      log.debug("انتهت العملية قبل إيقافها", { data: { pid } });
     }
   }
 }
@@ -172,9 +172,9 @@ async function checkOne(spec: EngineProvider, run: Runner, platform: NodeJS.Plat
     for (const command of spec.commands) {
       const v = await run(command, ["--version"]);
       if (v.kind === "not-found") continue;
-      if (v.kind === "timeout") return { ...base, state: "error", slow: true, message: `انتهت مهلة تشغيل ${command} (10 ثواني).` };
+      if (v.kind === "timeout") return { ...base, state: "error", slow: true, message: `انتهت مهلة تشغيل ${command} (10 ثوانٍ).` };
       if (v.kind === "failed") return { ...base, state: "error", message: `تعذّر تشغيل ${command}: ${v.message}` };
-      if (v.code !== 0) return { ...base, state: "error", message: `${command} --version رجع الكود ${v.code}.` };
+      if (v.code !== 0) return { ...base, state: "error", message: `أرجع ${command} --version الرمز ${v.code}.` };
       const version = parseVersion(v.stdout) ?? parseVersion(v.stderr);
       if (spec.exactVersion && version && version !== spec.minVersion) {
         return { ...base, version, state: "unsupported", installCommand: spec.updateCommand ?? base.installCommand, message: spec.exactVersion };
@@ -228,7 +228,7 @@ export async function recheckEngine(engine: Engine, run: Runner = patientRunner,
   const spec = engineProvider(engine);
   if (!spec) return checkCustomEngine(engine, platform, probe);
   let status = await checkOne(spec, run, platform, probe);
-  if (status.slow) status = { ...status, message: "المحرّك ما رد على الفحص حتى بعد إعادة المحاولة بمهلة أطول. إذا الجهاز مضغوط انتظر شوي، ثم اضغط «إعادة الفحص»." };
+  if (status.slow) status = { ...status, message: "لم يردّ المحرّك على الفحص حتى بعد إعادة المحاولة بمهلة أطول. إذا كان الجهاز مشغولاً فانتظر قليلاً، ثم اضغط «إعادة الفحص»." };
   logResult(status);
   return status;
 }

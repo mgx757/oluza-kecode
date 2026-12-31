@@ -60,7 +60,7 @@ export function BrowserMenu(props: { device: BrowserDevice | null; onDevice: (d:
             </>
           )}
           <small>{tx("البحث في خانة العنوان", "Address bar search")}</small>
-          {(Object.keys(SEARCH_ENGINES) as SearchEngine[]).map((s) => row(s, <>{SEARCH_ENGINES[s].label}{SEARCH_ENGINES[s].checks && <small>{tx("ممكن يطلب منك تحقق", "May ask you to verify")}</small>}</>, s === props.search, () => {
+          {(Object.keys(SEARCH_ENGINES) as SearchEngine[]).map((s) => row(s, <>{SEARCH_ENGINES[s].label}{SEARCH_ENGINES[s].checks && <small>{tx("قد يطلب منك التحقق", "May ask you to verify")}</small>}</>, s === props.search, () => {
             lsSet(SEARCH_KEY, s);
             props.onSearch(s);
           }))}

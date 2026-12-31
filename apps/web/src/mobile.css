@@ -15,7 +15,7 @@
 /* شريط «تحديث متوفر» (service worker): يطلع بالإنتاج بس، وفي كل الأحجام */
 .pwa-update-bar {
   position: fixed;
-  z-index: 70;
+  z-index: var(--z-top);
   inset-block-end: calc(12px + env(safe-area-inset-bottom));
   inset-inline: 12px;
   margin-inline: auto;
@@ -54,41 +54,11 @@
   .chat-scroll { overscroll-behavior: contain; }
   .chat-col { padding-inline: 12px; }
 
-  /* الشريط العلوي: زر القائمة، اسم الجلسة، أدوات الجلسة */
-  .m-topbar {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    min-block-size: 52px;
-    padding-block-start: env(safe-area-inset-top);
-    padding-inline: max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-left));
-    border-block-end: 1px solid var(--line);
-    background: var(--raised);
-  }
-  :root[dir="ltr"] .m-topbar { padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right)); }
-  .m-title { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
-  .m-tools { display: flex; flex: none; max-inline-size: 62%; overflow-x: auto; scrollbar-width: none; }
-  .m-tools::-webkit-scrollbar { display: none; }
-  .m-tools .chat-tools,
-  :root[data-skin="seework"] .m-tools .chat-tools {
-    position: static;
-    margin: 0;
-    padding: 0;
-    gap: 0;
-    border: 0;
-    background: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-  .m-tools .chat-tools .icon-btn { background: none; }
-
   /* ===== الدرج (القائمة الجانبية) ===== */
   .sidebar.drawer,
   :root[data-skin="seework"] .sidebar.drawer {
     position: fixed;
-    z-index: 50;
+    z-index: var(--z-modal);
     inset-block: 0;
     inset-inline-start: 0;
     flex-basis: auto;
@@ -108,7 +78,6 @@
   .sidebar.drawer.open,
   :root[data-skin="seework"] .sidebar.drawer.open,
   :root[dir="ltr"] .sidebar.drawer.open { transform: none; visibility: visible; transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
-  .drawer-backdrop { position: fixed; z-index: 49; inset: 0; background: rgb(0 0 0 / .45); }
   /* قوائم الدرج (⋯ للجلسة، مشروع جديد): ورقة من تحت داخل الدرج */
   .sidebar.drawer :is(.session-popover, .new-project-pop) {
     position: fixed;
@@ -142,7 +111,7 @@
   .composer-workspaces,
   .composer-slash {
     position: fixed;
-    z-index: 60;
+    z-index: var(--z-float);
     inset-inline: 0;
     inset-block: auto var(--kb, 0px);
     inline-size: 100%;
@@ -160,7 +129,7 @@
   .composer-tool, .composer-submit { inline-size: 44px; block-size: 44px; }
   .composer-selector, .composer-context-button { block-size: 44px; }
   .composer-dismiss { inline-size: 44px; block-size: 44px; }
-  .menu-row, .menu-item, .dir-item, .q-option, .file-row-head, .reads-head, .queue-item { min-block-size: 44px; }
+  .menu-row, .dir-item, .q-option, .file-row-head, .reads-head, .queue-item { min-block-size: 44px; }
   .sb-session-main, .sb-project-toggle, .sb-sec-toggle, .sb-more, .sb-update { min-block-size: 44px; }
   .sb-search { min-block-size: 44px; }
   .tools-toggle, .activity-row-head, .msg.thinking > summary, .term-tab-btn { min-block-size: 44px; }
@@ -224,7 +193,7 @@
   /* ===== الطرفية: منطوية افتراضياً، ولما تنفتح ورقة من تحت ===== */
   .term-panel {
     position: fixed;
-    z-index: 45;
+    z-index: var(--z-sheet);
     inset-inline: 0;
     inset-block-end: var(--kb, 0px);
     block-size: min(60dvh, 520px) !important;
@@ -238,7 +207,7 @@
   .panel,
   :root[data-skin="seework"] .panel {
     position: fixed;
-    z-index: 45;
+    z-index: var(--z-sheet);
     inset: 0;
     max-inline-size: none;
     padding-block: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom));

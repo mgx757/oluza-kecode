@@ -327,15 +327,15 @@ describe("قراءة مخزن كلمات المرور", () => {
     };
     const a = authWith(broken);
     expect(a.info().keySaved).toBe(false);
-    expect(a.info().storeError).toMatch(/تعذّر الوصول لمخزن كلمات المرور.*Secret Service/);
-    expect(() => a.saveKey(KEY)).toThrow(/تعذّر الوصول لمخزن كلمات المرور/);
+    expect(a.info().storeError).toMatch(/تعذّر الوصول إلى مخزن كلمات المرور.*Secret Service/);
+    expect(() => a.saveKey(KEY)).toThrow(/تعذّر الوصول إلى مخزن كلمات المرور/);
     try {
       a.saveKey(KEY);
     } catch (err) {
       expect((err as Error).message).not.toContain(KEY.slice(7, 30));
     }
     expect(a.info().keySaved).toBe(false);
-    expect(() => a.deleteKey()).toThrow(/تعذّر الوصول لمخزن كلمات المرور/);
+    expect(() => a.deleteKey()).toThrow(/تعذّر الوصول إلى مخزن كلمات المرور/);
   });
 
   it("systemKeyStore: مدخل SeeWork/anthropic-api-key، والحذف بدون مفتاح ينجح، وأي خطأ ثاني يوصل", () => {

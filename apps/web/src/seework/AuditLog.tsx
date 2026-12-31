@@ -76,7 +76,7 @@ function Entry({ e, now }: { e: AuditEntry; now?: number }) {
         <time dateTime={new Date(e.at).toISOString()} title={new Date(e.at).toLocaleString()}>{relTime(e.at, now)}</time>
         <span className={`rounded-sm border ${BOV} px-gutter-xs`}>{whyText(e.why)}</span>
       </div>
-      {e.what && <pre dir="ltr" className={`m-0 whitespace-pre-wrap font-mono text-[12px] [overflow-wrap:anywhere] ${TS}`}><Reveal text={e.what} /></pre>}
+      {e.what && <pre dir="ltr" className={`m-0 whitespace-pre-wrap font-mono text-mono-sm [overflow-wrap:anywhere] ${TS}`}><Reveal text={e.what} /></pre>}
     </li>
   );
 }

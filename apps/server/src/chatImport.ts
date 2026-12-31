@@ -274,12 +274,12 @@ function lastBranch(all: Line[]): Draft[] {
 export async function readImportable(engine: ImportEngine, id: string): Promise<ReadChat> {
   if (engine === "opencode") {
     const chat = openCodeChats().find((c) => c.id === id);
-    if (!chat) throw new Error("ما لقينا هذي المحادثة على الجهاز.");
+    if (!chat) throw new Error("لم نعثر على هذه المحادثة على الجهاز.");
     return readChat(describeOpenCode(chat), openCodeDrafts(id));
   }
   const found = ID.test(id) ? (await files(engine)).find((f) => f.id === id) : undefined;
   const info = found && (await describe(engine, found));
-  if (!found || !info) throw new Error("ما لقينا هذي المحادثة على الجهاز.");
+  if (!found || !info) throw new Error("لم نعثر على هذه المحادثة على الجهاز.");
   let drafts: Draft[];
   if (engine === "claude-code") {
     const all: Line[] = [];
@@ -300,7 +300,7 @@ export async function readImportable(engine: ImportEngine, id: string): Promise<
 }
 
 function readChat(info: Omit<ImportableChat, "imported">, drafts: Draft[]): ReadChat {
-  if (!drafts.some((d) => d.event.type === "user-text")) throw new Error("المحادثة ما فيها رسائل نقدر نقراها.");
+  if (!drafts.some((d) => d.event.type === "user-text")) throw new Error("لا تحتوي المحادثة على رسائل يمكن قراءتها.");
   const times = drafts.map((d) => d.ts).filter((t) => t > 0);
   const createdAt = times[0] ?? info.at;
   return {

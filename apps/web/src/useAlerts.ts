@@ -39,7 +39,7 @@ export const waitingLabel = (s: SessionInfo) =>
   s.status === "awaiting-answer" ? tx("سؤال من الوكيل ينتظر إجابتك", "A question from the agent is waiting for your answer") : tx("طلب ينتظر موافقتك", "A request is waiting for your approval");
 
 /** إشعار نهاية الدور */
-export const finishedLabel = (s: SessionInfo) => (s.limitHit ? tx("وقف عند سقف التكلفة أو الوقت", "Stopped at the cost or time limit") : s.status === "error" ? tx("توقف الدور بخطأ", "The turn stopped with an error") : tx("خلص الدور", "Finished its turn"));
+export const finishedLabel = (s: SessionInfo) => (s.limitHit ? tx("توقف عند سقف التكلفة أو الوقت", "Stopped at the cost or time limit") : s.status === "error" ? tx("توقف الدور بخطأ", "The turn stopped with an error") : tx("انتهى الدور", "Finished its turn"));
 
 /**
  * تغيّرات الحالة اللي تستاهل تنبيه (ويحدّث prev): finished = دور خلص؛ waiting = جلسة سجلها مو محمّل صارت تنتظرك
@@ -62,7 +62,7 @@ export function statusAlerts(prev: Map<string, SessionInfo["status"]>, sessions:
 }
 
 /** إشعار دور ساكت */
-export const quietLabel = () => tx("ما وصل منه شي لفترة. ممكن يكون معلّق", "No activity for a while. It may be stuck");
+export const quietLabel = () => tx("لم يصل منه شيء منذ فترة. قد يكون معلّقاً", "No activity for a while. It may be stuck");
 
 /** جلسات سكت دورها الحين (ويحدّث prev). كل سكتة تنبّه مرة وحدة، وأول ظهور للجلسة ما ينبّه */
 export function quietAlerts(prev: Map<string, number | null>, sessions: SessionInfo[], lost: Record<string, true>): SessionInfo[] {

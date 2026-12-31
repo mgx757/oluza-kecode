@@ -12,15 +12,15 @@ const pull = (over: Partial<GitPull>): GitPull => ({ number: 1, title: "Fix", ur
 
 describe("تبويب Git", () => {
   it("الفرع والمقدار اللي ما انرفع والتغييرات والسجل", () => {
-    expect(html("a")).toContain("نقرأ المستودع");
+    expect(html("a")).toContain("جارٍ قراءة المستودع");
     gitStore.handle({ type: "git-overview", sessionId: "a", skip: 0, overview: view({ upstream: "origin/main", ahead: 2, behind: 1, fileCount: 302, files: [{ path: "src/a.ts", status: "modified" }], commits: [{ ...row(1), unpushed: true, refs: ["tag: v1"] }], more: true }) });
     const out = html("a");
-    for (const t of ["ما انرفع: 2", "origin/main</bdi>: 1", "(302)", "src/a.ts", "و301 ملف غيرها", ">c1<", ">v1<", "1111111", "أقدم", "مو مربوط بمستودع"]) expect(out).toContain(t);
+    for (const t of ["لم يُرفع: 2", "origin/main</bdi>: 1", "(302)", "src/a.ts", "و301 ملف غيرها", ">c1<", ">v1<", "1111111", "أقدم", "غير مربوط بمستودع"]) expect(out).toContain(t);
   });
 
   it("سبب الفشل يطلع، والبيانات القديمة تبقى لو فشل الجلب بس", () => {
-    gitStore.handle({ type: "git-overview", sessionId: "b", skip: 0, error: "المجلد مو مستودع git." });
-    expect(html("b")).toContain("مو مستودع git");
+    gitStore.handle({ type: "git-overview", sessionId: "b", skip: 0, error: "المجلد ليس مستودع git." });
+    expect(html("b")).toContain("ليس مستودع git");
     gitStore.handle({ type: "git-overview", sessionId: "b", skip: 0, overview: view({ commits: [row(1)] }), fetchError: "no network" });
     expect(html("b")).toMatch(/no network[\s\S]*c1/);
   });
@@ -30,11 +30,11 @@ describe("تبويب Git", () => {
     gitStore.handle({ type: "git-pulls", sessionId: "c", all: false, pulls: [pull({ checks: "failed", review: "waiting", conflicts: true })] });
     const chat = { id: "s1", status: "idle", workspace: { branch: "seework/12345678" } } as unknown as SessionInfo;
     const out = html("c", [chat]);
-    for (const t of ["فيه فحص فشل", "ينتظر مراجعة", "فيه تعارض", "افتح المحادثة", 'href="https://github.com/o/r/pull/1"', "#1"]) expect(out).toContain(t);
+    for (const t of ["يوجد فحص فشل", "ينتظر مراجعة", "يوجد تعارض", "افتح المحادثة", 'href="https://github.com/o/r/pull/1"', "#1"]) expect(out).toContain(t);
     expect(html("c")).not.toContain("افتح المحادثة");
     gitStore.handle({ type: "git-pulls", sessionId: "c", all: false, pulls: [pull({ state: "merged", checks: "failed" })] });
-    expect(html("c")).toContain("اندمج");
-    expect(html("c")).not.toContain("فيه فحص فشل");
+    expect(html("c")).toContain("دُمج");
+    expect(html("c")).not.toContain("يوجد فحص فشل");
   });
 
   it("السجل: «أقدم» يكمّل، والتحديث يحافظ على الصفحات المفتوحة، والتاريخ الجديد كلياً يبدأ من أوله", () => {

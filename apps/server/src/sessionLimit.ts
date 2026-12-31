@@ -84,13 +84,13 @@ export function costAfterTurn(s: Session) {
   const spent = overCost(s, s.usage.costUsd);
   if (!w || spent === null) return;
   w.hit = "cost";
-  s.log.info("وصلت التكلفة الحد بعد الدور", { data: { spent, limit: w.limits.costUsd } });
+  s.log.info("وصلت التكلفة إلى الحد بعد الدور", { data: { spent, limit: w.limits.costUsd } });
   endFix(s);
   if (s.queue.length && !s.queuePaused) {
     s.queuePaused = true;
     s.queueChanged();
   }
-  s.publish({ type: "notice", sessionId: s.id, text: `وصلت التكلفة ${money(spent)} والحد ${money(w.limits.costUsd ?? 0)}، فما بنبدأ شي جديد لحالنا. أرسل رسالة لو تبي تكمّل.` });
+  s.publish({ type: "notice", sessionId: s.id, text: `وصلت التكلفة إلى ${money(spent)} والحد ${money(w.limits.costUsd ?? 0)}، فلن نبدأ شيئاً جديداً تلقائياً. أرسل رسالة إذا أردت المتابعة.` });
 }
 
 function stopAtLimit(s: Session, kind: "cost" | "time", spent = 0) {
@@ -99,14 +99,14 @@ function stopAtLimit(s: Session, kind: "cost" | "time", spent = 0) {
   w.hit = kind;
   if (w.timer) clearTimeout(w.timer);
   w.timer = null;
-  s.log.warn("وصل الشغل الحد؛ نوقفه", { data: { kind, spent, maxUsd: w.limits.costUsd, maxMinutes: w.limits.minutes } });
+  s.log.warn("وصل العمل إلى الحد؛ جارٍ إيقافه", { data: { kind, spent, maxUsd: w.limits.costUsd, maxMinutes: w.limits.minutes } });
   const text =
     kind === "time"
-      ? `وقف SeeWork الشغل: وصل حد الوقت (${w.limits.minutes} دقيقة). أرسل رسالة لو تبي تكمّل.`
-      : `وقف SeeWork الشغل: وصلت التكلفة ${money(spent)} والحد ${money(w.limits.costUsd ?? 0)}. أرسل رسالة لو تبي تكمّل.`;
+      ? `أوقف SeeWork العمل: وصل حد الوقت (${w.limits.minutes} دقيقة). أرسل رسالة إذا أردت المتابعة.`
+      : `أوقف SeeWork العمل: وصلت التكلفة إلى ${money(spent)} والحد ${money(w.limits.costUsd ?? 0)}. أرسل رسالة إذا أردت المتابعة.`;
   s.publish({ type: "notice", sessionId: s.id, text });
   s.interrupt().catch((err) => {
     s.log.error("تعذّر إيقاف الدور عند الحد", { err });
-    if (!s.closed) s.publish({ type: "error", sessionId: s.id, message: `وصل الشغل الحد وما قدرنا نوقفه: ${(err as Error).message}` });
+    if (!s.closed) s.publish({ type: "error", sessionId: s.id, message: `وصل العمل إلى الحد وتعذّر إيقافه: ${(err as Error).message}` });
   });
 }

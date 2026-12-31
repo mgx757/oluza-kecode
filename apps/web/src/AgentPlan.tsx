@@ -47,8 +47,8 @@ export function CheckpointLine({ item }: { item: Extract<FeedItem, { kind: "chec
     <p className={`agent-checkpoint muted small-text ${item.action}`} role="note">
       <span className="agent-checkpoint-mark" aria-hidden="true">{item.action === "saved" ? "⚑" : "↺"}</span>
       {item.action === "saved"
-        ? tx(`الوكيل حفظ نقطة رجوع ${item.id}`, `The agent saved checkpoint ${item.id}`)
-        : tx(`الوكيل رجّع ${item.files ?? 0} ملف لنقطة الرجوع ${item.id}`, `The agent restored ${item.files ?? 0} file(s) to checkpoint ${item.id}`)}
+        ? tx(`حفظ الوكيل نقطة استعادة ${item.id}`, `The agent saved checkpoint ${item.id}`)
+        : tx(`أعاد الوكيل ${item.files ?? 0} ملف إلى نقطة الاستعادة ${item.id}`, `The agent restored ${item.files ?? 0} file(s) to checkpoint ${item.id}`)}
       {label}
     </p>
   );

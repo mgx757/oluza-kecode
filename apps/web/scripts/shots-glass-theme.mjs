@@ -372,7 +372,7 @@ async function perf() {
     }), where === "chat" ? ".chat-scroll" : ".sw-root main");
     const s = times.out.sort((a, b) => a - b);
     const at = (q) => s[Math.floor(s.length * q)].toFixed(1);
-    console.log(`${phone ? "جوال" : "كمبيوتر"} ${where} زجاج ${glass ? "شغّال" : "مطفي"}: وسيط ${at(0.5)}ms، p95 ${at(0.95)}ms، أعلى ${s.at(-1).toFixed(1)}ms، فوق 25ms: ${s.filter((x) => x > 25).length}/${s.length} (مسافة التمرير ${times.max}px)`);
+    console.log(`${phone ? "جوال" : "كمبيوتر"} ${where} زجاج ${glass ? "يعمل" : "مطفي"}: وسيط ${at(0.5)}ms، p95 ${at(0.95)}ms، أعلى ${s.at(-1).toFixed(1)}ms، فوق 25ms: ${s.filter((x) => x > 25).length}/${s.length} (مسافة التمرير ${times.max}px)`);
     await ctx.close();
   }
 }

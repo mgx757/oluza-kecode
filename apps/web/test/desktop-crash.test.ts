@@ -135,7 +135,7 @@ describe("إرجاع النافذة", () => {
     await t.recovery.gone(t.win, GONE);
     expect(t.state).toMatchObject({ loads: 1, asked: [] });
     expect(t.log.entries[0]![2]!.data).toEqual({ ...GONE, hidden: false });
-    expect(t.log.lines().at(-1)).toContain("رجعت");
+    expect(t.log.lines().at(-1)).toContain("عادت");
   });
 
   it("طيحة ثانية بسرعة تسأل بدل ما تدور، وبعد مدة ترجع لحالها", async () => {
@@ -194,6 +194,6 @@ describe("إرجاع النافذة", () => {
   it("إعادة تحميل طاحت: ينكتب وما يرمي", async () => {
     const t = setup({ load: () => Promise.reject(new Error("ERR_FAILED")) });
     await expect(t.recovery.gone(t.win, GONE)).resolves.toBeUndefined();
-    expect(t.log.lines().at(-1)).toContain("ما اكتمل");
+    expect(t.log.lines().at(-1)).toContain("لم يكتمل");
   });
 });

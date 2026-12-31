@@ -23,7 +23,7 @@ export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; l
         {groups.filter(({ g, items }) => items.length || (g === "engine" && props.loading)).map(({ g, items }) => (
           <section key={g} aria-label={groupTitle(g, props.engineLabel)}>
             <h3>{groupTitle(g, props.engineLabel)}</h3>
-            {g === "engine" && props.loading && items.length === 0 && <p className="muted">{tx("جاري جلب القائمة…", "Loading the list…")}</p>}
+            {g === "engine" && props.loading && items.length === 0 && <p className="muted">{tx("جارٍ جلب القائمة…", "Loading the list…")}</p>}
             {items.length > 0 && (
               <dl className="cmd-help-list">
                 {items.map((c) => (
@@ -104,7 +104,7 @@ function EnginePlanSection({ engine, plan, pending, now }: { engine: Engine; pla
         {plan?.at && <span className="muted small-text push">{updatedLabel(plan.at)}</span>}
       </header>
       {!plan ? (
-        <p className="plan-line muted">{pending ? tx("جاري جلب الحدود…", "Loading limits…") : tx("ما وصلت حدود هذا المحرّك.", "No limits received for this engine.")}</p>
+        <p className="plan-line muted">{pending ? tx("جارٍ جلب الحدود…", "Loading limits…") : tx("لم تصل حدود هذا المحرّك.", "No limits received for this engine.")}</p>
       ) : plan.state === "error" ? (
         <div className="plan-line plan-error" role="status">
           <EngineErrorMessage message={plan.message} engine={engine} context={tx("تعذّر جلب حدود الخطة.", "Couldn’t load plan limits.")} />
@@ -112,7 +112,7 @@ function EnginePlanSection({ engine, plan, pending, now }: { engine: Engine; pla
       ) : plan.state === "unavailable" ? (
         <p className="plan-line muted">{serverText(plan.message)}</p>
       ) : plan.limits.length === 0 ? (
-        <p className="plan-line muted">{tx("المحرّك ما رجّع أي حد لخطتك.", "The engine returned no limits for your plan.")}</p>
+        <p className="plan-line muted">{tx("لم يُرجع المحرّك أي حد لخطتك.", "The engine returned no limits for your plan.")}</p>
       ) : (
         <>
           <ul className="plan-limits">
@@ -172,7 +172,7 @@ export function UsagePage(props: {
   const rows: { label: string; extra?: string; tokens: string; tokensTitle?: string; turns: string; cost: string; title?: string }[] = [
     ...(s
       ? [
-          { label: tx("هذي الجلسة", "This session"), tokens: num(tokens(s.usage)), tokensTitle: cacheReadTitle(s.usage.cacheReadTokens), turns: "", cost: costLabel(s.usage.costUsd, s.engine), title: usdFull(s.usage.costUsd) },
+          { label: tx("هذه الجلسة", "This session"), tokens: num(tokens(s.usage)), tokensTitle: cacheReadTitle(s.usage.cacheReadTokens), turns: "", cost: costLabel(s.usage.costUsd, s.engine), title: usdFull(s.usage.costUsd) },
           {
             label: tx(`المشروع «${folderName(projectDir(s))}»`, `Project “${folderName(projectDir(s))}”`),
             extra: tx(`${num(sameProject.length)} ${sameProject.length === 1 ? "جلسة" : "جلسات"}`, `${sameProject.length} ${sameProject.length === 1 ? "session" : "sessions"}`),
@@ -192,13 +192,13 @@ export function UsagePage(props: {
       <div className="modal-body">
         <div className="usage-bar">
           <span className="muted small-text" role="status">
-            {props.loading && !r ? tx("جاري التحميل…", "Loading…") : updatedLabel(r?.at)}
+            {props.loading && !r ? tx("جارٍ التحميل…", "Loading…") : updatedLabel(r?.at)}
           </span>
           <button
             type="button"
             className="icon-btn push usage-refresh"
-            title={props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
-            aria-label={props.loading ? tx("جاري التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
+            title={props.loading ? tx("جارٍ التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
+            aria-label={props.loading ? tx("جارٍ التحديث…", "Refreshing…") : tx("تحديث", "Refresh")}
             disabled={props.loading}
             onClick={props.onRefresh}
           >
@@ -212,8 +212,8 @@ export function UsagePage(props: {
               <EnginePlanSection key={e} engine={e} plan={r?.plans.find((p) => p.engine === e)} pending={!r || !!r.pending} now={now} />
             ))}
             {!engines.length && <p className="plan-line muted">{props.engines
-              ? tx("ما فيه محرّك شغّال. جهّز واحد من صفحة الوكلاء.", "No engine is ready. Set one up on the Agents page.")
-              : tx("جاري فحص المحرّكات…", "Checking engines…")}</p>}
+              ? tx("لا يوجد محرّك يعمل. جهّز واحداً من صفحة الوكلاء.", "No engine is ready. Set one up on the Agents page.")
+              : tx("جارٍ فحص المحرّكات…", "Checking engines…")}</p>}
           </div>
         </section>
 

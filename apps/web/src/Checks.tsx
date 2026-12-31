@@ -35,7 +35,7 @@ export function ChecksCard({ item, sessionId, running, send }: { item: Extract<F
                 <bdi dir="ltr" className="mono">
                   {r.command}
                 </bdi>
-                {r.code !== undefined && !r.ok && <span className="muted small-text"> · {tx(`الكود ${r.code}`, `exit ${r.code}`)}</span>}
+                {r.code !== undefined && !r.ok && <span className="muted small-text"> · {tx(`الرمز ${r.code}`, `exit ${r.code}`)}</span>}
                 {r.message && <span className="muted small-text"> · {serverText(r.message)}</span>}
               </summary>
               {r.output ? (
@@ -60,7 +60,7 @@ export function ChecksCard({ item, sessionId, running, send }: { item: Extract<F
               if (send({ type: "prompt", sessionId, text: failurePrompt(item.results) }) !== false) setSent(true);
             }}
           >
-            {sent ? tx("انرسل للوكيل", "Sent to the agent") : tx("أرسل الفشل للوكيل", "Send failure to the agent")}
+            {sent ? tx("أُرسل إلى الوكيل", "Sent to the agent") : tx("أرسل الفشل إلى الوكيل", "Send failure to the agent")}
           </button>
         </footer>
       )}
@@ -75,7 +75,7 @@ export function ChecksBar(props: { running?: ChecksRunning; busy: boolean; onRun
     return (
       <span className="checks-bar" role="status">
         <span className="muted small-text">
-          {tx("جاري الفحص", "Running checks")} {props.running.index + 1}/{props.running.total}:{" "}
+          {tx("جارٍ الفحص", "Running checks")} {props.running.index + 1}/{props.running.total}:{" "}
           <bdi dir="ltr" className="mono">
             {props.running.current}
           </bdi>
@@ -132,13 +132,13 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
         <div className="modal-body">
           <p className="muted">
             {tx(
-              "أمر في كل سطر، ينشغّل بالترتيب في مجلد الجلسة لما تضغط «شغّل الفحوص». الأوامر تنشغّل بدون shell: برنامج ووسائط بسيطة، بدون && ولا | ولا علامات تنصيص.",
+              "أمر في كل سطر، يُشغَّل بالترتيب في مجلد الجلسة عندما تضغط «شغّل الفحوص». تُشغَّل الأوامر بدون shell: برنامج ووسائط بسيطة، بدون && ولا | ولا علامات تنصيص.",
               "One command per line, run in order in the session folder when you press \"Run checks\". Commands run without a shell: a program and simple arguments, no &&, | or quotes.",
             )}
           </p>
-          {!config && <p className="muted">{tx("جاري التحميل…", "Loading…")}</p>}
+          {!config && <p className="muted">{tx("جارٍ التحميل…", "Loading…")}</p>}
           {config && !config.configured && config.suggested.length > 0 && (
-            <p className="muted small-text">{tx("ما حفظت أوامر لهذا المشروع بعد؛ هذي مقترحة من ملفات المشروع وهي اللي بتنشغّل لين تحفظ غيرها.", "You haven't saved commands for this project yet; these are suggested from the project's files and are what will run until you save others.")}</p>
+            <p className="muted small-text">{tx("لم تحفظ أوامر لهذا المشروع بعد؛ هذه مقترحة من ملفات المشروع وهي التي ستُشغَّل حتى تحفظ غيرها.", "You haven't saved commands for this project yet; these are suggested from the project's files and are what will run until you save others.")}</p>
           )}
           <textarea
             className="checks-input mono"
@@ -155,17 +155,17 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
           </label>
           <label className="checks-auto">
             <input type="checkbox" checked={fixShown} disabled={!autoShown} aria-describedby="checks-fix-note" onChange={(e) => setFix(e.target.checked)} />{" "}
-            {tx("لو فشلت، خلّ الوكيل يصلحها لحاله", "If they fail, let the agent fix them on its own")}
+            {tx("إذا فشلت، فدع الوكيل يصلحها تلقائياً", "If they fail, let the agent fix them on its own")}
           </label>
           <p id="checks-fix-note" className="muted small-text">
-            {tx("بحد أقصى 3 محاولات، ويوقف لو تكرر نفس الخطأ. كل محاولة تستهلك من اشتراكك.", "Up to 3 attempts, and it stops if the same failure repeats. Each attempt uses your plan.")}
+            {tx("بحد أقصى 3 محاولات، ويتوقف إذا تكرر الخطأ نفسه. كل محاولة تستهلك من اشتراكك.", "Up to 3 attempts, and it stops if the same failure repeats. Each attempt uses your plan.")}
           </p>
           {config?.error && (
             <p className="error-text" role="alert">
               {serverText(config.error)}
             </p>
           )}
-          {justSaved && <p className="muted small-text" role="status">{tx("انحفظ.", "Saved.")}</p>}
+          {justSaved && <p className="muted small-text" role="status">{tx("حُفظ.", "Saved.")}</p>}
         </div>
         <footer className="modal-foot">
           <button type="button" className="btn" onClick={props.onClose}>
@@ -180,7 +180,7 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
               if (send({ type: "run-checks", sessionId })) props.onClose();
             }}
           >
-            {tx("شغّل الحين", "Run now")}
+            {tx("شغّل الآن", "Run now")}
           </button>
           <button type="submit" className="btn primary" disabled={!props.connected || !config}>
             {tx("حفظ", "Save")}
@@ -193,8 +193,8 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
 
 /** سبب منع «شغّل الفحوص» الحين، أو null */
 export function checksBlock(s: { status: SessionStatus; planMode?: boolean; checks?: ChecksRunning; workspace?: { scratch?: boolean } }): string | null {
-  if (s.workspace?.scratch) return tx("الفحوص للمشاريع، مو للمحادثات السريعة.", "Checks are for projects, not quick chats.");
-  if (s.checks) return tx("الفحوص شغّالة الحين.", "Checks are running now.");
+  if (s.workspace?.scratch) return tx("الفحوص للمشاريع، وليست للمحادثات السريعة.", "Checks are for projects, not quick chats.");
+  if (s.checks) return tx("الفحوص قيد التشغيل الآن.", "Checks are running now.");
   if (s.planMode) return tx("وضع التخطيط للقراءة فقط.", "Plan mode is read-only.");
   if (isBusy(s.status)) return tx("انتظر نهاية الدور.", "Wait for the turn to end.");
   return null;

@@ -22,10 +22,10 @@ type Send = (cmd: ClientCommand) => boolean | void;
 const PAGES: Record<PanelPage, { icon: ReactNode; label: () => string; hint: () => string }> = {
   env: { icon: <Ms n="data_usage" />, label: () => tx("البيئة", "Environment"), hint: () => tx("السياق والمراجعة والفحوص وملخص الردود", "Context, review, checks and replies summary") },
   browser: { icon: <IconGlobe size={18} />, label: () => tx("المتصفح", "Browser"), hint: () => tx("افتح مشروعك أو أي موقع", "Open your project or any site") },
-  files: { icon: <Ms n="folder_open" />, label: () => tx("الملفات", "Files"), hint: () => tx("ملفات المحادثة، وتقرا أي ملف", "The chat’s files, open any of them") },
+  files: { icon: <Ms n="folder_open" />, label: () => tx("الملفات", "Files"), hint: () => tx("ملفات المحادثة، وقراءة أي ملف", "The chat’s files, open any of them") },
   diff: { icon: <Ms n="difference" />, label: () => tx("التغييرات", "Diff"), hint: () => tx("كل ملف تغيّر وفرقه", "Every changed file and its diff") },
-  pr: { icon: <IconPullRequest size={18} />, label: () => tx("طلب الدمج", "Pull request"), hint: () => tx("طلب هذي المحادثة وفحوصه", "This chat’s request and its checks") },
-  linked: { icon: <Ms n="link" />, label: () => tx("طلبات الدمج المرتبطة", "Linked pull requests"), hint: () => tx("طلبات المشروع والمحادثات اللي بدأت منها", "The project’s requests and the chats behind them") },
+  pr: { icon: <IconPullRequest size={18} />, label: () => tx("طلب الدمج", "Pull request"), hint: () => tx("طلب هذه المحادثة وفحوصه", "This chat’s request and its checks") },
+  linked: { icon: <Ms n="link" />, label: () => tx("طلبات الدمج المرتبطة", "Linked pull requests"), hint: () => tx("طلبات المشروع والمحادثات التي بدأت منها", "The project’s requests and the chats behind them") },
   device: { icon: <Ms n="devices" />, label: () => tx("الجهاز", "Device"), hint: () => tx("صفحتك على مقاس الجوال أو الآيباد", "Your page at phone or tablet size") },
 };
 
@@ -52,16 +52,16 @@ export function PanelTabs({ page: active, pages, onClose }: { page: "home" | Pan
   return (
     <div className="sp-bar">
       <div className="sp-tabs" role="tablist" aria-label={tx("صفحات القائمة", "Panel pages")} ref={list}>
-        <button type="button" role="tab" aria-selected={active === "home"} className="sp-tab" onClick={() => sidePanelStore.open("home")}><Ms n="home" className="text-[15px]" />{tx("الرئيسية", "Home")}</button>
+        <button type="button" role="tab" aria-selected={active === "home"} className="sp-tab" onClick={() => sidePanelStore.open("home")}><Ms n="home" className="text-icon-md" />{tx("الرئيسية", "Home")}</button>
         {shown.map((t) => (
           <span key={t} className="sp-tab-wrap">
             <button type="button" role="tab" aria-selected={active === t} className="sp-tab" title={PAGES[t].label()} onClick={() => sidePanelStore.open(t)}><span className="sp-label">{PAGES[t].label()}</span></button>
-            <button type="button" className="sp-x" aria-label={tx(`اقفل ${PAGES[t].label()}`, `Close ${PAGES[t].label()}`)} onClick={() => sidePanelStore.close(t)}><IconClose size={12} /></button>
+            <button type="button" className="sp-x" aria-label={tx(`أغلق ${PAGES[t].label()}`, `Close ${PAGES[t].label()}`)} onClick={() => sidePanelStore.close(t)}><IconClose size={12} /></button>
           </span>
         ))}
       </div>
       <div className="sp-add" ref={menu}>
-        <button type="button" className="sp-btn" aria-haspopup="menu" aria-expanded={adding} aria-label={tx("افتح صفحة", "Open a page")} title={tx("افتح صفحة", "Open a page")} disabled={!rest.length} onClick={() => setAdding(!adding)}><Ms n="add" className="text-[17px]" /></button>
+        <button type="button" className="sp-btn" aria-haspopup="menu" aria-expanded={adding} aria-label={tx("افتح صفحة", "Open a page")} title={tx("افتح صفحة", "Open a page")} disabled={!rest.length} onClick={() => setAdding(!adding)}><Ms n="add" className="text-icon-lg" /></button>
         {adding && (
           <div role="menu" className="sp-menu">
             {rest.map((p) => (
@@ -73,7 +73,7 @@ export function PanelTabs({ page: active, pages, onClose }: { page: "home" | Pan
           </div>
         )}
       </div>
-      <button type="button" className="sp-btn" aria-label={tx("اقفل القائمة", "Close the panel")} title={tx("اقفل القائمة", "Close the panel")} onClick={onClose}><IconClose size={14} /></button>
+      <button type="button" className="sp-btn" aria-label={tx("أغلق القائمة", "Close the panel")} title={tx("أغلق القائمة", "Close the panel")} onClick={onClose}><IconClose size={14} /></button>
     </div>
   );
 }
@@ -112,7 +112,7 @@ export function FilesPage({ sessionId, send, connected, stamp }: { sessionId: st
     return (
       <div className="sp-page">
         <div className="sp-head">
-          <button type="button" className="sp-btn" autoFocus aria-label={tx("رجوع للملفات", "Back to files")} onClick={() => setFile(null)}><Ms n="chevron_right" className="text-[17px] ms-flip" /></button>
+          <button type="button" className="sp-btn" autoFocus aria-label={tx("العودة إلى الملفات", "Back to files")} onClick={() => setFile(null)}><Ms n="chevron_right" className="text-icon-lg ms-flip" /></button>
           <bdi className="sp-path mono" dir="ltr" title={file}>{file}</bdi>
         </div>
         <FileContent key={file} path={file} />
@@ -121,17 +121,17 @@ export function FilesPage({ sessionId, send, connected, stamp }: { sessionId: st
   }
   const row = (path: string, name: string) => {
     const can = !!viewType(path);
-    return <button key={path} type="button" className="sp-file" dir="ltr" disabled={!can} title={can ? path : `${path} · ${tx("ما ينعرض هنا", "Can’t be shown here")}`} onClick={() => setFile(path)}><Ms n={/\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(name) ? "image" : "description"} className="text-[14px]" /><span>{name}</span></button>;
+    return <button key={path} type="button" className="sp-file" dir="ltr" disabled={!can} title={can ? path : `${path} · ${tx("لا يُعرض هنا", "Can’t be shown here")}`} onClick={() => setFile(path)}><Ms n={/\.(?:png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(name) ? "image" : "description"} className="text-icon-sm" /><span>{name}</span></button>;
   };
   return (
     <div className="sp-page">
       <input type="search" className="em-search sp-search" value={query} placeholder={tx("ابحث عن ملف", "Search files")} aria-label={tx("ابحث عن ملف", "Search files")} onChange={(e) => setQuery(e.target.value)} />
       <div className="sp-scroll" dir="ltr">
-        {data?.error ? <Note>{serverText(data.error)}</Note> : !files ? <Note>{tx("نقرأ الملفات…", "Reading files…")}</Note>
-          : !files.length ? <Note>{tx("المجلد فاضي.", "The folder is empty.")}</Note>
-          : q ? (found.length ? found.map((f) => row(f, f)) : <Note>{tx("ما لقينا ملف بهذا الاسم.", "No file matches that name.")}</Note>)
+        {data?.error ? <Note>{serverText(data.error)}</Note> : !files ? <Note>{tx("جارٍ قراءة الملفات…", "Reading files…")}</Note>
+          : !files.length ? <Note>{tx("المجلد فارغ.", "The folder is empty.")}</Note>
+          : q ? (found.length ? found.map((f) => row(f, f)) : <Note>{tx("لم نعثر على ملف بهذا الاسم.", "No file matches that name.")}</Note>)
           : <Dir node={tree} row={row} top />}
-        {data?.more && !q && <Note>{tx("المشروع كبير، فعرضنا أول جزء من ملفاته.", "This is a large project, so only part of its files are listed.")}</Note>}
+        {data?.more && !q && <Note>{tx("المشروع كبير، فعُرض أول جزء من ملفاته.", "This is a large project, so only part of its files are listed.")}</Note>}
       </div>
     </div>
   );
@@ -148,7 +148,7 @@ function Dir({ node, row, top }: { node: TreeNode; row: (path: string, name: str
   if (top) return inside;
   return (
     <div>
-      <button type="button" className="sp-file sp-dir" aria-expanded={open} onClick={() => setOpen(!open)}><Ms n={open ? "folder_open" : "folder"} className="text-[14px]" /><span>{node.name}</span></button>
+      <button type="button" className="sp-file sp-dir" aria-expanded={open} onClick={() => setOpen(!open)}><Ms n={open ? "folder_open" : "folder"} className="text-icon-sm" /><span>{node.name}</span></button>
       {open && <div className="sp-kids">{inside}</div>}
     </div>
   );
@@ -168,8 +168,8 @@ export function DiffPage({ session, changes, loading, send, connected, stamp, on
   const [open, setOpen] = useState<string | null>(null);
   const shown = open ?? files?.[0]?.path;
   if (error) return <Note>{serverText(error)}</Note>;
-  if (!files) return <Note>{own && !loading ? tx("ما فيه تغييرات بعد.", "No changes yet.") : tx("نحسب التغييرات…", "Working out the changes…")}</Note>;
-  if (!files.length) return <Note>{tx("ما فيه تغييرات بعد.", "No changes yet.")}</Note>;
+  if (!files) return <Note>{own && !loading ? tx("لا توجد تغييرات بعد.", "No changes yet.") : tx("جارٍ حساب التغييرات…", "Working out the changes…")}</Note>;
+  if (!files.length) return <Note>{tx("لا توجد تغييرات بعد.", "No changes yet.")}</Note>;
   return (
     <div className="sp-page">
       <div className="sp-scroll">
@@ -183,7 +183,7 @@ export function DiffPage({ session, changes, loading, send, connected, stamp, on
                 <bdi className="sp-path mono" dir="ltr" title={f.path}>{f.path}</bdi>
                 {stats && <DiffStats {...stats} />}
               </button>
-              {on && (stats ? <DiffView before={f.before} after={f.after} /> : <Note>{f.binary ? tx("ملف مو نصي.", "Not a text file.") : tx("الملف كبير على العرض هنا.", "The file is too large to show here.")}</Note>)}
+              {on && (stats ? <DiffView before={f.before} after={f.after} /> : <Note>{f.binary ? tx("ملف غير نصي.", "Not a text file.") : tx("الملف أكبر من أن يُعرض هنا.", "The file is too large to show here.")}</Note>)}
             </section>
           );
         })}
@@ -200,9 +200,9 @@ export function PrPage({ session, send, disabled, busy, block, failures, onOpenP
   if (!pr || !href) {
     return (
       <div className="sp-page sp-empty">
-        <Note>{tx("هذي المحادثة ما لها طلب دمج.", "This chat has no pull request.")}</Note>
+        <Note>{tx("هذه المحادثة ليس لها طلب دمج.", "This chat has no pull request.")}</Note>
         {onOpenPr ? <button type="button" className="btn small primary" disabled={!!block} title={block} onClick={onOpenPr}>{tx("افتح طلب دمج", "Open a pull request")}</button>
-          : <Note>{tx("طلب الدمج يحتاج محادثة لها نسخة مستقلة في مشروع git.", "A pull request needs a chat with its own copy in a git project.")}</Note>}
+          : <Note>{tx("يحتاج طلب الدمج إلى محادثة لها نسخة مستقلة في مشروع git.", "A pull request needs a chat with its own copy in a git project.")}</Note>}
       </div>
     );
   }
@@ -224,8 +224,8 @@ export function LinkedPrsPage({ session, chats, send, connected, onOpenChat }: {
   }, [connected, send, sessionId]);
   const list = pulls.all;
   if (list?.error !== undefined) return <Note>{serverText(list.error)}</Note>;
-  if (!list?.data) return <Note>{tx("نجيبها من GitHub…", "Loading from GitHub…")}</Note>;
-  if (!list.data.length) return <Note>{tx("ما فيه طلبات دمج في هذا المشروع.", "This project has no pull requests.")}</Note>;
+  if (!list?.data) return <Note>{tx("جارٍ جلبها من GitHub…", "Loading from GitHub…")}</Note>;
+  if (!list.data.length) return <Note>{tx("لا توجد طلبات دمج في هذا المشروع.", "This project has no pull requests.")}</Note>;
   // مشروع ثاني ممكن عنده فرع بنفس الاسم
   const mine = chats.filter((s) => projectKey(projectDir(s)) === projectKey(projectDir(session)));
   const rows = list.data.map((p) => ({ p, chat: mine.find((s) => s.workspace.branch === p.head) })).sort((a, b) => Number(!!b.chat) - Number(!!a.chat));

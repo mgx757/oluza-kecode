@@ -15,7 +15,7 @@ import { L } from "./strings";
 import type { Design } from "./design";
 import { ArtkShell } from "./ArtkShell";
 import { Artk2Shell } from "./Artk2Shell";
-import { Artk4Shell } from "./Artk4Shell";
+import { Artk3Shell } from "./Artk3Shell";
 
 export type SwPage = "overview" | "chats" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "toolkit" | "usage" | "settings" | "activity" | "about";
 /** عنصر التنقل مضاء لصفحته، وصفحة المشروع تُحسب من «المشاريع» */
@@ -31,7 +31,6 @@ export const bridge = (): Bridge | undefined => (typeof window === "undefined" ?
 
 /* ===== كلاسات مكررة في التصميم (نفس النص حرفياً) ===== */
 const TOP_BTN = "inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
-const TREE_ROW = "w-full flex items-center gap-gutter-sm rounded px-gutter-sm py-gutter-xs text-start text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
 const SEP = "h-4 w-px bg-light-outline-variant dark:bg-dark-outline-variant";
 
 export interface SwNotice {
@@ -121,7 +120,7 @@ export interface ShellProps {
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
   chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; browser?: boolean; onBrowser?: () => void };
   /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
-  /** الجوال وARTK2 وARTK4: مكان نقطة حالة الاتصال في الشريط العلوي */
+  /** الجوال وARTK2 وARTK3: مكان نقطة حالة الاتصال في الشريط العلوي */
   connSlot?: (el: HTMLElement | null) => void;
   chatTitle?: string;
   changeCount?: number;
@@ -138,7 +137,7 @@ export interface ShellProps {
 export function SeeworkShell(props: ShellProps) {
   switch (props.design) {
     case "artk2": return <Artk2Shell {...props} />;
-    case "artk4": return <Artk4Shell {...props} />;
+    case "artk3": return <Artk3Shell {...props} />;
     default: return <ArtkShell {...props} />;
   }
 }
@@ -151,13 +150,13 @@ export function WindowControls(props: { bare?: boolean }) {
     {!props.bare && <div className={SEP} />}
     <div className="flex items-center gap-gutter-xs" aria-label={L.windowButtons}>
       <button type="button" title={L.minimize} aria-label={L.minimize} className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("minimize")}>
-        <Ms n="remove" className="text-[15px]" />
+        <Ms n="remove" className="text-icon-md" />
       </button>
       <button type="button" title={L.maximize} aria-label={L.maximize} className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("toggle-maximize")}>
-        <Ms n="crop_square" className="text-[14px]" />
+        <Ms n="crop_square" className="text-icon-sm" />
       </button>
       <button type="button" title={L.close} aria-label={L.close} className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container" onClick={() => void bridge()?.windowControl?.("close")}>
-        <Ms n="close" className="text-[15px]" />
+        <Ms n="close" className="text-icon-md" />
       </button>
     </div>
     </>
@@ -174,7 +173,7 @@ export function SeeworkBare(props: { theme: Theme; onTheme: (t: Theme) => void; 
           <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">SeeWork</span>
           <div className="flex items-center gap-gutter-sm">
             <button type="button" aria-label={L.toggleTheme} className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
-              <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[15px]" />
+              <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-icon-md" />
             </button>
             <WindowControls bare={false} />
           </div>
@@ -269,97 +268,6 @@ export function useRowMenu(opened = false) {
   return { menu, setMenu, wrap, trigger, box, choose };
 }
 
-export function ProjectNode(props: {
-  project: Project;
-  open: boolean;
-  pinned: boolean;
-  onToggle: () => void;
-  onNew: () => void;
-  onRename: (name: string) => void;
-  onPin: () => void;
-  onSettings: () => void;
-  onRemove: () => void;
-  children: ReactNode;
-}) {
-  const p = props.project;
-  const { menu, setMenu, wrap, trigger, choose } = useRowMenu();
-  const [renaming, setRenaming] = useState(false);
-  return (
-    <>
-      <div ref={wrap} className="group relative flex items-center rounded px-gutter-xs py-gutter-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
-        <button type="button" aria-expanded={props.open} aria-label={props.open ? L.collapseProject(p.name) : L.expandProject(p.name)} onClick={props.onToggle} className="size-5 flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <Ms n={props.open ? "expand_more" : "chevron_left"} className="text-[14px] ms-flip" />
-        </button>
-        {renaming ? (
-          <form
-            className="flex-1 min-w-0 flex items-center gap-gutter-sm"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const v = new FormData(e.currentTarget).get("name")?.toString().trim();
-              if (v) props.onRename(v);
-              setRenaming(false);
-            }}
-          >
-            <Ms n="folder" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
-            <input
-              name="name"
-              aria-label={L.projectName(p.name)}
-              defaultValue={p.name}
-              maxLength={96}
-              dir="auto"
-              autoFocus
-              onFocus={(e) => e.currentTarget.select()}
-              onBlur={() => setRenaming(false)}
-              onKeyDown={(e) => e.key === "Escape" && setRenaming(false)}
-              className="min-w-0 flex-1 h-6 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-xs font-label text-label-lg text-light-on-surface dark:text-dark-on-surface focus:outline-none"
-            />
-          </form>
-        ) : (
-          <button type="button" onClick={props.onToggle} className="flex-1 min-w-0 flex items-center gap-gutter-sm text-start" title={p.dir}>
-            <Ms n="folder" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
-            <span className="truncate font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" dir="ltr">{p.name}</span>
-            {props.pinned && <Ms n="push_pin" className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" />}
-          </button>
-        )}
-        {!renaming && (
-          <button ref={trigger} type="button" aria-label={L.optionsFor(p.name)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} size-5 flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
-            <Ms n="more_horiz" className="text-[14px]" />
-          </button>
-        )}
-        {menu && (
-          <div role="menu" aria-label={L.optionsFor(p.name)} className="absolute top-full end-0 mt-gutter-xs z-50 w-48 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
-            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onNew)}>
-              <Ms n="add" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {L.newChatInProject}
-            </button>
-            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => setRenaming(true))}>
-              <Ms n="edit" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {L.rename}
-            </button>
-            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onPin)}>
-              <Ms n="push_pin" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {props.pinned ? L.unpin : L.pinToTop}
-            </button>
-            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onSettings)}>
-              <Ms n="settings" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {L.projectSettings}
-            </button>
-            <div className="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" />
-            <button type="button" role="menuitem" className={`${MENU_ROW} !text-light-error dark:!text-dark-error`} onClick={() => choose(props.onRemove)}>
-              <Ms n="visibility_off" className="text-[14px]" /> {L.removeFromList}
-            </button>
-          </div>
-        )}
-      </div>
-      {props.open && (
-        <div className="ms-4 ps-gutter-sm border-s border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-xs">
-          {props.children}
-          <button type="button" onClick={props.onNew} className={TREE_ROW}>
-            <Ms n="add" className="text-[13px] shrink-0" />
-            <span className="flex-1 truncate font-label text-label-sm">{L.newChatInProject}</span>
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
 export function Notifications(props: { phone?: boolean; notices: SwNotice[]; readIds: string[]; onReadAll: () => void; onOpen: (n: SwNotice) => void; onActivity: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -375,15 +283,15 @@ export function Notifications(props: { phone?: boolean; notices: SwNotice[]; rea
     };
   }, [props]);
   return (
-    <div ref={ref} className={`${props.phone ? "fixed inset-x-gutter-md top-[calc(3rem+env(safe-area-inset-top))] z-50 max-h-[70dvh] overflow-y-auto" : "absolute top-9 end-0 z-50 w-80"} rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg overflow-hidden`}>
+    <div ref={ref} className={`${props.phone ? "fixed inset-x-gutter-md top-[calc(3rem+env(safe-area-inset-top))] z-modal max-h-[70dvh] overflow-y-auto" : "absolute top-9 end-0 z-modal w-80"} rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg overflow-hidden`}>
       <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
         <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">{L.notifications}</span>
         <div className="flex items-center gap-gutter-xs">
           <button type="button" title={L.markAllRead} aria-label={L.markAllRead} onClick={props.onReadAll} className={`inline-flex ${props.phone ? "size-11" : "size-7"} items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-            <Ms n="done_all" className="text-[15px]" />
+            <Ms n="done_all" className="text-icon-md" />
           </button>
           <button type="button" title={L.activityLog} aria-label={L.activityLog} onClick={props.onActivity} className={`inline-flex ${props.phone ? "size-11" : "size-7"} items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-            <Ms n="history" className="text-[15px]" />
+            <Ms n="history" className="text-icon-md" />
           </button>
         </div>
       </div>
@@ -428,10 +336,10 @@ export function QuickSearch(props: { phone?: boolean; sessions: SessionInfo[]; t
     ...searchPages().map((p) => ({ key: `p:${p.page}`, title: p.title, sub: p.sub, run: () => props.onPage(p.page) })),
   ].filter((i) => !term || i.title.toLowerCase().includes(term) || i.sub.toLowerCase().includes(term));
   return (
-    <div className={`fixed inset-0 z-50 bg-black/40 flex items-start justify-center ${props.phone ? "pt-[calc(3rem+env(safe-area-inset-top))] px-gutter-md" : "pt-24"}`} onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === "Escape" && props.onClose()} role="dialog" aria-modal="true" aria-label={L.quickSearch}>
+    <div className={`fixed inset-0 z-modal bg-black/40 flex items-start justify-center ${props.phone ? "pt-[calc(3rem+env(safe-area-inset-top))] px-gutter-md" : "pt-24"}`} onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === "Escape" && props.onClose()} role="dialog" aria-modal="true" aria-label={L.quickSearch}>
       <div className="w-full max-w-lg rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
         <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-gutter-sm">
-          <Ms n="search" className="text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+          <Ms n="search" className="text-icon-md text-light-on-surface-variant dark:text-dark-on-surface-variant" />
           <input ref={input} type="text" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
             if (e.key === "Enter" && items[0]) {
               items[0].run();

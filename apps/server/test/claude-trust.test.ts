@@ -235,7 +235,7 @@ describe("Claude الحقيقي على خادم وهمي: الثقة بالمج�
     writeTrust(trustRoot(dir), "trusted", {}, dir);
     const before = await run(dir, { text: "go" });
     expect(has("t7-mcp-v1")).toBe(false);
-    expect(before.notices).toContain("خادم MCP «probe» في المشروع وما وافقت عليه، فما شغّلناه.");
+    expect(before.notices).toContain("خادم MCP «probe» في المشروع ولم توافق عليه، فلم يُشغَّل.");
 
     writeTrust(trustRoot(dir), "trusted", { probe: true }, dir);
     await run(dir, { text: "go" });

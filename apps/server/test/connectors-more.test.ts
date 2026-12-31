@@ -51,7 +51,7 @@ describe("التطبيقات الجديدة", () => {
   });
 
   it("GitHub بتوكن: ينجرب قبل ما ينحفظ، والغلط ما ينربط", async () => {
-    await expect(apps.connect("github", { secret: "bad" })).rejects.toThrow("ما قبلت التوكن");
+    await expect(apps.connect("github", { secret: "bad" })).rejects.toThrow("لم تقبل الخدمة الرمز المميز");
     expect(one("github").state).toBe("off");
     await apps.connect("github", { secret: " good " });
     expect(one("github").state).toBe("on");

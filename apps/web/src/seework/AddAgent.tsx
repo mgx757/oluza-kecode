@@ -34,7 +34,7 @@ export function AddAgent(props: AddAgentProps) {
           <>
             <section className="field" aria-label={L.availableAgents}>
               <span>{L.availableAgents}</span>
-              {!missing.length && <p className="muted small-text">{tx("كل المحرّكات المعروفة جاهزة عندك.", "All known engines are already set up.")}</p>}
+              {!missing.length && <p className="muted small-text">{tx("كل المحرّكات المعروفة جاهزة لديك.", "All known engines are already set up.")}</p>}
               {missing.map(({ e, st, setup }) => (
                 <div key={e.id} className="agent-mode">
                   <EngineIcon engine={e.id} size={20} />
@@ -58,8 +58,8 @@ export function AddAgent(props: AddAgentProps) {
               ))}
             </section>
             {!isRemoteMode() && (
-              <section className="field" aria-label={tx("وكيل ثاني", "Another agent")}>
-                <span>{tx("وكيل ثاني", "Another agent")}</span>
+              <section className="field" aria-label={tx("وكيل آخر", "Another agent")}>
+                <span>{tx("وكيل آخر", "Another agent")}</span>
                 <div className="agent-mode">
                   <span className="grow">
                     <strong>{tx("وكيل ACP", "ACP agent")}</strong>

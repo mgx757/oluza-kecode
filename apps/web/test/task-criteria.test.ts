@@ -19,7 +19,7 @@ describe("شروط المهمة في الصفحة", () => {
   it("بدون شروط ما يطلع شي، وقبل البدء عددها بس", () => {
     expect(html({ id: "t", title: "A", createdAt: 1 })).toBe("");
     expect(html(task())).toContain("الشروط: 2");
-    expect(html(task())).toContain("ما انفحص");
+    expect(html(task())).toContain("لم يُفحص");
   });
   it("النتيجة وكيف تأكد، وأفضل محاولة لو أكثر من وحدة", () => {
     const t = task({ a: { at: 1, results: [no, no] }, b: { at: 1, results: [yes, no] } });
@@ -29,8 +29,8 @@ describe("شروط المهمة في الصفحة", () => {
   });
   it("ما بلّغ: يقول لك تراجعها، إلا وهو لسا يشتغل", () => {
     const t = task({ a: { at: 1, results: [] } });
-    expect(html(t, [{ id: "a", status: "idle" }])).toContain("ما بلّغ عنها");
-    expect(html(t, [{ id: "a", status: "running" }])).not.toContain("ما بلّغ عنها");
+    expect(html(t, [{ id: "a", status: "idle" }])).toContain("لم يبلّغ عنها");
+    expect(html(t, [{ id: "a", status: "running" }])).not.toContain("لم يبلّغ عنها");
   });
 });
 

@@ -7,7 +7,7 @@ import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout
 /** مجلدات فيها تراجع أو رجوع شغّال الحين (جذر المستودع): عملية وحدة لكل مجلد، حتى بين الجلسات */
 const undoInProgress = new Set<string>();
 
-export const UNDO_RUNNING_MESSAGE = "جاري التراجع عن تغييرات أمر في هذا المجلد.";
+export const UNDO_RUNNING_MESSAGE = "جارٍ التراجع عن تغييرات أمر في هذا المجلد.";
 
 /** فيه تراجع أو رجوع شغّال على مجلد هذي الجلسة؟ */
 export function undoRunning(cwd: string): boolean {
@@ -112,7 +112,7 @@ export class SessionFiles {
       this.log.debug("لقطة قبل أمر shell", { data: { ms: Date.now() - started } });
     } catch (err) {
       const slow = err instanceof SnapshotTimeout;
-      this.log.warn(slow ? "اللقطة تجاوزت 5 ثواني؛ تجاوزت مقارنة الملفات لهذا الأمر" : "تعذّرت اللقطة قبل أمر shell؛ تجاوزت المقارنة", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
+      this.log.warn(slow ? "تجاوزت اللقطة 5 ثوانٍ؛ تم تخطي مقارنة الملفات لهذا الأمر" : "تعذّرت اللقطة قبل أمر shell؛ تم تخطي المقارنة", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
       this.shellRuns.set(callId, { id, command, skip: slow ? { note: "slow" } : { note: "failed", message: (err as Error).message }, ...tag });
     }
   }
@@ -128,7 +128,7 @@ export class SessionFiles {
     try {
       const after = await takeSnapshot(this.host.cwd);
       const loc = await this.repoLocation();
-      if (!loc) throw new Error("المجلد ما عاد مستودع git");
+      if (!loc) throw new Error("المجلد لم يعد مستودع git");
       const changes = await diffTrees(loc, run.before!, after);
       this.log.info("مقارنة الملفات بعد أمر shell", { data: { files: changes.length, ms: Date.now() - started } });
       if (!changes.length) return;
@@ -137,7 +137,7 @@ export class SessionFiles {
       this.host.publish({ ...base, note: "changed", files, trees: { before: run.before!, after } });
     } catch (err) {
       const slow = err instanceof SnapshotTimeout;
-      this.log.warn(slow ? "اللقطة بعد الأمر تجاوزت 5 ثواني؛ تجاوزت المقارنة" : "تعذّرت مقارنة الملفات بعد أمر shell", { err: slow ? undefined : err });
+      this.log.warn(slow ? "تجاوزت اللقطة بعد الأمر 5 ثوانٍ؛ تم تخطي المقارنة" : "تعذّرت مقارنة الملفات بعد أمر shell", { err: slow ? undefined : err });
       this.host.publish({ ...base, note: slow ? "slow" : "failed", files: [], ...(slow ? {} : { message: (err as Error).message }) });
     }
   }
@@ -156,7 +156,7 @@ export class SessionFiles {
         if (e.type === "shell-undone" && e.id === id && e.ok) done = true;
       }
     }
-    if (!trees) throw new Error("ما لقيت لقطة هذا الأمر، فما أقدر أتراجع عنه.");
+    if (!trees) throw new Error("لم أجد لقطة هذا الأمر، فلا يمكن التراجع عنه.");
     if (done) throw new Error("تم التراجع عن هذا الأمر من قبل.");
     return trees;
   }
@@ -168,7 +168,7 @@ export class SessionFiles {
   private async undoState(id: string): Promise<{ trees: { before: string; after: string }; loc: RepoLocation; preview: UndoPreview }> {
     const trees = this.undoTrees(id);
     const loc = await this.repoLocation();
-    if (!loc) throw new Error("مجلد الجلسة ما عاد مستودع git.");
+    if (!loc) throw new Error("مجلد الجلسة لم يعد مستودع git.");
     let drift: Set<string>;
     let card: Awaited<ReturnType<typeof diffTrees>>;
     try {
@@ -204,7 +204,7 @@ export class SessionFiles {
       const n = await restoreChanges(loc, trees.before, trees.after);
       this.undone.add(id);
       this.log.info("تراجع عن تغييرات أمر shell", { data: { files: n, changedAfter: preview.changed.length } });
-      this.host.publish({ type: "shell-undone", sessionId: this.host.id, id, ok: true, message: `رجّعت ${n} ${n === 1 ? "ملف" : "ملفات"} لحالة ما قبل الأمر.` });
+      this.host.publish({ type: "shell-undone", sessionId: this.host.id, id, ok: true, message: `أُعيد ${n} ${n === 1 ? "ملف" : "ملفات"} إلى حالة ما قبل الأمر.` });
     } catch (err) {
       this.log.warn("تعذّر التراجع عن تغييرات أمر shell", { err });
       this.host.publish({ type: "shell-undone", sessionId: this.host.id, id, ok: false, message: `تعذّر التراجع: ${(err as Error).message}` });
@@ -236,11 +236,11 @@ export class SessionFiles {
       const tree = await takeSnapshot(this.host.cwd);
       const id = randomUUID();
       this.checkpoints.set(id, tree);
-      this.log.debug("نقطة رجوع للرسالة", { data: { ms: Date.now() - started } });
+      this.log.debug("نقطة استعادة للرسالة", { data: { ms: Date.now() - started } });
       return { id, tree };
     } catch (err) {
       const slow = err instanceof SnapshotTimeout;
-      this.log.warn(slow ? "لقطة نقطة الرجوع تجاوزت المهلة؛ الرسالة بدون نقطة رجوع" : "تعذّرت لقطة نقطة الرجوع؛ الرسالة بدون نقطة رجوع", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
+      this.log.warn(slow ? "تجاوزت لقطة نقطة الاستعادة المهلة؛ الرسالة بدون نقطة استعادة" : "تعذّرت لقطة نقطة الاستعادة؛ الرسالة بدون نقطة استعادة", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
       return undefined;
     }
   }
@@ -256,7 +256,7 @@ export class SessionFiles {
         }
       }
     }
-    if (!tree) throw new Error("ما لقيت نقطة الرجوع لهذي الرسالة.");
+    if (!tree) throw new Error("لم أجد نقطة الاستعادة لهذه الرسالة.");
     this.checkpoints.set(id, tree);
     return tree;
   }
@@ -266,20 +266,20 @@ export class SessionFiles {
     if (this.host.planLocked()) throw new Error(PLAN_READ_ONLY);
     const blocked = this.host.unusable() ?? this.host.workspaceOpBlock();
     if (blocked) throw new Error(blocked);
-    if (this.host.turnActive()) throw new Error("أوقف الدور الحالي أول، وبعدها رجّع الملفات.");
+    if (this.host.turnActive()) throw new Error("أوقف الدور الحالي أولاً، ثم استعد الملفات.");
   }
 
   /** الملفات اللي تغيّرت بين نقطة الرجوع والحين (من مجلد الجلسة)، ومعها اللي يلزم للترجيع */
   private async rewindState(id: string) {
     const tree = this.checkpointTree(id);
     const loc = await this.repoLocation();
-    if (!loc) throw new Error("مجلد الجلسة ما عاد مستودع git.");
+    if (!loc) throw new Error("مجلد الجلسة لم يعد مستودع git.");
     try {
       const now = await takeSnapshot(this.host.cwd, 30_000);
       const changes = await diffTrees(loc, tree, now);
       return { tree, now, loc, files: changes.map((c) => c.path) };
     } catch (err) {
-      throw new Error(`تعذّر حساب الملفات اللي تغيّرت من بعد الرسالة: ${(err as Error).message}`);
+      throw new Error(`تعذّر حساب الملفات التي تغيّرت بعد الرسالة: ${(err as Error).message}`);
     }
   }
 
@@ -301,13 +301,13 @@ export class SessionFiles {
         const { tree, now, loc, files } = await this.rewindState(id);
         if (files.some((f) => !acknowledged.includes(f))) return files;
         const n = await restoreChanges(loc, tree, now);
-        this.log.info("رجوع الملفات لما قبل رسالة", { data: { files: n } });
+        this.log.info("استعادة الملفات إلى ما قبل رسالة", { data: { files: n } });
         this.host.publish({
           type: "notice",
           sessionId: this.host.id,
           text: n
-            ? `رجّعت ${n} ${n === 1 ? "ملف" : "ملفات"} لحالتها قبل الرسالة. المحادثة ما ترجع: الوكيل يتذكر اللي صار، فقل له لو تبيه يتجاهله.`
-            : "الملفات أصلاً على حالتها قبل الرسالة؛ ما تغيّر شي.",
+            ? `أُعيد ${n} ${n === 1 ? "ملف" : "ملفات"} إلى حالتها قبل الرسالة. المحادثة لا تعود: الوكيل يتذكر ما حدث، فاطلب منه تجاهله إذا أردت.`
+            : "الملفات على حالتها قبل الرسالة أصلاً؛ لم يتغيّر شيء.",
         });
         return null;
       }),

@@ -43,15 +43,15 @@ export function ChatUsage(props: { session: SessionInfo; terminal?: { open: bool
   const t = props.terminal;
   if (!rows && !t) return null;
   return (
-    <div ref={wrap} className="absolute top-gutter-xs end-gutter-sm z-10 flex items-center gap-0.5">
+    <div ref={wrap} className="absolute top-gutter-xs end-gutter-sm z-raised flex items-center gap-0.5">
       {t && (
         <button type="button" title={t.off ?? L.terminal} aria-label={L.terminal} aria-pressed={t.open} disabled={!!t.off && !t.open} onClick={t.toggle} className={`inline-flex size-8 items-center justify-center rounded-full ${t.open ? INK : MUTED} ${HOVER} disabled:opacity-40`}>
-          <Ms n="terminal" className="text-[19px]" />
+          <Ms n="terminal" className="text-icon-xl" />
         </button>
       )}
       {rows && <>
       <button ref={button} type="button" title={L.usageButton} aria-label={L.usageButton} aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`inline-flex size-8 items-center justify-center rounded-full ${open ? INK : `${MUTED} opacity-60 hover:opacity-100 focus-visible:opacity-100`} ${HOVER} transition-opacity duration-state-change`}>
-        <Ms n="error" className="text-[19px]" />
+        <Ms n="data_usage" className="text-icon-xl" />
       </button>
       {open && (
         <dl aria-label={L.usageButton} className={`absolute top-full end-0 m-0 mt-1 w-48 rounded-lg border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-lg px-gutter-md py-gutter-sm space-y-gutter-xs`}>

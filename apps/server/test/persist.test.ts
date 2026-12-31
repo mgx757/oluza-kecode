@@ -329,7 +329,7 @@ describe("حفظ الجلسات واستعادتها", () => {
 
     const c2 = await connect((await boot()).h);
     expect(c2.of("sync")[0].sessionIds).toEqual([id1]);
-    expect(logRecords().some((r) => r.level === "warn" && r.msg === "ملف جلسة تالف؛ تجاهلته")).toBe(true);
+    expect(logRecords().some((r) => r.level === "warn" && r.msg === "ملف جلسة تالف؛ تم تجاهله")).toBe(true);
     expect(existsSync(path.join(sessionsDir(), `${id2}.json`))).toBe(true);
     expect(existsSync(path.join(sessionsDir(), `${id2}.jsonl`))).toBe(true);
   });
@@ -407,7 +407,7 @@ describe("ملف سجل الجلسة", () => {
     // الخادم طاح في نص كتابة سطر
     appendFileSync(path.join(store.dir, `${id}.jsonl`), '{"ts":1,"type":"assistant-te');
     expect(store.readEvents(id).map((e) => (e as { text: string }).text)).toEqual(["أول", "ثاني"]);
-    expect(logRecords().some((r) => r.level === "warn" && r.msg === "سطر أخير تالف في سجل الجلسة؛ تجاهلته")).toBe(true);
+    expect(logRecords().some((r) => r.level === "warn" && r.msg === "سطر أخير تالف في سجل الجلسة؛ تم تجاهله")).toBe(true);
 
     // بعد إعادة التشغيل: كاتب جديد يكمل على نفس الملف بدون ما يلتصق بالسطر التالف
     store.writer(id).append(ev("ثالث"));

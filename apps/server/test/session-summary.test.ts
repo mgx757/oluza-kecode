@@ -104,17 +104,17 @@ describe("الوكيل يكتب ملخص الجلسة", () => {
 
   it("فاضية أو شغّالة أو مرتين: يرفض، والرد الفاضي ما يمسح الموجود", async () => {
     const { s, ctx, turn, entry, write, runs, writers } = setup();
-    expect(() => writeSummary(ctx, s)).toThrow("فاضية");
+    expect(() => writeSummary(ctx, s)).toThrow("فارغة");
     await s.send("أول");
-    expect(() => writeSummary(ctx, s)).toThrow("يخلص دوره");
+    expect(() => writeSummary(ctx, s)).toThrow("ينهي الوكيل دوره");
     (s as unknown as { adapter: FakeAdapter }).adapter.host.onTurnDone({ isError: false });
     await turn("ثاني", "تم");
     const before = entry().text;
     await write("");
-    expect(runs().at(-1)!.error).toContain("ما كتب ملخص");
+    expect(runs().at(-1)!.error).toContain("لم يكتب الوكيل ملخصاً");
     expect(entry().text).toBe(before);
     writeSummary(ctx, s);
-    expect(() => writeSummary(ctx, s)).toThrow("يكتب الملخص الحين");
+    expect(() => writeSummary(ctx, s)).toThrow("يكتب الملخص الآن");
     // إقفال المحادثة يلغيه وما يعلّق
     await s.close();
     expect(writers.at(-1)!.closed).toBe(true);

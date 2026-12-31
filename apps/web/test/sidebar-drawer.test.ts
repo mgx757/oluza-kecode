@@ -77,7 +77,7 @@ describe("الحالات الفارغة", () => {
     stubStorage({});
     const html = renderSidebar();
     const card = html.slice(html.indexOf("sb-empty-card"), html.indexOf("</div>", html.indexOf("sb-empty-card")));
-    expect(card).toContain("ما فيه مشاريع بعد.");
+    expect(card).toContain("لا توجد مشاريع بعد.");
     expect(card.match(/<button/g)).toHaveLength(1);
     expect(card).toContain("فتح مجلد");
   });

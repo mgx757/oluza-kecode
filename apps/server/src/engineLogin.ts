@@ -28,7 +28,7 @@ const STATUS_TIMEOUT_MS = 15_000;
 /** الاسم وأمر الدخول والمواقع المقبولة لرابطه (ما نعرض أي رابط ثاني يطلع في المخرجات) من تعريف المحرّك */
 const signIn = (engine: LoginEngine) => {
   const s = engineProvider(engine)?.signIn;
-  if (!s) throw new Error("ما نقدر نسجّل دخول هذا المحرّك من SeeWork.");
+  if (!s) throw new Error("لا يمكن تسجيل دخول هذا المحرّك من SeeWork.");
   return s;
 };
 
@@ -51,7 +51,7 @@ const realSpawn: SpawnCli = (engine, args) => {
   const options = { stdio: ["pipe", "pipe", "pipe"] as ["pipe", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" };
   if (engine === "claude-code") {
     const bin = claudeCliPath();
-    if (!bin) throw new Error("ما لقينا Claude على هذا الجهاز.");
+    if (!bin) throw new Error("لم نعثر على Claude على هذا الجهاز.");
     return spawn(bin, args, { ...options, env: claudeLoginEnv(process.env) as NodeJS.ProcessEnv });
   }
   const cmd = codexCommand(args);
@@ -144,7 +144,7 @@ export class EngineLogin {
     const timer = setTimeout(() => {
       log.warn("انتهت مهلة تسجيل الدخول", { engine: this.engine });
       kill(child);
-      finish({ state: "failed", message: "انتهت مهلة تسجيل الدخول. جرّب مرة ثانية." });
+      finish({ state: "failed", message: "انتهت مهلة تسجيل الدخول. حاول مرة أخرى." });
     }, this.timeoutMs);
     const finish = (s: EngineLoginState) => {
       clearTimeout(timer);
@@ -171,14 +171,14 @@ export class EngineLogin {
       }
       if (this.state.state === "cancelled") return finish({ state: "cancelled" });
       log.warn("فشل تسجيل الدخول", { engine: this.engine, data: { code, output: short(tail) } });
-      finish({ state: "failed", message: this.engine === "claude-code" ? "ما اكتمل تسجيل الدخول. جرّب مرة ثانية، ولو طلب منك المتصفح رمزاً الصقه هنا." : "ما اكتمل تسجيل الدخول. جرّب مرة ثانية." });
+      finish({ state: "failed", message: this.engine === "claude-code" ? "لم يكتمل تسجيل الدخول. حاول مرة أخرى، وإذا طلب منك المتصفح رمزاً فالصقه هنا." : "لم يكتمل تسجيل الدخول. حاول مرة أخرى." });
     });
   }
 
   /** الرمز اللي يعطيه المتصفح لو ما رجع تلقائياً */
   submitCode(code: unknown) {
     const c = typeof code === "string" ? code.trim() : "";
-    if (!this.child) throw new Error("ما فيه تسجيل دخول شغّال.");
+    if (!this.child) throw new Error("لا يوجد تسجيل دخول قيد التشغيل.");
     if (!c || c.length > 2000 || /[\r\n]/.test(c)) throw new Error("الرمز غير صحيح.");
     this.child.stdin.write(c + "\n");
   }

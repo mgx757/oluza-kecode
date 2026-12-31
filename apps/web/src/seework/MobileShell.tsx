@@ -68,7 +68,7 @@ export function SeeworkMobileShell(props: ShellProps) {
           <div className="h-12 flex items-center justify-between gap-gutter-xs">
             <div className="flex items-center min-w-0">
               <button type="button" title={L.menu} aria-label={L.menu} aria-expanded={drawer} className={ICON_BTN} onClick={() => setDrawer(true)}>
-                <Ms n="menu" className="text-[18px]" />
+                <Ms n="menu" className="text-icon-lg" />
               </button>
               {chat ? (
                 <p className="min-w-0 truncate font-title text-title-md text-light-on-surface dark:text-dark-on-surface" dir="auto">{props.chatTitle ?? L.chats}</p>
@@ -84,21 +84,21 @@ export function SeeworkMobileShell(props: ShellProps) {
               {chat ? (
                 props.changeCount !== undefined && tools && (
                   <button type="button" title={L.agentChanges} aria-label={L.agentChanges} aria-pressed={tools.changes} onClick={tools.onChanges} className={`inline-flex h-11 min-w-11 items-center justify-center gap-gutter-xs rounded-sm border px-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface ${tools.changes ? "border-light-outline dark:border-dark-outline bg-light-surface-container-high dark:bg-dark-surface-container-high" : "border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low"}`}>
-                    <Ms n="difference" className="text-[15px] text-success" />
+                    <Ms n="difference" className="text-icon-md text-success" />
                     <span className="tabular-nums">{props.changeCount}</span>
                   </button>
                 )
               ) : (
                 <>
                   <button type="button" title={L.search} aria-label={L.search} className={ICON_BTN} onClick={() => setSearch(true)}>
-                    <Ms n="search" className="text-[18px]" />
+                    <Ms n="search" className="text-icon-lg" />
                   </button>
                   <button type="button" title={L.usage} aria-label={L.usage} className={ICON_BTN} onClick={() => props.onPage("usage")}>
-                    <Ms n="data_usage" className="text-[18px]" />
+                    <Ms n="data_usage" className="text-icon-lg" />
                   </button>
                   <div>
                     <button type="button" title={L.notifications} aria-label={L.notifications} aria-expanded={notifOpen} className={`relative ${ICON_BTN}`} onClick={() => setNotifOpen((v) => !v)}>
-                      <Ms n="notifications" className="text-[18px]" />
+                      <Ms n="notifications" className="text-icon-lg" />
                       {unread && <span className="absolute top-2.5 end-2.5 size-1.5 rounded-full bg-warning" aria-hidden="true" />}
                     </button>
                     {notifOpen && (
@@ -131,15 +131,15 @@ export function SeeworkMobileShell(props: ShellProps) {
 
         <nav aria-label={L.mobileNav} data-sw-tabbar="" data-sw-glass="bar" className="sw-tabbar shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container pt-gutter-xs pb-[max(0.25rem,env(safe-area-inset-bottom))] px-gutter-sm grid grid-cols-3 gap-gutter-xs items-center">
           <button type="button" aria-current={navOn(props.page, HOME_PAGE) ? "page" : undefined} className={navOn(props.page, HOME_PAGE) ? TAB_ON : TAB_OFF} onClick={() => go(HOME_PAGE)}>
-            <Ms n={HOME_PAGE === "overview" ? "home" : "folder_open"} className="text-[18px]" />
+            <Ms n={HOME_PAGE === "overview" ? "home" : "folder_open"} className="text-icon-lg" />
             <span className="font-label text-label-sm">{HOME_PAGE === "overview" ? L.home : L.projects}</span>
           </button>
           <button type="button" aria-current={chat ? "page" : undefined} className={chat ? TAB_ON : TAB_OFF} onClick={() => go("chat")}>
-            <Ms n="chat_bubble" className="text-[18px]" />
+            <Ms n="chat_bubble" className="text-icon-lg" />
             <span className="font-label text-label-sm">{L.chats}</span>
           </button>
           <button type="button" aria-pressed={!!term?.open} disabled={!term || (!!term.disabled && !term.open)} title={term?.disabled ?? undefined} className={`${term?.open ? TAB_ON : TAB_OFF} disabled:opacity-40`} onClick={term?.onToggle}>
-            <Ms n="terminal" className="text-[18px]" />
+            <Ms n="terminal" className="text-icon-lg" />
             <span className="font-label text-label-sm">{L.terminal}</span>
           </button>
         </nav>
@@ -162,7 +162,7 @@ export function MobileDrawer(props: ShellProps & { onClose: () => void; onGo: (p
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const row = (item: { page: SwPage; icon: MsName; label: () => string }) => (
     <button key={item.page} type="button" aria-current={navOn(props.page, item.page) ? "page" : undefined} className={navOn(props.page, item.page) ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => props.onGo(item.page)}>
-      <Ms n={item.icon} className="text-[18px]" />
+      <Ms n={item.icon} className="text-icon-lg" />
       <span className="font-label text-label-lg">{item.label()}</span>
     </button>
   );
@@ -175,18 +175,18 @@ export function MobileDrawer(props: ShellProps & { onClose: () => void; onGo: (p
     .map((p) => ({ ...p, name: props.projectPreferences[p.key]?.name ?? p.name }));
   const chatRow = (s: SessionInfo, icon: MsName) => (
     <button key={s.id} type="button" aria-current={props.page === "chat" && s.id === props.activeId ? "page" : undefined} className={props.page === "chat" && s.id === props.activeId ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => { props.onClose(); props.onSelectSession(s.id); }}>
-      <Ms n={icon} className="text-[15px]" />
+      <Ms n={icon} className="text-icon-md" />
       <span className="flex-1 min-w-0 truncate font-body text-body-sm" dir="auto">{props.titleOf(s)}</span>
       {hasUnmerged(s) && <UnmergedMark />}
     </button>
   );
   return (
-    <div className="fixed inset-0 z-50 bg-light-scrim/60 dark:bg-dark-scrim/70 flex justify-start" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
+    <div className="fixed inset-0 z-modal bg-light-scrim/60 dark:bg-dark-scrim/70 flex justify-start" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <aside role="dialog" aria-modal="true" aria-label={L.menu} className="w-72 max-w-[82vw] h-full bg-light-surface-container dark:bg-dark-surface-container border-e border-light-outline-variant dark:border-dark-outline-variant flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
         <div className="h-12 shrink-0 ps-gutter-md pe-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
           <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">{L.sections}</span>
           <button ref={close} type="button" aria-label={L.closeMenu} className={ICON_BTN} onClick={props.onClose}>
-            <Ms n="close" className="text-[18px]" />
+            <Ms n="close" className="text-icon-lg" />
           </button>
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-gutter-sm space-y-gutter-xs">
@@ -206,7 +206,7 @@ export function MobileDrawer(props: ShellProps & { onClose: () => void; onGo: (p
                     else props.onPage("projects");
                   }}
                 >
-                  <Ms n="folder_open" className="text-[15px]" />
+                  <Ms n="folder_open" className="text-icon-md" />
                   <span className="flex-1 min-w-0 truncate font-body text-body-sm" dir="auto">{p.name}</span>
                 </button>
               ))}
@@ -217,7 +217,7 @@ export function MobileDrawer(props: ShellProps & { onClose: () => void; onGo: (p
             <div className="px-gutter-sm pb-gutter-xs flex items-center justify-between">
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.recentChats}</span>
               <button type="button" onClick={() => { props.onClose(); props.onNewChat(); props.onPage("chat"); }} className="inline-flex h-11 items-center gap-gutter-xs rounded px-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
-                <Ms n="add_comment" className="text-[14px]" />
+                <Ms n="add_comment" className="text-icon-sm" />
                 {L.newChat}
               </button>
             </div>

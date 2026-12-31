@@ -38,7 +38,7 @@ export function AgentSettings(props: {
   return (
     <Modal title={L.settingsFor(props.label)} onClose={props.onClose} className="agent-settings">
       <div className="modal-body">
-        <p className="muted small-text">{tx("تنطبق على كل محادثة جديدة مع هذا الوكيل. المحادثات المفتوحة تبقى مثل ما هي.", "Applies to every new chat with this agent. Open chats stay as they are.")}</p>
+        <p className="muted small-text">{tx("تنطبق على كل محادثة جديدة مع هذا الوكيل. تبقى المحادثات المفتوحة كما هي.", "Applies to every new chat with this agent. Open chats stay as they are.")}</p>
         {props.canPickModel && (
           <label className="field">
             <span>{L.model}</span>
@@ -47,7 +47,7 @@ export function AgentSettings(props: {
               <option value={DEFAULT_MODEL}>{tx("الافتراضي من المحرّك", "Engine default")}</option>
               {models.map((m) => <option key={m.value} value={m.value}>{m.label}{m.paid ? tx(" (مدفوع خارج اشتراكك)", " (paid, outside your plan)") : ""}</option>)}
             </select>
-            {!known.length && <small className="muted">{tx("باقي نماذجه تطلع هنا بعد أول محادثة معه.", "Its other models appear here after your first chat with it.")}</small>}
+            {!known.length && <small className="muted">{tx("تظهر بقية نماذجه هنا بعد أول محادثة معه.", "Its other models appear here after your first chat with it.")}</small>}
           </label>
         )}
         {engineCaps(props.engine).effort && (
@@ -57,7 +57,7 @@ export function AgentSettings(props: {
               <option value="">{effortLabel(null)}</option>
               {(levels ?? (d.effort ? [d.effort] : [])).map((l) => <option key={l} value={l}>{effortLabel(l)}</option>)}
             </select>
-            {!levels?.length && <small className="muted">{levels ? tx("هذا النموذج ما له مستويات تفكير.", "This model has no thinking levels.") : tx("اختر نموذجاً، أو ابدأ محادثة معه أول مرة عشان تطلع المستويات.", "Choose a model, or start a first chat with it to see the levels.")}</small>}
+            {!levels?.length && <small className="muted">{levels ? tx("هذا النموذج ليست له مستويات تفكير.", "This model has no thinking levels.") : tx("اختر نموذجاً، أو ابدأ محادثة معه أول مرة لكي تظهر المستويات.", "Choose a model, or start a first chat with it to see the levels.")}</small>}
           </label>
         )}
         <fieldset className="field agent-modes">

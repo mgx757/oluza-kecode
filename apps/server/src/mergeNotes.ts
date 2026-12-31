@@ -144,7 +144,7 @@ async function run(s: Session, prepare: () => Promise<EngineAdapter>, abort: Abo
     }));
     if (abort.signal.aborted || s.closed) return 0;
     if (!notes) {
-      s.log.warn("رد اقتراحات الذاكرة بعد الدمج مو مفهوم");
+      s.log.warn("رد اقتراحات الذاكرة بعد الدمج غير مفهوم");
       return 0;
     }
     const added = notes.filter((n) => proposeNote(s, n).added).length;

@@ -45,7 +45,7 @@ export function UsageButton(props: { plans?: EnginePlan[]; current: boolean; cla
   return (
     <>
       <button ref={button} type="button" {...(top ? { "data-rail-card": "" } : { title: L.envUsage })} aria-label={top ? `${L.envUsage}: ${summary(peaks)}` : L.envUsage} aria-current={props.current ? "page" : undefined} className={props.className} onMouseEnter={show} onMouseLeave={hide} onFocus={(e) => e.currentTarget.matches(":focus-visible") && show()} onBlur={hide} onClick={() => { hide(); props.onClick(); }}>
-        {top ? <Ring used={limitPercents(top.worst)!.used} level={limitLevel(top.worst)} /> : <Ms n="data_usage" className="text-[18px]" />}
+        {top ? <Ring used={limitPercents(top.worst)!.used} level={limitLevel(top.worst)} /> : <Ms n="data_usage" className="text-icon-lg" />}
       </button>
       {at && top && createPortal(
         <div className="usage-card" style={at.style} aria-hidden="true">

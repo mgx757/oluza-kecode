@@ -24,21 +24,21 @@ const review: MergeReview = {
   ],
   trackedSensitive: [".env"],
 };
-const MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
+const MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: توجد ملفات مشبوهة ستدخل الـ commit. لم يتغيّر شيء في النسخة ولا في المجلد الأصلي.";
 const base = { message: MESSAGE, review, onAction: () => {}, onCancel: () => {} };
 
 describe("بطاقة مراجعة الدمج", () => {
   it("تعرض الأعداد وكل سبب، والمشبوهة، وأكبر الملفات مجمّعة حسب المجلد، والأزرار الثلاثة", () => {
     stubLang("ar");
     const html = renderToStaticMarkup(createElement(MergeReviewCard, { ...base, onOpenSettings: () => {} }));
-    for (const t of ["الدمج يحتاج مراجعة", "1,203", "1,150 ملفات جديدة غير متتبَّعة (الحد 200)", "1,100 ملفات داخل مجلدات مولّدة", "أكبر من 5MB", "الحجم الكلي 80.0 MB (الحد 50MB)", "node_modules_broken", "مجلد مولّد", "assets/", "video.mp4", "6.0 MB", "(جذر النسخة)", "dump.sql", "استبعد المشبوهة وادمج", "ادمج كما هي", "إلغاء", "الإعدادات", "ما نلمس .gitignore"]) expect(html).toContain(t);
+    for (const t of ["الدمج يحتاج إلى مراجعة", "1,203", "1,150 ملفات جديدة غير متتبَّعة (الحد 200)", "1,100 ملفات داخل مجلدات مولّدة", "أكبر من 5MB", "الحجم الكلي 80.0 MB (الحد 50MB)", "node_modules_broken", "مجلد مولّد", "assets/", "video.mp4", "6.0 MB", "(جذر النسخة)", "dump.sql", "استبعد المشبوهة وادمج", "ادمج كما هي", "إلغاء", "الإعدادات", "لا نلمس ملف .gitignore"]) expect(html).toContain(t);
     expect(html).toContain(MESSAGE);
   });
 
   it("الحساسة المتتبَّعة في قسم مستقل يوضّح إن «استبعد» ما يشملها وإن الحل إزالتها من التتبع", () => {
     stubLang("ar");
     const html = renderToStaticMarkup(createElement(MergeReviewCard, base));
-    expect(html).toMatch(/class="merge-review-block tracked"[\s\S]*\.env[\s\S]*«استبعد» ما يشمل هذي[\s\S]*git rm --cached/);
+    expect(html).toMatch(/class="merge-review-block tracked"[\s\S]*\.env[\s\S]*«استبعد» لا يشمل هذه[\s\S]*git rm --cached/);
     stubLang("en");
     const en = renderToStaticMarkup(createElement(MergeReviewCard, base));
     expect(en).toContain("“Exclude” doesn&#x27;t cover these");
@@ -137,7 +137,7 @@ describe("إعدادات المشروع: فحص ما قبل الدمج", () => {
 
   it("سبب رفض الحفظ يظهر بلغة الواجهة", () => {
     stubLang("en");
-    const bad = { ...info, mergeGuard: { ...info.mergeGuard!, error: "حد حجم الملف لازم يكون رقماً صحيحاً من 1 إلى 10000." } };
+    const bad = { ...info, mergeGuard: { ...info.mergeGuard!, error: "يجب أن يكون حد حجم الملف عدداً صحيحاً من 1 إلى 10000." } };
     expect(renderToStaticMarkup(createElement(ProjectSettingsDialog, { ...props, info: bad }))).toContain("The file-size limit must be a whole number from 1 to 10000.");
   });
 
@@ -152,12 +152,12 @@ describe("رسائل فحص الدمج", () => {
   it("كلها لها ترجمة", () => {
     for (const m of [
       MESSAGE,
-      "تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.",
-      "استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.",
-      "المسارات المشبوهة كثيرة على الاستبعاد التلقائي؛ استبعدها بنفسك (احذفها من النسخة أو أضفها لـ .gitignore) أو ادمج كما هي.",
+      "تغيّرت ملفات النسخة منذ آخر مراجعة، فلم يتم الدمج. راجع القائمة الجديدة.",
+      "استُبعدت الملفات المشبوهة الجديدة، لكن ما زال هناك ما يحتاج إلى مراجعة قبل الدمج.",
+      "المسارات المشبوهة أكثر من أن تُستبعد تلقائياً؛ استبعدها بنفسك (احذفها من النسخة أو أضفها إلى .gitignore) أو ادمج كما هي.",
       "«a/b»: اكتب اسماً بدون / (النمط يطابق اسم مجلد أو ملف في أي مكان).",
       "النفي (!) غير مدعوم في أنماط المجلدات.",
-      "حد الملفات الجديدة لازم يكون رقماً صحيحاً من 1 إلى 1000000.",
+      "يجب أن يكون حد الملفات الجديدة عدداً صحيحاً من 1 إلى 1000000.",
     ])
       expect(toEnglish(m)).not.toMatch(/[\u0600-\u06FF]/);
   });

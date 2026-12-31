@@ -218,7 +218,7 @@ export function useStartChat(server: Server, app: { goPage: (page: SwPage) => vo
   /** أول رسالة من مربع الكتابة في صفحة المشروع. ينحل بعد ما تنرسل، ويُرفض (والنص يبقى في المربع) لو ما بدأت */
   const startWithMessage = (dir: string, first: { text: string; attachments: Attachment[]; fullAccess: boolean }, opts: Parameters<typeof startProject>[1]) =>
     new Promise<void>((resolve, reject) => {
-      const notStarted = () => new Error(tx("ما بدأت المحادثة. حاول مرة ثانية", "The chat didn't start. Try again"));
+      const notStarted = () => new Error(tx("لم تبدأ المحادثة. حاول مرة أخرى", "The chat didn't start. Try again"));
       if (firstPrompt.current) return reject(notStarted());
       const at = Date.now();
       firstPrompt.current = { ...first, at, handedOff: false, resolve, reject };

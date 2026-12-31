@@ -47,7 +47,7 @@ describe("موعد لمرة وحدة", () => {
   });
 
   it("يرفض وقت فات أو تاريخ غلط، والتذكير ما يحتاج محرّك", () => {
-    for (const [bad, why] of [[{ time: "09:59" }, /فات/], [{ date: "2026-02-31" }, /تاريخ/], [{ date: "tomorrow" }, /تاريخ/], [{ date: undefined }, /يوم/]] as const) expect(() => saveSchedule("s1", dir, input(bad), now), JSON.stringify(bad)).toThrow(why);
+    for (const [bad, why] of [[{ time: "09:59" }, /مضى/], [{ date: "2026-02-31" }, /تاريخ/], [{ date: "tomorrow" }, /تاريخ/], [{ date: undefined }, /يوم/]] as const) expect(() => saveSchedule("s1", dir, input(bad), now), JSON.stringify(bad)).toThrow(why);
     expect(saveSchedule("s1", dir, input({ engine: "nope" }), now)).toHaveLength(1);
     expect(() => saveSchedule("s1", dir, input({ engine: "nope", remind: undefined }), now)).toThrow(/المحرّك/);
   });

@@ -2,10 +2,10 @@ import type { ClientCommand, ServerEvent } from "@seework/shared";
 import { composerText as tx } from "./composerLocale";
 import { newMsgId } from "./outbox";
 
-export const OFFLINE_MESSAGE = "غير متصل، جاري إعادة الاتصال…";
-export const NOT_SENT_MESSAGE = "غير متصل، ما انرسلت الرسالة. نصّك باقٍ؛ أرسله بعد ما يرجع الاتصال.";
-export const LOST_BEFORE_ACK_MESSAGE = "انقطع الاتصال قبل ما يأكّد الخادم استلام الرسالة. نصّك باقٍ؛ تأكد من المحادثة قبل ما تعيد إرساله.";
-export const ACK_TIMEOUT_MESSAGE = "ما وصل تأكيد من الخادم إنه استلم الرسالة. نصّك باقٍ؛ تأكد من المحادثة قبل ما تعيد إرساله.";
+export const OFFLINE_MESSAGE = "غير متصل، جارٍ إعادة الاتصال…";
+export const NOT_SENT_MESSAGE = "غير متصل، لم تُرسل الرسالة. نصّك باقٍ؛ أرسله بعد عودة الاتصال.";
+export const LOST_BEFORE_ACK_MESSAGE = "انقطع الاتصال قبل أن يؤكد الخادم استلام الرسالة. نصّك باقٍ؛ تأكد من المحادثة قبل أن تعيد إرساله.";
+export const ACK_TIMEOUT_MESSAGE = "لم يصل تأكيد من الخادم باستلام الرسالة. نصّك باقٍ؛ تأكد من المحادثة قبل أن تعيد إرساله.";
 /** نفس الرسائل بالإنجليزي، بنفس الترتيب */
 export const OFFLINE_MESSAGE_EN = "Offline, reconnecting…";
 export const NOT_SENT_MESSAGE_EN = "Offline, the message wasn't sent. Your text is kept; send it once the connection is back.";

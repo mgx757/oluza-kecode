@@ -61,9 +61,9 @@ export function firstPrompt(cmd: Extract<ClientCommand, { type: "start-session" 
   const { text, attachments } = p as { text?: unknown; attachments?: unknown };
   if (typeof text !== "string") throw new Error("الرسالة الأولى غير صالحة.");
   if (attachments !== undefined && !Array.isArray(attachments)) throw new Error("مرفقات الرسالة الأولى غير صالحة.");
-  if (cmd.task) throw new Error("جلسة المهمة تبدأ برسالة المهمة، فما تقبل رسالة أولى ثانية.");
+  if (cmd.task) throw new Error("تبدأ جلسة المهمة برسالة المهمة، فلا تقبل رسالة أولى أخرى.");
   // رسالة فاضية بدون مرفقات: نرفضها هنا حتى ما تبقى جلسة فاضية
-  if (!text.trim() && !attachments?.length) throw new Error("الرسالة فاضية.");
+  if (!text.trim() && !attachments?.length) throw new Error("الرسالة فارغة.");
   return { text, attachments: (attachments ?? []) as Attachment[] };
 }
 
@@ -89,7 +89,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
     if (cmd.task && !task) throw new Error("المهمة غير موجودة في لوحة هذا المشروع.");
     // محاولة متوازية: الحد قبل ما تنشأ النسخة (المحاولات المحذوفة ما تنحسب)
     const attempt = !!task && cmd.task?.attempt === true;
-    if (attempt && taskSessions(task!).filter((x) => sessions.has(x)).length >= MAX_TASK_ATTEMPTS) throw new Error(`أقصى ${MAX_TASK_ATTEMPTS} محاولات للمهمة الوحدة.`);
+    if (attempt && taskSessions(task!).filter((x) => sessions.has(x)).length >= MAX_TASK_ATTEMPTS) throw new Error(`أقصى ${MAX_TASK_ATTEMPTS} محاولات للمهمة الواحدة.`);
     if (cmd.approvalMode !== undefined && !toApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
     if (cmd.planMode !== undefined && typeof cmd.planMode !== "boolean") throw new Error("وضع التخطيط غير معروف.");
     // أول رسالة: نتحقق من شكلها قبل ما تنشأ الجلسة (محتواها يتحقق منه الإرسال نفسه، مثل أي رسالة)
@@ -114,7 +114,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
     const folder = await inspectFolder(dir, problem);
     // الافتراضي: نسخة مستقلة لو المجلد مستودع git
     const isolation = scratch ? "direct" : (cmd.isolation ?? (folder.git ? "worktree" : "direct"));
-    if (isolation === "worktree" && !folder.git) throw new Error(`ما نقدر ننشئ نسخة مستقلة لهذا المجلد: ${folder.reason ?? "المجلد مو مستودع git."}`);
+    if (isolation === "worktree" && !folder.git) throw new Error(`لا يمكن إنشاء نسخة مستقلة لهذا المجلد: ${folder.reason ?? "المجلد ليس مستودع git."}`);
     const id = scratchId ?? randomUUID();
     let cwd = dir;
     let workspace: WorkspaceInfo;
@@ -264,7 +264,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       // /clear: جلسة جديدة بنفس المجلد، وبنفس النسخة (worktree) لو الجلسة نسخة مستقلة؛ القديمة تبقى
       const workspace = s.workspaceForClear();
       const adapter = createAdapter(s.engine);
-      const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, effort: s.currentEffort, approvalMode: s.currentApprovalMode, planMode: s.planMode, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
+      const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, effort: s.currentEffort, approvalMode: s.currentApprovalMode, planMode: s.planMode, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في المجلد نفسه" + (workspace.mode === "worktree" ? " والنسخة نفسها (الجلسة القديمة باقية في القائمة)." : ".") });
       addSession(fresh);
       broadcast({ type: "session", session: fresh.info() });
       refreshSharers(workspace.worktreePath);
@@ -281,10 +281,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return void countUnmerged(s);
     case "open-folder":
       if (cmd.project) {
-        if (s.workspace.scratch) throw new Error("هذي المحادثة بدون مشروع.");
+        if (s.workspace.scratch) throw new Error("هذه المحادثة بدون مشروع.");
         return openFolder(s.workspace.originalDir ?? s.cwd);
       }
-      if (!s.hasActiveWorktree) throw new Error("الجلسة ما لها نسخة.");
+      if (!s.hasActiveWorktree) throw new Error("ليست للجلسة نسخة.");
       return openFolder(s.workspace.worktreePath!);
     case "get-changes":
       try {
@@ -298,7 +298,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ type: "session-files", sessionId: s.id, ...(await sessionFiles(s.cwd)) });
       } catch (err) {
         log.warn("تعذّرت قراءة ملفات المحادثة", { sessionId: s.id, err });
-        return reply({ type: "session-files", sessionId: s.id, error: "ما قدرنا نقرأ ملفات هذا المجلد." });
+        return reply({ type: "session-files", sessionId: s.id, error: "تعذّرت قراءة ملفات هذا المجلد." });
       }
     case "git-overview":
     case "git-files":
@@ -306,7 +306,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       const { scope, dir } = boardOf(s);
       const base = cmd.type === "git-overview" ? { type: cmd.type, sessionId: s.id, skip: Number(cmd.skip) || 0 } : cmd.type === "git-files" ? { type: cmd.type, sessionId: s.id, ...(cmd.commit !== undefined ? { commit: String(cmd.commit) } : {}) } : { type: cmd.type, sessionId: s.id, all: cmd.all === true };
       try {
-        if (isGeneral({ scope })) throw new GitViewError("هذي المحادثة ما لها مشروع.");
+        if (isGeneral({ scope })) throw new GitViewError("هذه المحادثة ليس لها مشروع.");
         if (base.type === "git-files") return reply({ ...base, files: await gitFiles(dir, cmd.type === "git-files" ? cmd.commit : undefined) });
         if (base.type === "git-pulls") return reply({ ...base, ...(await gitPulls(dir, base.all, gh)) });
         const { fetchError, ...overview } = await gitOverview(dir, cmd.type === "git-overview" ? { skip: cmd.skip, fetch: cmd.fetch === true } : {});
@@ -375,9 +375,9 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         let tasks: ProjectTask[];
         if (cmd.type === "plan-to-tasks") {
           const plan = s.info().pendingPlan;
-          if (!plan || plan.id !== cmd.planId) throw new TasksError("الخطة ما عادت موجودة.");
+          if (!plan || plan.id !== cmd.planId) throw new TasksError("الخطة لم تعد موجودة.");
           const items = splitPlan(plan.text);
-          if (!items.length) throw new TasksError("ما لقيت خطوات في الخطة.");
+          if (!items.length) throw new TasksError("لم أجد خطوات في الخطة.");
           tasks = addTasks(scope, dir, items, plan.text);
         } else if (cmd.type === "add-tasks") tasks = addTasks(scope, dir, cmd.tasks);
         else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, criteria: cmd.criteria, done: cmd.done });
@@ -399,10 +399,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "add-issues": {
       const { scope, dir } = boardOf(s);
       try {
-        if (isGeneral({ scope })) throw new TasksError("هذي المحادثة ما لها مشروع.");
+        if (isGeneral({ scope })) throw new TasksError("هذه المحادثة ليس لها مشروع.");
         if (cmd.type === "list-issues") return reply({ type: "issues", sessionId: s.id, ...(await listIssues(dir, cmd.search, gh)) });
         const { tasks, added } = await addIssues(scope, dir, cmd.numbers, gh);
-        log.info("انضافت مهام من GitHub Issues", { sessionId: s.id, data: { added } });
+        log.info("أُضيفت مهام من GitHub Issues", { sessionId: s.id, data: { added } });
         if (added) broadcast({ type: "tasks", sessionId: s.id, scope, dir, tasks });
         return reply({ type: "issues", sessionId: s.id, added });
       } catch (err) {
@@ -436,7 +436,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       // مراجعة طلب دمج برابطه: مو شغل الجلسة، فمحرّكها نفسه ينفع
       const prUrl = cmd.type === "delegate" && cmd.pr !== undefined ? parsePrUrl(cmd.pr) : undefined;
       if (prUrl === null || (prUrl && cmd.type === "delegate" && cmd.mode !== "review")) throw new Error("الصق رابط طلب دمج من GitHub، مثل https://github.com/owner/repo/pull/12");
-      if (engine === s.engine && !prUrl) throw new Error(cmd.type === "review-changes" ? "المراجعة تكون بمحرّك غير محرّك الجلسة." : "التفويض يكون لمحرّك غير محرّك الجلسة.");
+      if (engine === s.engine && !prUrl) throw new Error(cmd.type === "review-changes" ? "تكون المراجعة بمحرّك غير محرّك الجلسة." : "يكون التفويض لمحرّك غير محرّك الجلسة.");
       const prepare = s.delegationDeps?.prepare ?? (async (e: typeof engine) => createAdapter(e));
       const adapter = await prepare(engine, s.cwd);
       // ينتظر نهاية التفويض؛ النتيجة تُبث كحدث delegation-result وتنحفظ في السجل، والرفض المبكر يرجع كخطأ
@@ -508,7 +508,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       const failures = pr?.status?.failures.length && s.hasActiveWorktree ? await prFailures(pr.url, pr.status.failures, gh, s.workspace.worktreePath!) : [];
       reply({ type: "pr-failures", sessionId: s.id, failures });
       if (cmd.type === "get-pr-failures") return;
-      if (!failures.length) throw new Error("ما فيه فحص فاشل في طلب الدمج.");
+      if (!failures.length) throw new Error("لا يوجد فحص فاشل في طلب الدمج.");
       // بعد الجلب مو قبله: الجلب ياخذ ثواني، والمستخدم ممكن أرسل رسالة خلاله (أو ضغط الزر من جهاز ثاني)
       const block = fixPrBlock(s);
       if (block) throw new Error(block);
@@ -583,7 +583,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         await moveSession(ctx, s, cmd.dir);
         return reply({ type: "move-result", sessionId: s.id, ok: true });
       } catch (err) {
-        log.warn("ما انتقلت المحادثة للمشروع الثاني", { sessionId: s.id, err });
+        log.warn("لم تنتقل المحادثة إلى المشروع الآخر", { sessionId: s.id, err });
         return reply({ type: "move-result", sessionId: s.id, ok: false, message: (err as Error).message });
       }
     case "delete-session": {

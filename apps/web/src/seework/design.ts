@@ -6,21 +6,27 @@ import { applyPalette } from "./palettes";
  * تصميم الواجهة على الكمبيوتر. كل واحد له هيكله، والصفحات والبيانات نفسها:
  * - ARTK1 (الأساسي، ArtkShell.tsx): ألواح عائمة، وقائمة جانبية موحّدة، ولوحة البيئة. نفس ألوان SeeWork.
  * - ARTK2 (Artk2Shell.tsx): بدون قائمة جانبية؛ المحادثات تبويبات فوق، والبحث والصفحات في شريط عائم على الجنب. زوايا دائرية.
- * - ARTK4 (Artk4Shell.tsx): إطار ملوّن، وشريط مشاريع على الجنب، ومحادثات المشروع بطاقات فوق ورقة المحتوى.
- * ينكتب data-design على الجذر، وألوان وخطوط ARTK2 وARTK4 في artk2.css وartk4.css. أنماط ألوانهم في palettes.ts.
+ * - ARTK3 (Artk3Shell.tsx): إطار ملوّن، وشريط مشاريع على الجنب، ومحادثات المشروع بطاقات فوق ورقة المحتوى.
+ * ينكتب data-design على الجذر، وألوان وخطوط ARTK2 وARTK3 في artk2.css وartk3.css. أنماط ألوانهم في palettes.ts.
  */
-export type Design = "artk1" | "artk2" | "artk4";
+export type Design = "artk1" | "artk2" | "artk3";
 export const DESIGN_KEY = "seework.design";
 /** الترتيب نفسه في كل القوائم: الأساسي أول */
-export const DESIGNS: readonly Design[] = ["artk1", "artk2", "artk4"];
+export const DESIGNS: readonly Design[] = ["artk1", "artk2", "artk3"];
 export const DEFAULT_DESIGN: Design = "artk1";
-export const DESIGN_NAMES: Record<Design, string> = { artk1: "ARTK1", artk2: "ARTK2", artk4: "ARTK3" };
-/** ما تعرض نقطة «متصل» الخضراء. الانقطاع يطلع شريطه المعتاد في كل التصاميم */
-export const hidesConnDot = (d: Design) => d !== "artk1";
+export const DESIGN_NAMES: Record<Design, string> = { artk1: "ARTK1", artk2: "ARTK2", artk3: "ARTK3" };
+
+/** معرّفات قديمة لتصاميم باقية: ARTK3 كان artk4 لين 0.4.0-beta.32 */
+const RENAMED: Readonly<Record<string, Design>> = { artk4: "artk3" };
 
 export function storedDesign(): Design {
-  // بدون اختيار، أو تصميم محذوف: الأساسي
-  const saved = lsGet(DESIGN_KEY);
+  // معرّف قديم: يتبدّل بالجديد مرة وحدة. بدون اختيار، أو تصميم محذوف: الأساسي
+  let saved = lsGet(DESIGN_KEY);
+  const renamed = saved === null ? undefined : RENAMED[saved];
+  if (renamed) {
+    lsSet(DESIGN_KEY, renamed);
+    saved = renamed;
+  }
   return DESIGNS.find((d) => d === saved) ?? DEFAULT_DESIGN;
 }
 
@@ -44,5 +50,5 @@ export function useDesign(): [Design, (d: Design) => void] {
   return [design, set];
 }
 
-/** الصفحات داخل هياكل ARTK (ArtkShell وArtk2Shell وArtk4Shell تعطيها true): نفس البيانات بتخطيط ARTK */
+/** الصفحات داخل هياكل ARTK (ArtkShell وArtk2Shell وArtk3Shell تعطيها true): نفس البيانات بتخطيط ARTK */
 export const ArtkUi = createContext(false);

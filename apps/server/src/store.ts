@@ -100,7 +100,7 @@ export interface SessionMeta {
 }
 
 export const RESTORED_NOTICE =
-  "استُعيدت هذه الجلسة من سجلها بعد ما تلف ملف بياناتها الوصفية. المجلد والمحرّك والنسخة كما كانت، والتكلفة محسوبة من آخر دور مسجّل في السجل.";
+  "استُعيدت هذه الجلسة من سجلها بعد تلف ملف بياناتها الوصفية. المجلد والمحرّك والنسخة كما كانت، والتكلفة محسوبة من آخر دور مسجّل في السجل.";
 
 /** سطر في ملف السجل: الحدث بدون sessionId (موجود في اسم الملف) مع وقت الكتابة */
 type StoredLine = Omit<HistoryEvent, "sessionId"> & { ts: number };
@@ -195,14 +195,14 @@ export class SessionStore {
     try {
       names = readdirSync(this.dir);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.error("تعذّر قراءة مجلد الجلسات", { err, data: { dir: this.dir } });
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.error("تعذّرت قراءة مجلد الجلسات", { err, data: { dir: this.dir } });
       return [];
     }
     const ids = new Set<string>();
     for (const n of names) {
       const m = n.match(/^(.+)\.(json|jsonl)$/);
       if (m && SESSION_ID.test(m[1])) ids.add(m[1]);
-      else if (n.endsWith(".json")) log.warn("ملف جلسة تالف؛ تجاهلته", { data: { file: n, reason: "اسم الملف مو معرّف جلسة" } });
+      else if (n.endsWith(".json")) log.warn("ملف جلسة تالف؛ تم تجاهله", { data: { file: n, reason: "اسم الملف ليس معرّف جلسة" } });
     }
     const out: SessionMeta[] = [];
     for (const id of ids) {
@@ -241,7 +241,7 @@ export class SessionStore {
       if (p && typeof p === "object" && typeof p.cwd === "string" && isKnownEngine(p.engine)) base = p;
     }
     if (!base || !base.cwd || !base.engine) {
-      log.warn("ملف جلسة تالف؛ تجاهلته", { sessionId: id, err, data: { file: `${id}.json`, why, recoverable: false } });
+      log.warn("ملف جلسة تالف؛ تم تجاهله", { sessionId: id, err, data: { file: `${id}.json`, why, recoverable: false } });
       return null;
     }
 
@@ -331,10 +331,10 @@ export class SessionStore {
         out.push({ event: { ...rest, seq, sessionId: id } as HistoryEvent, ts: typeof ts === "number" ? ts : 0 });
       } catch {
         const last = lines.slice(i + 1).every((l) => !l.trim());
-        log.warn(last ? "سطر أخير تالف في سجل الجلسة؛ تجاهلته" : "سطر تالف في سجل الجلسة؛ تجاهلته", { sessionId: id, data: { line: i + 1, bytes: raw.length } });
+        log.warn(last ? "سطر أخير تالف في سجل الجلسة؛ تم تجاهله" : "سطر تالف في سجل الجلسة؛ تم تجاهله", { sessionId: id, data: { line: i + 1, bytes: raw.length } });
       }
     });
-    if (retired) log.debug("أحداث من نسخة أقدم ما لها عرض؛ تجاهلتها", { sessionId: id, data: { count: retired } });
+    if (retired) log.debug("أحداث من نسخة أقدم ليس لها عرض؛ تم تجاهلها", { sessionId: id, data: { count: retired } });
     return out;
   }
 

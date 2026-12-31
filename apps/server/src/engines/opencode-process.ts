@@ -103,7 +103,7 @@ export function freePort(): Promise<number> {
     s.listen(0, "127.0.0.1", () => {
       const addr = s.address();
       const port = typeof addr === "object" && addr ? addr.port : 0;
-      s.close(() => (port ? resolve(port) : reject(new Error("ما لقينا منفذاً فاضياً"))));
+      s.close(() => (port ? resolve(port) : reject(new Error("لم نعثر على منفذ متاح"))));
     });
   });
 }
@@ -143,7 +143,7 @@ export interface StartOptions {
 }
 
 export const VERSION_TIMEOUT_MS = 10_000;
-export const versionTimeoutMessage = (ms: number) => `انتهت مهلة فحص إصدار OpenCode (${Math.round(ms / 1000)} ثواني)، فأوقفنا الأمر. جرّب opencode --version في الطرفية، وأعد الفحص من الإعدادات.`;
+export const versionTimeoutMessage = (ms: number) => `انتهت مهلة فحص إصدار OpenCode (${Math.round(ms / 1000)} ثوانٍ)، فأُوقف الأمر. جرّب opencode --version في الطرفية، وأعد الفحص من الإعدادات.`;
 
 /**
  * يشغّل `opencode --version` ويرجّع رقم الإصدار. لو علّق الأمر بعد المهلة: يقتله بشجرته
@@ -266,7 +266,7 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
     opts.log.stderr(text, undefined, stderrLevel);
   });
   child.once("error", (err) => (spawnErr = err as NodeJS.ErrnoException));
-  child.once("exit", (code, signal) => (exited = signal ? `الإشارة ${signal}` : `الكود ${code}`));
+  child.once("exit", (code, signal) => (exited = signal ? `الإشارة ${signal}` : `الرمز ${code}`));
   let killing: Promise<void> | undefined;
   const kill = () => (killing ??= (async () => {
     if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
@@ -297,7 +297,7 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
       const e = spawnErr as NodeJS.ErrnoException;
       throw new ServerStartError(e.code === "ENOENT" ? "opencode غير موجود" : e.message, e.code === "ENOENT");
     }
-    if (exited) throw new ServerStartError(`opencode serve توقف قبل ما يجهز (${exited}): ${clip(tail.trim(), 300)}`);
+    if (exited) throw new ServerStartError(`توقف opencode serve قبل أن يجهز (${exited}): ${clip(tail.trim(), 300)}`);
     try {
       const info = await client.request<ServerInfo>("GET", "/api/info", { timeoutMs: 2000, signal: opts.signal });
       if (!exited && !opts.signal.aborted && typeof info?.pid === "number" && info.pid === child.pid && typeof info.version === "string") {
@@ -310,7 +310,7 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
     }
     if (Date.now() > until) {
       await kill();
-      throw new ServerStartError("انتهت مهلة تشغيل opencode serve (ما رد على /api/info).");
+      throw new ServerStartError("انتهت مهلة تشغيل opencode serve (لم يردّ على /api/info).");
     }
     await new Promise((r) => setTimeout(r, 150));
   }

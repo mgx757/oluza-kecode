@@ -78,7 +78,7 @@ describe("رأي الحَكَم في المقارنة", () => {
     expect(view({ judge })).toMatch(/<button type="button" class="[^"]*">Ask the judge \(OpenCode\)/);
     expect(view({ judge, attempts: [a, { ...b, status: "running" }] })).toMatch(/disabled=""[^>]*>Ask the judge/);
     expect(view({ judge: { ...judge, running: true } })).toContain("is comparing the attempts");
-    expect(view({ judge: { ...judge, error: "رد الحَكَم مو مفهوم. حاول مرة ثانية." } })).toContain("couldn&#x27;t be understood");
+    expect(view({ judge: { ...judge, error: "رد الحَكَم غير مفهوم. حاول مرة أخرى." } })).toContain("couldn&#x27;t be understood");
   });
 
   it("الرأي بمحاولته وسببه وملاحظاته، ويتعلّم قديم لو تغيّرت محاولة بعده", () => {

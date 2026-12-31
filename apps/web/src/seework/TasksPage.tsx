@@ -213,7 +213,7 @@ export function SwTasks(props: {
             {L.fromGithub}
           </button>
           <button type="button" aria-expanded={adding} disabled={!board.length || off} onClick={() => setAdding((v) => !v)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
-            <Ms n="add" className="text-[16px]" />
+            <Ms n="add" className="text-icon-md" />
             {L.newTask}
           </button>
           {adding && board.length > 0 && <AddTask projects={board} send={props.send} onClose={() => setAdding(false)} />}
@@ -242,10 +242,10 @@ export function SwTasks(props: {
               <span className="gh-connect-in"><GithubMark size={16} /><span>{L.fromGithub}</span></span>
             </button>
             <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="gh-connect">
-              <span className="gh-connect-in !text-light-primary dark:!text-dark-primary"><Ms n="schedule" className="text-[16px]" /><span>{L.schedule}</span></span>
+              <span className="gh-connect-in !text-light-primary dark:!text-dark-primary"><Ms n="schedule" className="text-icon-md" /><span>{L.schedule}</span></span>
             </button>
             <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="inline-flex h-9 items-center gap-gutter-xs rounded-full bg-light-primary dark:bg-dark-primary ps-gutter-sm pe-gutter-md font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-50">
-              <Ms n="add" className="text-[18px]" /><span>{L.newTask}</span>
+              <Ms n="add" className="text-icon-lg" /><span>{L.newTask}</span>
             </button>
             </div>
             {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
@@ -272,16 +272,16 @@ export function SwTasks(props: {
           </div>
           <div className="flex items-center gap-gutter-xs">
             <button type="button" title={view === "board" ? L.listView : L.boardView} aria-label={L.listView} aria-pressed={view === "list"} onClick={toggleView} className={`inline-flex size-8 items-center justify-center rounded ${view === "list" ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-              <Ms n="format_list_bulleted" className="text-[16px]" />
+              <Ms n="format_list_bulleted" className="text-icon-md" />
             </button>
             <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <GithubMark size={16} />
             </button>
             <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-expanded={scheduling} disabled={!boards.length || off} onClick={() => setScheduling((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
-              <Ms n="schedule" className="text-[16px]" />
+              <Ms n="schedule" className="text-icon-md" />
             </button>
             <button type="button" title={boards.length ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-expanded={adding} disabled={!boards.length || off} onClick={() => setAdding((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
-              <Ms n="add" className="text-[16px]" />
+              <Ms n="add" className="text-icon-md" />
             </button>
           </div>
           {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
@@ -308,7 +308,7 @@ export function SwTasks(props: {
           <section aria-label={L.tasks} data-sw-glass="panel" className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
             {shown.map((r) => (
               <div key={`${r.scope}:${r.task.id}`} className="group px-gutter-md py-gutter-sm flex items-center gap-gutter-md">
-                <Ms n={r.column === "done" ? "check_circle" : r.column === "progress" ? "pending" : "radio_button_unchecked"} className={`text-[15px] shrink-0 ${r.column === "done" ? "text-success" : r.column === "progress" ? "text-warning" : TV}`} />
+                <Ms n={r.column === "done" ? "check_circle" : r.column === "progress" ? "pending" : "radio_button_unchecked"} className={`text-icon-md shrink-0 ${r.column === "done" ? "text-success" : r.column === "progress" ? "text-warning" : TV}`} />
                 <div className="min-w-0 flex-1">
                   <p className={`font-label text-label-lg ${TS} truncate`} dir="auto">{r.task.title}</p>
                   {r.task.detail && <p className={`font-body text-body-sm ${TV} truncate`} dir="auto">{r.task.detail}</p>}
@@ -368,7 +368,7 @@ function AttemptList(props: { row: Row; actions: Actions }) {
       ))}
       <li>
         <button type="button" aria-label={L.compareAttemptsFor(props.row.task.title)} onClick={() => props.actions.compare(props.row)} className={`inline-flex items-center gap-1 rounded-sm px-gutter-xs py-0.5 font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
-          <Ms n="difference" className="text-[13px]" />
+          <Ms n="difference" className="text-icon-sm" />
           {L.compareAttempts}
         </button>
       </li>
@@ -403,16 +403,16 @@ function TaskMenu(props: { row: Row; off: boolean; actions: Actions }) {
   const used = new Set(r.attempts.map((s) => s.engine));
   const item = (icon: MsName, label: string, run: () => void, danger = false) => (
     <button key={icon} type="button" role="menuitem" disabled={off} className={`${MENU_ROW} disabled:opacity-40${danger ? " !text-light-error dark:!text-dark-error" : ""}`} onClick={() => choose(run)}>
-      <Ms n={icon} className={`text-[17px] ${danger ? "" : TV}`} /> {label}
+      <Ms n={icon} className={`text-icon-lg ${danger ? "" : TV}`} /> {label}
     </button>
   );
   return (
     <div ref={wrap} className="relative inline-flex">
       <button ref={trigger} type="button" title={L.more} aria-label={L.taskOptions(r.task.title)} aria-haspopup="menu" aria-expanded={menu} onClick={() => { setTool(null); setMenu((v) => !v); }} className={TASK_BTN}>
-        <Ms n="more_horiz" className="text-[20px]" />
+        <Ms n="more_horiz" className="text-icon-xl" />
       </button>
       {menu && (
-        <div role="menu" aria-label={L.taskOptions(r.task.title)} className="absolute end-0 top-full z-30 mt-1 w-60 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-xs shadow-lg">
+        <div role="menu" aria-label={L.taskOptions(r.task.title)} className="absolute end-0 top-full z-popover mt-1 w-60 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-low p-gutter-xs shadow-lg">
           {taskMenu(r, isRemoteMode()).map((k) => ({
             done: () => item("check", L.markDone(!!r.task.doneAt), () => actions.done(r)),
             background: () => item("schedule", L.runInBackground, () => actions.background(r)),
@@ -439,13 +439,13 @@ function TaskGo(props: { row: Row; off: boolean; actions: Actions }) {
   const linked = r.session?.id;
   if (linked) return (
     <button type="button" title={L.openSession} aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={`${TASK_BTN} border border-light-outline-variant dark:border-dark-outline-variant`}>
-      <Ms n="open_in_new" className="text-[19px]" />
+      <Ms n="open_in_new" className="text-icon-xl" />
     </button>
   );
   if (r.column === "done" || r.queued.length) return null;
   return (
     <button type="button" title={L.startSession} aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="shrink-0 inline-flex size-9 items-center justify-center rounded-full bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
-      <Ms n="play_arrow" className="text-[22px]" />
+      <Ms n="play_arrow" className="text-icon-2xl" />
     </button>
   );
 }
@@ -471,7 +471,7 @@ function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
     </label>
   );
   return (
-    <div role="dialog" aria-label={L.linkTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} className="absolute end-0 top-full z-20 mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
+    <div role="dialog" aria-label={L.linkTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} className="absolute end-0 top-full z-bar mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
       <p className={`font-body text-body-sm ${TV}`}>{problem ?? (when === "passed" ? L.linkPassedHint : when === "failed" ? L.linkFailedHint : L.linkTaskHint)}{!problem && <> {L.startsPartial}</>}</p>
       {!problem && (
         <>
@@ -520,7 +520,7 @@ export function CriteriaNote({ task, attempts }: { task: ProjectTask; attempts: 
     <details className={`font-label text-label-sm ${TV}`}>
       <summary className={`w-fit cursor-pointer ${bad ? "text-warning" : results ? "text-success" : ""}`}>
         {results ? tx(`الشروط: تحقق ${met} من ${criteria.length}`, `Conditions: ${met} of ${criteria.length} met`)
-          : silent ? tx("الشروط: الوكيل ما بلّغ عنها، راجعها بنفسك", "Conditions: the agent didn’t report on them, so check them yourself")
+          : silent ? tx("الشروط: لم يبلّغ عنها الوكيل، راجعها بنفسك", "Conditions: the agent didn’t report on them, so check them yourself")
           : tx(`الشروط: ${criteria.length}`, `Conditions: ${criteria.length}`)}
       </summary>
       <ul className="m-0 mt-1 list-none space-y-1 p-0">
@@ -528,7 +528,7 @@ export function CriteriaNote({ task, attempts }: { task: ProjectTask; attempts: 
           const r = results?.[i];
           return (
             <li key={i} className="flex items-start gap-gutter-xs">
-              <Ms n={r ? (r.met ? "check_circle" : "cancel") : "radio_button_unchecked"} title={r ? (r.met ? tx("تحقق", "Met") : tx("ما تحقق", "Not met")) : tx("ما انفحص", "Not checked")} className={`mt-0.5 shrink-0 text-[13px] ${r ? (r.met ? "text-success" : "text-light-error dark:text-dark-error") : ""}`} />
+              <Ms n={r ? (r.met ? "check_circle" : "cancel") : "radio_button_unchecked"} title={r ? (r.met ? tx("تحقق", "Met") : tx("لم يتحقق", "Not met")) : tx("لم يُفحص", "Not checked")} className={`mt-0.5 shrink-0 text-icon-sm ${r ? (r.met ? "text-success" : "text-light-error dark:text-dark-error") : ""}`} />
               <span className="min-w-0 break-words"><bdi className={TS}>{c}</bdi>{r && <> · <bdi>{r.how}</bdi></>}</span>
             </li>
           );
@@ -545,9 +545,9 @@ function QueueNote(props: { row: Row; off: boolean; actions: Actions }) {
   const names = queued.map(engineLabel).join(tx("، ", ", "));
   return (
     <div className={`flex flex-wrap items-center gap-gutter-xs font-label text-label-sm ${TV}`} role="status">
-      <Ms n="hourglass_empty" className="text-[13px] shrink-0" />
+      <Ms n="hourglass_empty" className="text-icon-sm shrink-0" />
       <span className="min-w-0 break-words">{tx("تنتظر دورها على ", "Waiting its turn on ")}<bdi>{names}</bdi></span>
-      <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "start")}>{tx("ابدأ الحين", "Start now")}</button>
+      <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "start")}>{tx("ابدأ الآن", "Start now")}</button>
       <button type="button" className="underline underline-offset-2 disabled:opacity-40" disabled={props.off} onClick={() => props.actions.queue(props.row, "cancel")}>{tx("إلغاء", "Cancel")}</button>
     </div>
   );
@@ -562,10 +562,10 @@ function LinkNote(props: { row: Row; off: boolean; actions: Actions }) {
   const text = after.failed ? L.linkFailed(serverText(after.failed)) : !before || before.column === "done" ? L.linkReady : (after.when === "passed" ? L.startsPassed : after.when === "failed" ? L.startsFailed : L.startsAfter)(before.task.title, engineLabel(after.engine));
   return (
     <div className={`flex items-center gap-gutter-xs font-label text-label-sm ${after.failed ? "text-light-error dark:text-dark-error" : TV}`}>
-      <Ms n={after.failed ? "error" : "link"} className="text-[13px] shrink-0" />
+      <Ms n={after.failed ? "error" : "link"} className="text-icon-sm shrink-0" />
       <span className="min-w-0 break-words" dir="auto">{text}</span>
       <button type="button" title={L.unlinkTask} aria-label={L.unlinkTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.unlink(r)} className={`${ICON_BTN} shrink-0`}>
-        <Ms n="link_off" className="text-[13px]" />
+        <Ms n="link_off" className="text-icon-sm" />
       </button>
     </div>
   );
@@ -579,7 +579,7 @@ function EditPicker(props: { row: Row; actions: Actions; onClose: () => void }) 
   const [done, setDone] = useState((r.task.criteria ?? []).join("\n"));
   const ready = !!title.trim() && !tooMany(done);
   return (
-    <form role="dialog" aria-label={L.editTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (ready && props.actions.edit(r, title.trim(), detail.trim(), criteriaLines(done)) !== false) props.onClose(); }} className="absolute end-0 top-full z-20 mt-1 w-80 max-w-[80vw] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
+    <form role="dialog" aria-label={L.editTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (ready && props.actions.edit(r, title.trim(), detail.trim(), criteriaLines(done)) !== false) props.onClose(); }} className="absolute end-0 top-full z-bar mt-1 w-80 max-w-[80vw] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
       <input autoFocus type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
       <textarea dir={detail ? "auto" : undefined} aria-label={L.details} placeholder={L.detailsOptional} rows={5} maxLength={4000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
       <DoneWhen value={done} onChange={setDone} />
@@ -597,7 +597,7 @@ function LimitPicker(props: { row: Row; actions: Actions; onClose: () => void })
   const [draft, setDraft] = useState(() => limitsToDraft(r.task.limits));
   const limits = parseLimitsDraft(draft);
   return (
-    <form role="dialog" aria-label={L.limitTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (limits) { props.actions.limit(r, limits); props.onClose(); } }} className="absolute end-0 top-full z-20 mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
+    <form role="dialog" aria-label={L.limitTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (limits) { props.actions.limit(r, limits); props.onClose(); } }} className="absolute end-0 top-full z-bar mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
       <p className={`font-body text-body-sm ${TV}`}>{L.limitTaskHint}</p>
       <LimitFields draft={draft} onChange={setDraft} label={`block space-y-1 font-label text-label-sm ${TV}`} input={`${LINK_FIELD} ${TS}`} focus />
       <div className="flex justify-end gap-gutter-xs">
@@ -617,7 +617,7 @@ function LimitNote(props: { row: Row }) {
   if (!hit && !text) return null;
   return (
     <div className={`flex items-center gap-gutter-xs font-label text-label-sm ${hit ? "text-light-error dark:text-dark-error" : TV}`}>
-      <Ms n="hourglass_empty" className="text-[13px] shrink-0" />
+      <Ms n="hourglass_empty" className="text-icon-sm shrink-0" />
       <span className="min-w-0 break-words">{[...(hit ? [hit === "cost" ? L.limitHitCost : L.limitHitTime] : []), ...(text ? [L.limitNote(text)] : [])].join(" · ")}</span>
     </div>
   );
@@ -627,7 +627,7 @@ function EnginePicker(props: { engines: Engine[]; max: number; title: string; on
   const [chosen, setChosen] = useState<Engine[]>(() => props.engines.slice(0, Math.min(2, props.max)));
   const toggle = (e: Engine) => setChosen((c) => (c.includes(e) ? c.filter((x) => x !== e) : c.length < props.max ? [...c, e] : c));
   return (
-    <div role="dialog" aria-label={L.tryEnginesFor(props.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} className="absolute end-0 top-full z-20 mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm shadow-lg space-y-gutter-sm">
+    <div role="dialog" aria-label={L.tryEnginesFor(props.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} className="absolute end-0 top-full z-bar mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm shadow-lg space-y-gutter-sm">
       <p className={`font-body text-body-sm ${TV}`}>{L.tryEnginesHint}</p>
       {props.engines.length ? (
         <ul className="space-y-1">
@@ -681,7 +681,7 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
 
 function StatusBadge(props: { row: Row }) {
   const r = props.row;
-  if (r.column === "done") return <Ms n="check_circle" className="text-[14px] text-success shrink-0" />;
+  if (r.column === "done") return <Ms n="check_circle" className="text-icon-sm text-success shrink-0" />;
   if (r.approval) return <span className="shrink-0 rounded-sm bg-warning-container px-gutter-xs py-gutter-xs font-label text-label-sm text-on-warning-container">{L.waitingApproval}</span>;
   if (r.running) return <span className="shrink-0 rounded-sm bg-success-container px-gutter-xs py-gutter-xs font-label text-label-sm text-on-success-container">{L.running}</span>;
   if (r.column === "progress") return <span className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs py-gutter-xs font-label text-label-sm ${TV}`}>{L.waitingForYou}</span>;
@@ -749,7 +749,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
         e.preventDefault();
         submit();
       }}
-      className="absolute top-full end-0 mt-gutter-xs z-40 w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-md space-y-gutter-sm"
+      className="absolute top-full end-0 mt-gutter-xs z-overlay w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-md space-y-gutter-sm"
     >
       <h2 className={`font-title text-title-md ${TS}`}>{L.newTask}</h2>
       {props.projects.length > 1 && (
@@ -775,7 +775,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
 function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
   const dot = r.column === "done"
-    ? <Ms n="check_circle" className="text-[15px] text-success shrink-0" />
+    ? <Ms n="check_circle" className="text-icon-md text-success shrink-0" />
     : <span className={`size-2.5 rounded-full shrink-0 ${r.approval ? "bg-warning" : r.running ? "bg-light-primary dark:bg-dark-primary" : "bg-light-outline dark:bg-dark-outline"}`} aria-hidden="true" />;
   const badge = r.column === "done"
     ? <span className="shrink-0 rounded-md bg-success-container px-1.5 py-0.5 font-label text-label-sm text-on-success-container">{L.done}</span>

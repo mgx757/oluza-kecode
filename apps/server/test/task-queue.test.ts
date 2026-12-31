@@ -212,7 +212,7 @@ describe("مهمة مجدولة تنتظر دورها", () => {
     const t = await queued(false);
     await t.q.decide(t.scope, t.q.list()[0]!.id, "cancel");
     await settle();
-    expect(t.schedule()!.last).toMatchObject({ result: "failed", message: expect.stringContaining("انشالت") });
+    expect(t.schedule()!.last).toMatchObject({ result: "failed", message: expect.stringContaining("أُزيلت") });
     await t.scheduler.runNow(t.scope, dir, t.id);
     expect(t.q.list()).toHaveLength(1);
     t.q.stop();

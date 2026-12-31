@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { ENGINES, isReadRequest, sensitiveTargets, type ClientCommand, type SessionInfo } from "@seework/shared";
 import type { FeedItem, TasksInfo } from "../useServer";
-import { groupProjects, isActiveSession, isScratch, relTime } from "../sidebarModel";
+import { groupProjects, isActiveSession, relTime } from "../sidebarModel";
 import { extraCommandInput, requestCommand, requestPath, requestRisks } from "../risk";
 import { guardDecision, useArmed } from "../armDelay";
 import { EngineIcon } from "../icons";
@@ -231,14 +231,14 @@ export function SwOverview(props: {
               return (
                 <div key={p.key} className="ps-gutter-md pe-gutter-xs py-gutter-xs flex items-center justify-between gap-gutter-md">
                   <div className="flex items-center gap-gutter-sm min-w-0">
-                    <Ms n="folder" className={`text-[16px] ${TV}`} />
+                    <Ms n="folder" className={`text-icon-md ${TV}`} />
                     <div className="min-w-0">
                       <p className={`font-label text-label-lg ${TS} truncate`} dir="auto">{p.name}</p>
                       <p className={`font-mono text-mono-sm ${TV} truncate`} dir="ltr">{branch ? `${branch} · ` : ""}{p.sessions.length} {p.sessions.length === 1 ? "session" : "sessions"}</p>
                     </div>
                   </div>
                   <button type="button" title={L.open} aria-label={L.open} onClick={() => props.onOpenProject(p.dir)} className={`inline-flex size-11 shrink-0 items-center justify-center rounded-sm ${TV}`}>
-                    <Ms n="open_in_new" className="text-[16px]" />
+                    <Ms n="open_in_new" className="text-icon-md" />
                   </button>
                 </div>
               );
@@ -268,17 +268,17 @@ export function SwOverview(props: {
           <section aria-label={L.getStarted} data-sw-glass="panel" className={`${CARD} ps-gutter-md pe-gutter-xs py-gutter-xs space-y-gutter-xs`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-gutter-xs">
-                <Ms n="lightbulb" className={`text-[15px] ${TV}`} />
+                <Ms n="lightbulb" className={`text-icon-md ${TV}`} />
                 <h2 className={`font-title text-title-md ${TS}`}>{L.getStarted}</h2>
               </div>
               <button type="button" aria-label={L.hideTips} onClick={hideTips} className={`inline-flex size-11 items-center justify-center rounded-sm ${TV}`}>
-                <Ms n="close" className="text-[15px]" />
+                <Ms n="close" className="text-icon-md" />
               </button>
             </div>
             <ul className={`space-y-gutter-xs pb-gutter-sm pe-gutter-sm font-body text-body-sm ${TV}`}>
               {tips.map((t) => (
                 <li key={t.text} className="flex items-center gap-gutter-sm">
-                  <Ms n={t.done ? "check_circle" : "radio_button_unchecked"} className={`text-[14px] ${t.done ? "text-success" : TV}`} />
+                  <Ms n={t.done ? "check_circle" : "radio_button_unchecked"} className={`text-icon-sm ${t.done ? "text-success" : TV}`} />
                   <span>{t.text}</span>
                 </li>
               ))}
@@ -341,14 +341,14 @@ export function SwOverview(props: {
                   return (
                     <div key={p.key} className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
                       <div className="flex items-center gap-gutter-sm min-w-0">
-                        <Ms n="folder" className={`text-[15px] ${TV}`} />
+                        <Ms n="folder" className={`text-icon-md ${TV}`} />
                         <div className="min-w-0">
                           <p className={`font-label text-label-lg ${TS}`}>{p.name}</p>
                           <p className={`font-mono text-mono-sm ${TV}`} dir="ltr">{branch ? `${branch} · ` : ""}{p.sessions.length} {p.sessions.length === 1 ? "session" : "sessions"}</p>
                         </div>
                       </div>
                       <button type="button" title={L.open} aria-label={L.open} onClick={() => props.onOpenProject(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-                        <Ms n="open_in_new" className="text-[15px]" />
+                        <Ms n="open_in_new" className="text-icon-md" />
                       </button>
                     </div>
                   );
@@ -428,7 +428,7 @@ export function SwOverview(props: {
               <section aria-label={L.getStarted} data-sw-glass="panel" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-gutter-xs">
-                    <Ms n="lightbulb" className={`text-[15px] ${TV}`} />
+                    <Ms n="lightbulb" className={`text-icon-md ${TV}`} />
                     <h2 className={`font-title text-title-md ${TS}`}>{L.getStarted}</h2>
                   </div>
                   <button type="button" aria-label={L.hideTips} onClick={() => {
@@ -439,13 +439,13 @@ export function SwOverview(props: {
                       /* التخزين ممنوع */
                     }
                   }} className={`inline-flex size-6 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
-                    <Ms n="close" className="text-[14px]" />
+                    <Ms n="close" className="text-icon-sm" />
                   </button>
                 </div>
                 <ul className={`space-y-gutter-xs font-body text-body-sm ${TV}`}>
                   {tips.map((t) => (
                     <li key={t.text} className="flex items-center gap-gutter-sm">
-                      <Ms n={t.done ? "check_circle" : "radio_button_unchecked"} className={`text-[14px] ${t.done ? "text-success" : TV}`} />
+                      <Ms n={t.done ? "check_circle" : "radio_button_unchecked"} className={`text-icon-sm ${t.done ? "text-success" : TV}`} />
                       <span>{t.text}</span>
                     </li>
                   ))}
@@ -484,7 +484,7 @@ function Kpi(props: { compact?: boolean; label: string; icon: "folder_open" | "c
     <div data-sw-glass="panel" className={`${CARD} p-gutter-md`}>
       <div className="flex items-center justify-between">
         <span className={`font-label text-label-sm ${TV}`}>{props.label}</span>
-        <Ms n={props.icon} className={`text-[15px] ${props.iconClass ?? TV}`} />
+        <Ms n={props.icon} className={`text-icon-md ${props.iconClass ?? TV}`} />
       </div>
       <p className={`font-title ${props.compact ? "text-headline-md" : "text-headline-lg"} ${TS} tabular-nums mt-gutter-xs`}>{props.value}</p>
       <p className={`font-body text-body-sm ${TV} mt-gutter-xs`}>{props.note}</p>
@@ -504,7 +504,7 @@ export function PendingDecision(props: { phone?: boolean; decision: Decision; ti
     <section aria-label={L.awaitingYou} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-gutter-xs">
-          <Ms n="verified_user" className="text-[15px] text-warning" />
+          <Ms n="verified_user" className="text-icon-md text-warning" />
           <h2 className={`font-title text-title-md ${TS}`}>{L.awaitingYou}</h2>
         </div>
         <span className="rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">{L.pendingCount}</span>
@@ -519,12 +519,12 @@ export function PendingDecision(props: { phone?: boolean; decision: Decision; ti
         // الجوال: «رفض» في بداية الصف و«موافقة» (أو «مراجعة») في نهايته، بينهم المسافة؛ 44px، والتسليح نص ثانية، وبدون سحب
         <div className="flex items-center justify-between gap-gutter-md pt-gutter-xs" data-decision-row="apart" data-arming={armed ? undefined : ""}>
           <button type="button" aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`h-11 min-w-[38%] inline-flex items-center justify-center gap-gutter-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container ${TV} font-label text-label-lg`}>
-            <Ms n="close" className="text-[16px]" />
+            <Ms n="close" className="text-icon-md" />
             <span>{L.reject}</span>
           </button>
           {approvable ? (
             <button type="button" aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="h-11 min-w-[38%] inline-flex items-center justify-center gap-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">
-              <Ms n="check" className="text-[16px]" />
+              <Ms n="check" className="text-icon-md" />
               <span>{L.approve}</span>
             </button>
           ) : (
@@ -534,11 +534,11 @@ export function PendingDecision(props: { phone?: boolean; decision: Decision; ti
       ) : (
       <div className="flex items-center justify-between gap-gutter-xs pt-gutter-xs" data-decision-row="apart" data-arming={armed ? undefined : ""}>
         <button type="button" title={L.reject} aria-label={L.reject} aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-          <Ms n="close" className="text-[15px]" />
+          <Ms n="close" className="text-icon-md" />
         </button>
         {approvable ? (
           <button type="button" title={L.approve} aria-label={L.approve} aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
-            <Ms n="check" className="text-[15px]" />
+            <Ms n="check" className="text-icon-md" />
           </button>
         ) : (
           // الطلب كامل (الـ diff، مدخلات الأداة، أو تنبيه الخطر) في بطاقته بس: الموافقة من هناك

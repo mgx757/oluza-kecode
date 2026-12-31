@@ -42,7 +42,7 @@ describe("شروط «متى تعتبر خلصت؟»", () => {
 
   it("تطلع في رسالة المهمة والتذكير بلغتها، ويقارن بها الحَكَم", () => {
     const [t, plain] = addTasks(S, "C:/p", [{ title: "A", criteria: ["الاختبارات تنجح"] }, { title: "B" }]);
-    expect(taskPrompt(t!, "ar")).toMatch(/تعتبر خلصت[\s\S]*1\. الاختبارات تنجح[\s\S]*task_check/);
+    expect(taskPrompt(t!, "ar")).toMatch(/تُعتبر المهمة منتهية[\s\S]*1\. الاختبارات تنجح[\s\S]*task_check/);
     expect(taskPrompt(plain!, "ar")).not.toContain("task_check");
     expect(reminderPrompt(["الاختبارات تنجح"])).toContain("تأكد من شروطها");
     expect(reminderPrompt(["tests pass"])).toContain("Before this task is closed");

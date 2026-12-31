@@ -50,7 +50,7 @@ export class PreferencesStore {
       mkdirSync(path.dirname(this.file), { recursive: true });
       atomicWriteFileSync(this.file, JSON.stringify({ v: 1, ...this.prefs }, null, 2));
     } catch (err) {
-      log.warn("تعذّر حفظ الإعدادات العامة؛ التغيير ينطبق لين يتوقف الخادم", { err });
+      log.warn("تعذّر حفظ الإعدادات العامة؛ يسري التغيير حتى يتوقف الخادم", { err });
     }
     const prefs = this.get();
     for (const fn of this.listeners) fn(prefs);
@@ -79,7 +79,7 @@ export class PreferencesStore {
         outputStyleText: validValue("outputStyleText", raw.outputStyleText) ? raw.outputStyleText : "",
       };
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّر قراءة الإعدادات العامة؛ نستخدم الافتراضي", { err });
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّرت قراءة الإعدادات العامة؛ يُستخدم الافتراضي", { err });
       return { ...DEFAULT_PREFERENCES };
     }
   }

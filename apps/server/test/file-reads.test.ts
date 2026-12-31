@@ -55,7 +55,7 @@ describe("تنبيه قراءة الملفات الكبيرة", () => {
     expect(t.notices()[0]).toContain(`${path.join("src", "big.html")} (100 KB)`);
     await t.read("src/big.html");
     expect(t.notices()).toHaveLength(2);
-    expect(t.notices()[1]).toContain("مرة ثانية");
+    expect(t.notices()[1]).toContain("مرة أخرى");
     await t.read("src/big.html");
     expect(t.notices()).toHaveLength(2);
     for (const text of t.notices()) expect(toEnglish(text)).not.toMatch(/[\u0600-\u06ff]/);

@@ -178,7 +178,7 @@ describe("ربط حزم النسخة من المشروع الأصلي", () => {
     expect((await run("npm ci")).approved).toBe(true);
     expect(existsSync(link(s.cwd))).toBe(false);
     expect(readFileSync(original(), "utf8")).toBe("original");
-    await waitFor(() => of("notice").some((e) => /فكّيت ربط الحزم/.test(e.text)), "التنبيه");
+    await waitFor(() => of("notice").some((e) => /فُكّ ربط الحزم/.test(e.text)), "التنبيه");
     expect(session().install).toMatchObject({ missing: true, linkable: true });
   });
 

@@ -16,11 +16,11 @@ export function newMsgId(): string {
   return `${tabId}:${++counter}`;
 }
 
-export const STALE_MESSAGE = "انحلّت قبل وصول قرارك.";
+export const STALE_MESSAGE = "انتهت قبل وصول قرارك.";
 const STALE_MESSAGE_EN = "It was settled before your decision arrived.";
-export const LOST_UNCONFIRMED_MESSAGE = "انقطع الاتصال قبل ما يأكّد الخادم، وأعيد تشغيله بعدها؛ تأكد من المحادثة قبل ما تعيد الإرسال.";
+export const LOST_UNCONFIRMED_MESSAGE = "انقطع الاتصال قبل أن يؤكد الخادم، وأُعيد تشغيله بعد ذلك؛ تأكد من المحادثة قبل أن تعيد الإرسال.";
 const LOST_UNCONFIRMED_MESSAGE_EN = "The connection dropped before the server confirmed, and it restarted since; check the chat before sending again.";
-export const SESSION_GONE_MESSAGE = "الجلسة ما عادت موجودة في الخادم.";
+export const SESSION_GONE_MESSAGE = "الجلسة لم تعد موجودة في الخادم.";
 const SESSION_GONE_MESSAGE_EN = "The session no longer exists on the server.";
 
 export type OutboxKind = "prompt" | "approve" | "reject" | "answer";

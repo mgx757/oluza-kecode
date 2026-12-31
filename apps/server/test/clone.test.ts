@@ -58,7 +58,7 @@ describe("رابط المستودع", () => {
     ["./repo", "مسار نسبي"],
     ["..\\repo", "مسار يطلع لفوق"],
     ["\\\\server\\share\\repo", "مسار شبكة"],
-    ["-uhttps://github.com/o/r", "يبدأ بشرطة"],
+    ["-uhttps://github.com/o/r", "يبدأ رابط المستودع بشرطة"],
     ["--upload-pack=touch /tmp/x", "خيار git"],
     ["http://github.com/o/r", "http بدون تشفير"],
     ["ftp://host/r", "بروتوكول ثاني"],
@@ -135,9 +135,9 @@ describe("المجلد الهدف", () => {
     expect(checkTarget(path.join(parent, "empty"))).toBe(false);
     mkdirSync(path.join(parent, "full"));
     writeFileSync(path.join(parent, "full", "a.txt"), "x");
-    expect(() => checkTarget(path.join(parent, "full"))).toThrow("المجلد موجود وفيه ملفات");
+    expect(() => checkTarget(path.join(parent, "full"))).toThrow("المجلد موجود ويحتوي على ملفات");
     writeFileSync(path.join(parent, "file"), "x");
-    expect(() => checkTarget(path.join(parent, "file"))).toThrow("فيه ملف بنفس الاسم");
+    expect(() => checkTarget(path.join(parent, "file"))).toThrow("يوجد ملف بالاسم نفسه");
   });
 
   it("prepareClone يتحقق من كل شي قبل التشغيل", () => {
@@ -208,7 +208,7 @@ describe("تنزيل ثم اختيار المكان", () => {
     await expect(h.mgr.place("s1", parent)).resolves.toBe(path.join(parent, "r"));
     expect(readFileSync(path.join(parent, "r", "a.txt"), "utf8")).toBe("x");
     expect(readdirSync(root)).toEqual([]);
-    await expect(h.mgr.place("s1", parent)).rejects.toThrow("ما عاد موجود");
+    await expect(h.mgr.place("s1", parent)).rejects.toThrow("لم يعد موجوداً");
   });
 
   it("المكان فيه ملفات بنفس الاسم: ما يلمسها، والتنزيل باقي لمكان ثاني", async () => {
@@ -216,7 +216,7 @@ describe("تنزيل ثم اختيار المكان", () => {
     mkdirSync(path.join(parent, "r"));
     writeFileSync(path.join(parent, "r", "mine.txt"), "mine");
     const h = await download("s2", root);
-    await expect(h.mgr.place("s2", parent)).rejects.toThrow("المجلد موجود وفيه ملفات");
+    await expect(h.mgr.place("s2", parent)).rejects.toThrow("المجلد موجود ويحتوي على ملفات");
     await expect(h.mgr.place("s2", "relative")).rejects.toThrow();
     expect(readdirSync(path.join(parent, "r"))).toEqual(["mine.txt"]);
     await expect(h.mgr.place("s2", other)).resolves.toBe(path.join(other, "r"));
@@ -318,7 +318,7 @@ describe("CloneManager", () => {
     writeFileSync(path.join(parent, "full", "keep.txt"), "mine");
     const h = harness();
     expect(() => h.mgr.start("c6", { url: "ext::sh -c x", parent, name: "x" }, h.emit)).toThrow();
-    expect(() => h.mgr.start("c7", { url: "https://github.com/o/r.git", parent, name: "full" }, h.emit)).toThrow("المجلد موجود وفيه ملفات");
+    expect(() => h.mgr.start("c7", { url: "https://github.com/o/r.git", parent, name: "full" }, h.emit)).toThrow("المجلد موجود ويحتوي على ملفات");
     expect(() => h.mgr.start("bad id!", { url: "https://github.com/o/r.git", parent, name: "r" }, h.emit)).toThrow();
     expect(h.spawned).toHaveLength(0);
     expect(readFileSync(path.join(parent, "full", "keep.txt"), "utf8")).toBe("mine");

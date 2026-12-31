@@ -364,7 +364,7 @@ export const ENGINE_SETUP_SCOPE = "engine-setup";
 /** يتحقق من شكل engine-setup؛ يرجع سبب الرفض بالعربي أو null. المحرّك نفسه يتحقق منه الخادم من مواصفاته */
 export function checkEngineSetupCommand(cmd: Record<string, unknown>): string | null {
   const extra = Object.keys(cmd).filter((k) => k !== "type" && k !== "engine" && k !== "action");
-  if (extra.length) return "طلب الإعداد فيه حقول غير مقبولة؛ الواجهة ما ترسل أمراً ولا مساراً.";
+  if (extra.length) return "طلب الإعداد فيه حقول غير مقبولة؛ لا ترسل الواجهة أمراً ولا مساراً.";
   if (typeof cmd.engine !== "string" || !cmd.engine || cmd.engine.length > 100) return "محرّك غير معروف.";
   if (!(ENGINE_SETUP_ACTIONS as readonly unknown[]).includes(cmd.action)) return "إجراء إعداد غير معروف.";
   return null;

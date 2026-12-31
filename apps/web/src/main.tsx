@@ -19,6 +19,8 @@ import { initGlass } from "./seework/glass";
 import { initDesign } from "./seework/design";
 import { initLocale } from "./locale";
 import { registerServiceWorker } from "./pwa";
+// المقاييس المشتركة (طبقات z-index) قبل كل الأنماط
+import "./tokens.css";
 import "./styles.css";
 import "./browser.css";
 import "./skin-v2.css";

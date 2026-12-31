@@ -117,7 +117,7 @@ describe("PairingManager", () => {
     expect(m.info()).toMatchObject({ outcome: "locked" });
     const { spki } = await deviceKey();
     expect((await m.submit({ secret, spki }, "10.0.0.99")).status).toBe(429);
-    expect(() => m.start("https://h")).toThrow(/مقفول/);
+    expect(() => m.start("https://h")).toThrow(/مقفل/);
     c.advance(REMOTE_LIMITS.pairLockMs + 1);
     expect(m.start("https://h").url).toBeTruthy();
   });

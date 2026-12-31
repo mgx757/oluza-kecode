@@ -28,23 +28,23 @@ const notice = (s: Session, text: string) => s.publish({ type: "notice", session
 
 export function setPrAutoFix(s: Session, on: boolean, english = false) {
   const pr = s.workspace.pr;
-  if (!pr) throw new Error("ما فيه طلب دمج لهذي المحادثة.");
+  if (!pr) throw new Error("لا يوجد طلب دمج لهذه المحادثة.");
   if (on === !!pr.auto) return;
   if (on) pr.auto = { round: 0, ...(english ? { lang: "en" as const } : {}) };
   else {
     delete pr.auto;
     s.prFix = null;
   }
-  s.log.info(on ? "تفعّل إصلاح طلب الدمج التلقائي" : "انطفى إصلاح طلب الدمج التلقائي");
+  s.log.info(on ? "فُعّل إصلاح طلب الدمج التلقائي" : "عُطّل إصلاح طلب الدمج التلقائي");
   save(s);
 }
 
 function turnOff(s: Session, why: string) {
   s.prFix = null;
   if (s.workspace.pr) delete s.workspace.pr.auto;
-  s.log.info("وقف إصلاح طلب الدمج التلقائي", { data: { why } });
+  s.log.info("توقف إصلاح طلب الدمج التلقائي", { data: { why } });
   if (s.closed) return;
-  notice(s, `انطفى إصلاح طلب الدمج: ${why}`);
+  notice(s, `عُطّل إصلاح طلب الدمج: ${why}`);
   save(s);
 }
 
@@ -95,20 +95,20 @@ async function begin(s: Session, gh: GhRunner) {
     return;
   }
   if (auto.handled === st.head || !idle(s)) return;
-  if (s.work?.hit) return turnOff(s, "وصل الشغل حد التكلفة أو الوقت.");
-  if (auto.round >= MAX_PR_FIX_ROUNDS) return turnOff(s, `ما نجحت الفحوص بعد ${auto.round} محاولات.`);
+  if (s.work?.hit) return turnOff(s, "وصل العمل إلى حد التكلفة أو الوقت.");
+  if (auto.round >= MAX_PR_FIX_ROUNDS) return turnOff(s, `لم تنجح الفحوص بعد ${auto.round} محاولات.`);
   const failures = await prFailures(pr.url, st.failures, gh, s.workspace.worktreePath!);
   // الجلب ياخذ ثواني: المستخدم ممكن أطفأه أو أرسل رسالة، أو الطلب تحدّث
   if (s.closed || s.workspace.pr !== pr || pr.auto !== auto || pr.status?.head !== st.head || !idle(s)) return;
-  if (!failures.some((f) => f.log)) return turnOff(s, "ما قدرنا نجيب سجل الفشل من GitHub.");
+  if (!failures.some((f) => f.log)) return turnOff(s, "تعذّر جلب سجل الفشل من GitHub.");
   const signature = signatureOf(failures);
-  if (auto.signature === signature) return turnOff(s, `نفس الخطأ تكرر بعد المحاولة ${auto.round}.`);
+  if (auto.signature === signature) return turnOff(s, `تكرر الخطأ نفسه بعد المحاولة ${auto.round}.`);
   const round = auto.round + 1;
   pr.auto = { ...auto, round, handled: st.head, signature };
   const prompt = fixPrPrompt(failures, auto.lang === "en");
   s.prFix = { prompt, at: Date.now(), done: false };
   save(s);
-  notice(s, `إصلاح طلب الدمج: المحاولة ${round} من ${MAX_PR_FIX_ROUNDS}. لما يخلص الوكيل يرفع SeeWork الإصلاح على الطلب.`);
+  notice(s, `إصلاح طلب الدمج: المحاولة ${round} من ${MAX_PR_FIX_ROUNDS}. عندما ينتهي الوكيل يرفع SeeWork الإصلاح إلى الطلب.`);
   s.log.info("بدأت محاولة إصلاح لطلب الدمج", { data: { round } });
   await s.send(prompt);
 }
@@ -119,19 +119,19 @@ async function finish(s: Session, gh: GhRunner, changed: typeof changedSince) {
   const pr = s.workspace.pr!;
   const auto = pr.auto!;
   const cwd = s.workspace.worktreePath!;
-  if (s.work?.hit) return turnOff(s, "وصل الشغل حد التكلفة أو الوقت.");
-  if (!run.done || s.stopRequested) return turnOff(s, "دور الوكيل وقف قبل ما يخلص، وما انرفع شي.");
-  if (s.lastChecks && !s.lastChecks.ok && s.lastChecks.at >= run.at) return turnOff(s, "الفحوص المحلية فشلت بعد الإصلاح، وما انرفع شي.");
-  if (!(await changed(cwd, auto.handled!))) return turnOff(s, "الوكيل ما غيّر شي. اقرأ رده، ممكن السبب مو من الكود.");
+  if (s.work?.hit) return turnOff(s, "وصل العمل إلى حد التكلفة أو الوقت.");
+  if (!run.done || s.stopRequested) return turnOff(s, "توقف دور الوكيل قبل أن ينتهي، ولم يُرفع شيء.");
+  if (s.lastChecks && !s.lastChecks.ok && s.lastChecks.at >= run.at) return turnOff(s, "فشلت الفحوص المحلية بعد الإصلاح، ولم يُرفع شيء.");
+  if (!(await changed(cwd, auto.handled!))) return turnOff(s, "لم يغيّر الوكيل شيئاً. اقرأ رده، فقد لا يكون السبب في الكود.");
   // طلب مقفول: الرفع بيفتح طلب جديد. وcommit من شخص ثاني: المستخدم يقرر
   const view = await gh(["pr", "view", pr.url, "--json", "state,headRefOid"], { cwd, timeoutMs: VIEW_TIMEOUT_MS });
   if (view.code !== 0) throw new Error(errorLines(view.stderr) || `gh exit ${view.code}`);
   const now = JSON.parse(view.stdout) as { state?: string; headRefOid?: string };
-  if (now.state !== "OPEN" || now.headRefOid !== auto.handled) return turnOff(s, "الطلب تقفّل أو تغيّر على GitHub، وما انرفع شي.");
+  if (now.state !== "OPEN" || now.headRefOid !== auto.handled) return turnOff(s, "أُغلق الطلب أو تغيّر على GitHub، ولم يُرفع شيء.");
   const draft = await s.preparePr(gh);
   // رسالة وصلت وإحنا نجهّز: المستخدم تدخّل
   if (s.prFix !== run || !idle(s)) return;
   s.prFix = null;
   await s.createPr(draft.draftId, "Fix failing checks", draft.body, gh);
-  notice(s, `رفع SeeWork إصلاح المحاولة ${auto.round} على طلب الدمج، والفحوص تنعاد على GitHub.`);
+  notice(s, `رفع SeeWork إصلاح المحاولة ${auto.round} إلى طلب الدمج، وتُعاد الفحوص على GitHub.`);
 }

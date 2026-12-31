@@ -116,8 +116,8 @@ export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" |
 export type SeeWorkCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "export" | "settings" | "help";
 
 export const SEEWORK_COMMANDS: readonly { name: SeeWorkCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
-  { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
-  { name: "model", description: "اختيار النموذج للرسائل الجاية", descriptionEn: "Choose the model for the next messages" },
+  { name: "clear", description: "جلسة جديدة في المجلد نفسه (والنسخة نفسها)، وتبقى القديمة في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
+  { name: "model", description: "اختيار النموذج للرسائل التالية", descriptionEn: "Choose the model for the next messages" },
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
   { name: "memory", description: "ذاكرة المشروع والذاكرة العامة: القرارات والقواعد والملاحظات", descriptionEn: "Project and general memory: decisions, conventions and notes", aliases: ["remember"] },
   { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },

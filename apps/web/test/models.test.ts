@@ -93,12 +93,12 @@ describe("واجهة اختيار النموذج", () => {
     expect(row("Claude")).toMatch(/aria-checked="true"[^>]*>[\s\S]*?Opus/);
     expect(row("Codex")).toContain("Model 5");
     expect(row("Codex")).not.toContain("Model 6<");
-    expect(row("Codex")).toContain("6 نموذج ثاني");
+    expect(row("Codex")).toContain("6 نموذج آخر");
     expect(row("Codex")).not.toContain('aria-checked="true"');
     expect(row("Gemini")).toContain("إعداد");
     // الدور شغّال: نماذج الحالي تنختار، وغيره ينتظر
     const busy = menu(true);
-    expect(busy.match(/<button[^>]*disabled=""[^>]*title="انتظر الوكيل/g)).toHaveLength(6);
+    expect(busy.match(/<button[^>]*disabled=""[^>]*title="انتظر حتى ينتهي الوكيل/g)).toHaveLength(6);
   });
 
   it("القائمة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها", () => {

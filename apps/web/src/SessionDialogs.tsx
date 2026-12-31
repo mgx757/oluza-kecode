@@ -117,7 +117,7 @@ export function SessionDialogs({ server, dialogs, titleOf, setActiveId }: { serv
         <PrReviewDialog
           sessionId={prReviewOpen}
           engines={reviewEngines(null, engines?.statuses)}
-          blocked={!connected ? tx("ننتظر الاتصال.", "Waiting for the connection.") : isBusy(sessions[prReviewOpen]!.status) ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null}
+          blocked={!connected ? tx("بانتظار الاتصال.", "Waiting for the connection.") : isBusy(sessions[prReviewOpen]!.status) ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null}
           send={send}
           onClose={() => setPrReviewOpen(null)}
         />

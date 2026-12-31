@@ -44,7 +44,7 @@ describe("الرسالة الأولى في start-session: شكلها", () => {
     expect(() => firstPrompt({ ...base, prompt: { text: 5 } as never })).toThrow("الرسالة الأولى غير صالحة.");
     expect(() => firstPrompt({ ...base, prompt: { text: "x", attachments: "a" } as never })).toThrow("مرفقات الرسالة الأولى غير صالحة.");
     expect(() => firstPrompt({ ...base, prompt: { text: "x" }, task: { id: "t" } })).toThrow(/جلسة المهمة/);
-    expect(() => firstPrompt({ ...base, prompt: { text: "  " } })).toThrow("الرسالة فاضية.");
+    expect(() => firstPrompt({ ...base, prompt: { text: "  " } })).toThrow("الرسالة فارغة.");
   });
 });
 
@@ -88,7 +88,7 @@ describe("start-session برسالة أولى عبر الخادم", () => {
       // رسالة فاضية: تُرفض قبل الجلسة بنفس المعرّف، فما تبقى محادثة فاضية
       send({ type: "start-session", cwd: projectDir, isolation: "direct", prompt: { text: "  " }, clientId: "c3" });
       await waitFor(() => got.some((e) => e.type === "error" && e.clientId === "c3"));
-      expect(got.find((e) => e.type === "error" && e.clientId === "c3")).toMatchObject({ message: "الرسالة فاضية." });
+      expect(got.find((e) => e.type === "error" && e.clientId === "c3")).toMatchObject({ message: "الرسالة فارغة." });
       expect(sessions().length).toBe(before);
       ws.close();
     } finally {

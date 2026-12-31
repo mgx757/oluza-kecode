@@ -128,8 +128,8 @@ describe("تحديث نسخة الجلسة من الفرع الأصلي", () => 
     // حل ملف واحد بس: الدمج باقي ممنوع
     put(t.copy, "a.txt", "main+session\ntwo\n");
     await done(t);
-    await waitFor(() => t.of("notice").some((n) => n.text.includes("باقي تعارض")), "تنبيه الباقي");
-    expect((await merge(t)).message).toContain("باقي تعارض");
+    await waitFor(() => t.of("notice").some((n) => n.text.includes("ما زال هناك تعارض")), "تنبيه الباقي");
+    expect((await merge(t)).message).toContain("ما زال هناك تعارض");
     expect(original()).toBe(t.before);
 
     // ضغطها مرة ثانية: يرسل الباقي بس
@@ -163,10 +163,10 @@ describe("تحديث نسخة الجلسة من الفرع الأصلي", () => 
     expect(original()).toBe(before);
     await waitFor(() => t.session().unmerged === 1, "ملف الجلسة بس");
     t.send({ type: "rewind-files", sessionId: t.id, checkpoint: point } as ClientCommand);
-    await waitFor(() => t.of("error").some((e) => e.message.includes("نقطة الرجوع")), "النقطة انتهت");
+    await waitFor(() => t.of("error").some((e) => e.message.includes("نقطة الاستعادة")), "النقطة انتهت");
     expect(read(t.copy, "base-only.txt")).toBe("base\n");
     const heads = sh(t.copy, "rev-parse", "HEAD");
-    expect((await update(t)).message).toContain("ما فيه شي جديد");
+    expect((await update(t)).message).toContain("ولا يوجد جديد");
     expect(sh(t.copy, "rev-parse", "HEAD")).toBe(heads);
   }, 60_000);
 
@@ -200,7 +200,7 @@ describe("تحديث نسخة الجلسة من الفرع الأصلي", () => 
     t.send({ type: "interrupt", sessionId: t.id });
     await new Promise((r) => setTimeout(r, 200));
     await done(t);
-    expect((await merge(t)).message).toContain("باقي تعارض");
+    expect((await merge(t)).message).toContain("ما زال هناك تعارض");
     expect(await update(t, { action: "resolved" })).toMatchObject({ ok: true });
     expect(await merge(t)).toMatchObject({ ok: true });
     expect(read(repo, "gone.txt")).toBe("session\n");
@@ -227,7 +227,7 @@ describe("تحديث نسخة الجلسة من الفرع الأصلي", () => 
     sh(t.copy, "add", "-A");
     sh(t.copy, "commit", "-q", "-m", "mine");
     expect(() => sh(t.copy, "merge", "-q", "main")).toThrow();
-    expect(await update(t)).toMatchObject({ ok: false, message: expect.stringContaining("دمج ما اكتمل") });
+    expect(await update(t)).toMatchObject({ ok: false, message: expect.stringContaining("دمج لم يكتمل") });
     expect(read(t.copy, "a.txt")).toContain("<<<<<<<");
   }, 60_000);
 

@@ -210,8 +210,8 @@ export const isLastChecks = (x: unknown): x is LastChecks => {
 export type ApprovalMode = "partial" | "full";
 
 export const APPROVAL_MODES: readonly { id: ApprovalMode; label: string; hint: string }[] = [
-  { id: "partial", label: "وصول جزئي", hint: "يقرأ لحاله، ويعدّل لحاله في نسخة المحادثة. لو يشتغل في مجلد مشروعك نفسه يسألك قبل كل تعديل. والأوامر والملفات الحساسة تحتاج موافقتك." },
-  { id: "full", label: "وصول كامل", hint: "كل التعديلات والأوامر والشبكة تمشي بدون سؤال، حتى برا المجلد. مثل الوصول الكامل في Claude وCodex." },
+  { id: "partial", label: "وصول جزئي", hint: "يقرأ تلقائياً، ويعدّل تلقائياً في نسخة المحادثة. إذا كان يعمل في مجلد مشروعك نفسه فيسألك قبل كل تعديل. والأوامر والملفات الحساسة تحتاج إلى موافقتك." },
+  { id: "full", label: "وصول كامل", hint: "تمر كل التعديلات والأوامر والشبكة بدون سؤال، حتى خارج المجلد. مثل الوصول الكامل في Claude وCodex." },
 ];
 
 export const DEFAULT_APPROVAL_MODE: ApprovalMode = "partial";

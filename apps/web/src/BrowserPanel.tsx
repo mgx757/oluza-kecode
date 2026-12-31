@@ -25,10 +25,10 @@ export function typedText(e: { key: string; altKey: boolean; ctrlKey: boolean; m
 const isLocal = (url: string) => /^https?:\/\/(?:localhost|[^/:]+\.localhost|127(?:\.\d+){3}|\[::1\])(?:[:/]|$)/i.test(url);
 
 function errorText(code: string): string {
-  if (/CONNECTION_REFUSED|CONNECTION_RESET|EMPTY_RESPONSE/.test(code)) return tx("ما فيه خادم يرد على هذا العنوان. تأكد إنه شغّال.", "No server is answering at this address. Check that it’s running.");
-  if (code === "crashed") return tx("الصفحة طاحت. حدّثها.", "The page crashed. Reload it.");
-  if (/NAME_NOT_RESOLVED/.test(code)) return tx("العنوان ما انلقى.", "The address wasn’t found.");
-  return tx("ما قدرنا نفتح الصفحة.", "The page couldn’t be opened.");
+  if (/CONNECTION_REFUSED|CONNECTION_RESET|EMPTY_RESPONSE/.test(code)) return tx("لا يوجد خادم يرد على هذا العنوان. تأكد من أنه يعمل.", "No server is answering at this address. Check that it’s running.");
+  if (code === "crashed") return tx("تعطّلت الصفحة. حدّثها.", "The page crashed. Reload it.");
+  if (/NAME_NOT_RESOLVED/.test(code)) return tx("لم يُعثر على العنوان.", "The address wasn’t found.");
+  return tx("تعذّر فتح الصفحة.", "The page couldn’t be opened.");
 }
 
 const sizes: Record<"browser" | "device", BrowserDevice | null> = { browser: null, device: "phone" };
@@ -243,8 +243,8 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           inputMode="url"
           spellCheck={false}
           autoComplete="off"
-          aria-label={tx("عنوان الصفحة أو كلام تبحث عنه", "Page address or search")}
-          placeholder={tx("ابحث أو اكتب عنوان", "Search or type an address")}
+          aria-label={tx("عنوان الصفحة أو عبارة للبحث عنها", "Page address or search")}
+          placeholder={tx("ابحث أو اكتب عنواناً", "Search or type an address")}
           // الشريط ltr: البحث بالعربي يبقى من اليمين
           dir={(address ?? view.address) ? "auto" : tx("rtl", "ltr")}
           value={address ?? view.address}
@@ -253,7 +253,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           onBlur={() => live && setAddress(null)}
         />
         {props.onReport && (
-          <button type="button" className={`icon-btn small ${picking ? "on" : ""}`} aria-pressed={picking} aria-label={tx("حدد عنصر وشوف كوده", "Pick an element and see its code")} title={tx("حدد عنصر وشوف كوده", "Pick an element and see its code")} disabled={!live || !!inWindow || !!view.compare || !props.connected} onClick={() => pickMode(!picking)}>
+          <button type="button" className={`icon-btn small ${picking ? "on" : ""}`} aria-pressed={picking} aria-label={tx("حدد عنصراً واعرض كوده", "Pick an element and see its code")} title={tx("حدد عنصراً واعرض كوده", "Pick an element and see its code")} disabled={!live || !!inWindow || !!view.compare || !props.connected} onClick={() => pickMode(!picking)}>
             <IconPick size={16} />
           </button>
         )}
@@ -265,35 +265,35 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
         </button>
         <BrowserMenu device={inWindow ? null : device} onDevice={setDevice} search={search} onSearch={setSearch} sizes={!inWindow} />
         {!inWindow && (
-          <button type="button" className="icon-btn small" aria-label={tx("افتح في نافذة", "Open in a window")} title={tx("افتح في نافذة: دخولك فيها ينحفظ", "Open in a window: sign-ins there are kept")} disabled={!props.connected || opening || !!state?.agent} onClick={() => {
+          <button type="button" className="icon-btn small" aria-label={tx("افتح في نافذة", "Open in a window")} title={tx("افتح في نافذة: يُحفظ دخولك فيها", "Open in a window: sign-ins there are kept")} disabled={!props.connected || opening || !!state?.agent} onClick={() => {
             if (!pickMode(false)) return;
             open(address?.trim() || view.address || new URL(SEARCH_ENGINES[search].url).origin, true);
           }}>
             <IconPopOut size={16} />
           </button>
         )}
-        <button type="button" className="icon-btn small" aria-label={inWindow ? tx("أخفِ اللوحة", "Hide the panel") : tx("اقفل المتصفح", "Close browser")} title={inWindow ? tx("أخفِ اللوحة، والنافذة تبقى", "Hide the panel; the window stays open") : tx("اقفل المتصفح", "Close browser")} onClick={() => {
+        <button type="button" className="icon-btn small" aria-label={inWindow ? tx("أخفِ اللوحة", "Hide the panel") : tx("أغلق المتصفح", "Close browser")} title={inWindow ? tx("أخفِ اللوحة، وتبقى النافذة", "Hide the panel; the window stays open") : tx("أغلق المتصفح", "Close browser")} onClick={() => {
           if (!inWindow) send({ type: "browser-close", sessionId });
           props.onClose();
         }}>
           <IconClose size={16} />
         </button>
       </form>
-      <div className={`browser-progress ${state?.loading || opening || shooting ? "on" : ""}`} role="progressbar" aria-hidden={!(state?.loading || opening || shooting)} aria-label={tx("الصفحة تحمّل", "Page loading")} />
+      <div className={`browser-progress ${state?.loading || opening || shooting ? "on" : ""}`} role="progressbar" aria-hidden={!(state?.loading || opening || shooting)} aria-label={tx("جارٍ تحميل الصفحة", "Page loading")} />
       {state?.agent && (
         <div className="browser-note agent" role="status">
-          <span>{tx("الوكيل يستخدم الصفحة الحين.", "The agent is using this page now.")}</span>
+          <span>{tx("الوكيل يستخدم الصفحة الآن.", "The agent is using this page now.")}</span>
         </div>
       )}
       {/* يبقى بعد الاختيار: اختفاؤه يغيّر مقاس الصفحة، فيتحرك العنصر من تحت مربعه */}
       {picking && (
         <div className="browser-note agent" role="status">
-          <span>{view.picked ? tx("هذا كود العنصر المحدد.", "This is the selected element’s code.") : tx("اضغط على العنصر اللي تبي كوده. Esc للخروج.", "Click the element whose code you want. Esc to exit.")}</span>
+          <span>{view.picked ? tx("هذا كود العنصر المحدد.", "This is the selected element’s code.") : tx("اضغط على العنصر الذي تريد كوده. Esc للخروج.", "Click the element whose code you want. Esc to exit.")}</span>
         </div>
       )}
       {(error || blocked) && (
         <div className="browser-note" role="alert">
-          <span>{error ?? tx("الصفحة حاولت تفتح موقع ما وافقت عليه للوكيل، فوقفناه.", "The page tried to open a site you haven’t approved for the agent, so it was stopped.")}</span>
+          <span>{error ?? tx("حاولت الصفحة فتح موقع لم توافق عليه للوكيل، فأُوقف.", "The page tried to open a site you haven’t approved for the agent, so it was stopped.")}</span>
           {!error && blocked && (
             <a className="btn small" href={externalHref(blocked)} target="_blank" rel={EXTERNAL_REL} title={blocked}>
               {tx("افتحه في متصفحك", "Open in your browser")}
@@ -310,10 +310,10 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
             <IconPopOut size={28} />
             <strong>{tx(`الصفحة مفتوحة في نافذة ${inWindow}`, `This page is open in a ${inWindow} window`)}</strong>
             <span dir="auto">{state!.title || state!.url}</span>
-            <span>{tx("تسجيل دخولك في هذي النافذة ينحفظ، وهي منفصلة عن متصفحك. الوكيل يقدر يستخدمها حسب صلاحياته.", "Sign-ins in this window are kept, and it’s separate from your own browser. The agent can use it according to its permissions.")}</span>
+            <span>{tx("يُحفظ تسجيل دخولك في هذه النافذة، وهي منفصلة عن متصفحك. يمكن للوكيل استخدامها حسب صلاحياته.", "Sign-ins in this window are kept, and it’s separate from your own browser. The agent can use it according to its permissions.")}</span>
             <div className="browser-links">
               <button type="button" className="btn small primary" disabled={!props.connected} onClick={() => act({ kind: "show" })}>{tx("اعرض النافذة", "Show the window")}</button>
-              <button type="button" className="btn small" disabled={!props.connected || !!state!.agent} onClick={() => open(state!.url, false)}>{tx("رجّعها للوحة", "Move it back here")}</button>
+              <button type="button" className="btn small" disabled={!props.connected || !!state!.agent} onClick={() => open(state!.url, false)}>{tx("أعدها إلى اللوحة", "Move it back here")}</button>
             </div>
           </div>
         ) : live ? (
@@ -323,7 +323,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
             <textarea
               ref={input}
               className="browser-input"
-              aria-label={tx("الصفحة. اللي تكتبه يروح لها، وShift+Esc يرجعك لخانة العنوان", "Page. What you type goes to it; Shift+Esc returns to the address field")}
+              aria-label={tx("الصفحة. ما تكتبه يذهب إليها، وShift+Esc يعيدك إلى خانة العنوان", "Page. What you type goes to it; Shift+Esc returns to the address field")}
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
@@ -385,7 +385,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
         ) : (
           <div className="browser-empty">
             <IconGlobe size={28} />
-            <strong>{opening ? tx("المتصفح يفتح…", "Opening the browser…") : tx("متصفح SeeWork", "SeeWork browser")}</strong>
+            <strong>{opening ? tx("جارٍ فتح المتصفح…", "Opening the browser…") : tx("متصفح SeeWork", "SeeWork browser")}</strong>
             {!opening && links.length > 0 && (
               <div className="browser-links">
                 {links.map((u) => (
@@ -436,7 +436,7 @@ function PageDialog(props: { dialog: { kind: string; message: string; value?: st
       }}
     >
       <small>{tx("رسالة من الصفحة", "Message from the page")}</small>
-      <p dir="auto">{kind === "beforeunload" ? tx("تطلع من الصفحة؟ ممكن تضيع تعديلاتك فيها.", "Leave the page? Changes you made in it may be lost.") : props.dialog.message}</p>
+      <p dir="auto">{kind === "beforeunload" ? tx("هل تريد مغادرة الصفحة؟ قد تضيع تعديلاتك فيها.", "Leave the page? Changes you made in it may be lost.") : props.dialog.message}</p>
       {prompt && <input type="text" dir="auto" autoFocus aria-label={tx("ردك", "Your answer")} value={text} onChange={(e) => setText(e.target.value)} />}
       <div className="browser-dialog-actions">
         <button type="submit" className="btn small primary" autoFocus={!prompt}>

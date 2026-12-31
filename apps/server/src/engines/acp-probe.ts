@@ -63,7 +63,7 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
           clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.32" },
         });
         if (init.protocolVersion !== acp.PROTOCOL_VERSION) {
-          return { state: "unsupported", message: `${spec.label} يتكلم إصدار ACP ${String(init.protocolVersion)} وSeeWork يدعم ${acp.PROTOCOL_VERSION}. حدّثه لآخر إصدار.` };
+          return { state: "unsupported", message: `${spec.label} يستخدم إصدار ACP ${String(init.protocolVersion)} وSeeWork يدعم ${acp.PROTOCOL_VERSION}. حدّثه إلى آخر إصدار.` };
         }
         await conn.agent.request(acp.methods.agent.session.new, { cwd: dir, mcpServers: [] });
         return { state: "ready" };
@@ -71,11 +71,11 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
       const died = exited.then(({ code, error }): Pick<EngineStatus, "state" | "message"> =>
         error
           ? { state: "error", message: `تعذّر تشغيل ${spec.label}: ${clip(error.message, 200)}` }
-          : { state: "unsupported", message: `${spec.label} ما اشتغل بوضع ACP (خرج بالكود ${code}). حدّثه لآخر إصدار ثم أعد الفحص.` },
+          : { state: "unsupported", message: `لم يعمل ${spec.label} بوضع ACP (خرج بالرمز ${code}). حدّثه إلى آخر إصدار ثم أعد الفحص.` },
       );
       const timeout = new Promise<Pick<EngineStatus, "state" | "message" | "slow">>((resolve) => {
         timer = setTimeout(
-          () => resolve({ state: "unknown", slow: true, message: `${spec.label} ما رد خلال ${Math.round(timeoutMs / 1000)} ثانية، فما قدرنا نتأكد من تسجيل الدخول. أعد الفحص بعد شوي.` }),
+          () => resolve({ state: "unknown", slow: true, message: `لم يردّ ${spec.label} خلال ${Math.round(timeoutMs / 1000)} ثانية، فتعذّر التأكد من تسجيل الدخول. أعد الفحص بعد قليل.` }),
           timeoutMs,
         );
       });
@@ -85,7 +85,7 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
       if (code === AUTH_REQUIRED) return { state: "needs-login" };
       // الاتصال انقطع لأن الوكيل طلع (مثلاً إصدار ما فيه وضع ACP): نفس نتيجة الخروج
       const gone = await Promise.race([exited, new Promise<null>((r) => setTimeout(() => r(null), 500))]);
-      if (gone && !gone.error) return { state: "unsupported", message: `${spec.label} ما اشتغل بوضع ACP (خرج بالكود ${gone.code}). حدّثه لآخر إصدار ثم أعد الفحص.` };
+      if (gone && !gone.error) return { state: "unsupported", message: `لم يعمل ${spec.label} بوضع ACP (خرج بالرمز ${gone.code}). حدّثه إلى آخر إصدار ثم أعد الفحص.` };
       log.warn("فشل فحص دخول وكيل ACP", { engine, data: { message: clip((err as Error)?.message ?? String(err), 200) } });
       return { state: "error", message: `تعذّر فحص ${spec.label}: ${clip((err as Error)?.message ?? String(err), 200)}` };
     } finally {

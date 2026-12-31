@@ -64,7 +64,7 @@ function setup(opts: { mode?: ApprovalMode; timeoutMin?: number; allow?: boolean
   const deps: DelegationDeps = {
     lock: opts.lock ?? new DelegationLock(),
     prepare: async () => {
-      if (!opts.next) throw new Error("Grok Build يحتاج تسجيل دخول.");
+      if (!opts.next) throw new Error("Grok Build يحتاج إلى تسجيل دخول.");
       return opts.next();
     },
     prefs: () => ({ allow: opts.allow ?? true, timeoutMin: opts.timeoutMin ?? 30 }),
@@ -320,8 +320,8 @@ describe("التفويض: الأداة seework_delegate", () => {
   it("أخطاء واضحة للوكيل: محرّك غير معروف، نفس المحرّك، يحتاج دخول، والإعداد مطفّي", async () => {
     const { s } = setup();
     expect((await s.delegateTool({ engine: "nope", task: "x" }, signal())).text).toContain("Unknown engine");
-    expect((await s.delegateTool({ engine: "claude-code", task: "x" }, signal())).text).toContain("التفويض يكون لمحرّك غير محرّك الجلسة");
-    expect((await s.delegateTool({ engine: "grok", task: "x" }, signal())).text).toContain("يحتاج تسجيل دخول");
+    expect((await s.delegateTool({ engine: "claude-code", task: "x" }, signal())).text).toContain("يكون التفويض لمحرّك غير محرّك الجلسة");
+    expect((await s.delegateTool({ engine: "grok", task: "x" }, signal())).text).toContain("يحتاج إلى تسجيل دخول");
     expect((await s.delegateTool({ engine: "grok" }, signal())).text).toContain("task is required");
     await s.close();
     const off = setup({ allow: false });
@@ -440,7 +440,7 @@ describe("التفويض: التتابع والقفل", () => {
     let release!: () => void;
     const { s, adapter } = setup();
     await s.send("دور شغّال");
-    await expect(s.delegate("grok", new SubAdapter(), { mode: "execute", task: "x" })).rejects.toThrow("الجلسة تعمل الحين");
+    await expect(s.delegate("grok", new SubAdapter(), { mode: "execute", task: "x" })).rejects.toThrow("الجلسة تعمل الآن");
     adapter.host.onTurnDone({ isError: false });
     const running = s.delegate("grok", new SubAdapter(async (h) => {
       await new Promise<void>((r) => (release = r));

@@ -58,7 +58,7 @@ describe("بطاقات SeeWork: كل بطاقة تنرسم بشكل التصمي
   it("السؤال: نص السؤال والخيارات والإنجليزي الطويل كلها موجودة، والجواب المختار يتعلّم بعد الإجابة", () => {
     stubLang("ar");
     const html = sw(cards.question());
-    for (const t of ["أسئلة من الوكيل", "النطاق", longEn, "src/ فقط", "كود التطبيق بس", "symlinks", "إجابة أخرى…", "إرسال", "تقدر تختار أكثر من خيار"]) expect(html).toContain(t);
+    for (const t of ["أسئلة من الوكيل", "النطاق", longEn, "src/ فقط", "كود التطبيق بس", "symlinks", "إجابة أخرى…", "إرسال", "يمكنك اختيار أكثر من خيار"]) expect(html).toContain(t);
     expect(html).toContain("ينتظر إجابتك");
     expect(html).toContain('dir="auto"');
     // ما فيه إرسال عند ترك الحقل
@@ -92,7 +92,7 @@ describe("بطاقات SeeWork: كل بطاقة تنرسم بشكل التصمي
   it("كتلة التفويض: الحالة والنوع والمدة والنتيجة", () => {
     stubLang("ar");
     const html = sw(cards.delegationBlock());
-    for (const t of ["مراجعة Codex", "مراجعة · قراءة فقط", "منك", "1:01", "التغيير سليم", "ملف تغيّر", "النتيجة تنضاف لرسالتك الجاية"]) expect(html).toContain(t);
+    for (const t of ["مراجعة Codex", "مراجعة · قراءة فقط", "منك", "1:01", "التغيير سليم", "ملف تغيّر", "تُضاف النتيجة إلى رسالتك التالية"]) expect(html).toContain(t);
   });
 });
 

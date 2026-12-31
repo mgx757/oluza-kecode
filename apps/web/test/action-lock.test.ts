@@ -111,15 +111,15 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     const html = render(session({ workspaceOp: "merging" }));
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
     // الجلسة واقفة والدمج شغّال: زر الإرسال يضيف للانتظار
-    expect(render(session({ workspaceOp: "merging", status: "idle" }))).toContain('aria-label="أضف للانتظار"');
-    expect(html).toContain('<p class="notice-bar" role="status">جاري الدمج…</p>');
+    expect(render(session({ workspaceOp: "merging", status: "idle" }))).toContain('aria-label="أضف إلى الانتظار"');
+    expect(html).toContain('<p class="notice-bar" role="status">جارٍ الدمج…</p>');
     expect(decisionDisabled(html)).toEqual([true, true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
   });
 
   it("جاري حذف الجلسة: نفس القفل بنصّه", () => {
     const html = render(session({ workspaceOp: "deleting" }));
-    expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري حذف الجلسة…"/);
+    expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جارٍ حذف الجلسة…"/);
     expect(decisionDisabled(html)).toEqual([true, true]);
   });
 
@@ -127,7 +127,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     const html = render(session({ status: "idle" }), false);
     // حالة الاتصال في المؤشر العام، مو شريط قفل في الجلسة
     expect(html).not.toContain(OFFLINE_MESSAGE);
-    expect(html).toMatch(/<button[^>]*class="composer-submit send"[^>]*title="غير متصل: تنرسل لما يرجع الاتصال \(Enter\)"/);
+    expect(html).toMatch(/<button[^>]*class="composer-submit send"[^>]*title="غير متصل: تُرسل عند عودة الاتصال \(Enter\)"/);
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
     expect(decisionDisabled(html)).toEqual([false, false]);
     expect(html).not.toMatch(/<fieldset class="q-block" disabled="">/);
@@ -141,7 +141,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
 
   it("بدون عملية: كل شي مفتوح", () => {
     const html = render(session());
-    expect(html).not.toContain("جاري الدمج");
+    expect(html).not.toContain("جارٍ الدمج");
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
     expect(decisionDisabled(html)).toEqual([false, false]);
     expect(html).not.toMatch(/<fieldset class="q-block" disabled="">/);
@@ -233,7 +233,7 @@ describe("الإرسال وقت الانقطاع (promptAck)", () => {
 describe("«حفظ ودمج» في قائمة الجلسة", () => {
   it("يتعطّل أثناء الدمج والحذف والدور الشغّال وانقطاع الاتصال", () => {
     expect(mergeBlockReason(session({ status: "idle" }), true)).toBeNull();
-    expect(mergeBlockReason(session({ status: "idle", workspaceOp: "merging" }), true)).toBe("جاري الدمج…");
+    expect(mergeBlockReason(session({ status: "idle", workspaceOp: "merging" }), true)).toBe("جارٍ الدمج…");
     expect(mergeBlockReason(session({ status: "running" }), true)).toBeTruthy();
     expect(mergeBlockReason(session({ status: "idle" }), false)).toBeTruthy();
   });

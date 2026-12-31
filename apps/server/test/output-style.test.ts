@@ -29,7 +29,7 @@ describe("أسلوب الردود", () => {
   });
 
   it("سطور ضغط السياق لها ترجمة", () => {
-    expect(toEnglish("انضغط سياق المحادثة: من 120k إلى 9k توكن.")).toBe("The conversation context was compacted: from 120k to 9k tokens.");
-    expect(toEnglish("انضغط سياق المحادثة.")).toBe("The conversation context was compacted.");
+    expect(toEnglish("ضُغط سياق المحادثة: من 120k إلى 9k توكن.")).toBe("The conversation context was compacted: from 120k to 9k tokens.");
+    expect(toEnglish("ضُغط سياق المحادثة.")).toBe("The conversation context was compacted.");
   });
 });

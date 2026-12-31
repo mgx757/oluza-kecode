@@ -71,7 +71,7 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
         disabled={props.disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        {sw ? <Ms n="verified_user" className={`text-[15px] ${props.mode === "full" ? "text-light-error dark:text-dark-error" : "text-success"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
+        {sw ? <Ms n="verified_user" className={`text-icon-md ${props.mode === "full" ? "text-light-error dark:text-dark-error" : "text-success"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
         <span className="composer-selector-label">{sw ? swModeLabel(props.mode) : label}</span>
         {!sw && <IconChevron size={14} />}
       </button>
@@ -98,8 +98,8 @@ export function FullAccessDialog(props: { direct: boolean; folder: string; onCon
   return (
     <Modal title={tx("تفعيل الوصول الكامل؟", "Enable full access?")} onClose={props.onClose} className="full-access-dialog">
       <div className="modal-body">
-        <p>{tx("كل التعديلات والأوامر وطلبات الشبكة تُقبل بدون سؤال، حتى الحذف وgit push وما برا المجلد، والمواقع اللي سجّلت دخولك فيها في متصفح SeeWork. تظهر الموافقات التلقائية في المحادثة.", "Every edit, command and network request is approved without asking, including deletes, git push, paths outside the folder, and sites you signed in to in the SeeWork browser. Automatic approvals appear in the conversation.")}</p>
-        <p className="muted">{tx("أسئلة الوكيل لك تبقى تنتظر جوابك.", "Questions from the agent still wait for your answer.")}</p>
+        <p>{tx("تُقبل كل التعديلات والأوامر وطلبات الشبكة بدون سؤال، حتى الحذف وgit push وما هو خارج المجلد، والمواقع التي سجّلت دخولك فيها في متصفح SeeWork. تظهر الموافقات التلقائية في المحادثة.", "Every edit, command and network request is approved without asking, including deletes, git push, paths outside the folder, and sites you signed in to in the SeeWork browser. Automatic approvals appear in the conversation.")}</p>
+        <p className="muted">{tx("تبقى أسئلة الوكيل لك بانتظار جوابك.", "Questions from the agent still wait for your answer.")}</p>
         {props.direct && (
           <p className="note" role="alert">
             {tx("تُطبّق التعديلات فورًا في مجلد مشروعك.", "Changes are applied directly to your project folder.")}{" "}

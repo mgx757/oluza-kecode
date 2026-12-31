@@ -77,7 +77,7 @@ export function ToolkitDialog(props: {
               <input type="text" dir="ltr" required maxLength={64} value={name} placeholder={kind === "agent" ? "code-reviewer" : "release-notes"} aria-invalid={badName} onChange={(e) => setName(e.target.value)} />
             </label>
           )}
-          {badName && <p className="error-text" role="alert">{tx("حروف إنجليزية صغيرة وأرقام وشرطات بس.", "Use only lowercase letters, numbers and hyphens.")}</p>}
+          {badName && <p className="error-text" role="alert">{tx("حروف إنجليزية صغيرة وأرقام وشرطات فقط.", "Use only lowercase letters, numbers and hyphens.")}</p>}
           {!item && kind !== "agent" && (
             <fieldset className="review-choices">
               <legend>{tx("المحرّك", "Engine")}</legend>
@@ -87,13 +87,13 @@ export function ToolkitDialog(props: {
           )}
           {!item && dir && (
             <fieldset className="review-choices">
-              <legend>{tx("يشتغل في", "Works in")}</legend>
+              <legend>{tx("يعمل في", "Works in")}</legend>
               <label><input type="radio" name="toolkit-scope" checked={scope === "user"} onChange={() => setScope("user")} /> {tx("كل المشاريع", "All projects")}</label>
               <label><input type="radio" name="toolkit-scope" checked={scope === "project"} disabled={!claude && kind === "command"} onChange={() => setScope("project")} /> {tx("هذا المشروع", "This project")}</label>
             </fieldset>
           )}
           {!item && scope === "project" && (
-            <p className="muted">{tx("ينحفظ في مجلد المشروع. المحادثات اللي لها نسخة مستقلة تشوفه بعد ما تحفظه في git.", "It is saved in the project folder. Chats with their own copy see it after you commit it.")}</p>
+            <p className="muted">{tx("يُحفظ في مجلد المشروع. المحادثات التي لها نسخة مستقلة تراه بعد أن تحفظه في git.", "It is saved in the project folder. Chats with their own copy see it after you commit it.")}</p>
           )}
           <label className="pr-review-field">
             {kind === "command" ? tx("الوصف (اختياري)", "Description (optional)") : tx("متى يُستخدم؟", "When should it be used?")}
@@ -109,12 +109,12 @@ export function ToolkitDialog(props: {
               <input type="text" dir="ltr" maxLength={100} disabled={!!item && !file} value={model} placeholder="sonnet" onChange={(e) => setModel(e.target.value)} />
             </label>
           )}
-          {item && !file && !error && <p className="muted" role="status">{tx("نقرأ الملف…", "Reading the file…")}</p>}
+          {item && !file && !error && <p className="muted" role="status">{tx("جارٍ قراءة الملف…", "Reading the file…")}</p>}
           {error && !saving && <p className="error-text" role="alert">{serverText(error)}</p>}
         </div>
         <footer className="modal-foot">
           <button type="button" className="btn" onClick={props.onClose}>{tx("إلغاء", "Cancel")}</button>
-          <button type="submit" className="btn primary" disabled={!ready || saving || !props.connected}>{saving ? tx("نحفظ…", "Saving…") : tx("احفظ", "Save")}</button>
+          <button type="submit" className="btn primary" disabled={!ready || saving || !props.connected}>{saving ? tx("جارٍ الحفظ…", "Saving…") : tx("احفظ", "Save")}</button>
         </footer>
       </form>
     </Modal>

@@ -12,13 +12,13 @@ export function takePairSecret(win: Pick<Window, "location" | "history"> = windo
 type Phase = { kind: "working" } | { kind: "waiting"; code: string; requestId: string } | { kind: "done" } | { kind: "failed"; reason: string };
 
 const FAIL_TEXT: Record<string, [string, string]> = {
-  "no-secret": ["الرابط ناقص. امسح رمز QR من الكمبيوتر مرة ثانية.", "The link is incomplete. Scan the QR code on the computer again."],
-  expired: ["انتهت صلاحية الرمز. ابدأ «ربط جهاز جديد» من الكمبيوتر مرة ثانية.", "The code expired. Start “Link a new device” on the computer again."],
-  denied: ["الرمز غير صالح أو انستخدم قبل. ابدأ من جديد من الكمبيوتر.", "The code is invalid or was already used. Start again on the computer."],
-  locked: ["الربط مقفول مؤقتاً بعد محاولات فاشلة. جرّب بعد ربع ساعة.", "Linking is locked for a while after failed attempts. Try again in 15 minutes."],
-  race: ["وصلت محاولتين بنفس الرمز، فانلغى الربط احتياطاً. ابدأ من جديد من الكمبيوتر.", "Two attempts used the same code, so linking was cancelled to be safe. Start again on the computer."],
+  "no-secret": ["الرابط ناقص. امسح رمز QR من الكمبيوتر مرة أخرى.", "The link is incomplete. Scan the QR code on the computer again."],
+  expired: ["انتهت صلاحية الرمز. ابدأ «ربط جهاز جديد» من الكمبيوتر مرة أخرى.", "The code expired. Start “Link a new device” on the computer again."],
+  denied: ["الرمز غير صالح أو استُخدم من قبل. ابدأ من جديد من الكمبيوتر.", "The code is invalid or was already used. Start again on the computer."],
+  locked: ["الربط مقفل مؤقتاً بعد محاولات فاشلة. حاول بعد ربع ساعة.", "Linking is locked for a while after failed attempts. Try again in 15 minutes."],
+  race: ["وصلت محاولتان بالرمز نفسه، فأُلغي الربط احتياطاً. ابدأ من جديد من الكمبيوتر.", "Two attempts used the same code, so linking was cancelled to be safe. Start again on the computer."],
   rejected: ["الكمبيوتر رفض الربط.", "The computer declined the link."],
-  cancelled: ["انلغى الربط من الكمبيوتر.", "Linking was cancelled on the computer."],
+  cancelled: ["أُلغي الربط من الكمبيوتر.", "Linking was cancelled on the computer."],
   "bad-key": ["تعذّر إنشاء مفتاح الجهاز في هذا المتصفح.", "Couldn't create a device key in this browser."],
 };
 const failText = (reason: string) => {
@@ -71,22 +71,22 @@ export function PairPage() {
   return (
     <main className="remote-screen" dir="auto">
       <h1>{tx("ربط هذا الجهاز بـ SeeWork", "Link this device to SeeWork")}</h1>
-      {phase.kind === "working" && <p>{tx("نجهّز مفتاح الجهاز…", "Preparing the device key…")}</p>}
+      {phase.kind === "working" && <p>{tx("جارٍ تجهيز مفتاح الجهاز…", "Preparing the device key…")}</p>}
       {phase.kind === "waiting" && (
         <>
-          <p>{tx("تأكد إن الكمبيوتر يعرض نفس الأرقام، ثم وافق هناك:", "Make sure the computer shows the same numbers, then approve there:")}</p>
+          <p>{tx("تأكد من أن الكمبيوتر يعرض الأرقام نفسها، ثم وافق هناك:", "Make sure the computer shows the same numbers, then approve there:")}</p>
           <p className="remote-code" aria-label={tx("رمز التحقق", "Verification code")}>
             {phase.code.slice(0, 3)} {phase.code.slice(3)}
           </p>
-          <p className="remote-hint">{tx("لو الكمبيوتر يعرض رقم ثاني، ارفض هناك وابدأ من جديد.", "If the computer shows a different number, decline there and start again.")}</p>
+          <p className="remote-hint">{tx("إذا عرض الكمبيوتر رقماً آخر، فارفض هناك وابدأ من جديد.", "If the computer shows a different number, decline there and start again.")}</p>
         </>
       )}
-      {phase.kind === "done" && <p>{tx("تم الربط. نفتح SeeWork…", "Linked. Opening SeeWork…")}</p>}
+      {phase.kind === "done" && <p>{tx("تم الربط. جارٍ فتح SeeWork…", "Linked. Opening SeeWork…")}</p>}
       {phase.kind === "failed" && <p className="remote-error">{failText(phase.reason)}</p>}
       {isIosBrowserTab() && (
         <p className="remote-hint">
           {tx(
-            "على الآيفون: التطبيق المضاف للشاشة الرئيسية له تخزين منفصل عن Safari. لو تبي تستخدمه من الشاشة الرئيسية، أضفه أول ثم اربطه من داخله. وSafari ممكن يمسح الربط لو ما استخدمته أسبوع.",
+            "على الآيفون: للتطبيق المضاف إلى الشاشة الرئيسية تخزين منفصل عن Safari. إذا أردت استخدامه من الشاشة الرئيسية، فأضفه أولاً ثم اربطه من داخله. وقد يمسح Safari الربط إذا لم تستخدمه أسبوعاً.",
             "On iPhone: the Home Screen app has storage separate from Safari. To use it from the Home Screen, add it first and link from inside it. Safari may also clear the link after a week without use.",
           )}
         </p>
@@ -99,9 +99,9 @@ export function PairPage() {
 export function UnpairedScreen() {
   return (
     <main className="remote-screen" dir="auto">
-      <h1>{tx("هذا الجهاز مو مربوط", "This device isn't linked")}</h1>
+      <h1>{tx("هذا الجهاز غير مربوط", "This device isn't linked")}</h1>
       <p>{tx("من الكمبيوتر: الإعدادات ← الوصول البعيد ← «ربط جهاز جديد»، وامسح رمز QR بكاميرا هذا الجهاز.", "On the computer: Settings → Remote access → “Link a new device”, then scan the QR code with this device's camera.")}</p>
-      <p className="remote-hint">{tx("لو كان مربوط قبل، يمكن انسحبت صلاحيته من الكمبيوتر.", "If it was linked before, its access may have been revoked on the computer.")}</p>
+      <p className="remote-hint">{tx("إذا كان مربوطاً من قبل، فربما سُحبت صلاحيته من الكمبيوتر.", "If it was linked before, its access may have been revoked on the computer.")}</p>
     </main>
   );
 }

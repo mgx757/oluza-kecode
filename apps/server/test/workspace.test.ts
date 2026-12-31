@@ -184,13 +184,13 @@ describe("نسخة لكل جلسة (worktree)", () => {
       const c = await connect(h);
       const r = await c.ask({ type: "inspect-folder", path: plain }, "folder-info");
       expect(r.info.git).toBe(false);
-      expect(r.info.reason).toContain("مو مستودع git");
+      expect(r.info.reason).toContain("ليس مستودع git");
       const s = await startIn(c, plain);
       expect(s.workspace).toEqual({ mode: "direct", originalDir: path.resolve(plain), git: false });
       expect(s.cwd).toBe(path.resolve(plain));
       expect(existsSync(path.join(plain, ".git"))).toBe(false);
       // طلب worktree صريح على مجلد مو git يُرفض برسالة واضحة
-      await expect(startIn(c, plain, "worktree")).rejects.toThrow(/ما نقدر ننشئ نسخة مستقلة/);
+      await expect(startIn(c, plain, "worktree")).rejects.toThrow(/لا يمكن إنشاء نسخة مستقلة/);
     } finally {
       rmSync(plain, { recursive: true, force: true });
     }
@@ -290,7 +290,7 @@ describe("حفظ ودمج", () => {
     await waitFor(() => b.adapters[0].sent.includes("كمّل"), "وصول الرسالة");
     expect(c2.session(s.id).workspace).toMatchObject({ state: "active", worktreePath: s.workspace.worktreePath, branch: s.workspace.branch, baseCommit: head(repo) });
     expect(readFileSync(path.join(s.cwd, "later.txt"), "utf8")).toBe("later\n");
-    expect(c2.of("notice").some((e) => e.text.includes("انفتحت نسخة جديدة"))).toBe(true);
+    expect(c2.of("notice").some((e) => e.text.includes("فُتحت نسخة جديدة"))).toBe(true);
     expect(c2.of("error")).toEqual([]);
   });
 
@@ -308,7 +308,7 @@ describe("حفظ ودمج", () => {
     expect(r.ok).toBe(false);
     expect(r.message).toContain("تعارض");
     expect(r.message).toContain("a.txt");
-    expect(r.message).toContain("رجع زي ما كان");
+    expect(r.message).toContain("وعاد المجلد الأصلي كما كان");
     expect(head(repo)).toBe(before);
     expect(status(repo)).toBe("");
     expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("hello\nfrom user\n");
@@ -391,7 +391,7 @@ describe("الإرسال والنسخة تُدمج أو تُحذف", () => {
     await waitFor(() => c.of("error").length > errors, "رفض الرسالة");
 
     expect(c.of("workspace-result").at(-1)).toMatchObject({ action: "merge", ok: true });
-    expect(c.of("error").at(-1)!.message).toContain("جاري حفظ ودمج النسخة");
+    expect(c.of("error").at(-1)!.message).toContain("جارٍ حفظ النسخة ودمجها");
     expect(adapters[0].sent).not.toContain("وأضف اختبار لهذا");
     const ops = c.of("session").filter((e) => e.session.id === s.id).map((e) => e.session.workspaceOp);
     expect(ops).toContain("merging");

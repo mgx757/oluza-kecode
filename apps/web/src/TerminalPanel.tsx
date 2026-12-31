@@ -274,7 +274,7 @@ export function TerminalPanel(props: {
       {sw ? (
         <div className="h-8 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-md flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
-            <Ms n="terminal" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+            <Ms n="terminal" className="text-icon-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" />
             <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{tx("الطرفية", "Terminal")}</span>
             <div className="flex items-center gap-gutter-xs min-w-0 overflow-x-auto" role="tablist" aria-label={tx("الطرفيات", "Terminals")}>
               {list.map((t, i) => (
@@ -283,17 +283,17 @@ export function TerminalPanel(props: {
                     {i + 1}
                   </button>
                   <button type="button" aria-label={tx(`إغلاق طرفية ${i + 1}`, `Close terminal ${i + 1}`)} onClick={() => closeTab(t)} className="inline-flex size-5 items-center justify-center rounded-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
-                    <Ms n="close" className="text-[12px]" />
+                    <Ms n="close" className="text-icon-xs" />
                   </button>
                 </span>
               ))}
               <button type="button" aria-label={tx("طرفية جديدة", "New terminal")} title={props.disabled ?? (full ? tx(`الحد ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة`, `Limit is ${MAX_TERMINALS_PER_SESSION} terminals per session`) : tx("طرفية جديدة", "New terminal"))} disabled={!!props.disabled || full} onClick={open} className={SW_BTN}>
-                <Ms n="add" className="text-[14px]" />
+                <Ms n="add" className="text-icon-sm" />
               </button>
             </div>
           </div>
           <button type="button" aria-label={tx("إغلاق الطرفية", "Close terminal")} title={tx("إخفاء (Ctrl+`)", "Hide (Ctrl+`)")} onClick={props.onClose} className={SW_BTN}>
-            <Ms n="close" className="text-[14px]" />
+            <Ms n="close" className="text-icon-sm" />
           </button>
         </div>
       ) : (
@@ -326,7 +326,7 @@ export function TerminalPanel(props: {
         {list.map((t) => (
           <TerminalView key={t.id} entry={t} visible={current?.id === t.id} send={props.send} />
         ))}
-        {!list.length && <p className={sw ? "term-empty font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" : "term-empty"} dir={isEnglish() ? "ltr" : "rtl"}>{props.disabled ?? tx("جاري فتح الطرفية…", "Opening terminal…")}</p>}
+        {!list.length && <p className={sw ? "term-empty font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" : "term-empty"} dir={isEnglish() ? "ltr" : "rtl"}>{props.disabled ?? tx("جارٍ فتح الطرفية…", "Opening terminal…")}</p>}
       </div>
       {current?.exited && (
         <div className={sw ? "term-ended border-t border-light-outline-variant dark:border-dark-outline-variant px-gutter-md py-gutter-xs flex items-center justify-between font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" : "term-ended"} role="status">

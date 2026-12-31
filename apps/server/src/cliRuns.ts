@@ -56,7 +56,7 @@ export function adoptCliRuns(sessionsDir: string, isAlive = alive): string[] {
       }
       rmSync(dir, { recursive: true, force: true });
     } catch (err) {
-      log.warn("تعذّر ضم محادثة من سطر الأوامر", { err });
+      log.warn("تعذّر ضمّ محادثة من سطر الأوامر", { err });
     }
   }
   return ids;

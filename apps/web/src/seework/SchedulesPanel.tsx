@@ -82,7 +82,7 @@ export function SchedulesPanel(props: {
               <p className={`flex flex-wrap items-center gap-x-gutter-sm gap-y-1 font-label text-label-sm ${TV}`}>
                 <span>{repeatText(s)} · <bdi className="tabular-nums">{s.time}</bdi></span>
                 {s.remind
-                  ? <span className="inline-flex items-center gap-1"><Ms n="notifications" className="text-[13px]" />{L.scheduleKindRemind}</span>
+                  ? <span className="inline-flex items-center gap-1"><Ms n="notifications" className="text-icon-sm" />{L.scheduleKindRemind}</span>
                   : <span className="inline-flex items-center gap-1"><EngineIcon engine={s.engine} size={12} /><bdi>{ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine}</bdi></span>}
                 <bdi>{p.name}</bdi>
                 <span>{s.paused ? L.schedulePaused : s.next ? L.scheduleNext(when(s.next)) : ""}</span>
@@ -96,10 +96,10 @@ export function SchedulesPanel(props: {
               )}
             </div>
             <div className="flex items-center gap-1">
-              <button type="button" className={TOOL} disabled={props.off} title={s.remind ? L.remindNow : L.runNow} aria-label={s.remind ? `${L.remindNow}: ${s.title}` : L.runNowFor(s.title)} onClick={() => props.send({ type: "run-schedule", sessionId: p.sessionId, ...(p.general ? { general: true as const } : {}), id: s.id })}><Ms n={s.remind ? "notifications" : "play_arrow"} className="text-[16px]" /></button>
-              <button type="button" className={TOOL} disabled={props.off} title={L.editSchedule} aria-label={L.editScheduleFor(s.title)} onClick={() => setEditing(s.id)}><Ms n="edit" className="text-[15px]" /></button>
+              <button type="button" className={TOOL} disabled={props.off} title={s.remind ? L.remindNow : L.runNow} aria-label={s.remind ? `${L.remindNow}: ${s.title}` : L.runNowFor(s.title)} onClick={() => props.send({ type: "run-schedule", sessionId: p.sessionId, ...(p.general ? { general: true as const } : {}), id: s.id })}><Ms n={s.remind ? "notifications" : "play_arrow"} className="text-icon-md" /></button>
+              <button type="button" className={TOOL} disabled={props.off} title={L.editSchedule} aria-label={L.editScheduleFor(s.title)} onClick={() => setEditing(s.id)}><Ms n="edit" className="text-icon-md" /></button>
               <button type="button" className={`${TOOL} w-auto px-gutter-xs font-label text-label-sm`} disabled={props.off} aria-label={paused ? L.resumeScheduleFor(s.title) : L.pauseScheduleFor(s.title)} onClick={() => props.send({ type: "save-schedule", sessionId: p.sessionId, ...(p.general ? { general: true as const } : {}), schedule: { ...rest, ...(paused ? {} : { paused: true }) } })}>{paused ? L.resumeSchedule : L.pauseSchedule}</button>
-              <button type="button" className={TOOL} disabled={props.off} title={L.deleteSchedule} aria-label={L.deleteScheduleFor(s.title)} onClick={() => props.send({ type: "delete-schedule", sessionId: p.sessionId, ...(p.general ? { general: true as const } : {}), id: s.id })}><Ms n="delete" className="text-[15px]" /></button>
+              <button type="button" className={TOOL} disabled={props.off} title={L.deleteSchedule} aria-label={L.deleteScheduleFor(s.title)} onClick={() => props.send({ type: "delete-schedule", sessionId: p.sessionId, ...(p.general ? { general: true as const } : {}), id: s.id })}><Ms n="delete" className="text-icon-md" /></button>
             </div>
           </article>
         );

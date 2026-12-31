@@ -26,7 +26,7 @@ export async function askOnce(
         r.kind === "tool" && readInside(r, opts.cwd) ? { approved: true, input: r.input } : { approved: false, reason: "Read-only: answer from the material in the message." },
       onTurnDone: (r) => (r.isError ? fail(r.errorMessage ?? "انتهى الدور بخطأ.") : resolve(text.trim() || r.plan?.trim() || "")),
       onError: fail,
-      onEnded: () => fail("توقف المحرّك قبل ما يرد."),
+      onEnded: () => fail("توقف المحرّك قبل أن يرد."),
       onEngineSessionId: () => {},
       onResumeFailed: () => {},
       onNotice: () => {},

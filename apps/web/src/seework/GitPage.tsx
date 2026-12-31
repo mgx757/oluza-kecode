@@ -80,7 +80,7 @@ export function SwGit(props: {
               <>
                 <span className={`rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border ${BOV} px-gutter-sm py-gutter-xs font-label text-label-sm ${TS}`}>{folderName(projectDir(s))}</span>
                 <span dir="ltr" className={`inline-flex items-center gap-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-mono text-mono-sm ${TV}`}>
-                  <Ms n="commit" className="text-[13px]" /> {ws?.branch}{ws?.baseBranch ? ` → ${ws.baseBranch}` : ""}
+                  <Ms n="commit" className="text-icon-sm" /> {ws?.branch}{ws?.baseBranch ? ` → ${ws.baseBranch}` : ""}
                 </span>
                 <span className={`font-label text-label-sm ${TV}`}>{files.length} {L.modifiedFilesWord(files.length)}</span>
               </>
@@ -89,13 +89,13 @@ export function SwGit(props: {
           </div>
           <div className="flex items-center gap-gutter-xs">
             <button type="button" title={L.refreshChanges} aria-label={L.refreshChanges} disabled={!s || !props.connected} onClick={refresh} className={`inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
-              <Ms n="sync" className="text-[16px]" />
+              <Ms n="sync" className="text-icon-md" />
             </button>
             <button type="button" title={L.fullReview} aria-label={L.fullReview} disabled={!s || !props.connected || !files.length} onClick={() => s && props.onReview(s)} className={`inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
-              <Ms n="rate_review" className="text-[16px]" />
+              <Ms n="rate_review" className="text-icon-md" />
             </button>
             <button type="button" title={L.pushAndOpenPr} aria-label={L.pushChanges} disabled={!s || !props.connected} onClick={() => s && props.onPullRequest(s)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
-              <Ms n="cloud_upload" className="text-[16px]" />
+              <Ms n="cloud_upload" className="text-icon-md" />
             </button>
           </div>
         </div>
@@ -146,7 +146,7 @@ export function SwGit(props: {
                   onClick={() => s && props.onCommit(s, message.trim())}
                   className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change disabled:opacity-40"
                 >
-                  <Ms n="check" className="text-[16px]" />
+                  <Ms n="check" className="text-icon-md" />
                 </button>
               </div>
             </section>
@@ -176,7 +176,7 @@ export function SwGit(props: {
                 {checks && (
                   <div className={`flex items-center gap-gutter-sm font-label text-label-sm ${TV} shrink-0`}>
                     <span className="inline-flex items-center gap-gutter-xs">
-                      <Ms n={checks.ok ? "check_circle" : "error"} className={`text-[13px] ${checks.ok ? "text-success" : "text-light-error dark:text-dark-error"}`} /> {checks.ok ? L.checksPassed : L.checkFailed}
+                      <Ms n={checks.ok ? "check_circle" : "error"} className={`text-icon-sm ${checks.ok ? "text-success" : "text-light-error dark:text-dark-error"}`} /> {checks.ok ? L.checksPassed : L.checkFailed}
                     </span>
                   </div>
                 )}

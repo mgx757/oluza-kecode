@@ -27,7 +27,7 @@ import { StartupSection } from "./StartupSection";
 export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
   if (!sessions.length) return <p className="muted">{tx("لا توجد جلسات بعد.", "No sessions yet.")}</p>;
   const { total, missing } = totalCost(sessions);
-  const note = missing > 0 && total !== undefined ? tx(`، بدون ${num(missing)} ${missing === 1 ? "جلسة" : "جلسات"} ما بلّغت عن تكلفتها`, `, not counting ${missing} ${missing === 1 ? "session" : "sessions"} with no cost reported`) : "";
+  const note = missing > 0 && total !== undefined ? tx(`، بدون ${num(missing)} ${missing === 1 ? "جلسة" : "جلسات"} لم تبلّغ عن تكلفتها`, `, not counting ${missing} ${missing === 1 ? "session" : "sessions"} with no cost reported`) : "";
   const subscription = total === undefined && sessions.every((s) => ENGINES.find((e) => e.id === s.engine)?.reportsCost === false);
   return (
     <div className="total-cost">
@@ -46,11 +46,11 @@ export function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onA
   const toggleNotify = async (on: boolean) => {
     setNote(null);
     if (!on) return onAlerts({ ...alerts, notify: false });
-    if (!supported) return setNote(tx("المتصفح ما يدعم الإشعارات.", "This browser doesn't support notifications."));
+    if (!supported) return setNote(tx("المتصفح لا يدعم الإشعارات.", "This browser doesn't support notifications."));
     let perm = Notification.permission;
     if (perm === "default") perm = await Notification.requestPermission();
     if (perm !== "granted") {
-      setNote(tx("المتصفح مانع الإشعارات لهذا الموقع. فعّلها من إعدادات الموقع في المتصفح ثم جرّب مرة ثانية.", "The browser blocks notifications for this site. Allow them in the browser's site settings, then try again."));
+      setNote(tx("يمنع المتصفح الإشعارات لهذا الموقع. فعّلها من إعدادات الموقع في المتصفح ثم حاول مرة أخرى.", "The browser blocks notifications for this site. Allow them in the browser's site settings, then try again."));
       return onAlerts({ ...alerts, notify: false });
     }
     onAlerts({ ...alerts, notify: true });
@@ -60,7 +60,7 @@ export function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onA
       <h3 id="set-alerts">{tx("التنبيهات", "Alerts")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={alerts.sound} onChange={(e) => onAlerts({ ...alerts, sound: e.target.checked })} />
-        {tx("صوت لما يخلص الوكيل ويرد عليك", "Play a sound when the agent finishes and replies")}
+        {tx("صوت عندما ينتهي الوكيل ويرد عليك", "Play a sound when the agent finishes and replies")}
       </label>
       <div className="row volume-row">
         <label htmlFor="set-volume" className="muted small-text">
@@ -83,7 +83,7 @@ export function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onA
       </div>
       <label className="check-row">
         <input type="checkbox" checked={alerts.notify} disabled={!supported} onChange={(e) => void toggleNotify(e.target.checked)} />
-        {tx("إشعار من المتصفح لما تكون النافذة مو ظاهرة", "Browser notification when the window isn't visible")}
+        {tx("إشعار من المتصفح عندما تكون النافذة غير ظاهرة", "Browser notification when the window isn't visible")}
       </label>
       {note && (
         <p className="muted small-text" role="status">
@@ -117,7 +117,7 @@ export type KeyTestState = { result: ClaudeKeyTest; message: string } | null;
 const KEY_TEST_LABEL: Record<ClaudeKeyTest, [string, string]> = { valid: ["صالح", "Valid"], invalid: ["غير صالح", "Invalid"], unreachable: ["تعذّر الاتصال", "Couldn't connect"] };
 
 /** طريقة المفتاح تخفي الأسرار عن أوامر الوكيل (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB في الخادم) */
-export const SCRUB_NOTE = "في هذا الوضع، تُخفى المتغيّرات السرية عن الأوامر التي يشغّلها الوكيل، فقد تحتاج تشغيل أوامر مثل npm publish من الطرفية بنفسك.";
+export const SCRUB_NOTE = "في هذا الوضع، تُخفى المتغيّرات السرية عن الأوامر التي يشغّلها الوكيل، فقد تحتاج إلى تشغيل أوامر مثل npm publish من الطرفية بنفسك.";
 const SCRUB_NOTE_EN = "In this mode, secret variables are hidden from commands the agent runs, so you may need to run commands like npm publish from your own terminal.";
 
 /**
@@ -159,7 +159,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
               {tx("المفتاح:", "Key:")} <span className="mono" dir="ltr">{tx("محفوظ", "saved")} ••••{info.keyHint}</span>
             </p>
           ) : (
-            <p className="muted small-text">{tx("ما فيه مفتاح محفوظ. أنشئ مفتاحاً من Claude Console والصقه هنا.", "No key saved. Create one in the Claude Console and paste it here.")}</p>
+            <p className="muted small-text">{tx("لا يوجد مفتاح محفوظ. أنشئ مفتاحاً من Claude Console والصقه هنا.", "No key saved. Create one in the Claude Console and paste it here.")}</p>
           )}
           <form
             className="row key-row"
@@ -179,7 +179,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
               autoComplete="off"
               spellCheck={false}
               dir="ltr"
-              placeholder={info.keySaved ? tx("مفتاح جديد بدل المحفوظ", "New key to replace the saved one") : "sk-ant-…"}
+              placeholder={info.keySaved ? tx("مفتاح جديد بدلاً من المحفوظ", "New key to replace the saved one") : "sk-ant-…"}
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
@@ -197,7 +197,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
                 if (run({ type: "test-claude-key" })) setWaitingTest(true);
               }}
             >
-              {testing ? tx("جاري الاختبار…", "Testing…") : tx("اختبار المفتاح", "Test key")}
+              {testing ? tx("جارٍ الاختبار…", "Testing…") : tx("اختبار المفتاح", "Test key")}
             </button>
             <button type="button" className="btn small danger" disabled={offline || !info.keySaved} onClick={() => run({ type: "delete-claude-key" })}>
               {tx("حذف المفتاح", "Delete key")}
@@ -227,7 +227,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
 }
 
 const logoutConfirm = () =>
-  tx("تسجيل الخروج من Claude في SeeWork؟ جلسات Claude هنا تتوقف لين تسجّل الدخول من جديد. الطرفية وClaude Desktop ما يتأثرون.", "Sign out of Claude in SeeWork? Claude sessions here stop working until you sign in again. Your terminal and Claude Desktop aren't affected.");
+  tx("تسجيل الخروج من Claude في SeeWork؟ تتوقف جلسات Claude هنا حتى تسجّل الدخول من جديد. لا تتأثر الطرفية وClaude Desktop.", "Sign out of Claude in SeeWork? Claude sessions here stop working until you sign in again. Your terminal and Claude Desktop aren't affected.");
 
 /**
  * حساب Claude المسجّل، وتسجيل الدخول (أو بحساب آخر) وتسجيل الخروج.
@@ -245,7 +245,7 @@ function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offlin
             : tx("مسجّل في Claude.", "Signed in to Claude.")
           : account
             ? tx("Claude غير مسجّل في SeeWork. سجّل الدخول من هنا.", "Claude isn't signed in to SeeWork. Sign in here.")
-            : tx("حساب Claude في SeeWork ما انعرف بعد.", "The Claude account signed in to SeeWork isn't known yet.")}
+            : tx("لم يُعرف حساب Claude في SeeWork بعد.", "The Claude account signed in to SeeWork isn't known yet.")}
       </p>
       <div className="row">
         <button type="button" className={`btn small ${account?.loggedIn ? "" : "primary"}`} disabled={offline} onClick={() => askInAppLogin("claude-code")}>
@@ -278,7 +278,7 @@ export function TrustSection(props: { list: { entries: TrustEntry[]; error?: str
       <h3 id="set-trust" className="sr-only">{tx("المجلدات الموثوقة", "Trusted folders")}</h3>
       {props.list?.error && <p className="form-error">{props.list.error}</p>}
       {!props.list ? (
-        <p className="muted small-text">{tx("جاري التحميل…", "Loading…")}</p>
+        <p className="muted small-text">{tx("جارٍ التحميل…", "Loading…")}</p>
       ) : (
         <ul className="trust-entries">
           {entries.map((e) => (
@@ -289,7 +289,7 @@ export function TrustSection(props: { list: { entries: TrustEntry[]; error?: str
                 <bdi dir="ltr" className="mono grow trust-root" title={e.root}>
                   {e.root}
                 </bdi>
-                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{ENGINES.find((x) => x.id === (e.engine ?? "claude-code"))?.label ?? e.engine} · {e.missing ? tx("المجلد ما عاد موجوداً", "Folder no longer exists") : e.decision === "trusted" ? tx("موثوق", "Trusted") : tx("بدون إعدادات المشروع", "Without project settings")}</span>
+                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{ENGINES.find((x) => x.id === (e.engine ?? "claude-code"))?.label ?? e.engine} · {e.missing ? tx("المجلد لم يعد موجوداً", "Folder no longer exists") : e.decision === "trusted" ? tx("موثوق", "Trusted") : tx("بدون إعدادات المشروع", "Without project settings")}</span>
               </summary>
               {e.decision === "trusted" && e.mcp.length > 0 && (
                 <ul className="mcp-list">
@@ -404,7 +404,7 @@ export function SettingsDialog(props: {
           <h3 id="set-handoff">{tx("تبديل المحرّك", "Switching engines")}</h3>
           <label className="check-row">
             <input type="checkbox" checked={props.preferences?.handoff ?? true} disabled={!props.connected || !props.preferences} onChange={(e) => props.send({ type: "set-preference", key: "handoff", value: e.target.checked })} />
-            {tx("انقل سياق المحادثة للمحرّك الجديد (المهمة والخطة والتعديلات والأوامر والرسائل، بدون مخرجات الأدوات)", "Pass the conversation context to the new engine (task, plan, edits, commands and messages, without tool output)")}
+            {tx("انقل سياق المحادثة إلى المحرّك الجديد (المهمة والخطة والتعديلات والأوامر والرسائل، بدون مخرجات الأدوات)", "Pass the conversation context to the new engine (task, plan, edits, commands and messages, without tool output)")}
           </label>
         </section>
 
@@ -452,15 +452,15 @@ export function AgentProjectsSection(props: { preferences?: Preferences | null; 
       <h3 id="set-agent-projects">{tx("الوكيل ومشاريعك", "The agent and your projects")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={p?.agentListsProjects ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentListsProjects", value: e.target.checked })} />
-        {tx("الوكيل يقدر يشوف قائمة مشاريعك ومهامها (قراءة بس)", "The agent can see the list of your projects and their tasks (read-only)")}
+        {tx("يمكن للوكيل رؤية قائمة مشاريعك ومهامها (قراءة فقط)", "The agent can see the list of your projects and their tasks (read-only)")}
       </label>
       <label className="check-row">
         <input type="checkbox" checked={p?.agentApp ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentApp", value: e.target.checked })} />
-        {tx("الوكيل يقدر يدير التطبيق لما تطلب منه: المهام والمواعيد والمشاريع والمحادثات", "The agent can manage the app when you ask: tasks, schedules, projects and chats")}
+        {tx("يمكن للوكيل إدارة التطبيق عندما تطلب منه: المهام والمواعيد والمشاريع والمحادثات", "The agent can manage the app when you ask: tasks, schedules, projects and chats")}
       </label>
       <label className="check-row">
         <input type="checkbox" checked={p?.agentChats ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentChats", value: e.target.checked })} />
-        {tx("الوكيل يقدر يقرأ محادثات نفس المشروع ويراسل وكلاءها", "The agent can read other chats of the same project and message their agents")}
+        {tx("يمكن للوكيل قراءة محادثات المشروع نفسه ومراسلة وكلائها", "The agent can read other chats of the same project and message their agents")}
       </label>
     </section>
   );
@@ -478,10 +478,10 @@ export function AutoCompactSection(props: { preferences?: Preferences | null; co
       <h3 id="set-auto-compact">{tx("سياق المحادثة", "Chat context")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={p?.autoCompact ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "autoCompact", value: e.target.checked })} />
-        {tx("اضغط السياق تلقائياً لما يقرب من حد النموذج", "Compact the context automatically when it gets close to the model's limit")}
+        {tx("اضغط السياق تلقائياً عندما يقترب من حد النموذج", "Compact the context automatically when it gets close to the model's limit")}
       </label>
       <label className="compact-at">
-        {tx("ينضغط لما يمتلي", "Compact when it reaches")}
+        {tx("يُضغط عندما يمتلئ", "Compact when it reaches")}
         <select className="input" value={at} disabled={!props.connected || !p || !p.autoCompact} onChange={(e) => props.send({ type: "set-preference", key: "autoCompactAt", value: Number(e.target.value) })}>
           {choices.map((n) => <option key={n} value={n}>{n}%</option>)}
         </select>
@@ -492,7 +492,7 @@ export function AutoCompactSection(props: { preferences?: Preferences | null; co
           {CONTEXT_LIMITS.map((n) => <option key={n} value={n}>{!n ? tx("حد النموذج", "The model’s limit") : n < 1_000_000 ? tx(`${n / 1000} ألف توكن`, `${n / 1000}K tokens`) : tx("مليون توكن", "1M tokens")}</option>)}
         </select>
       </label>
-      <p className="muted small-text">{tx("لو النموذج أصغر من اختيارك، يبقى حد النموذج. يطبّق على كلود كامل من تشغيل المحرّك الجاي.", "If the model is smaller than your choice, its own limit stays. For Claude it fully applies from the next engine start.")}</p>
+      <p className="muted small-text">{tx("إذا كان النموذج أصغر من اختيارك، يبقى حد النموذج. يُطبَّق على Claude كاملاً من تشغيل المحرّك التالي.", "If the model is smaller than your choice, its own limit stays. For Claude it fully applies from the next engine start.")}</p>
     </section>
   );
 }
@@ -505,7 +505,7 @@ export function LargeReadsSection(props: { preferences?: Preferences | null; con
       <h3 id="set-large-reads">{tx("الملفات الكبيرة", "Large files")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={p?.warnLargeReads ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "warnLargeReads", value: e.target.checked })} />
-        {tx("نبّهني لما الوكيل يقرأ ملفاً أكبر من 50KB كامل، واطلب منه يقرأ الجزء اللي يحتاجه", "Tell me when the agent reads a whole file larger than 50 KB, and ask it to read only the part it needs")}
+        {tx("نبّهني عندما يقرأ الوكيل ملفاً أكبر من 50KB كاملاً، واطلب منه قراءة الجزء الذي يحتاجه", "Tell me when the agent reads a whole file larger than 50 KB, and ask it to read only the part it needs")}
       </label>
     </section>
   );
@@ -516,14 +516,14 @@ export function ParallelSection(props: { preferences?: Preferences | null; conne
   const p = props.preferences;
   return (
     <section aria-labelledby="set-parallel" className="field">
-      <h3 id="set-parallel">{tx("المهام مع بعض", "Tasks at the same time")}</h3>
+      <h3 id="set-parallel">{tx("المهام المتزامنة", "Tasks at the same time")}</h3>
       <label className="check-row">
-        {tx("أقصى مهام شغّالة على كل وكيل", "Most tasks running on each agent")}
+        {tx("أقصى عدد من المهام قيد التشغيل لكل وكيل", "Most tasks running on each agent")}
         <select className="num-input" value={p?.maxParallelTasks ?? DEFAULT_PREFERENCES.maxParallelTasks} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "maxParallelTasks", value: Number(e.target.value) })}>
           {PARALLEL_LIMITS.map((n) => <option key={n} value={n}>{n || tx("بدون حد", "No limit")}</option>)}
         </select>
       </label>
-      <p className="muted small-text">{tx("الزايد من المهام اللي تبدأ بالخلفية أو لحالها ينتظر دوره، فما يخلص اشتراكك بسرعة. المحادثات اللي تفتحها بنفسك ما تنتظر.", "Extra tasks that start in the background or by themselves wait their turn, so your plan lasts longer. Chats you open yourself never wait.")}</p>
+      <p className="muted small-text">{tx("الزائد من المهام التي تبدأ في الخلفية أو تلقائياً ينتظر دوره، فلا ينفد اشتراكك بسرعة. المحادثات التي تفتحها بنفسك لا تنتظر.", "Extra tasks that start in the background or by themselves wait their turn, so your plan lasts longer. Chats you open yourself never wait.")}</p>
     </section>
   );
 }
@@ -545,7 +545,7 @@ export function DelegationSection(props: { preferences?: Preferences | null; con
       <h3 id="set-delegation">{tx("التفويض بين المحرّكات", "Delegating between engines")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={p?.allowAgentDelegation ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "allowAgentDelegation", value: e.target.checked })} />
-        {tx("وكيل الجلسة يقدر يطلب تفويض مهمة لمحرّك ثاني (كل طلب يحتاج موافقتك)", "The session's agent can ask to delegate a task to another engine (each request needs your approval)")}
+        {tx("يمكن لوكيل الجلسة طلب تفويض مهمة لمحرّك آخر (كل طلب يحتاج إلى موافقتك)", "The session's agent can ask to delegate a task to another engine (each request needs your approval)")}
       </label>
       <label className="check-row">
         {tx("مهلة الوكيل الفرعي بالدقائق", "Sub-agent timeout in minutes")}

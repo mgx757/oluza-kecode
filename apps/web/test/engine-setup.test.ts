@@ -83,7 +83,7 @@ describe("تدفّق الإعداد", () => {
     expect(store.current?.phase.kind).toBe("rechecking");
     expect(store.handle({ type: "engine-setup-done", engine: "grok", action: "install", terminalId: "t1", code: 0, state: "ready" })).toBe(true);
     expect(store.current?.phase).toEqual({ kind: "done", terminalId: "t1", code: 0, state: "ready" });
-    expect(setupResultText(store.current!)).toBe("تم. Grok Build جاهز الحين.");
+    expect(setupResultText(store.current!)).toBe("تم. Grok Build جاهز الآن.");
     expect(sent).toHaveLength(1);
   });
 
@@ -95,7 +95,7 @@ describe("تدفّق الإعداد", () => {
     expect(store.current?.phase).toEqual({ kind: "error", message: "محرّك غير معروف." });
 
     const failed: SetupFlow = { engine: "grok", label: "Grok Build", action: "login", command: "grok login", phase: { kind: "done", terminalId: "t", code: 1, state: "needs-login" } };
-    expect(setupResultText(failed)).toBe("انتهى الأمر بالكود 1. حالة Grok Build بعد إعادة الفحص: يحتاج تسجيل دخول.");
+    expect(setupResultText(failed)).toBe("انتهى الأمر بالرمز 1. حالة Grok Build بعد إعادة الفحص: يحتاج إلى تسجيل دخول.");
   });
 });
 

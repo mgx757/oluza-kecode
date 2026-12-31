@@ -53,10 +53,10 @@ describe("قائمة الانتظار في الواجهة", () => {
   it("متوقفة: «كمّل» يظهر، وسبب الانتظار يظهر، والقائمة الفاضية ما تنعرض", () => {
     stubLang("ar");
     const paused = renderToStaticMarkup(createElement(QueueList, { ...base, paused: true }));
-    expect(paused).toContain("كمّل");
+    expect(paused).toContain("تابع إرسال");
     expect(paused).toContain("queue-resume");
     expect(paused).not.toContain("متوقفة");
-    expect(renderToStaticMarkup(createElement(QueueList, { ...base, waitingFor: "جاري الدمج…" }))).toContain("جاري الدمج…");
+    expect(renderToStaticMarkup(createElement(QueueList, { ...base, waitingFor: "جارٍ الدمج…" }))).toContain("جارٍ الدمج…");
     expect(renderToStaticMarkup(createElement(QueueList, { ...base, queue: [] }))).toBe("");
     const off = renderToStaticMarkup(createElement(QueueList, { ...base, paused: true, disabled: "غير متصل" }));
     expect(off.match(/disabled=""/g)!.length).toBeGreaterThanOrEqual(4);
@@ -80,8 +80,8 @@ describe("قائمة الانتظار في الواجهة", () => {
   it("محرّك اشتراكه يحتاج مفتاح: صف يفتح مكانه تحت النماذج، ويختفي بعد الحفظ", () => {
     stubLang("ar");
     const menu = (needsKey: boolean) => renderToStaticMarkup(createElement(EngineModelPicker, { engine: "opencode", engines: null, model: "default", models: MODELS, modelSupported: true, open: true, onOpenChange: () => {}, onPickEngine: () => {}, onPickModel: () => {}, needsKey }));
-    expect(menu(true)).toContain("عندك اشتراك OpenCode؟");
-    expect(menu(false)).not.toContain("عندك اشتراك");
+    expect(menu(true)).toContain("هل لديك اشتراك OpenCode؟");
+    expect(menu(false)).not.toContain("لديك اشتراك");
   });
 
   it("الدور شغّال: ما فيه اختيار لوقت الإرسال في أي محرّك", () => {

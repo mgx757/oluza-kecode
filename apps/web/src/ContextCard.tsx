@@ -25,7 +25,7 @@ export function ContextCard(props: { session: SessionInfo; preferences?: Prefere
           {pct !== null && <b>{pct}%</b>}
           {c && <span dir="ltr" className="env-context-num">{fmtTokens(c.used)}{c.window ? ` / ${fmtTokens(c.window)}` : ""}</span>}
           {props.onCompact && (
-            <button type="button" disabled={props.disabled || !!s.compacting} aria-label={tx("اضغط السياق الآن", "Compact the context now")} title={tx("اضغط السياق الآن: المحرّك يلخّص المحادثة ويكمل من الملخّص. رسائلك تبقى قدامك، بس الوكيل ممكن ينسى تفاصيل قديمة", "Compact now: the engine summarizes the chat and continues from the summary. Your messages stay here, but the agent may forget older details")} onClick={() => void props.onCompact!()}>
+            <button type="button" disabled={props.disabled || !!s.compacting} aria-label={tx("اضغط السياق الآن", "Compact the context now")} title={tx("اضغط السياق الآن: يلخّص المحرّك المحادثة ويكمل من الملخّص. تبقى رسائلك أمامك، لكن قد ينسى الوكيل تفاصيل قديمة", "Compact now: the engine summarizes the chat and continues from the summary. Your messages stay here, but the agent may forget older details")} onClick={() => void props.onCompact!()}>
               <IconCompress size={16} />
             </button>
           )}
@@ -37,7 +37,7 @@ export function ContextCard(props: { session: SessionInfo; preferences?: Prefere
           {auto && <i style={{ insetInlineStart: `${at}%` }} />}
         </div>
       )}
-      {s.compacting && <span role="status">{tx("جاري ضغط السياق…", "Compacting the context…")}</span>}
+      {s.compacting && <span role="status">{tx("جارٍ ضغط السياق…", "Compacting the context…")}</span>}
     </section>
   );
 }

@@ -46,17 +46,17 @@ export function checksConfig(s: Session): { commands: string[]; auto: boolean; f
  * (المقترحة تمر على بطاقة قبل). ترجع النتائج (null = انقفلت الجلسة).
  */
 export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { commands: string[] } } = {}): Promise<{ ok: boolean; results: CheckRun[]; durationMs: number; stopped: boolean } | null> {
-  if (s.checksRun) throw new Error("الفحوص شغّالة الحين.");
-  if (s.workspace.scratch) throw new Error("الفحوص للمشاريع، مو للمحادثات السريعة.");
+  if (s.checksRun) throw new Error("الفحوص قيد التشغيل الآن.");
+  if (s.workspace.scratch) throw new Error("الفحوص للمشاريع، وليست للمحادثات السريعة.");
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
-  if (s.busy && !opts.agent) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور أو أوقفه، وبعدها شغّل الفحوص.");
-  if (s.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
-  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
+  if (s.busy && !opts.agent) throw new Error("الجلسة تعمل الآن. انتظر نهاية الدور أو أوقفه، ثم شغّل الفحوص.");
+  if (s.workspaceOp) throw new Error("توجد عملية قيد التشغيل على النسخة؛ انتظر حتى تنتهي.");
+  if (s.installProc) throw new Error("تثبيت الحزم قيد التشغيل الآن؛ انتظره أو أوقفه.");
   const blocked = s.unusable;
   if (blocked) throw new Error(blocked);
   const config = s.checksConfig();
   const commands = opts.agent?.commands ?? (config.configured ? config.commands : config.suggested);
-  if (!commands.length) throw new Error("ما فيه أوامر فحص لهذا المشروع. أضفها من «إعداد الفحوص» (مثل pnpm test).");
+  if (!commands.length) throw new Error("لا توجد أوامر فحص لهذا المشروع. أضفها من «إعداد الفحوص» (مثل pnpm test).");
   let argvs: string[][];
   try {
     argvs = commands.map(parseCheck);
@@ -76,7 +76,7 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
     if (blockedAuto) {
       s.checksRun = null;
       if (s.closed) return null;
-      s.log.info("ما اشتغلت الفحوص التلقائية: تغيّر تعريفها من آخر موافقة");
+      s.log.info("لم تعمل الفحوص التلقائية: تغيّر تعريفها منذ آخر موافقة");
       s.publish({ type: "notice", sessionId: s.id, text: blockedAuto });
       endFix(s);
       s.emitLive({ type: "session", session: s.info() });
@@ -87,7 +87,7 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
     for (const [i, argv] of argvs.entries()) {
       const command = commands[i]!;
       if (run.stopped || s.closed) {
-        results.push({ command, ok: false, output: "", message: "ما انشغّل: أُوقفت الفحوص." });
+        results.push({ command, ok: false, output: "", message: "لم يُشغَّل: أُوقفت الفحوص." });
         continue;
       }
       Object.assign(run, { current: command, index: i });
@@ -99,7 +99,7 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
       const ok = r.kind === "done" && r.code === 0;
       const message =
         ok ? undefined
-        : r.kind === "timeout" ? "تجاوز المهلة (10 دقائق) فأوقفته."
+        : r.kind === "timeout" ? "تجاوز المهلة (10 دقائق) فأُوقف."
         : r.kind === "stopped" ? "أُوقف."
         : r.kind === "done" ? undefined
         : (r.message ?? "تعذّر التشغيل.");
@@ -161,7 +161,7 @@ export async function delegate(s: Session, engine: Engine, adapter: EngineAdapte
   if (mode === "execute" && opts.planId !== undefined) {
     try {
       plan = s.requirePlan(opts.planId);
-      if (!s.adapter.setPlanMode) throw new Error("المحرّك ما يدعم تنفيذ الخطة.");
+      if (!s.adapter.setPlanMode) throw new Error("المحرّك لا يدعم تنفيذ الخطة.");
       s.changingMode = true;
       await s.adapter.setPlanMode(false);
       s.planning = false;
@@ -233,11 +233,11 @@ export async function changes(s: Session): Promise<ChangedFile[]> {
 
 /** يثبّت الحزم داخل النسخة بالأمر اللي عرضناه للمستخدم؛ يرجع عند انتهاء التثبيت، والنتيجة تنحفظ في السجل */
 export async function installPackages(s: Session): Promise<void> {
-  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين.");
+  if (s.installProc) throw new Error("تثبيت الحزم قيد التشغيل الآن.");
   // مسموح والوكيل شغّال: ينتظر الحزم أصلاً، والتثبيت يكتب في node_modules بس
   s.guardWorkspaceOp({ whileBusy: true });
   const plan = s.workspace.worktreePath ? detectInstall(s.workspace.worktreePath, s.cwd) : null;
-  if (!plan) throw new Error("ما لقيت ملف lock في النسخة (pnpm-lock.yaml أو package-lock.json أو yarn.lock أو bun.lockb).");
+  if (!plan) throw new Error("لم أجد ملف lock في النسخة (pnpm-lock.yaml أو package-lock.json أو yarn.lock أو bun.lockb).");
   s.log.info("بدأ تثبيت الحزم بطلب المستخدم", { data: { command: plan.command, dir: plan.dir } });
   // التثبيت فوق الرابط يكتب في المشروع الأصلي
   unlinkPackages(s);
@@ -249,7 +249,7 @@ const sharedRuns = new Map<string, RunningProc>();
 
 /** يثبّت الحزم في المشروع الأصلي مرة وحدة، ثم يربط النسخة بها */
 export async function installShared(s: Session, plan: InstallPlan, shared: SharedInstall): Promise<void> {
-  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين.");
+  if (s.installProc) throw new Error("تثبيت الحزم قيد التشغيل الآن.");
   s.guardWorkspaceOp({ whileBusy: true });
   let proc = sharedRuns.get(shared.dir);
   if (!proc) {
@@ -261,7 +261,7 @@ export async function installShared(s: Session, plan: InstallPlan, shared: Share
   }
   await runPackages(s, plan, shared.command, shared.args, "", {
     proc,
-    after: async () => ((await linkShared(s, plan)) ? "انثبتت الحزم في مشروعك الأصلي مرة وحدة، وارتبطت بها المحادثة." : "انثبتت الحزم في مشروعك الأصلي، بس ما ارتبطت بها المحادثة. ثبّتها في النسخة."),
+    after: async () => ((await linkShared(s, plan)) ? "ثُبّتت الحزم في مشروعك الأصلي مرة واحدة، وارتبطت بها المحادثة." : "ثُبّتت الحزم في مشروعك الأصلي، لكن المحادثة لم ترتبط بها. ثبّتها في النسخة."),
   });
 }
 
@@ -270,13 +270,13 @@ export async function rebuildPackages(s: Session): Promise<void> {
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
   const blocked = s.unusable ?? s.workspaceOpBlock;
   if (blocked) throw new Error(blocked);
-  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين.");
+  if (s.installProc) throw new Error("تثبيت الحزم قيد التشغيل الآن.");
   const root = s.workspace.worktreePath ?? trustRoot(s.cwd);
   const plan = detectInstall(root, s.cwd);
-  if (!plan) throw new Error("ما لقيت ملف lock في المشروع، فما نعرف أمر إعادة البناء.");
+  if (!plan) throw new Error("لم أجد ملف lock في المشروع، فأمر إعادة البناء غير معروف.");
   const { command, args } = detectRebuild(root, plan);
   s.log.info("بدأت إعادة بناء المكتبات بطلب المستخدم", { data: { command, dir: plan.dir } });
-  await runPackages(s, plan, command, args, "انبنت المكتبات من جديد.");
+  await runPackages(s, plan, command, args, "أُعيد بناء المكتبات.");
 }
 
 async function runPackages(s: Session, plan: InstallPlan, command: string, args: readonly string[], done: string, shared?: { proc: RunningProc; after: () => Promise<string> }): Promise<void> {
@@ -291,9 +291,9 @@ async function runPackages(s: Session, plan: InstallPlan, command: string, args:
   const success = ok && shared && !s.closed ? await shared.after() : done;
   const message =
     ok ? success
-    : r.kind === "timeout" ? "تجاوز التثبيت المهلة (10 دقائق) فأوقفته."
+    : r.kind === "timeout" ? "تجاوز التثبيت المهلة (10 دقائق) فأُوقف."
     : r.kind === "stopped" ? "أُوقف التثبيت."
-    : r.kind === "done" ? `فشل التثبيت (الكود ${r.code}).`
+    : r.kind === "done" ? `فشل التثبيت (الرمز ${r.code}).`
     : (r.message ?? "تعذّر تشغيل التثبيت.");
   s.log[ok ? "info" : "warn"]("انتهى تثبيت الحزم", { data: { command, result: r.kind, code: r.code, ms: Date.now() - started } });
   s.publish({ type: "install-result", sessionId: s.id, command, ok, ...(r.code !== undefined ? { code: r.code } : {}), output: r.output, message });

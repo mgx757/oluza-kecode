@@ -123,24 +123,24 @@ const IGNORED = new Set([
  */
 export const SANDBOX_SHELL_FAILURE = /CreateProcessAsUserW failed: 5\b/;
 export const SANDBOX_SHELL_NOTICE =
-  "Codex ما قدر يشغّل أوامر الطرفية: ساندبوكس ويندوز رفض تشغيل الصدفة (Access is denied)، فالوكيل يكمل بأدوات التعديل بدون أوامر. " +
-  "السبب غالباً PowerShell المثبّت من متجر مايكروسوفت. الحل: ثبّته من winget (winget install --id Microsoft.PowerShell --source winget)، " +
+  "تعذّر على Codex تشغيل أوامر الطرفية: رفض ساندبوكس ويندوز تشغيل الصدفة (Access is denied)، فسيكمل الوكيل بأدوات التعديل بدون أوامر. " +
+  "السبب غالباً هو PowerShell المثبّت من متجر مايكروسوفت. الحل: ثبّته من winget (winget install --id Microsoft.PowerShell --source winget)، " +
   'أو غيّر وضع الساندبوكس في ~/.codex/config.toml إلى sandbox = "elevated" تحت [windows].';
 
 const WARNINGS = new Set(["warning", "configWarning", "deprecationNotice", "guardianWarning", "windows/worldWritableWarning"]);
 
 export const NOT_INSTALLED_MESSAGE = "Codex غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @openai/codex ثم أرسل رسالتك من جديد.";
-export const NEEDS_LOGIN_MESSAGE = "Codex يحتاج تسجيل دخول بحساب ChatGPT. شغّل في الطرفية: codex login ثم أرسل رسالتك من جديد.";
+export const NEEDS_LOGIN_MESSAGE = "يحتاج Codex إلى تسجيل دخول بحساب ChatGPT. شغّل في الطرفية: codex login ثم أرسل رسالتك من جديد.";
 export const API_KEY_MESSAGE =
-  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وأنت مختار حساب ChatGPT. احفظ مفتاحك في إعدادات Codex داخل SeeWork واختر «مفتاح API»، أو شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
-export const NO_KEY_MESSAGE = "ما فيه مفتاح API محفوظ لـ Codex. افتح إعدادات Codex وأدخل المفتاح، أو اختر حساب ChatGPT.";
+  "Codex مسجّل الدخول بمفتاح API أو بمزوّد آخر، وأنت اخترت حساب ChatGPT. احفظ مفتاحك في إعدادات Codex داخل SeeWork واختر «مفتاح API»، أو شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
+export const NO_KEY_MESSAGE = "لا يوجد مفتاح API محفوظ لـ Codex. افتح إعدادات Codex وأدخل المفتاح، أو اختر حساب ChatGPT.";
 export const KEY_REJECTED_MESSAGE = "رفض OpenAI المفتاح المحفوظ (invalid api key). احفظ مفتاحاً صحيحاً من إعدادات Codex.";
 export const KEY_REDIRECT_MESSAGE =
-  "إعدادات Codex توجّه الطلبات لمزوّد أو عنوان غير OpenAI، فما أرسلت المفتاح. احذف model_provider وopenai_base_url من config.toml، أو اختر حساب ChatGPT.";
+  "إعدادات Codex توجّه الطلبات إلى مزوّد أو عنوان غير OpenAI، فلم يُرسل المفتاح. احذف model_provider وopenai_base_url من config.toml، أو اختر حساب ChatGPT.";
 export const POLICY_MESSAGE =
-  "Codex ما طبّق وضع الأمان المطلوب (صندوق workspace-write وموافقة على كل أمر وتعديل)، فأوقفته احتياطاً. ممكن إعدادات requirements في Codex تفرض وضعاً ثانياً.";
+  "لم يطبّق Codex وضع الأمان المطلوب (صندوق workspace-write وموافقة على كل أمر وتعديل)، فأُوقف احتياطاً. قد تفرض إعدادات requirements في Codex وضعاً آخر.";
 export const crashMessage = (detail: string) =>
-  `توقفت عملية Codex بشكل غير متوقع (${detail}). الطلبات المعلّقة انلغت؛ أرسل رسالة جديدة لتشغيلها من جديد ومتابعة نفس المحادثة.`;
+  `توقفت عملية Codex بشكل غير متوقع (${detail}). أُلغيت الطلبات المعلّقة؛ أرسل رسالة جديدة لتشغيلها من جديد ومتابعة المحادثة نفسها.`;
 
 type Usage = Required<Omit<EngineUsage, "costUsd">>;
 const zeroUsage = (): Usage => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 });
@@ -292,7 +292,7 @@ export class CodexAdapter implements EngineAdapter {
   }
 
   async loadModels() {
-    if (!(await this.awaitReady()) || !this.rpc) throw new Error("Codex مو جاهز.");
+    if (!(await this.awaitReady()) || !this.rpc) throw new Error("Codex غير جاهز.");
     if (this.modelCatalog) return this.publishModels();
     const rpc = this.rpc;
     const models = await this.listModels(rpc);
@@ -369,7 +369,7 @@ export class CodexAdapter implements EngineAdapter {
       await rpc.request("turn/steer", { threadId, expectedTurnId: turnId, input: buildInput(text, attachments, this.skills) } satisfies TurnSteerParams);
       return true;
     } catch (err) {
-      this.log.debug("رفض Codex التوجيه؛ الرسالة ترجع للانتظار", { err });
+      this.log.debug("رفض Codex التوجيه؛ تعود الرسالة إلى الانتظار", { err });
       return false;
     }
   }
@@ -382,7 +382,7 @@ export class CodexAdapter implements EngineAdapter {
     if (!attachments) return null;
     const name = text.trim().match(/^\/([^\s/]+)(?:\s|$)/)?.[1];
     if (!name || !this.skills.has(name)) return null;
-    return `سكل Codex (/${name}) ما ينرسل مع مرفقات. أرسل الأمر بدون مرفقات، وبعدها أرفق الملفات في رسالة ثانية.`;
+    return `لا يمكن إرسال مهارة Codex (/${name}) مع مرفقات. أرسل الأمر بدون مرفقات، ثم أرفق الملفات في رسالة أخرى.`;
   }
 
   /** أوامر Codex الثابتة: اللي يدعمها app-server فعلاً في البروتوكول المولّد (thread/compact/start) */
@@ -417,7 +417,7 @@ export class CodexAdapter implements EngineAdapter {
         }
       }
     } catch (err) {
-      this.log.warn("تعذّر جلب Skills Codex", { err });
+      this.log.warn("تعذّر جلب مهارات Codex", { err });
     }
     return out;
   }
@@ -429,7 +429,7 @@ export class CodexAdapter implements EngineAdapter {
   async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
     if (!(await this.awaitReady()) || !this.rpc) {
       if (this.rateLimits) return codexPlan([...this.rateLimits.byId.values()]);
-      throw new Error("Codex مو جاهز.");
+      throw new Error("Codex غير جاهز.");
     }
     // مفتاح API ينحسب بالاستهلاك، ما له حدود خطة
     if (this.usesKey) return null;
@@ -458,8 +458,8 @@ export class CodexAdapter implements EngineAdapter {
 
   /** /compact: Codex يبدأ دوراً لحاله لتلخيص الـ thread؛ نبلّغ Session بنهايته مثل أي دور */
   private async compact() {
-    if (!(await this.awaitReady()) || !this.rpc || !this.threadId) return void this.host.onTurnDone({ isError: true, errorMessage: "تعذّر بدء التلخيص: Codex مو جاهز." });
-    if (this.turnId || this.turnStarting) return void this.host.onTurnDone({ isError: true, errorMessage: "ما يمدي التلخيص والدور شغّال؛ انتظره يخلص." });
+    if (!(await this.awaitReady()) || !this.rpc || !this.threadId) return void this.host.onTurnDone({ isError: true, errorMessage: "تعذّر بدء التلخيص: Codex غير جاهز." });
+    if (this.turnId || this.turnStarting) return void this.host.onTurnDone({ isError: true, errorMessage: "لا يمكن التلخيص والدور قيد التشغيل؛ انتظر حتى ينتهي." });
     const gen = this.generation;
     this.compacting = true;
     this.stopping = false;
@@ -572,7 +572,7 @@ export class CodexAdapter implements EngineAdapter {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return this.fail(NOT_INSTALLED_MESSAGE, err);
       this.onExit(gen, err.message);
     });
-    child.on("exit", (code, signal) => this.onExit(gen, signal ? `الإشارة ${signal}` : `الكود ${code}`));
+    child.on("exit", (code, signal) => this.onExit(gen, signal ? `الإشارة ${signal}` : `الرمز ${code}`));
     this.log.info(this.threadId ? "شُغّلت عملية Codex لاستئناف جلسة سابقة" : "شُغّلت عملية Codex", { data: { pid: child.pid, engineSessionId: this.threadId } });
 
     try {
@@ -639,7 +639,7 @@ export class CodexAdapter implements EngineAdapter {
       if (res.thread.parentThreadId != null) throw new UserFacingError(SUBAGENT_POLICY_DENIED);
       const sandbox = res.sandbox.type;
       if (res.approvalPolicy !== "untrusted" || res.approvalsReviewer !== "user" || (sandbox !== "workspaceWrite" && sandbox !== "readOnly")) {
-        this.log.error("Codex رجّع وضع أمان غير المطلوب", { data: { approvalPolicy: JSON.stringify(res.approvalPolicy), reviewer: res.approvalsReviewer, sandbox } });
+        this.log.error("أرجع Codex وضع أمان غير المطلوب", { data: { approvalPolicy: JSON.stringify(res.approvalPolicy), reviewer: res.approvalsReviewer, sandbox } });
         throw new UserFacingError(POLICY_MESSAGE);
       }
       this.collaboration = undefined;
@@ -783,14 +783,14 @@ export class CodexAdapter implements EngineAdapter {
       await rpc.request("turn/steer", { threadId, expectedTurnId: turnId, input } satisfies TurnSteerParams);
       return true;
     } catch (err) {
-      this.log.debug("تعذّر إضافة رسالة للدور الشغّال؛ تنتظر الدور الجاي", { err });
+      this.log.debug("تعذّرت إضافة رسالة إلى الدور الجاري؛ ستنتظر الدور التالي", { err });
       this.queued.push(input);
       return false;
     }
   }
 
   private onTurnCompleted({ turn }: TurnCompletedNotification) {
-    if (!this.ourTurns.has(turn.id)) return this.log.debug("نهاية دور ما بدأناه؛ تجاهلتها");
+    if (!this.ourTurns.has(turn.id)) return this.log.debug("نهاية دور لم نبدأه؛ تم تجاهلها");
     if (this.turnId === turn.id) this.turnId = null;
     this.finishedTurn = turn.id;
     this.compacting = false;
@@ -897,7 +897,7 @@ export class CodexAdapter implements EngineAdapter {
       this.log.warn("تنبيه من Codex", { data: { method, message: typeof message === "string" ? clip(message, 300) : undefined } });
       return;
     }
-    this.log.debug("حدث غير معروف من Codex؛ تجاهلته", { data: { method } });
+    this.log.debug("حدث غير معروف من Codex؛ تم تجاهله", { data: { method } });
   }
 
   private onItemStarted(item: ThreadItem) {
@@ -987,7 +987,7 @@ export class CodexAdapter implements EngineAdapter {
       if (tool) return void this.onMcpApproval(id, p.turnId!, p.threadId, tool);
     }
     // أي طلب ثاني (أسئلة للمستخدم، صلاحيات إضافية، MCP…) ما ندعمه: نرد بخطأ حتى ما يعلق codex بانتظارنا
-    this.log.debug("طلب غير مدعوم من Codex؛ رددت بخطأ", { data: { method } });
+    this.log.debug("طلب غير مدعوم من Codex؛ أُرسل رد بخطأ", { data: { method } });
     this.rpc?.respondError(id, -32601, `SeeWork does not support ${method}`);
   }
 
@@ -1010,7 +1010,7 @@ export class CodexAdapter implements EngineAdapter {
   private async onCommandApproval(id: RequestId, p: CommandExecutionRequestApprovalParams) {
     const cwd = p.cwd ?? this.options.cwd;
     // المجلد ينعرض في البطاقة من cwd بلغة الواجهة، فما نكرره في الوصف
-    const description = [p.kind === "writeStdin" ? "إدخال لطرفية شغّالة" : "", p.reason ?? ""].filter(Boolean).join(" — ");
+    const description = [p.kind === "writeStdin" ? "إدخال إلى طرفية قيد التشغيل" : "", p.reason ?? ""].filter(Boolean).join(" — ");
     await this.ask<CommandExecutionApprovalDecision>(id, p.turnId, "تشغيل الأمر", (signal) => ({
       kind: "tool",
       tool: "Shell",
@@ -1032,7 +1032,7 @@ export class CodexAdapter implements EngineAdapter {
     const changes = this.fileChanges.get(p.itemId);
     if (!changes?.length) {
       // ما نعرف وش التغيير، فما نقدر نعرضه: نرفض بدل ما نوافق على شي ما شافه المستخدم
-      this.log.warn("طلب تعديل من Codex بدون تغييرات معروفة؛ رفضته", { data: { itemId: p.itemId } });
+      this.log.warn("طلب تعديل من Codex بدون تغييرات معروفة؛ تم رفضه", { data: { itemId: p.itemId } });
       this.rpc?.respond(id, { decision: "decline" } satisfies { decision: FileChangeApprovalDecision });
       return;
     }

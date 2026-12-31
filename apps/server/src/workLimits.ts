@@ -30,11 +30,11 @@ export function parseLimits(value: unknown): WorkLimits {
   const v = (value && typeof value === "object" ? value : {}) as { costUsd?: unknown; minutes?: unknown };
   const limits: WorkLimits = {};
   if (v.costUsd != null) {
-    if (!validCost(v.costUsd)) throw new ProjectConfigError(`حد التكلفة لازم يكون بين 0.01 و${MAX_LIMIT_USD} دولار.`);
+    if (!validCost(v.costUsd)) throw new ProjectConfigError(`يجب أن يكون حد التكلفة بين 0.01 و${MAX_LIMIT_USD} دولار.`);
     limits.costUsd = v.costUsd;
   }
   if (v.minutes != null) {
-    if (!validMinutes(v.minutes)) throw new ProjectConfigError(`حد الوقت لازم يكون رقماً صحيحاً بين 1 و${MAX_LIMIT_MINUTES} دقيقة.`);
+    if (!validMinutes(v.minutes)) throw new ProjectConfigError(`يجب أن يكون حد الوقت عدداً صحيحاً بين 1 و${MAX_LIMIT_MINUTES} دقيقة.`);
     limits.minutes = v.minutes;
   }
   return limits;

@@ -45,22 +45,22 @@ export function appRequestText(input: Record<string, unknown>, tx: (ar: string, 
   const files = typeof input.files === "number" ? input.files : 0;
   switch (input.action) {
     case "delete_task":
-      return { head: tx("حذف مهمة", "Delete a task"), body: tx(`«${name}»${project}. ما ترجع بعد الحذف.`, `“${name}”${project}. It can't be restored.`) };
+      return { head: tx("حذف مهمة", "Delete a task"), body: tx(`«${name}»${project}. لا يمكن استعادتها بعد الحذف.`, `“${name}”${project}. It can't be restored.`) };
     case "delete_schedule":
-      return { head: tx("حذف مهمة مجدولة", "Delete a scheduled task"), body: tx(`«${name}»${project}. ما ترجع بعد الحذف.`, `“${name}”${project}. It can't be restored.`) };
+      return { head: tx("حذف مهمة مجدولة", "Delete a scheduled task"), body: tx(`«${name}»${project}. لا يمكن استعادتها بعد الحذف.`, `“${name}”${project}. It can't be restored.`) };
     case "delete_chat":
       return {
         head: tx("حذف محادثة", "Delete a chat"),
         body: files
-          ? tx(`«${name}»${project} فيها ${files} ملف معدّل ما اندمج، وينحذف معها.`, `“${name}”${project} has ${files} changed files that were not merged. They are deleted with it.`)
-          : tx(`«${name}»${project}. ما ترجع بعد الحذف.`, `“${name}”${project}. It can't be restored.`),
+          ? tx(`«${name}»${project} فيها ${files} ملف معدّل لم يُدمج، وسيُحذف معها.`, `“${name}”${project} has ${files} changed files that were not merged. They are deleted with it.`)
+          : tx(`«${name}»${project}. لا يمكن استعادتها بعد الحذف.`, `“${name}”${project}. It can't be restored.`),
       };
     case "start_task":
       return { head: tx("بدء مهمة", "Start a task"), body: tx(`«${name}»${project}، في محادثة جديدة.`, `“${name}”${project}, in a new chat.`) };
     case "add_project":
       return {
         head: tx("إضافة مشروع", "Add a project"),
-        body: input.create === true ? tx(`«${name}»، في مجلد جديد فاضي.`, `“${name}”, in a new empty folder.`) : tx(`«${name}»، من مجلد موجود.`, `“${name}”, from an existing folder.`),
+        body: input.create === true ? tx(`«${name}»، في مجلد جديد فارغ.`, `“${name}”, in a new empty folder.`) : tx(`«${name}»، من مجلد موجود.`, `“${name}”, from an existing folder.`),
       };
     case "new_chat":
       return { head: tx("فتح محادثة جديدة", "Open a new chat"), body: project ? tx(`محادثة${project}.`, `A chat${project}.`) : tx("محادثة بدون مشروع.", "A chat without a project.") };

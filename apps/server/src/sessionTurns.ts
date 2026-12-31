@@ -27,7 +27,7 @@ import type { Session } from "./session.js";
 export async function send(s: Session, text: string, attachments: Attachment[] = []) {
   // تفويض من الواجهة شغّال: الرسالة تنتظر دورها وتنرسل للمحرّك الأصلي بعد نتيجة التفويض
   if (s.delegationRun && s.turnStartedAt === null) {
-    if (attachments.length) throw new Error("فيه تفويض شغّال الحين. أرسل المرفقات بعد ما يخلص.");
+    if (attachments.length) throw new Error("يوجد تفويض قيد التشغيل الآن. أرسل المرفقات بعد أن ينتهي.");
     return s.queueAdd(text);
   }
   if (s.planning && (s.busy || s.inFlight)) throw new Error("انتظر انتهاء دور التخطيط.");
@@ -58,7 +58,7 @@ export async function steer(s: Session, text: string, attachments: Attachment[] 
     if (!s.queue.length) return s.send(text, attachments).then(() => "sent" as const);
   }
   if (s.planning && /^\s*[!/]/.test(text)) throw new Error(PLAN_READ_ONLY);
-  if (!text.trim() && !attachments.length) throw new Error("الرسالة فاضية.");
+  if (!text.trim() && !attachments.length) throw new Error("الرسالة فارغة.");
   if (text.length > MAX_QUEUED_CHARS) throw new Error("الرسالة أطول من الحد.");
   const blocked = s.unusable ?? s.workspaceOpBlock ?? s.adapter.rejectInput?.(text, attachments.length) ?? null;
   if (blocked) throw new Error(blocked);
@@ -72,12 +72,12 @@ export async function steer(s: Session, text: string, attachments: Attachment[] 
       try {
         delivered = await steer.call(s.adapter, text, saved);
       } catch (err) {
-        s.log.warn("تعذّر توجيه الدور؛ الرسالة ترجع للانتظار", { err });
+        s.log.warn("تعذّر توجيه الدور؛ تعود الرسالة إلى الانتظار", { err });
       }
     }
     if (s.closed) throw new Error("انتهت الجلسة.");
     if (delivered) {
-      s.log.info("وُجّهت رسالة للدور الشغّال", { data: { chars: text.length, attachments: saved.length } });
+      s.log.info("وُجّهت رسالة إلى الدور الجاري", { data: { chars: text.length, attachments: saved.length } });
       s.log.content("نص رسالة التوجيه", text);
       const files = saved.map(({ name, path }) => ({ name, path }));
       s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), steered: true });
@@ -91,34 +91,34 @@ export async function steer(s: Session, text: string, attachments: Attachment[] 
 }
 
 export async function queueWithFiles(s: Session, text: string, attachments: Attachment[] = []): Promise<void> {
-  if (!text.trim() && !attachments.length) throw new Error("الرسالة فاضية.");
+  if (!text.trim() && !attachments.length) throw new Error("الرسالة فارغة.");
   const blocked = s.unusable ?? s.adapter.rejectInput?.(text, attachments.length) ?? null;
   if (blocked) throw new Error(blocked);
   await s.track(async () => {
     const saved = await saveAttachments(s.uploadsDir, attachments, () => needsPlanText(s));
     if (s.closed) throw new Error("انتهت الجلسة.");
-    s.queueAdd(text.trim() || "شوف الملفات المرفقة.", s.model, undefined, saved);
+    s.queueAdd(text.trim() || "انظر في الملفات المرفقة.", s.model, undefined, saved);
   });
   s.drainQueue();
 }
 
 /** رسالة توجيه ما وصلت: أول القائمة (كانت تبي تنرسل قبل اللي ينتظرون). بعد إيقاف القائمة توقف مثل الإيقاف العادي */
 export function requeue(s: Session, text: string, saved: SavedAttachment[], stopped: boolean) {
-  const item: QueuedPrompt = { id: randomUUID(), text: text.trim() || "شوف الملفات المرفقة.", createdAt: Date.now() };
+  const item: QueuedPrompt = { id: randomUUID(), text: text.trim() || "انظر في الملفات المرفقة.", createdAt: Date.now() };
   if (saved.length) item.files = saved.map(({ name, mime, path }) => ({ name, mime, path }));
   s.queue.unshift(item);
   if (stopped) s.queuePaused = true;
-  s.log.info("رسالة التوجيه رجعت لقائمة الانتظار", { data: { chars: item.text.length, queued: s.queue.length, stopped } });
+  s.log.info("عادت رسالة التوجيه إلى قائمة الانتظار", { data: { chars: item.text.length, queued: s.queue.length, stopped } });
   s.queueChanged();
 }
 
 export async function submit(s: Session, text: string, attachments: Attachment[], execute = false, preSaved?: SavedAttachment[], from?: AgentSender) {
   // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
   const localBlock =
-    s.unusable ?? (execute ? null : s.workspaceOpBlock) ?? (s.restarting ? "جاري إعادة تشغيل Claude؛ ثواني وترسل." : null);
+    s.unusable ?? (execute ? null : s.workspaceOpBlock) ?? (s.restarting ? "جارٍ إعادة تشغيل Claude؛ ثوانٍ وتُرسل." : null);
   // جلسة ثانية فوّضت في نفس المجلد: وكيلها الفرعي يكتب فيه الحين
   const holder = localBlock == null ? s.delegationDeps?.lock.holder(s.cwd) : undefined;
-  if (holder && holder.id !== s.id) throw new Error(`جلسة «${holder.label()}» فوّضت مهمة في نفس المجلد ووكيلها الفرعي شغّال. انتظر لين يخلص.`);
+  if (holder && holder.id !== s.id) throw new Error(`جلسة «${holder.label()}» فوّضت مهمة في المجلد نفسه ووكيلها الفرعي قيد التشغيل. انتظر حتى ينتهي.`);
   const engineBlock = localBlock == null ? s.adapter.blocked?.() : null;
   const blocked = localBlock ?? engineBlock ?? s.adapter.rejectInput?.(text, preSaved?.length ?? attachments.length) ?? null;
   if (engineBlock) throw markEngineFailure(new Error(engineBlock));
@@ -206,7 +206,7 @@ export async function interrupt(s: Session) {
 
 /** يغيّر النموذج للرسائل الجاية بدون إعادة تشغيل الجلسة، وينحفظ معها */
 export function setModel(s: Session, model: unknown) {
-  if (s.switchingEngine) throw new Error("جاري تبديل المحرّك.");
+  if (s.switchingEngine) throw new Error("جارٍ تبديل المحرّك.");
   if (!s.adapter.setModel) throw new Error("تغيير النموذج غير مدعوم لهذا المحرّك بعد.");
   const next = normalizeModel(model);
   if (next === s.model) return;
@@ -218,7 +218,7 @@ export function setModel(s: Session, model: unknown) {
   s.model = next;
   const levels = s.adapter.effortOptions?.();
   if (levels) s.resetUnsupportedEffort(levels);
-  s.log.info("اختار المستخدم نموذجاً للرسائل الجاية", { data: { model: next ?? DEFAULT_MODEL } });
+  s.log.info("اختار المستخدم نموذجاً للرسائل التالية", { data: { model: next ?? DEFAULT_MODEL } });
   s.saveMeta();
   s.emitLive({ type: "session", session: s.info() });
 }
@@ -234,7 +234,7 @@ export async function loadEffortOptions(s: Session) {
   if (!s.adapter.loadEffortOptions || s.closed || s.unusable || s.workspaceOpBlock || s.restarting) return;
   if (s.adapter.effortOptions?.() !== undefined) return;
   try {
-    await withTimeout(s.track(() => s.adapter.loadEffortOptions!()), 30_000, "المحرّك ما رد بمستويات الاستدلال.");
+    await withTimeout(s.track(() => s.adapter.loadEffortOptions!()), 30_000, "لم يردّ المحرّك بمستويات الاستدلال.");
   } catch (err) {
     throw markEngineFailure(err);
   }
@@ -244,7 +244,7 @@ export async function loadModels(s: Session) {
   if (!s.adapter.loadModels || s.closed || s.unusable || s.workspaceOpBlock || s.restarting) return;
   const { adapter } = s;
   try {
-    await withTimeout(s.track(() => adapter.loadModels!()), 30_000, "المحرّك ما رد بقائمة النماذج.");
+    await withTimeout(s.track(() => adapter.loadModels!()), 30_000, "لم يردّ المحرّك بقائمة النماذج.");
   } catch (err) {
     throw markEngineFailure(err);
   }

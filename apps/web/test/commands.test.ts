@@ -95,7 +95,7 @@ describe("وين يروح النص", () => {
   it("/config و/doctor (مو في القائمة): ما ينرسلون", () => {
     expect(routeSlash("/config", engine)).toEqual({ kind: "blocked", name: "config" });
     expect(routeSlash("/doctor", engine)).toEqual({ kind: "blocked", name: "doctor" });
-    expect(terminalOnlyMessage("Claude Code")).toBe("هذا الأمر يحتاج طرفية Claude Code نفسها.");
+    expect(terminalOnlyMessage("Claude Code")).toBe("هذا الأمر يحتاج إلى طرفية Claude Code نفسها.");
   });
 
   it("القائمة ما انجابت: need-list بدل ما نحكم", () => {
@@ -194,9 +194,9 @@ describe("عرض القائمة", () => {
   });
 
   it("جاري الجلب وفشله وعدم وجود نتائج", () => {
-    expect(render(0, { loading: true })).toContain("جاري جلب أوامر Claude Code");
+    expect(render(0, { loading: true })).toContain("جارٍ جلب أوامر Claude Code");
     expect(render(0, { error: "تعذّر الجلب" })).toContain("تعذّر تحميل قائمة الأوامر");
-    expect(render(0, { items: [] })).toContain("ما فيه أمر يطابق");
+    expect(render(0, { items: [] })).toContain("لا يوجد أمر مطابق");
   });
 });
 
@@ -277,11 +277,11 @@ describe("/help", () => {
     expect(html).toContain("أوامر Claude Code");
     expect(html).toContain("المهارات");
     expect(html).toContain("/review");
-    expect(html).toContain("جلسة جديدة بنفس المجلد");
+    expect(html).toContain("جلسة جديدة في المجلد نفسه");
   });
 
   it("أوامر المحرّك لسا تنجاب: يقول جاري الجلب", () => {
     const html = renderToStaticMarkup(createElement(HelpDialog, { items: buildMenu([]), engineLabel: "Claude Code", loading: true, onClose: () => {} }));
-    expect(html).toContain("جاري جلب القائمة");
+    expect(html).toContain("جارٍ جلب القائمة");
   });
 });

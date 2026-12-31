@@ -152,7 +152,7 @@ export interface ServerHandle {
 const MAX_RETRIES = 20;
 
 /** قرار وصل بعد ما انحل طلبه */
-export const STALE_DECISION = "انحلّت الموافقة قبل وصول قرارك.";
+export const STALE_DECISION = "انتهت الموافقة قبل وصول قرارك.";
 
 /** مهلة حجز أحداث الجلسات لاتصال جديد ما أرسل أي أمر */
 const CLIENT_READY_MS = 1000;
@@ -207,7 +207,7 @@ export async function startServer({
   remote: remoteOpts,
 }: ServerOptions): Promise<ServerHandle> {
   // الخادم المحلي HTTP عادي: على loopback بس. الوصول من جهاز ثاني عبر «الوصول البعيد» (HTTPS ومفتاح جهاز)
-  if (!isLoopback(host)) throw new Error(`الخادم المحلي يسمع على localhost بس (${host} مرفوض). للوصول من جهاز ثاني فعّل «الوصول البعيد» من الإعدادات.`);
+  if (!isLoopback(host)) throw new Error(`الخادم المحلي يستمع على localhost فقط (${host} مرفوض). للوصول من جهاز آخر فعّل «الوصول البعيد» من الإعدادات.`);
   /** معرّفات الأوامر اللي تنفّذت (لكل الاتصالات): الإعادة بعد الانقطاع ما تنفّذ مرتين */
   const dedupe = new CommandDedupe();
   const limits: WsLimits = { ...DEFAULT_WS_LIMITS, ...wsLimits };
@@ -246,19 +246,19 @@ export async function startServer({
     if (!live.length) {
       if (cached?.at && Date.now() - cached.at < PLAN_FRESH_MS) return cached;
       if (!engines.enginesEvent?.statuses.some((x) => x.engine === engine && x.state === "ready"))
-        return cached ? { ...cached, stale: true, message: `${label} مو جاهز الحين؛ هذي آخر قيم معروفة.` } : { engine, state: "unavailable", limits: [], message: `${label} مو جاهز. جهّزه من إعدادات المحرّكات عشان تطلع حدوده.` };
+        return cached ? { ...cached, stale: true, message: `${label} غير جاهز الآن؛ هذه آخر قيم معروفة.` } : { engine, state: "unavailable", limits: [], message: `${label} غير جاهز. جهّزه من إعدادات المحرّكات لكي تظهر حدوده.` };
     }
     try {
       const plan = live.length ? await live[0].planUsage() : await probe(engine);
-      if (plan === "unsupported") return { engine, state: "unavailable", limits: [], message: `${label} ما يعطي SeeWork حدود خطته.` };
-      if (!plan) return { engine, state: "unavailable", limits: [], message: `${label} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).` };
+      if (plan === "unsupported") return { engine, state: "unavailable", limits: [], message: `${label} لا يعطي SeeWork حدود خطته.` };
+      if (!plan) return { engine, state: "unavailable", limits: [], message: `${label} لا يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).` };
       const out: EnginePlan = { engine, state: "ok", subscription: plan.subscription, limits: plan.limits, at: Date.now() };
       planCache.set(engine, out);
       return out;
     } catch (err) {
       const why = clip((err as Error).message, 200);
       log.warn("تعذّر جلب حدود الخطة", { data: { engine, reason: why } });
-      return cached ? { ...cached, stale: true, message: `تعذّر التحديث (${why})؛ هذي آخر قيم معروفة.` } : { engine, state: "error", limits: [], message: `تعذّر جلب حدود ${label}: ${why}` };
+      return cached ? { ...cached, stale: true, message: `تعذّر التحديث (${why})؛ هذه آخر قيم معروفة.` } : { engine, state: "error", limits: [], message: `تعذّر جلب حدود ${label}: ${why}` };
     }
   };
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
@@ -371,7 +371,7 @@ export async function startServer({
   );
   const loginFor = (engine: unknown) => {
     const l = logins.get(engine as LoginEngine);
-    if (!l) throw new Error("ما نقدر نسجّل دخول هذا المحرّك من SeeWork.");
+    if (!l) throw new Error("لا يمكن تسجيل دخول هذا المحرّك من SeeWork.");
     return l;
   };
   const refreshClaudeAccount = async () => {
@@ -512,7 +512,7 @@ export async function startServer({
       if (/\bHeadless/i.test(req.headers["user-agent"] ?? "")) return reject("متصفح المعاينة");
       const given = tokenFromProtocolHeader(req.headers["sec-websocket-protocol"]);
       if (given === null) return reject("رمز ناقص");
-      if (!tokensEqual(given, token)) return reject("رمز غلط");
+      if (!tokensEqual(given, token)) return reject("رمز خاطئ");
       return true;
     },
   });
@@ -541,7 +541,7 @@ export async function startServer({
     const heartbeat = new Heartbeat(
       () => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: "ping", t: Date.now() } satisfies ServerEvent)),
       (silentMs) => {
-        wsLog.warn("اتصال صامت فوق مهلة النبض؛ قطعناه", { data: { conn, silentMs } });
+        wsLog.warn("اتصال صامت تجاوز مهلة النبض؛ تم قطعه", { data: { conn, silentMs } });
         ws.terminate();
       },
       heartbeatOpts,
@@ -596,7 +596,7 @@ export async function startServer({
       }
       // JSON سليم بس مو أمر (null أو رقم أو نص أو بدون type): ما له معالج، فنتجاهله بتحذير بدل ما يرمي داخل المستمع
       if (!cmd || typeof cmd !== "object" || typeof (cmd as { type?: unknown }).type !== "string") {
-        wsLog.warn("رسالة بدون أمر؛ تجاهلناها", { data: { conn, bytes: (raw as Buffer).length } });
+        wsLog.warn("رسالة بدون أمر؛ تم تجاهلها", { data: { conn, bytes: (raw as Buffer).length } });
         return;
       }
       // أي رسالة من العميل = الاتصال حي
@@ -608,7 +608,7 @@ export async function startServer({
       if (cmd.type === "client-log") {
         handlerSpy?.("client-log", cmd, origin);
         if (uiLimit.allow()) writeClientLog(cmd);
-        else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ نتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
+        else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ يُتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
         return;
       }
       // أمر وصل قبل كذا (إعادة إرسال بعد انقطاع): ما يتنفّذ مرة ثانية، وياخذ ردود الأصل
@@ -616,7 +616,7 @@ export async function startServer({
       // معرّفات الجهاز البعيد في نطاقه: ما تتقاطع مع أوامر الكمبيوتر ولا تاخذ ردودها
       const dedupeKey = msgId && deviceId ? `${deviceId}:${msgId}` : msgId;
       if (msgId && dedupeKey && dedupe.begin(dedupeKey, (replies) => replies.forEach((r) => client.sendNow(r))) === "duplicate") {
-        wsLog.info("أمر مكرر تجاهلناه", { data: { conn, command: cmd.type } });
+        wsLog.info("أمر مكرر تم تجاهله", { data: { conn, command: cmd.type } });
         client.markReady();
         return;
       }
@@ -724,7 +724,7 @@ export async function startServer({
         }
         if (cmd.type === "place-clone") {
           const kept = (error: string) => reply({ type: "clone-staged", cloneId: id, error });
-          if (!myClones.has(id)) return kept("التنزيل ما عاد موجود. نزّله من جديد.");
+          if (!myClones.has(id)) return kept("التنزيل لم يعد موجوداً. نزّله من جديد.");
           void clones.place(id, String(cmd.parent ?? "")).then((dir) => {
             myClones.delete(id);
             reply({ type: "clone-done", cloneId: id, path: dir });
@@ -755,7 +755,7 @@ export async function startServer({
       if (msgId && (command.type === "approve" || command.type === "reject" || command.type === "answer")) {
         const s = sessions.get(command.sessionId);
         if (s && !s.waiters.has(command.id)) {
-          wsLog.info("قرار وصل بعد ما انحل الطلب", { sessionId: s.id, data: { conn, command: command.type } });
+          wsLog.info("قرار وصل بعد انتهاء الطلب", { sessionId: s.id, data: { conn, command: command.type } });
           return done(false, STALE_DECISION, "stale");
         }
       }
@@ -794,26 +794,26 @@ export async function startServer({
       return false;
     };
     if (!remote.isAuthorized(deviceId)) {
-      remoteLog.warn("أمر من جهاز غير مصرّح؛ قطعنا الاتصال", { data: { deviceId, conn } });
+      remoteLog.warn("أمر من جهاز غير مصرّح؛ قُطع الاتصال", { data: { deviceId, conn } });
       ws.close(REMOTE_CLOSE.revoked);
       setTimeout(() => ws.terminate(), 250).unref();
       return false;
     }
     const rate = remote.allowCommand(deviceId);
     if (rate === "flood") {
-      remoteLog.warn("سيل أوامر من جهاز بعيد؛ قطعنا الاتصال", { data: { deviceId, conn } });
+      remoteLog.warn("سيل أوامر من جهاز بعيد؛ قُطع الاتصال", { data: { deviceId, conn } });
       ws.close(REMOTE_CLOSE.flood);
       setTimeout(() => ws.terminate(), 250).unref();
       return false;
     }
-    if (rate === "limited") return cmd.type === "pong" ? true : refuse("أوامر كثيرة من هذا الجهاز؛ انتظر شوي.");
+    if (rate === "limited") return cmd.type === "pong" ? true : refuse("أوامر كثيرة من هذا الجهاز؛ انتظر قليلاً.");
     if (!remoteAllowed(cmd)) {
-      remoteLog.warn("رُفض أمر محلي بس من جهاز بعيد", { sessionId, data: { deviceId, command: clip(String(cmd.type), 60) } });
+      remoteLog.warn("رُفض أمر محلي فقط من جهاز بعيد", { sessionId, data: { deviceId, command: clip(String(cmd.type), 60) } });
       return refuse(LOCAL_ONLY_ERROR);
     }
     const big = remoteAttachmentProblem(cmd as unknown as Record<string, unknown>, remote.limits);
     if (big) {
-      remoteLog.warn("مرفقات فوق حد الجهاز البعيد", { sessionId, data: { deviceId, command: cmd.type } });
+      remoteLog.warn("مرفقات تتجاوز حد الجهاز البعيد", { sessionId, data: { deviceId, command: cmd.type } });
       return refuse(big);
     }
     // سجل القرارات من البعيد: النوع والجلسة والجهاز بس، بدون المحتوى
@@ -839,7 +839,7 @@ export async function startServer({
       if (client.resume(sessionId, lastSeq)) ok++;
       else resync++;
     }
-    wsLog.info("كمّلت الواجهة بعد إعادة الاتصال", { data: { conn: client.conn, sessions: ok, resync } });
+    wsLog.info("أكملت الواجهة بعد إعادة الاتصال", { data: { conn: client.conn, sessions: ok, resync } });
   }
 
   /** خطأ من الواجهة: نقصّ الرسالة والـ stack، والتنقية تتم داخل المسجّل */
@@ -901,7 +901,7 @@ export async function startServer({
     if (!s) throw new Error("الجلسة غير موجودة");
     if (cmd.type === "browser-source" || cmd.type === "browser-source-save") {
       if (cmd.file !== undefined) {
-        if (!sourceFiles.get(s.id)?.has(cmd.file)) throw new Error("ما نقدر نفتح هذا الملف.");
+        if (!sourceFiles.get(s.id)?.has(cmd.file)) throw new Error("لا يمكن فتح هذا الملف.");
         if (cmd.type === "browser-source") return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), open: { file: cmd.file, line: 1, ...(await openSource(s.cwd, cmd.file)) } });
         const hash = await saveSource(s.cwd, cmd.file, cmd.hash, cmd.text);
         void countUnmerged(s);
@@ -955,11 +955,11 @@ export async function startServer({
     if (problem) throw new Error(problem);
     const engine = raw.engine as Engine;
     const action = raw.action as EngineSetupAction;
-    if (acpAgent(engine)?.custom || agents.list().some((a) => a.id === engine)) throw new Error("الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من SeeWork.");
+    if (acpAgent(engine)?.custom || agents.list().some((a) => a.id === engine)) throw new Error("الوكلاء المضافون من الإعدادات ليس لهم تثبيت ولا تسجيل دخول من SeeWork.");
     if (!ENGINES.some((e) => e.id === engine)) throw new Error("محرّك غير معروف.");
     const command = setupCommand(engine, action);
-    if (!command) throw new Error(action === "install" ? "ما فيه أمر تثبيت لهذا المحرّك." : action === "login" ? "ما فيه أمر تسجيل دخول لهذا المحرّك." : "ما فيه أمر تحديث لهذا المحرّك.");
-    if (terminals.setupRunning(engine)) throw new Error("فيه أمر إعداد شغّال لهذا المحرّك؛ انتظره يخلص.");
+    if (!command) throw new Error(action === "install" ? "لا يوجد أمر تثبيت لهذا المحرّك." : action === "login" ? "لا يوجد أمر تسجيل دخول لهذا المحرّك." : "لا يوجد أمر تحديث لهذا المحرّك.");
+    if (terminals.setupRunning(engine)) throw new Error("يوجد أمر إعداد قيد التشغيل لهذا المحرّك؛ انتظر حتى ينتهي.");
     const startedAt = new Date().toISOString();
     let terminalId = "";
     const cliEnv = engineProvider(engine)?.cliEnv;
@@ -1048,7 +1048,7 @@ export async function startServer({
           if (launchChanged) await engines.recheckCustom(id);
         } else {
           id = cmd.id as Engine;
-          if (!agents.remove(cmd.id)) throw new Error("الوكيل غير موجود (يمكن انحذف).");
+          if (!agents.remove(cmd.id)) throw new Error("الوكيل غير موجود (ربما حُذف).");
           for (const s of sessions.values()) if (s.engine === id) s.agentChanged(true);
           broadcast({ type: "acp-agents", agents: agents.list() });
           engines.dropStatus(id);
@@ -1167,7 +1167,7 @@ function listen(http: Server, port: number, host: string): Promise<void> {
       // النسخة السابقة من الخادم ممكن لسا ماسكة المنفذ لثواني بعد إعادة التشغيل، فننتظر بدل ما نطيح
       if (err.code === "EADDRINUSE" && attempt < MAX_RETRIES) {
         attempt++;
-        if (attempt === 1) log.warn("المنفذ مشغول، أعيد المحاولة", { data: { port } });
+        if (attempt === 1) log.warn("المنفذ مشغول، تُعاد المحاولة", { data: { port } });
         setTimeout(() => http.listen(port, host), 500);
         return;
       }

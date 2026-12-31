@@ -29,7 +29,7 @@ export function CodexSection(props: { state: CodexAuthState; connected: boolean;
             </p>
           ) : (
             <p className="small-text">
-              <a href={externalHref("https://platform.openai.com/api-keys")} target="_blank" rel={EXTERNAL_REL} className="underline">{tx("أنشئ مفتاح من OpenAI", "Create a key at OpenAI")}</a>
+              <a href={externalHref("https://platform.openai.com/api-keys")} target="_blank" rel={EXTERNAL_REL} className="underline">{tx("أنشئ مفتاحاً من OpenAI", "Create a key at OpenAI")}</a>
             </p>
           )}
           <form
@@ -47,7 +47,7 @@ export function CodexSection(props: { state: CodexAuthState; connected: boolean;
               autoComplete="off"
               spellCheck={false}
               dir="ltr"
-              placeholder={info.keySaved ? tx("مفتاح جديد بدل المحفوظ", "New key to replace the saved one") : "sk-…"}
+              placeholder={info.keySaved ? tx("مفتاح جديد بدلاً من المحفوظ", "New key to replace the saved one") : "sk-…"}
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
@@ -56,7 +56,7 @@ export function CodexSection(props: { state: CodexAuthState; connected: boolean;
               <button type="button" className="btn small danger" disabled={!props.connected} onClick={() => props.send({ type: "delete-codex-key" })}>{tx("حذف المفتاح", "Delete key")}</button>
             )}
           </form>
-          <p className="muted small-text">{tx("الاستهلاك ينحسب على حسابك في OpenAI.", "Usage is billed to your OpenAI account.")}</p>
+          <p className="muted small-text">{tx("يُحتسب الاستهلاك على حسابك في OpenAI.", "Usage is billed to your OpenAI account.")}</p>
         </>
       )}
       {error && <p className="form-error" role="alert">{serverText(error)}</p>}

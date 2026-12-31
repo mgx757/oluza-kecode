@@ -1,12 +1,12 @@
 /*
- * تصميم ARTK4 (seework/Artk4Shell.tsx): إطار ملوّن حول ورقة المحتوى، وبطاقات، وخط الواجهة المشترك.
+ * تصميم ARTK3 (seework/Artk3Shell.tsx): إطار ملوّن حول ورقة المحتوى، وبطاقات، وخط الواجهة المشترك.
  * الألوان هنا نمطه الأصلي Royal Purple، وباقي أنماطه في palettes.css.
  * الجزء الأول متغيّرات: ألوان Tailwind (--sw-*، ثلاثي RGB؛ tailwind.seework.config.cjs) وألوان المكوّنات المشتركة
  * (skin-seework.css) والزجاج (glass.css). الجزء الثاني الإطار وأشكال المحادثة والصفحات.
- * كل القواعد تحت :root[data-design="artk4"][data-skin="seework"] (أقوى من كلاسات Tailwind الداكنة)، والتباين مفحوص في test/artk-designs.test.ts.
+ * كل القواعد تحت :root[data-design="artk3"][data-skin="seework"] (أقوى من كلاسات Tailwind الداكنة)، والتباين مفحوص في test/artk-designs.test.ts.
  */
 
-:root[data-design="artk4"][data-skin="seework"] {
+:root[data-design="artk3"][data-skin="seework"] {
   --sw-font-head: "SeeWork Text";
   --sw-font-label: "SeeWork Text";
   --sw-font-body: "SeeWork Text";
@@ -15,21 +15,16 @@
   --sw-r-md: 10px;
   --sw-r-lg: 12px;
   --sw-r-xl: 18px;
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-md: 10px;
-  --radius-lg: 12px;
-  --radius-xl: 18px;
 }
 
-:root[data-design="artk4"][data-skin="seework"],
-:root[data-design="artk4"][data-skin="seework"]:lang(en) {
+:root[data-design="artk3"][data-skin="seework"],
+:root[data-design="artk3"][data-skin="seework"]:lang(en) {
   --font: "SeeWork Text", system-ui, sans-serif;
   --font-brand: "SeeWork Text", system-ui, sans-serif;
 }
 
 /* ===== الداكن (الافتراضي) ===== */
-:root[data-design="artk4"][data-skin="seework"] {
+:root[data-design="artk3"][data-skin="seework"] {
   --sw-dark-primary: 192 161 255;
   --sw-dark-on-primary: 36 10 87;
   --sw-dark-primary-container: 75 42 143;
@@ -98,7 +93,7 @@
   --edge: rgb(239 233 251 / 4%);
 }
 
-:root[data-design="artk4"][data-skin="seework"][data-glass="on"] {
+:root[data-design="artk3"][data-skin="seework"][data-glass="on"] {
   --sw-canvas: rgb(21 16 34);
   --sw-glow-a: rgb(192 161 255 / .16);
   --sw-glow-b: rgb(255 143 199 / .2);
@@ -116,7 +111,7 @@
 }
 
 /* ===== الفاتح ===== */
-:root[data-design="artk4"][data-skin="seework"][data-theme="light"] {
+:root[data-design="artk3"][data-skin="seework"][data-theme="light"] {
   --sw-light-primary: 109 40 217;
   --sw-light-on-primary: 255 255 255;
   --sw-light-primary-container: 230 216 255;
@@ -185,7 +180,7 @@
   --edge: rgb(255 255 255 / 70%);
 }
 
-:root[data-design="artk4"][data-skin="seework"][data-theme="light"][data-glass="on"] {
+:root[data-design="artk3"][data-skin="seework"][data-theme="light"][data-glass="on"] {
   --sw-canvas: rgb(251 249 255);
   --sw-glow-a: rgb(192 161 255 / .3);
   --sw-glow-b: rgb(255 143 199 / .22);
@@ -203,35 +198,40 @@
 }
 
 /* ===== الإطار: غامق في الوضعين، فكتابته فاتحة دائماً ===== */
-:root[data-design="artk4"][data-skin="seework"] {
-  --a4-frame: #2c1a52;
-  --a4-ink: #f5f0ff;
-  --a4-muted: #cbbde8;
-  --a4-glow-a: rgb(255 143 199 / .1);
-  --a4-glow-b: rgb(124 196 255 / .1);
+:root[data-design="artk3"][data-skin="seework"] {
+  --a3-frame: #2c1a52;
+  --a3-ink: #f5f0ff;
+  --a3-muted: #cbbde8;
+  --a3-glow-a: rgb(255 143 199 / .1);
+  --a3-glow-b: rgb(124 196 255 / .1);
+  /* نقاط حالة المحادثة فوق الإطار الغامق (Artk3Shell STATE_BG): فاتحة في كل الأنماط */
+  --a3-waiting: #ffc66b;
+  --a3-running: #7cc4ff;
+  --a3-error: #ff7b8f;
+  --a3-unmerged: #57d9a3;
 }
-:root[data-design="artk4"][data-skin="seework"][data-theme="light"] { --a4-frame: #3a1c71; }
+:root[data-design="artk3"][data-skin="seework"][data-theme="light"] { --a3-frame: #3a1c71; }
 /* باقي الأنماط: الإطار ورسالتك من لون النمط الغامق في الوضعين */
-:root[data-design="artk4"][data-skin="seework"][data-palette]:not([data-palette="purple"]) {
-  --a4-frame: rgb(var(--sw-dark-primary-container));
-  --a4-ink: rgb(var(--sw-dark-on-surface));
-  --a4-muted: rgb(var(--sw-dark-on-primary-container));
-  --a4-glow-a: rgb(var(--sw-dark-primary) / .1);
-  --a4-glow-b: rgb(var(--sw-dark-primary) / .06);
+:root[data-design="artk3"][data-skin="seework"][data-palette]:not([data-palette="purple"]) {
+  --a3-frame: rgb(var(--sw-dark-primary-container));
+  --a3-ink: rgb(var(--sw-dark-on-surface));
+  --a3-muted: rgb(var(--sw-dark-on-primary-container));
+  --a3-glow-a: rgb(var(--sw-dark-primary) / .1);
+  --a3-glow-b: rgb(var(--sw-dark-primary) / .06);
   --chat-bubble: rgb(var(--sw-dark-primary-container));
   --chat-bubble-ink: rgb(var(--sw-dark-on-primary-container));
 }
 
 /* الزجاج: الإطار يبقى بلونه بتوهّج خفيف، والورقة هي اللي تاخذ خلفية الزجاج */
-:root[data-design="artk4"][data-skin="seework"][data-glass="on"] .sw-root [data-artk4] { background: var(--a4-frame); }
-:root[data-design="artk4"][data-skin="seework"][data-glass="on"] [data-artk4]::before {
+:root[data-design="artk3"][data-skin="seework"][data-glass="on"] .sw-root [data-artk3] { background: var(--a3-frame); }
+:root[data-design="artk3"][data-skin="seework"][data-glass="on"] [data-artk3]::before {
   background:
-    radial-gradient(50vmax 40vmax at 100% 0%, var(--a4-glow-a), transparent 70%),
-    radial-gradient(50vmax 40vmax at 0% 100%, var(--a4-glow-b), transparent 70%),
-    var(--a4-frame);
+    radial-gradient(50vmax 40vmax at 100% 0%, var(--a3-glow-a), transparent 70%),
+    radial-gradient(50vmax 40vmax at 0% 100%, var(--a3-glow-b), transparent 70%),
+    var(--a3-frame);
 }
-:root[data-design="artk4"][data-skin="seework"][data-glass="on"] .sw-root [data-artk4-sheet] { background: transparent; }
-:root[data-design="artk4"][data-skin="seework"][data-glass="on"] [data-artk4-sheet]::before {
+:root[data-design="artk3"][data-skin="seework"][data-glass="on"] .sw-root [data-artk3-sheet] { background: transparent; }
+:root[data-design="artk3"][data-skin="seework"][data-glass="on"] [data-artk3-sheet]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -246,36 +246,36 @@
 }
 
 /* أجزاء مشتركة ألوانها للورقة، وهنا فوق الإطار: أزرار النافذة وعلامة الجرس */
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-window] button { color: var(--a4-muted); }
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-head] [aria-expanded] .bg-warning { background: #ffc66b; }
+:root[data-design="artk3"][data-skin="seework"] .sw-root [data-artk3-window] button { color: var(--a3-muted); }
+:root[data-design="artk3"][data-skin="seework"] .sw-root [data-artk3-head] [aria-expanded] .bg-warning { background: #ffc66b; }
 
 /* الإنجليزي: نفس الخط للغتين */
-:root[data-design="artk4"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "SeeWork Text", sans-serif; }
+:root[data-design="artk3"][data-skin="seework"]:lang(en) .sw-root :is(.font-headline, .font-title, .font-body, .font-label) { font-family: "SeeWork Text", sans-serif; }
 
-:root[data-design="artk4"][data-skin="seework"] .sw-root :is([data-artk4-cards], [data-artk4-rail]) { scrollbar-width: none; }
+:root[data-design="artk3"][data-skin="seework"] .sw-root :is([data-artk3-cards], [data-artk3-rail]) { scrollbar-width: none; }
 
 /* ===== ألوان المحادثة. شكلها مشترك لكل التصاميم في chat.css ===== */
-:root[data-design="artk4"][data-skin="seework"] {
+:root[data-design="artk3"][data-skin="seework"] {
   --chat-bubble: #5b2bb5;
   --chat-bubble-ink: #ffffff;
   --chat-send: var(--seework);
   --chat-send-ink: var(--on-seework);
   --chat-focus: var(--seework);
 }
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer { --run-gap: #3b2a66; --run-1: #c0a1ff; --run-2: #ff8fc7; --run-3: #ffc66b; }
-:root[data-design="artk4"][data-skin="seework"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #dccbfb; --run-1: #6d28d9; --run-2: #e0559f; --run-3: #f0a83c; }
+:root[data-design="artk3"][data-skin="seework"] .sw-root .sw-chat .command-composer { --run-gap: #3b2a66; --run-1: #c0a1ff; --run-2: #ff8fc7; --run-3: #ffc66b; }
+:root[data-design="artk3"][data-skin="seework"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #dccbfb; --run-1: #6d28d9; --run-2: #e0559f; --run-3: #f0a83c; }
 
 /* ===== الصفحات: أشرطة التصفية أزرار منفصلة ===== */
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] [role="tablist"] { gap: 6px; border: 0; background: transparent; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] [role="tablist"] > [role="tab"] {
+:root[data-design="artk3"][data-skin="seework"] .sw-root [data-artk3-main] [role="tablist"] { gap: 6px; border: 0; background: transparent; }
+:root[data-design="artk3"][data-skin="seework"] .sw-root [data-artk3-main] [role="tablist"] > [role="tab"] {
   padding-inline: 14px;
   border-radius: 10px;
   background: var(--soft);
 }
-:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] [role="tablist"] > [role="tab"][aria-selected="true"] {
+:root[data-design="artk3"][data-skin="seework"] .sw-root [data-artk3-main] [role="tablist"] > [role="tab"][aria-selected="true"] {
   background: var(--seework);
   color: var(--on-seework);
 }
 
 /* «متصل» أخضر: اللون الرئيسي قريب من الإطار، فما ينشاف عليه */
-:root[data-design="artk4"][data-skin="seework"] .conn-status.connected { background: #57d9a3; }
+:root[data-design="artk3"][data-skin="seework"] .conn-status.connected { background: #57d9a3; }

@@ -59,8 +59,8 @@ export function shortcutProblem(id: ShortcutId, combo: string, now: Record<Short
     // Enter وSpace يضغطون الزر اللي عليه التركيز، فممكن توافق بالغلط
     if (!fn && !/^(Key[A-Z]|Digit\d)$/.test(key)) return tx("اختر حرفاً أو رقماً", "Pick a letter or a number");
   } else if (id === "send" || id === "newLine") {
-    if (key !== "Enter" && !mod && !fn) return tx("استخدم Enter، أو زد Ctrl أو Alt", "Use Enter, or add Ctrl or Alt");
-  } else if (!fn && (!mod || key === "Enter")) return tx("زد Ctrl أو Alt مع المفتاح", "Add Ctrl or Alt to the key");
+    if (key !== "Enter" && !mod && !fn) return tx("استخدم Enter، أو أضف Ctrl أو Alt", "Use Enter, or add Ctrl or Alt");
+  } else if (!fn && (!mod || key === "Enter")) return tx("أضف Ctrl أو Alt مع المفتاح", "Add Ctrl or Alt to the key");
   const other = SHORTCUT_IDS.find((o) => o !== id && now[o] === combo);
   return other ? tx(`مستخدم في «${shortcutName(other)}»`, `Already used for “${shortcutName(other)}”`) : null;
 }

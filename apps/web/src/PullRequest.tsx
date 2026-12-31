@@ -60,7 +60,7 @@ export function PrDialog(props: {
     return (
       <Modal title={tx("طلب الدمج", "Pull request")} onClose={props.onClose} className="pr-dialog">
         <div className="modal-body">
-          <p role="status">{opened.existed ? tx("فيه طلب دمج مفتوح من قبل لهذا الفرع، ورفعنا آخر تغييراته:", "A pull request was already open for this branch, and its latest changes were pushed:") : tx("فُتح طلب الدمج:", "The pull request is open:")}</p>
+          <p role="status">{opened.existed ? tx("يوجد طلب دمج مفتوح من قبل لهذا الفرع، ورُفعت آخر تغييراته:", "A pull request was already open for this branch, and its latest changes were pushed:") : tx("فُتح طلب الدمج:", "The pull request is open:")}</p>
           <p>
             {openedHref ? (
               <a href={openedHref} target="_blank" rel={EXTERNAL_REL} dir="ltr">
@@ -92,7 +92,7 @@ export function PrDialog(props: {
           {prepareFailed ? (
             <p className="form-error" role="alert">{serverText(prepareFailed.error)}</p>
           ) : !draft ? (
-            <p className="muted" role="status">{tx("جاري التجهيز (gh والمستودع)…", "Preparing (gh and the repository)…")}</p>
+            <p className="muted" role="status">{tx("جارٍ التجهيز (gh والمستودع)…", "Preparing (gh and the repository)…")}</p>
           ) : (
             <>
               <dl className="pr-facts">
@@ -115,7 +115,7 @@ export function PrDialog(props: {
               </label>
               <p className="muted small-text">
                 {tx(
-                  `عند التأكيد: التغييرات غير المحفوظة في النسخة تنحفظ في commit بالعنوان على الفرع ${draft.branch}، والفرع ينرفع لـ origin، والطلب ينفتح بأداة gh حقتك (تسجيل دخولك أنت). ما يتغيّر مجلدك الأصلي.`,
+                  `عند التأكيد: تُحفظ التغييرات غير المحفوظة في النسخة في commit بالعنوان على الفرع ${draft.branch}، ويُرفع الفرع إلى origin، ويُفتح الطلب بأداة gh الخاصة بك (بتسجيل دخولك أنت). لا يتغيّر مجلدك الأصلي.`,
                   `On confirm: uncommitted changes in the copy are committed with the title on branch ${draft.branch}, the branch is pushed to origin, and the pull request is opened with your own gh (your sign-in). Your original folder is not changed.`,
                 )}
               </p>
@@ -142,7 +142,7 @@ export function PrDialog(props: {
           )}
           {draft && (
             <button type="submit" className="btn primary" disabled={!t.trim() || !!props.blocked || pending}>
-              {pending ? tx("جاري الفتح…", "Opening…") : opened && !opened.ok ? tx("جرّب مرة ثانية", "Try again") : tx("افتح الطلب", "Open pull request")}
+              {pending ? tx("جارٍ الفتح…", "Opening…") : opened && !opened.ok ? tx("حاول مرة أخرى", "Try again") : tx("افتح الطلب", "Open pull request")}
             </button>
           )}
         </footer>

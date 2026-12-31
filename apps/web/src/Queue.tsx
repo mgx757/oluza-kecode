@@ -33,7 +33,7 @@ export function QueueList(props: {
   const artk = useContext(ArtkUi);
   const off = !!props.disabled;
   const why = props.paused ? null : props.waitingFor ?? null;
-  const waits = why ?? tx("تنتظر دورها: توصل للوكيل بعد ما يخلص", "Waiting its turn: reaches the agent when it finishes");
+  const waits = why ?? tx("تنتظر دورها: تصل إلى الوكيل بعد أن ينتهي", "Waiting its turn: reaches the agent when it finishes");
   const label = (m?: string) => localModelLabel(m ?? "", modelLabel(m, props.models));
   if (!props.queue.length) return null;
   return (
@@ -72,17 +72,17 @@ export function QueueList(props: {
                 <p className="queue-text font-body text-body-md" dir="auto">{q.text}</p>
                 {q.files?.length ? (
                   <p className="queue-files muted small-text">
-                    {q.files.map((f, n) => <span key={n}><Ms n="attach_file" className="text-[13px]" /> <bdi>{f.name}</bdi></span>)}
+                    {q.files.map((f, n) => <span key={n}><Ms n="attach_file" className="text-icon-sm" /> <bdi>{f.name}</bdi></span>)}
                   </p>
                 ) : null}
                 {props.modelSupported && q.model && q.model !== (props.model ?? "default") && <p className="muted small-text">{tx("بنموذج ", "With ")}<bdi>{label(q.model)}</bdi></p>}
               </div>
               {props.paused && i === 0 ? (
-                <button type="button" className="queue-resume" disabled={off} title={props.disabled ?? tx("توقف الإرسال. اضغط عشان يكمّل", "Sending is paused. Select to resume")} aria-label={tx("كمّل إرسال الرسائل المنتظرة", "Resume sending the waiting messages")} onClick={() => props.send({ type: "queue-resume", sessionId: props.sessionId })}>
-                  <Ms n="play_arrow" className="text-[20px]" />
+                <button type="button" className="queue-resume" disabled={off} title={props.disabled ?? tx("توقف الإرسال. اضغط للمتابعة", "Sending is paused. Select to resume")} aria-label={tx("تابع إرسال الرسائل المنتظرة", "Resume sending the waiting messages")} onClick={() => props.send({ type: "queue-resume", sessionId: props.sessionId })}>
+                  <Ms n="play_arrow" className="text-icon-xl" />
                 </button>
               ) : (
-                <span className="queue-wait" role="img" aria-label={waits} title={waits}><Ms n="schedule" className="text-[18px]" /></span>
+                <span className="queue-wait" role="img" aria-label={waits} title={waits}><Ms n="schedule" className="text-icon-lg" /></span>
               )}
               <span className="queue-tools">
               <button type="button" className="icon-btn small" aria-label={tx(`تعديل: ${q.text.slice(0, 40)}`, `Edit: ${q.text.slice(0, 40)}`)} disabled={off} onClick={() => setEditing({ id: q.id, text: q.text, model: q.model ?? props.model ?? props.models[0]?.value ?? "" })}>
@@ -108,7 +108,7 @@ export function QueueList(props: {
       )}
       {editing && !props.queue.some((q) => q.id === editing.id) && (
         <p className="muted small-text">
-          {tx("الرسالة اللي تعدّلها انرسلت.", "The message you were editing was already sent.")}
+          {tx("الرسالة التي تعدّلها أُرسلت.", "The message you were editing was already sent.")}
           <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Close")} onClick={() => setEditing(null)}><IconClose size={14} /></button>
         </p>
       )}

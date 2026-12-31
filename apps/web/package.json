@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:shots": "node scripts/shots.mjs"
+    "test:shots": "node scripts/shots.mjs",
+    "test:shots:designs": "node scripts/shots-designs.mjs",
+    "gen:palettes": "node scripts/gen-palettes.mjs"
   },
   "dependencies": {
     "@fluentui/react-icons": "^2.0.347",

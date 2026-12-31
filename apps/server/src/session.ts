@@ -376,7 +376,7 @@ export class Session {
     if (adapter.setEffort && (effort === null || isReasoningEffort(effort))) this.effort = effort;
     this.approvalMode = toApprovalMode(saved ? saved.approvalMode : options.approvalMode) ?? this.approvalMode;
     this.planning = (saved ? saved.planMode : options.planMode) === true;
-    if (this.planning && !adapter.setPlanMode) throw new Error("المحرّك ما يدعم التخطيط الآمن.");
+    if (this.planning && !adapter.setPlanMode) throw new Error("المحرّك لا يدعم التخطيط الآمن.");
     if (Array.isArray(saved?.queue)) this.queue = saved.queue.filter(isQueuedPrompt).slice(0, MAX_QUEUE);
     // بعد إعادة تشغيل الخادم ما نرسل تلقائياً: المستخدم يشوف القائمة ويضغط «كمّل»
     this.queuePaused = this.queue.length > 0;
@@ -389,13 +389,13 @@ export class Session {
 
     if (worktreeMissing(this.workspace)) {
       this.workspace.missing = true;
-      this.log.warn("نسخة الجلسة مفقودة (انحذفت من برا)؛ الجلسة تنعرض وما تشتغل", { data: { worktree: this.workspace.worktreePath } });
+      this.log.warn("نسخة الجلسة مفقودة (حُذفت من الخارج)؛ تُعرض الجلسة ولا تعمل", { data: { worktree: this.workspace.worktreePath } });
     }
     if (saved) {
       this.log.info("استُعيدت جلسة محفوظة", { data: { cwd, resumable: !!saved.engineSessionId, mode: this.workspace.mode } });
       // الخادم توقف والدور شغّال: نكتب إنه انقطع، والجلسة ترجع idle وما يشتغل المحرّك إلا برسالة جديدة
       if (saved.status === "running" || saved.status === "awaiting-approval" || saved.status === "awaiting-answer") {
-        this.log.info("كان فيها دور شغّال وقت توقف الخادم؛ انعرض إنه انقطع");
+        this.log.info("كان فيها دور قيد التشغيل عند توقف الخادم؛ عُرض أنه انقطع");
         this.persist({ type: "notice", sessionId: this.id, text: INTERRUPTED_NOTICE });
       }
     } else this.log.info("بدأت الجلسة", { data: { cwd, mode: this.workspace.mode, branch: this.workspace.branch, git: this.workspace.git } });
@@ -471,12 +471,12 @@ export class Session {
 
   /** رسالة الرفض والنسخة تُدمج أو تُحذف: المحرّك لو اشتغل الحين يكتب في مجلد ينحذف بعد لحظات */
   get workspaceOpBlock(): string | null {
-    if (this.switchingEngine) return "جاري تبديل المحرّك.";
-    if (this.changingMode) return "جاري تبديل وضع التخطيط.";
+    if (this.switchingEngine) return "جارٍ تبديل المحرّك.";
+    if (this.changingMode) return "جارٍ تبديل وضع التخطيط.";
     if (undoRunning(this.cwd)) return UNDO_RUNNING_MESSAGE;
-    if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
-    if (this.workspaceOp === "moving") return "جاري نقل المحادثة؛ ما تقدر ترسل رسالة حتى يخلص.";
-    if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
+    if (this.workspaceOp === "merging") return "جارٍ حفظ النسخة ودمجها؛ لا يمكنك إرسال رسالة حتى ينتهي.";
+    if (this.workspaceOp === "moving") return "جارٍ نقل المحادثة؛ لا يمكنك إرسال رسالة حتى ينتهي.";
+    if (this.workspaceOp === "deleting") return "جارٍ حذف الجلسة؛ لا يمكنك إرسال رسالة.";
     if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
     return null;
   }
@@ -494,7 +494,7 @@ export class Session {
   }
 
   async releaseWorkspace() {
-    await Promise.all([countSettled(this), ...this.releasers.map((fn) => fn().catch((err) => this.log.warn("تعذّر إنهاء عملية ماسكة مجلد الجلسة", { err })))]);
+    await Promise.all([countSettled(this), ...this.releasers.map((fn) => fn().catch((err) => this.log.warn("تعذّر إنهاء عملية تقفل مجلد الجلسة", { err })))]);
   }
 
   /** سبب منع فتح طرفية لهذي الجلسة (null = مسموح) */

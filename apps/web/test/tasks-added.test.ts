@@ -22,7 +22,7 @@ it("بطاقة المهام المضافة من المحادثة: مباشرةً
   const render = (feed: typeof live.feeds.s) => renderToStaticMarkup(createElement(Feed, { feed: feed!, sessionId: "s", cwd: "/p", engine: "claude-code", worktree: false, running: false, send: () => {} }));
   const ar = render(live.feeds.s);
   expect(render(saved.feeds.s)).toBe(ar);
-  for (const t of ["انضافت مهمتين", "صلّح الدخول", "Update docs", "انضافت مهمة مجدولة", "كل يوم", "21:30", "Codex", "وصول جزئي", "افتح المهام"]) expect(ar).toContain(t);
+  for (const t of ["أُضيفت مهمتان", "صلّح الدخول", "Update docs", "أُضيفت مهمة مجدولة", "كل يوم", "21:30", "Codex", "وصول جزئي", "افتح المهام"]) expect(ar).toContain(t);
   stubLang("en");
   const en = render(live.feeds.s);
   for (const t of ["2 tasks added", "Scheduled task added", "Every day", "Partial access", "Open Tasks"]) expect(en).toContain(t);

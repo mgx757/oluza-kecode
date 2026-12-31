@@ -90,7 +90,7 @@ export const needsReminder = (s: Session, task: ProjectTask): boolean =>
 
 export function reminderPrompt(criteria: readonly string[]): string {
   return /\p{Script=Arabic}/u.test(criteria.join())
-    ? `قبل ما نقفل المهمة، تأكد من شروطها:\n${criteriaText(criteria)}\n\nتأكد من كل شرط فعلياً (شغّل الأمر أو افتح الصفحة أو اقرأ النتيجة)، وكمّل الناقص، وبعدها بلّغ عن نتيجتها كلها بأداة ${TASK_CHECK}.`
+    ? `قبل إغلاق المهمة، تأكد من شروطها:\n${criteriaText(criteria)}\n\nتأكد من كل شرط فعلياً (شغّل الأمر أو افتح الصفحة أو اقرأ النتيجة)، وأكمل الناقص، ثم أبلغ عن نتائجها كلها بأداة ${TASK_CHECK}.`
     : `Before this task is closed, check its "done when" conditions:\n${criteriaText(criteria)}\n\nCheck each one for real (run the command, open the page, read the output), finish anything missing, then report all the results with the ${TASK_CHECK} tool.`;
 }
 
@@ -101,11 +101,11 @@ export async function remind(s: Session, task: ProjectTask): Promise<void> {
   // نعلّمها قبل الإرسال: فشل أو إعادة تشغيل وسطه ما يكرّرها
   setReport(scope, dir, task.id, s.id, { at: Date.now(), results: [] });
   s.taskReminder = prompt;
-  s.publish({ type: "notice", sessionId: s.id, text: "المهمة لها شروط والوكيل ما بلّغ عنها، فطلبنا منه يتأكد." });
+  s.publish({ type: "notice", sessionId: s.id, text: "للمهمة شروط ولم يبلّغ الوكيل عنها، فطُلب منه التأكد." });
   try {
     await s.send(prompt);
   } catch (err) {
     s.taskReminder = undefined;
-    s.log.warn("ما انرسل تذكير شروط المهمة", { err });
+    s.log.warn("لم يُرسل تذكير شروط المهمة", { err });
   }
 }

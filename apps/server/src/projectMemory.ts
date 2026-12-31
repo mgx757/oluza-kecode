@@ -80,7 +80,7 @@ function writeMemory(scope: string, dir: string, entries: MemoryEntry[]) {
 
 const cleanText = (text: unknown): string => {
   const t = String(text ?? "").replace(/\r\n/g, "\n").trim();
-  if (!t) throw new MemoryError("النص فاضي.");
+  if (!t) throw new MemoryError("النص فارغ.");
   return t.length > MEMORY_ENTRY_CHARS ? `${t.slice(0, MEMORY_ENTRY_CHARS)}…` : t;
 };
 
@@ -113,7 +113,7 @@ export function addMemory(scope: string, dir: string, kind: unknown, text: unkno
 export function updateMemory(scope: string, dir: string, id: unknown, patch: { text?: unknown; kind?: unknown }): MemoryEntry[] {
   const entries = readMemory(scope);
   const e = entries.find((x) => x.id === id);
-  if (!e) throw new MemoryError("المدخل غير موجود (يمكن انحذف من نافذة ثانية).");
+  if (!e) throw new MemoryError("المدخل غير موجود (ربما حُذف من نافذة أخرى).");
   if (patch.text !== undefined) e.text = cleanText(patch.text);
   if (patch.kind !== undefined && e.kind !== "summary") {
     const k = checkKind(patch.kind);

@@ -22,12 +22,12 @@ const log = scope("session");
 /** سبب إن المحادثة ما تنتقل الحين (null = تنتقل) */
 function moveBlock(s: Session): string | null {
   if (s.workspace.missing) return s.unusable;
-  if (s.workspaceOp) return "فيه عملية على النسخة شغّالة؛ انتظر تخلص.";
+  if (s.workspaceOp) return "توجد عملية قيد التشغيل على النسخة؛ انتظر حتى تنتهي.";
   if (s.workspaceOpBlock) return s.workspaceOpBlock;
-  if (s.closed || s.busy || s.restarting || s.inFlight || s.waiters.size || s.installProc || s.delegationRun || s.checksRun || s.fix) return "المحادثة تشتغل الحين. انتظرها تخلص أو أوقفها، وبعدها انقلها.";
-  if (s.pendingPlan) return "فيه خطة تنتظر ردك في المحادثة. رد عليها أول، وبعدها انقلها.";
+  if (s.closed || s.busy || s.restarting || s.inFlight || s.waiters.size || s.installProc || s.delegationRun || s.checksRun || s.fix) return "المحادثة تعمل الآن. انتظر حتى تنتهي أو أوقفها، ثم انقلها.";
+  if (s.pendingPlan) return "توجد خطة تنتظر ردك في المحادثة. ردّ عليها أولاً، ثم انقلها.";
   const { scope: tasks, dir } = s.memory;
-  if (dir && readTasks(tasks).some((t) => taskSessions(t).includes(s.id))) return "المحادثة تابعة لمهمة في مشروعها، فما تنتقل لمشروع ثاني.";
+  if (dir && readTasks(tasks).some((t) => taskSessions(t).includes(s.id))) return "المحادثة تابعة لمهمة في مشروعها، فلا يمكن نقلها إلى مشروع آخر.";
   return null;
 }
 
@@ -65,11 +65,11 @@ async function leave(s: Session, ws: WorkspaceInfo, shared: boolean): Promise<st
  * ما تنتقل ونسختها فيها تعديلات ما انضمت: التعديلات تخص مشروعها، ونقلها كان يضيّعها.
  */
 export async function moveSession(ctx: ServerCtx, s: Session, target: unknown): Promise<void> {
-  if (typeof target !== "string" || !target.trim()) throw new Error("اختر المشروع أول.");
+  if (typeof target !== "string" || !target.trim()) throw new Error("اختر المشروع أولاً.");
   const key = folderKey(path.resolve(target));
   // مشروع معروف بس: نقل المحادثة ما يفتح مجلد جديد على الجهاز
   const known = [...ctx.sessions.values()].find((o) => !o.closed && !o.workspace.scratch && folderKey(o.workspace.originalDir) === key);
-  if (!known) throw new Error("المشروع ما عاد موجود في مشاريعك.");
+  if (!known) throw new Error("المشروع لم يعد موجوداً في مشاريعك.");
   const dir = known.workspace.originalDir;
   if (!s.workspace.scratch && folderKey(s.workspace.originalDir) === key) throw new Error("المحادثة في هذا المشروع أصلاً.");
   if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
@@ -85,7 +85,7 @@ export async function moveSession(ctx: ServerCtx, s: Session, target: unknown): 
   try {
     if (s.hasActiveWorktree && !shared) {
       const files = await unmergedCount(old);
-      if (files > 0) throw new Error(`في المحادثة تعديلات ما انضمت لمشروعها (${files}). ادمجها أو تراجع عنها أول، وبعدها انقلها.`);
+      if (files > 0) throw new Error(`في المحادثة تعديلات لم تُضمّ إلى مشروعها (${files}). ادمجها أو تراجع عنها أولاً، ثم انقلها.`);
     }
     await requireSafeEndpoint(ctx.auth, s.engine, dir);
     const adapter = ctx.createAdapter(s.engine);
@@ -114,15 +114,15 @@ export async function moveSession(ctx: ServerCtx, s: Session, target: unknown): 
     const say = (text: string) => moved.publish({ type: "notice", sessionId: moved.id, text });
     const name = path.basename(dir);
     if (!events) say(`انتقلت المحادثة إلى مشروع ${name}.`);
-    else if (moved.handoffEnabledFn()) say(`انتقلت المحادثة إلى مشروع ${name}. سياقها ينتقل للوكيل مع أول رسالة.`);
-    else say(`انتقلت المحادثة إلى مشروع ${name}. نقل السياق مطفّي في الإعدادات، فالوكيل يبدأ بدون الكلام السابق.`);
+    else if (moved.handoffEnabledFn()) say(`انتقلت المحادثة إلى مشروع ${name}. ينتقل سياقها إلى الوكيل مع أول رسالة.`);
+    else say(`انتقلت المحادثة إلى مشروع ${name}. نقل السياق معطّل في الإعدادات، فيبدأ الوكيل بدون الكلام السابق.`);
     if (left) say(`ملفات المحادثة السابقة باقية في: ${left}`);
-    if (full) say("رجع وضع الموافقات إلى «جزئي»، لأن الوصول الكامل كان لمجلد المحادثة السابق.");
+    if (full) say("عاد وضع الموافقات إلى «جزئي»، لأن الوصول الكامل كان لمجلد المحادثة السابق.");
     if (place.notice) say(place.notice);
     moved.saveMeta();
     ctx.broadcast({ type: "session", session: moved.info() });
     ctx.refreshSharers(old.worktreePath);
-    log.info("انتقلت المحادثة إلى مشروع ثاني", { sessionId: moved.id, data: { mode: place.workspace.mode, scratch: !!old.scratch, events } });
+    log.info("انتقلت المحادثة إلى مشروع آخر", { sessionId: moved.id, data: { mode: place.workspace.mode, scratch: !!old.scratch, events } });
     if (place.workspace.mode === "worktree") await applyPackagesChoice(moved).catch((err) => moved.log.warn("تعذّر تطبيق اختيار الحزم بعد النقل", { err }));
   } catch (err) {
     if (ctx.sessions.get(s.id) !== s) throw err;

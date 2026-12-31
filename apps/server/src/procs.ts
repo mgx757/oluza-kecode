@@ -101,7 +101,7 @@ function rememberExit(pid: number, startedAt: number) {
 
 /** تنظيف يكمّل في الخلفية؛ settleReaps ينتظره */
 export function trackReap(p: Promise<unknown>) {
-  const done: Promise<void> = p.then(() => {}, (err) => log.debug("تعذّر تنظيف أبناء عملية خرجت", { err })).finally(() => pendingReaps.delete(done));
+  const done: Promise<void> = p.then(() => {}, (err) => log.debug("تعذّر تنظيف العمليات التابعة لعملية خرجت", { err })).finally(() => pendingReaps.delete(done));
   pendingReaps.add(done);
 }
 
@@ -190,7 +190,7 @@ export const listProcesses: ProcessLister = async () => {
     const script = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }";
     // فشل أو مهلة (جهاز مضغوط): نرمي بدل جدول فاضي، وإلا يطلع «ما فيه أبناء» ويبقى اليتيم حي بصمت
     const table = parseTable(await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], true));
-    if (!table.length) throw new Error("جدول العمليات فاضي");
+    if (!table.length) throw new Error("جدول العمليات فارغ");
     return table;
   }
   const text = await run("ps", ["-A", "-o", "pid=,ppid=,lstart="]);
@@ -217,7 +217,7 @@ function taskkill(pids: number[]): Promise<void> {
   return new Promise((resolve) => {
     execFile("taskkill", [...pids.flatMap((p) => ["/PID", String(p)]), "/T", "/F"], { windowsHide: true }, (err) => {
       // 128 = العملية غير موجودة: انتهت قبل القتل
-      if (err && (err as NodeJS.ErrnoException & { code?: number }).code !== 128) log.debug("taskkill ما نجح", { data: { pids: pids.join(","), message: err.message.split("\n")[0] } });
+      if (err && (err as NodeJS.ErrnoException & { code?: number }).code !== 128) log.debug("لم ينجح taskkill", { data: { pids: pids.join(","), message: err.message.split("\n")[0] } });
       resolve();
     });
   });
@@ -240,7 +240,7 @@ async function killTreeWindows(target: { pid: number; startedAt?: number }, incl
   const kill = deps.kill ?? taskkill;
   // محاولة ثانية لو فشلت القراءة (PowerShell يتجاوز مهلته تحت الضغط)، وبعدها نسجّل warn مو debug: يتامى ممكن بقوا
   const listing = list().catch(() => list()).catch((err) => {
-    log.warn("تعذّر قراءة جدول العمليات؛ ما نقدر نلقى الأبناء اليتامى", { err });
+    log.warn("تعذّرت قراءة جدول العمليات؛ لا يمكن العثور على العمليات اليتيمة", { err });
     return [] as ProcEntry[];
   });
   // عملية من عملياتنا ما زالت شغّالة: نقتل شجرتها الحية فوراً (taskkill /T سريع)، وقراءة الجدول (ثانية تقريباً)

@@ -155,7 +155,8 @@ try {
       });
     });
     await page.goto(base + "/");
-    await page.waitForSelector("[data-artk1-approval]", { timeout: 20000 });
+    // بطاقة الموافقة الأولى في الأشكال كلها (ARTK والجوال): id البطاقة نفسه
+    await page.waitForSelector("#card-r1", { timeout: 20000 });
     // أزرار القرار تتعطل أول 500ms (armDelay): ننتظر لين تتسلّح، والخطوط تخلص
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(800);
@@ -207,17 +208,17 @@ try {
 
     // صفحات SeeWork: كل زر في شريط الأقسام، لقطة لكل صفحة (1440 بس)
     if (size.w === 1440) {
-      // ARTK1: المحادثات ومساحة العمل والمراجعة مخفية مؤقتاً، والمحادثة ترجع من البحث السريع
+      // ARTK1: نظرة عامة (HIDDEN_PAGES) ومساحة العمل والمراجعة مخفية مؤقتاً، والمحادثة ترجع من البحث السريع
       const toChat = async () => {
         await page.keyboard.press("Control+k");
         await page.waitForTimeout(150);
         await page.keyboard.press("Enter");
       };
-      const pages = [["overview", "نظرة عامة"], ["projects", "المشاريع"], ["workspace", "مساحة العمل"], ["tasks", "المهام"], ["git", "المراجعة وGit"], ["agents", "الوكلاء"], ["settings", "الإعدادات"]]
-        .filter(([name]) => !["workspace", "git"].includes(name));
+      const pages = [["overview", "نظرة عامة"], ["projects", "المشاريع"], ["workspace", "مساحة العمل"], ["tasks", "المهام"], ["git", "المراجعة وGit"], ["toolkit", "المكونات الإضافية"], ["settings", "الإعدادات"]]
+        .filter(([name]) => !["overview", "workspace", "git"].includes(name));
       for (const [name, label] of pages) {
-        // ARTK1: الإعدادات والوكلاء في قائمة المستخدم أسفل القائمة الجانبية
-        if (name === "settings" || name === "agents") {
+        // ARTK1: الإعدادات والمكونات الإضافية في قائمة المستخدم أسفل القائمة الجانبية
+        if (name === "settings" || name === "toolkit") {
           await page.locator("button[aria-haspopup=menu]", { hasText: "SeeWork" }).click();
           await page.getByRole("menuitem", { name: label, exact: true }).click();
         } else await page.getByRole("button", { name: label, exact: true }).first().click();

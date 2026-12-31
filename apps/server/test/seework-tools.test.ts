@@ -215,7 +215,7 @@ describe("ذاكرة المشروع", () => {
     const entries = resolveMemoryProposal(s, p!.id, true);
     expect(entries!.entries).toEqual([expect.objectContaining({ kind: "convention", text: "Every shell command needs a timeout.", sessionId: s.id })]);
     expect(ofType("memory-proposal-resolved")).toEqual([expect.objectContaining({ id: p!.id, accepted: true })]);
-    expect(() => resolveMemoryProposal(s, p!.id, false)).toThrow("انحسم");
+    expect(() => resolveMemoryProposal(s, p!.id, false)).toThrow("حُسم");
     // موجود في الذاكرة الحين
     expect((await call("memory_propose", { kind: "note", text: "Every shell command needs a timeout." })).text).toContain("already in the project's memory");
     await call("memory_propose", { kind: "note", text: "Second idea" });
@@ -223,7 +223,7 @@ describe("ذاكرة المشروع", () => {
     expect(resolveMemoryProposal(s, second.id, false)).toBeNull();
     expect(readMemory(scope)).toHaveLength(1);
     expect(s.history().filter((e) => e.type === "memory-proposal" || e.type === "memory-proposal-resolved")).toHaveLength(4);
-    expect(() => resolveMemoryProposal(s, "nope", true)).toThrow("ما لقينا");
+    expect(() => resolveMemoryProposal(s, "nope", true)).toThrow("لم نعثر");
   });
 
   it("الذاكرة العامة: اقتراح عن المستخدم ينحفظ فيها بس، وتنقرا معلّمة", async () => {

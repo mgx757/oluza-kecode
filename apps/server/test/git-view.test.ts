@@ -34,7 +34,7 @@ describe("تبويب Git: القراءة", () => {
     write("a.txt", "1\n");
     expect(await gitOverview(repo)).toEqual({ branch: "main", files: [{ path: "a.txt", status: "added" }], fileCount: 1, commits: [], more: false });
     expect(await gitFiles(repo)).toEqual([{ path: "a.txt", status: "added", before: "", after: "1\n" }]);
-    await expect(gitOverview(dir)).rejects.toThrow("مو مستودع git");
+    await expect(gitOverview(dir)).rejects.toThrow("ليس مستودع git");
   });
 
   it("التغييرات والسجل، وما يلمس index ولا الملفات", async () => {

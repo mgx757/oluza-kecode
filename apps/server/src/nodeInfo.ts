@@ -131,13 +131,13 @@ export async function checkNodeVersion(s: Session): Promise<void> {
     if (!nodes.length || s.closed || satisfiesNode(nodes[0].version, need.range) !== false) return;
     const other = nodes.slice(1).find((n) => satisfiesNode(n.version, need.range));
     s.nodeNote = `This project asks for Node ${need.range} (${need.source}), but commands here run on Node ${nodes[0].version}. Native packages built for another version may fail to load. If that happens, tell the user instead of reinstalling Node.`;
-    s.log.info("إصدار Node ما يناسب المشروع", { data: { required: need.range, source: need.source, version: nodes[0].version, onPath: nodes.length } });
+    s.log.info("إصدار Node لا يناسب المشروع", { data: { required: need.range, source: need.source, version: nodes[0].version, onPath: nodes.length } });
     // التنبيه مرة لكل مشروع من تشغيل SeeWork؛ سطر الوكيل في كل جلسة
     const key = [s.memory.scope, need.range, nodes[0].version].join("|");
     if (told.has(key)) return;
     told.add(key);
-    const start = `المشروع يطلب Node ${need.range} (من ${need.source})، والأوامر هنا تشتغل على ${nodes[0].version}، فممكن تفشل بعض المكتبات.`;
-    s.publish({ type: "notice", sessionId: s.id, text: other ? `${start} الإصدار ${other.version} موجود عندك في ${path.dirname(other.file)}، بس الثاني قبله في PATH.` : `${start} بدّل إصدار Node على جهازك.` });
+    const start = `يطلب المشروع Node ${need.range} (من ${need.source})، والأوامر هنا تعمل على ${nodes[0].version}، فقد تفشل بعض المكتبات.`;
+    s.publish({ type: "notice", sessionId: s.id, text: other ? `${start} الإصدار ${other.version} موجود لديك في ${path.dirname(other.file)}، لكن الإصدار الآخر يسبقه في PATH.` : `${start} بدّل إصدار Node على جهازك.` });
   } catch (err) {
     log.warn("تعذّر فحص إصدار Node", { err });
   }

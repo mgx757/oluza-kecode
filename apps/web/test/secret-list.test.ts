@@ -16,7 +16,7 @@ describe("قائمة الأسرار المحتملة", () => {
     expect(html).toMatch(/commit سابق|earlier commit/);
     expect(html).toMatch(/commits الجلسة|squash/);
     const one = renderToStaticMarkup(createElement(SecretList, { secrets: [{ path: "", kind: "unscanned" }] }));
-    expect(one).toMatch(/ما قدر SeeWork يفحص|couldn&#x27;t scan/);
+    expect(one).toMatch(/تعذّر على SeeWork فحص|couldn&#x27;t scan/);
     expect(one).not.toMatch(/commits الجلسة|squash/);
   });
 });

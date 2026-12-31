@@ -95,7 +95,7 @@ export class OpenCodeClient {
           });
         } catch (err) {
           if (signal.aborted) return;
-          this.log?.debug("تعذّر الاتصال ببث أحداث OpenCode؛ نعيد المحاولة", { data: { attempt, message: clip((err as Error).message, 200) } });
+          this.log?.debug("تعذّر الاتصال ببث أحداث OpenCode؛ تُعاد المحاولة", { data: { attempt, message: clip((err as Error).message, 200) } });
         }
         if (!signal.aborted) handlers.onDown();
         attempt++;

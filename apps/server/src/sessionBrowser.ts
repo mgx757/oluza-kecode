@@ -115,7 +115,7 @@ export function normalizeAddress(raw: string): string {
   return /^(?!\d+(?:\.\d+){3}(?:[:/]|$))[^/:\s]+\.[a-z]{2,}(?:[:/?#]|$)/i.test(t) && previewUrlProblem(`http://${t}`) ? `https://${t}` : `http://${t}`;
 }
 
-const NO_BROWSER = "ما لقينا Chrome أو Brave أو Edge على هذا الجهاز.";
+const NO_BROWSER = "لم نعثر على Chrome أو Brave أو Edge على هذا الجهاز.";
 
 /** امتدادات ملفات تشبه أسماء المواقع: «node.js» و«index.html» بحث، مو موقع */
 const FILE_NAME = /^[^/:?#]+\.(?:[cm]?[jt]sx?|json|html?|css|scss|xml|ya?ml|toml|vue|svelte|php|exe|dll|txt|csv|env|lock|log)$/i;
@@ -175,12 +175,12 @@ export class BrowserManager {
         void run.stop();
       };
       run.closed.then(forget, forget);
-      log.info("انفتحت نافذة المتصفح", { data: { browser: found.kind } });
+      log.info("فُتحت نافذة المتصفح", { data: { browser: found.kind } });
       return { ...run, kind: found.kind };
     })().catch((err) => {
       this.shared = null;
-      log.warn("ما انفتحت نافذة المتصفح", { err });
-      throw (err as Error).message === NO_BROWSER ? err : new Error("ما انفتحت نافذة المتصفح. جرّب مرة ثانية.");
+      log.warn("لم تُفتح نافذة المتصفح", { err });
+      throw (err as Error).message === NO_BROWSER ? err : new Error("لم تُفتح نافذة المتصفح. حاول مرة أخرى.");
     }));
   }
 
@@ -298,10 +298,10 @@ export class BrowserManager {
 
   private async compare(e: Entry, how: "before" | "compare", reload = false) {
     if (e.state.window) return;
-    if (e.agent) throw new Error("الوكيل يستخدم الصفحة الحين. انتظره يخلص ثم قارن.");
+    if (e.agent) throw new Error("الوكيل يستخدم الصفحة الآن. انتظر حتى ينتهي ثم قارن.");
     // رسالة الصفحة توقفها، فالتصوير يعلّق
     const waiting = () => {
-      if (e.state.dialog) throw new Error("الصفحة تعرض رسالة. رد عليها أول ثم قارن.");
+      if (e.state.dialog) throw new Error("الصفحة تعرض رسالة. ردّ عليها أولاً ثم قارن.");
     };
     waiting();
     if (reload) {
@@ -321,7 +321,7 @@ export class BrowserManager {
       await new Promise((r) => setTimeout(r, 500));
       waiting();
     }
-    if (e.state.error) throw new Error("الصفحة ما فتحت، فما نقدر نصوّرها.");
+    if (e.state.error) throw new Error("لم تُفتح الصفحة، فلا يمكن تصويرها.");
     const before = how === "compare" ? e.before : undefined;
     const shot = await this.shoot(e, "user", before);
     if (!before) e.before = shot;
@@ -382,19 +382,19 @@ export class BrowserManager {
 
   async open(sessionId: string, o: BrowserOpen, byAgent = false): Promise<void> {
     const url = byAgent || looksLikeAddress(o.url) ? normalizeAddress(o.url) : searchUrl(o.url, o.search);
-    if (webUrlProblem(url)) throw new Error("العنوان غير صحيح. اكتب موقع مثل google.com أو عنوان محلي مثل localhost:3000.");
+    if (webUrlProblem(url)) throw new Error("العنوان غير صحيح. اكتب موقعاً مثل google.com أو عنواناً محلياً مثل localhost:3000.");
     const known = this.entries.get(sessionId);
     const inWindow = o.window ?? !!known?.state.window;
     if (known && inWindow !== !!known.state.window) {
-      if (known.agent) throw new Error("الوكيل يستخدم الصفحة الحين. انتظره يخلص.");
+      if (known.agent) throw new Error("الوكيل يستخدم الصفحة الآن. انتظر حتى ينتهي.");
       await this.close(sessionId);
     } else if (known) {
       if (known.state.window) await this.showWindow(known);
       else await this.resize(known, o);
       return this.navigate(known, url);
     }
-    if (this.starting.has(sessionId)) throw new Error("المتصفح قاعد يفتح، انتظر لحظة.");
-    if (!inWindow && [...this.entries.values()].filter((e) => !e.state.window).length + this.starting.size >= MAX_BROWSERS) throw new Error(`وصلت للحد الأقصى: ${MAX_BROWSERS} متصفحات مفتوحة. اقفل واحد في محادثة ثانية.`);
+    if (this.starting.has(sessionId)) throw new Error("جارٍ فتح المتصفح، انتظر لحظة.");
+    if (!inWindow && [...this.entries.values()].filter((e) => !e.state.window).length + this.starting.size >= MAX_BROWSERS) throw new Error(`وصلت إلى الحد الأقصى: ${MAX_BROWSERS} متصفحات مفتوحة. أغلق واحداً في محادثة أخرى.`);
     const file = inWindow ? "" : this.opts.browser ? this.opts.browser() : findBrowser();
     if (file === null) throw new Error(NO_BROWSER);
     this.starting.add(sessionId);
@@ -523,7 +523,7 @@ export class BrowserManager {
 
   async act(sessionId: string, act: BrowserAct) {
     const e = this.entries.get(sessionId);
-    if (!e) throw new Error("المتصفح مقفول.");
+    if (!e) throw new Error("المتصفح مغلق.");
     // النافذة يستخدمها المستخدم مباشرة
     if (e.state.window && !["reload", "back", "forward", "show", "dialog"].includes(act.kind)) return;
     switch (act.kind) {

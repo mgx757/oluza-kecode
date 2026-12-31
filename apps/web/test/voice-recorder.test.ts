@@ -54,7 +54,7 @@ describe("المايك", () => {
     voiceRecorder.handle({ type: "voice-state", voice: { state: "ready", model: "accurate", models: { fast: one.fast, accurate: { installed: true, bytes: 0 } } } });
     expect(section()).toContain("احذف السريع");
     voiceRecorder.handle({ type: "voice-state", voice: { state: "missing", model: "fast", models: none, error: "ما كمل التنزيل." } });
-    expect(section()).toContain("نزّل السريع (199 ميجا)");
+    expect(section()).toContain("نزّل السريع (199 ميجابايت)");
     expect(section()).toContain("ما كمل التنزيل");
   });
 

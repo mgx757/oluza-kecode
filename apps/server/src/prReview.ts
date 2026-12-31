@@ -43,7 +43,7 @@ export async function prReviewInput(url: string, gh: GhRunner, cwd: string, opts
   ]);
   const pr = JSON.parse(view) as Record<"title" | "body" | "baseRefName" | "headRefName" | "state", unknown>;
   const { diff, omitted, files } = fitDiff(raw);
-  if (!files) throw new PrError("طلب الدمج ما فيه تغييرات تنراجع.");
+  if (!files) throw new PrError("لا توجد تغييرات في طلب الدمج لمراجعتها.");
   const body = String(pr.body ?? "").trim();
   const about = `Title: ${String(pr.title ?? "")}\nBranches: ${String(pr.headRefName ?? "")} -> ${String(pr.baseRefName ?? "")} (${String(pr.state ?? "").toLowerCase()})\n\n${body.length > MAX_BODY ? `${body.slice(0, MAX_BODY)}…` : body}`.trimEnd();
   // الوصف والكود كتبهم أي أحد: داخل سياج أطول من أي سياج فيهم
@@ -74,14 +74,14 @@ export async function prReviewInput(url: string, gh: GhRunner, cwd: string, opts
 export async function commentPr(s: Session, id: unknown, text: unknown, gh: GhRunner): Promise<string> {
   const start = s.allEvents().find((e): e is Extract<HistoryEvent, { type: "delegation-start" }> => e.type === "delegation-start" && e.id === id);
   const url = parsePrUrl(start?.pr);
-  if (!url) throw new PrError("ما لقينا طلب الدمج لهذي المراجعة.");
+  if (!url) throw new PrError("لم نعثر على طلب الدمج لهذه المراجعة.");
   const body = typeof text === "string" ? text.trim() : "";
   if (!body) throw new PrError("اكتب نص التعليق.");
   if (body.length > MAX_PR_BODY) throw new PrError("التعليق أطول من الحد.");
   const r = await gh(["pr", "comment", url, "--body-file", "-"], { cwd: s.cwd, input: body, timeoutMs: TIMEOUT_MS });
   if (r.code !== 0) throw new PrError(errorLines(r.stderr) || `gh exit ${r.code}`);
   const posted = /https:\/\/github\.com\/\S+/.exec(r.stdout)?.[0] ?? url;
-  s.log.info("انرسل تعليق على طلب دمج بموافقة المستخدم", { data: { chars: body.length } });
-  s.publish({ type: "notice", sessionId: s.id, text: `انرسل تعليقك على طلب الدمج: ${posted}` });
+  s.log.info("أُرسل تعليق على طلب دمج بموافقة المستخدم", { data: { chars: body.length } });
+  s.publish({ type: "notice", sessionId: s.id, text: `أُرسل تعليقك على طلب الدمج: ${posted}` });
   return posted;
 }

@@ -60,7 +60,7 @@ export const MULTI_ANSWER_SEPARATOR = ", ";
 
 /** بداية كل ملاحظات تبديل المحرّك (sessionEngineSwitch.ts): الواجهة تعرضها في لوحة «البيئة» بدل المحادثة */
 /** تنبيهات تبديل النموذج المحفوظة قبل علامة warn */
-export const MODEL_FALLBACK_TEXT = "فكمّلت المحادثة بـ";
+export const MODEL_FALLBACK_TEXT = "فأُكملت المحادثة بـ";
 /** الخادم توقف والدور شغّال. الواجهة تعرضه علامة جنب الرسالة لين يكمل الشغل (chatLayout.ts) */
 export const INTERRUPTED_NOTICE = "انقطع الدور بسبب إعادة تشغيل الخادم.";
 export const ENGINE_SWITCH_PREFIX = "تم تبديل المحرّك إلى ";

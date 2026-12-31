@@ -51,10 +51,10 @@ import { ClaudeSection } from "./Settings";
 import { CodexSection } from "./CodexAccount";
 import { OpenCodeSection } from "./OpenCodeKey";
 import { useShortcuts } from "./shortcuts";
-import { hidesConnDot, useDesign } from "./seework/design";
+import { useDesign } from "./seework/design";
 import "./seework/artk1.css";
 import "./seework/artk2.css";
-import "./seework/artk4.css";
+import "./seework/artk3.css";
 import "./seework/palettes.css";
 import "./seework/seework.css";
 import "./seework/glass.css";
@@ -132,7 +132,7 @@ export function App() {
   // نزل التحديث: نسأل هل يثبته، ولو النافذة مو قدامه يوصله إشعار ويندوز
   const askInstall = newVersion && updateReady === newVersion && remindLater !== newVersion ? newVersion : undefined;
   useEffect(() => {
-    if (askInstall && !document.hasFocus()) showNotification(tx("تحديث جديد جاهز", "A new update is ready"), tx(`نزل SeeWork ${askInstall}. تبي تثبته الحين؟`, `SeeWork ${askInstall} was downloaded. Install it now?`), "seework-update", () => {});
+    if (askInstall && !document.hasFocus()) showNotification(tx("تحديث جديد جاهز", "A new update is ready"), tx(`نزل SeeWork ${askInstall}. هل تريد تثبيته الآن؟`, `SeeWork ${askInstall} was downloaded. Install it now?`), "seework-update", () => {});
   }, [askInstall]);
   const [newsClosed, setNewsClosed] = useState(() => sessionStorage.getItem(NEWS_KEY) === "1");
   const latest = server.updates?.latest;
@@ -340,7 +340,7 @@ export function App() {
         {(localError || lastError) && (
         // محرّك رفض يبدأ بعد ضغطتك: السبب مفتوح لأنه رد عليها. غيره علامة بس
         <div className="app-error" key={localError ? `${localError.engine}:${localError.kind}` : lastError?.message}>
-          <AlertMark open={!!localError} label={tx("فيه مشكلة: عرض السبب", "There’s a problem: show why")}>
+          <AlertMark open={!!localError} label={tx("توجد مشكلة: عرض السبب", "There’s a problem: show why")}>
             {localError
               ? <EngineErrorMessage kind={localError.kind} engine={localError.engine} />
               : lastError?.engineFailure
@@ -457,7 +457,7 @@ export function App() {
 
   return (
     <div className="app">
-      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={(mobile || hidesConnDot(design)) && !showOnboarding} slot={connSlot} />
+      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={!showOnboarding} slot={connSlot} />
       <RemoteIndicator />
       <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />

@@ -57,7 +57,7 @@ describe("Session: إعدادات المشروع", () => {
     expect(adapter.restarts).toBe(1);
     expect(notices().at(-1)?.text).toBe(ENGINE_RESTARTED_NOTICE);
     await s.send("مرحبا");
-    await expect(s.restartEngine()).rejects.toThrow("انتظر لين يخلص الدور");
+    await expect(s.restartEngine()).rejects.toThrow("انتظر حتى ينتهي الدور");
   });
 
   it("حذف الجلسة يحذف مجلدها النظيف", async () => {

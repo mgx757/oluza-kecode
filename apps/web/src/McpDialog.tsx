@@ -43,21 +43,21 @@ export function McpDialog(props: { figma: boolean; saved: ToolkitSaved; connecte
           {figma ? (
             <ol className="mcp-steps">
               <li>{tx("افتح تطبيق Figma على الكمبيوتر، وافتح ملف تصميم.", "Open the Figma desktop app and a design file.")}</li>
-              <li>{tx("ادخل Dev Mode ‏(Shift+D)، وما تكون محدد شي.", "Switch to Dev Mode (Shift+D) with nothing selected.")}</li>
-              <li>{tx("في قسم MCP server على الجنب، اضغط Enable desktop MCP server.", "In the MCP server section on the side, click Enable desktop MCP server.")}</li>
-              <li>{tx("ارجع هنا واضغط «أضف»، وخل Figma مفتوح وأنت تشتغل.", "Come back here and press Add. Keep Figma open while you work.")}</li>
+              <li>{tx("ادخل إلى Dev Mode ‏(Shift+D)، دون تحديد أي شيء.", "Switch to Dev Mode (Shift+D) with nothing selected.")}</li>
+              <li>{tx("في قسم MCP server على الجانب، اضغط Enable desktop MCP server.", "In the MCP server section on the side, click Enable desktop MCP server.")}</li>
+              <li>{tx("عُد إلى هنا واضغط «أضف»، واترك Figma مفتوحاً أثناء عملك.", "Come back here and press Add. Keep Figma open while you work.")}</li>
             </ol>
           ) : (
-            <p className="muted">{tx("يشتغل مع كل الوكلاء في المحادثات الجديدة. أضف خوادم تثق فيها بس، لأن الأمر يشتغل على جهازك.", "Works with every agent in new chats. Add only servers you trust, because a command runs on your computer.")}</p>
+            <p className="muted">{tx("يعمل مع كل الوكلاء في المحادثات الجديدة. أضف خوادم تثق بها فقط، لأن الأمر يعمل على جهازك.", "Works with every agent in new chats. Add only servers you trust, because a command runs on your computer.")}</p>
           )}
-          {figma && <p className="muted">{tx("يحتاج مقعد Dev أو Full في خطة Figma مدفوعة.", "Needs a Dev or Full seat on a paid Figma plan.")}</p>}
+          {figma && <p className="muted">{tx("يحتاج إلى مقعد Dev أو Full في خطة Figma مدفوعة.", "Needs a Dev or Full seat on a paid Figma plan.")}</p>}
           {!figma && (
             <>
               <label className="pr-review-field">
                 {tx("الاسم", "Name")}
                 <input type="text" dir="ltr" required maxLength={32} value={name} placeholder="github" aria-invalid={badName} onChange={(e) => setName(e.target.value)} />
               </label>
-              {badName && <p className="error-text" role="alert">{tx("حروف إنجليزية صغيرة وأرقام وشرطات بس.", "Use only lowercase letters, numbers and hyphens.")}</p>}
+              {badName && <p className="error-text" role="alert">{tx("حروف إنجليزية صغيرة وأرقام وشرطات فقط.", "Use only lowercase letters, numbers and hyphens.")}</p>}
               <fieldset className="review-choices">
                 <legend>{tx("طريقة الاتصال", "Connection")}</legend>
                 <label><input type="radio" name="mcp-kind" checked={byUrl} onChange={() => setByUrl(true)} /> {tx("رابط", "Link")}</label>
@@ -86,7 +86,7 @@ export function McpDialog(props: { figma: boolean; saved: ToolkitSaved; connecte
                   </label>
                 </>
               )}
-              <p className="muted">{tx("المفاتيح تنحفظ في مخزن كلمات المرور حق النظام، وما تنعرض بعد الحفظ.", "Keys are kept in the system password store and are not shown again.")}</p>
+              <p className="muted">{tx("تُحفظ المفاتيح في مخزن كلمات المرور الخاص بالنظام، ولا تُعرض بعد الحفظ.", "Keys are kept in the system password store and are not shown again.")}</p>
             </>
           )}
           {result?.error && !saving && <p className="error-text" role="alert">{serverText(result.error)}</p>}

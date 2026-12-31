@@ -72,9 +72,9 @@ describe("parseQuestions وcheckAnswers", () => {
   it("الجواب لازم يغطي كل سؤال، وما فيه أسئلة غريبة", () => {
     const qs = parseQuestions(askInput())!;
     expect(checkAnswers(qs, { [qs[0].question]: " dayjs ", [qs[1].question]: "ترجمة, مناطق زمنية" })).toEqual({ [qs[0].question]: "dayjs", [qs[1].question]: "ترجمة, مناطق زمنية" });
-    expect(() => checkAnswers(qs, { [qs[0].question]: "dayjs" })).toThrow("جاوب على كل الأسئلة");
-    expect(() => checkAnswers(qs, { [qs[0].question]: "dayjs", [qs[1].question]: "  " })).toThrow("جاوب على كل الأسئلة");
-    expect(() => checkAnswers(qs, { [qs[0].question]: "a", [qs[1].question]: "b", "سؤال ثالث؟": "c" })).toThrow("ما انسأل");
+    expect(() => checkAnswers(qs, { [qs[0].question]: "dayjs" })).toThrow("أجب عن كل الأسئلة");
+    expect(() => checkAnswers(qs, { [qs[0].question]: "dayjs", [qs[1].question]: "  " })).toThrow("أجب عن كل الأسئلة");
+    expect(() => checkAnswers(qs, { [qs[0].question]: "a", [qs[1].question]: "b", "سؤال ثالث؟": "c" })).toThrow("لم يُطرح");
     expect(() => checkAnswers(qs, "dayjs")).toThrow();
   });
 });
@@ -170,7 +170,7 @@ describe("مرفقات جواب السؤال", () => {
     expect(() => session.answer(req.id, answers, { [Q1]: [file("ok.txt", "1"), big] })).toThrow("big.bin أكبر من الحد المسموح");
     const many = Array.from({ length: MAX_ATTACHMENTS + 1 }, (_, i) => file(`f${i}.txt`, "x"));
     expect(() => session.answer(req.id, answers, { [Q1]: many })).toThrow("الحد الأقصى");
-    expect(() => session.answer(req.id, answers, { "سؤال ثالث؟": [file("a.txt", "x")] })).toThrow("ما انسأل");
+    expect(() => session.answer(req.id, answers, { "سؤال ثالث؟": [file("a.txt", "x")] })).toThrow("لم يُطرح");
     expect(() => session.answer(req.id, answers, { [Q1]: [{ name: "a.txt" }] })).toThrow("المرفقات غير صالحة");
     expect(ofType("approval-resolved")).toEqual([]);
     expect(session.info().status).toBe("awaiting-answer");

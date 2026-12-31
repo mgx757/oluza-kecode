@@ -54,9 +54,9 @@ describe("لوحة مهام المشروع في الواجهة", () => {
     expect(off).toMatch(/<button type="button" class="btn primary small" disabled=""/);
     stubLang("ar");
     const empty = renderToStaticMarkup(createElement(TasksPanel, { ...props, tasks: { dir: "/p", at: 1, tasks: [], error: "مرفوض" } }));
-    expect(empty).toContain("ما فيه مهام بعد.");
+    expect(empty).toContain("لا توجد مهام بعد.");
     expect(empty).toContain("مرفوض");
-    expect(renderToStaticMarkup(createElement(TasksPanel, { ...props, tasks: undefined }))).toContain("جاري التحميل…");
+    expect(renderToStaticMarkup(createElement(TasksPanel, { ...props, tasks: undefined }))).toContain("جارٍ التحميل…");
   });
 
   it("بطاقة الخطة: زر «قسّمها لمهام» يظهر للمشاريع بس", () => {

@@ -23,7 +23,7 @@ const TS = "text-light-on-surface dark:text-dark-on-surface";
 const OK = "bg-success-container text-on-success-container";
 const WARN = "bg-warning-container text-on-warning-container";
 const MUTED = "bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant";
-const MENU_ICON = `text-[14px] ${TV}`;
+const MENU_ICON = `text-icon-sm ${TV}`;
 
 const baseName = (dir: string) => dir.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || dir;
 const fullDate = (t: number) => new Date(t).toLocaleString(dateLocale(), { dateStyle: "medium", timeStyle: "short" });
@@ -107,12 +107,12 @@ export function SwProjectPage(props: {
               <h1 className={`m-0 min-w-0 truncate font-headline text-headline-md ${TS} ${phone ? "flex-1" : "me-gutter-xs max-w-[320px]"}`} dir="auto" title={props.dir}>{name}</h1>
               {props.onOpenFolder && (
                 <button type="button" title={L.openProjectFolder} aria-label={L.openProjectFolder} disabled={!anchor} onClick={() => anchor && props.onOpenFolder!(anchor)} className={`inline-flex shrink-0 ${headBtn} items-center justify-center ${round} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
-                  <Ms n="folder_open" className="text-[22px]" />
+                  <Ms n="folder_open" className="text-icon-2xl" />
                 </button>
               )}
-              <PinButton pinned={props.pinned} onClick={props.onPin} className={`shrink-0 ${headBtn} ${round}`} iconClass="text-[20px]" />
+              <PinButton pinned={props.pinned} onClick={props.onPin} className={`shrink-0 ${headBtn} ${round}`} iconClass="text-icon-xl" />
               <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={props.onSettings} className={`inline-flex shrink-0 ${headBtn} items-center justify-center ${round} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-                <Ms n="settings" className="text-[22px]" />
+                <Ms n="settings" className="text-icon-2xl" />
               </button>
             </div>
           </header>
@@ -182,7 +182,7 @@ export function ProjectChatRow(props: {
   const statusChip = badge && <span className={`shrink-0 rounded-sm px-gutter-sm py-0.5 font-label text-label-sm ${badge.cls}`}>{badge.text}</span>;
   const lastActive = (
     <span className={`shrink-0 inline-flex items-center gap-gutter-xs font-label text-label-sm ${TV} ${props.phone ? "" : "min-w-[4.5rem] justify-end"}`} title={`${L.lastActive}: ${fullDate(s.lastActivity)}`}>
-      <Ms n="schedule" className="text-[13px]" />
+      <Ms n="schedule" className="text-icon-sm" />
       {relTime(s.lastActivity)}
     </span>
   );
@@ -224,7 +224,7 @@ export function ProjectChatRow(props: {
               // الجوال: سطرين بدل أعمدة جنب العنوان (ما يتقص العنوان ولا وقت البدء)
               <span className="min-w-0 flex-1 space-y-0.5">
                 <span className="flex items-center gap-gutter-xs min-w-0">
-                  {props.pinned && <Ms n="push_pin" className={`text-[11px] shrink-0 ${TV}`} />}
+                  {props.pinned && <Ms n="push_pin" className={`text-icon-xs shrink-0 ${TV}`} />}
                   <span className={`flex-1 min-w-0 font-body text-body-md ${TS} truncate`} dir="auto">{props.title}</span>
                   {hasUnmerged(s) && <UnmergedMark />}
                   {lastActive}
@@ -238,7 +238,7 @@ export function ProjectChatRow(props: {
               <>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-gutter-xs min-w-0">
-                    {props.pinned && <Ms n="push_pin" className={`text-[11px] shrink-0 ${TV}`} />}
+                    {props.pinned && <Ms n="push_pin" className={`text-icon-xs shrink-0 ${TV}`} />}
                     <span className={`font-body text-body-md ${TS} truncate`} dir="auto">{props.title}</span>
                     {hasUnmerged(s) && <UnmergedMark />}
                   </span>
@@ -252,11 +252,11 @@ export function ProjectChatRow(props: {
         )}
         {!renaming && (
           <button ref={trigger} type="button" title={L.optionsFor(props.title)} aria-label={L.optionsFor(props.title)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100 bg-light-surface-container-highest dark:bg-dark-surface-container-highest" : props.phone ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} me-gutter-sm shrink-0 inline-flex ${props.phone ? "size-11" : "size-7"} items-center justify-center rounded-md ${TV} hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest hover:text-light-on-surface dark:hover:text-dark-on-surface transition-all`}>
-            <Ms n="more_horiz" className="text-[15px]" />
+            <Ms n="more_horiz" className="text-icon-md" />
           </button>
         )}
         {menu && (
-          <div role="menu" aria-label={L.optionsFor(props.title)} className="absolute top-full end-gutter-sm -mt-1 z-50 w-48 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
+          <div role="menu" aria-label={L.optionsFor(props.title)} className="absolute top-full end-gutter-sm -mt-1 z-modal w-48 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
             <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onPin)}>
               <Ms n="push_pin" className={MENU_ICON} /> {props.pinned ? L.unpin : L.pinChat}
             </button>
@@ -267,7 +267,7 @@ export function ProjectChatRow(props: {
               <Ms n="send" className={MENU_ICON} /> {L.shareChat}
             </button>
             <button type="button" role="menuitem" disabled={deleteDisabled} className={`${MENU_ROW} !text-light-error dark:!text-dark-error disabled:opacity-50 disabled:cursor-not-allowed`} onClick={() => choose(props.onDelete)}>
-              <Ms n="delete" className="text-[14px]" /> {L.deleteChat}
+              <Ms n="delete" className="text-icon-sm" /> {L.deleteChat}
             </button>
           </div>
         )}

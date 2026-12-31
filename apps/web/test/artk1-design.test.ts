@@ -18,9 +18,20 @@ function storage(saved?: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ARTK1: اختيار التصميم", () => {
-  it.each([[undefined, "artk1"], ["seework", "artk1"], ["artk1", "artk1"], ["artk2", "artk2"], ["artk4", "artk4"], ["artk3", "artk1"], ["artk5", "artk1"], ["v2", "artk1"]] as const)("المحفوظ %s يفتح %s (ARTK1 الأساسي)", (saved, expected) => {
+  it.each([[undefined, "artk1"], ["seework", "artk1"], ["artk1", "artk1"], ["artk2", "artk2"], ["artk3", "artk3"], ["artk4", "artk3"], ["artk5", "artk1"], ["v2", "artk1"]] as const)("المحفوظ %s يفتح %s (ARTK1 الأساسي)", (saved, expected) => {
     storage(saved);
     expect(storedDesign()).toBe(expected);
+  });
+
+  it("معرّف ARTK3 القديم (artk4) يتبدّل بالجديد في التخزين، والباقي ما يتغيّر", () => {
+    const values = storage("artk4");
+    expect(storedDesign()).toBe("artk3");
+    expect(values.get(DESIGN_KEY)).toBe("artk3");
+    for (const kept of ["artk2", "artk5"]) {
+      const other = storage(kept);
+      storedDesign();
+      expect(other.get(DESIGN_KEY), kept).toBe(kept);
+    }
   });
 
   it("يشتغل لو التخزين ممنوع", () => {
@@ -32,8 +43,8 @@ describe("ARTK1: اختيار التصميم", () => {
     const root = { dataset: {} as DOMStringMap };
     applyDesign("artk1", root);
     expect(root.dataset.design).toBe("artk1");
-    applyDesign("artk4", root);
-    expect(root.dataset.design).toBe("artk4");
+    applyDesign("artk3", root);
+    expect(root.dataset.design).toBe("artk3");
   });
 });
 
@@ -47,7 +58,7 @@ describe("ARTK1: ما يغيّر SeeWork", () => {
 
   it("كل تصميم له هيكله، والأساسي ARTK1", () => {
     const shell = readFileSync(path.join(src, "seework/Shell.tsx"), "utf8");
-    for (const [design, name] of [["artk2", "Artk2Shell"], ["artk4", "Artk4Shell"]]) expect(shell).toContain(`case "${design}": return <${name} {...props} />;`);
+    for (const [design, name] of [["artk2", "Artk2Shell"], ["artk3", "Artk3Shell"]]) expect(shell).toContain(`case "${design}": return <${name} {...props} />;`);
     expect(shell).toContain("default: return <ArtkShell {...props} />;");
   });
 });

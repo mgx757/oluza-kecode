@@ -14,9 +14,9 @@ export function DesignRow(props: { design: Design; onDesign: (d: Design) => void
   return (
     <>
       <button type="button" role="menuitem" data-design-row="" aria-expanded={open} aria-controls={open ? id : undefined} className={MENU_ROW} onClick={() => setOpen((v) => !v)}>
-        <Ms n="view_quilt" className={`text-[15px] ${MUTED}`} /> {L.design}
+        <Ms n="view_quilt" className={`text-icon-md ${MUTED}`} /> {L.design}
         <span className={`ms-auto font-label text-label-sm ${MUTED}`}>{DESIGN_NAMES[props.design]}</span>
-        <Ms n={open ? "expand_less" : "expand_more"} className={`text-[15px] ${MUTED}`} />
+        <Ms n={open ? "expand_less" : "expand_more"} className={`text-icon-md ${MUTED}`} />
       </button>
       {open && (
         <div id={id} role="group" aria-label={L.design} className={`my-gutter-xs mx-gutter-xs rounded-sm border ${LINE} p-gutter-sm space-y-gutter-sm`}>

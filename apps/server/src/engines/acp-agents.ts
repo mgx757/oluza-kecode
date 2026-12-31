@@ -93,7 +93,7 @@ const POWERSHELL = /\.ps1$/i;
 /** مسار ملف دفعي يدخل بين علامتي تنصيص في سطر cmd.exe: التنصيص و% يفسّرهم cmd حتى داخل التنصيص */
 const SAFE_BATCH_PATH = /^[^"%\r\n\0]+$/;
 
-const BATCH_ARGS_HELP = "اكتب مسار ملف تنفيذي (.exe)، أو node ومسار ملف .js كأول وسيط، فالوسائط توصل كما هي بدون cmd.exe.";
+const BATCH_ARGS_HELP = "اكتب مسار ملف تنفيذي (.exe)، أو node ومسار ملف .js كأول وسيط، فتصل الوسائط كما هي بدون cmd.exe.";
 
 /**
  * قاعدة ملفات .cmd و.bat للوكلاء المضافين: تشتغل عن طريق cmd.exe (/d /s /c) بوسائط حرفية، فكل وسيط لازم يطابق
@@ -101,11 +101,11 @@ const BATCH_ARGS_HELP = "اكتب مسار ملف تنفيذي (.exe)، أو nod
  * ملفات .ps1 ترفض دايماً. يرجع سبب الرفض بالعربي، أو null لو سليم. أي وسيط أو أمر ما ينطبق عليه شي (مو ملف دفعي) سليم.
  */
 export function scriptProblem(label: string, command: string, args: readonly string[]): string | null {
-  if (POWERSHELL.test(command)) return `${label}: ملفات PowerShell (.ps1) ما تنقبل كأمر وكيل. ${BATCH_ARGS_HELP}`;
+  if (POWERSHELL.test(command)) return `${label}: لا تُقبل ملفات PowerShell (.ps1) كأمر وكيل. ${BATCH_ARGS_HELP}`;
   if (!BATCH.test(command)) return null;
   const bad = args.findIndex((a) => !SAFE_ARG.test(a));
   if (bad < 0) return null;
-  return `${label}: الأمر ${path.basename(command)} ملف .cmd أو .bat فيشتغل عن طريق cmd.exe، وcmd.exe يفسّر الرموز مثل & و% والمسافات وعلامات التنصيص. لذلك كل وسيط معه لازم يكون حروفاً وأرقاماً و _ و . و : و - فقط، والوسيط ${bad + 1} ما ينطبق عليه. ${BATCH_ARGS_HELP}`;
+  return `${label}: الأمر ${path.basename(command)} ملف .cmd أو .bat فيعمل عن طريق cmd.exe، وcmd.exe يفسّر الرموز مثل & و% والمسافات وعلامات التنصيص. لذلك يجب أن يتكون كل وسيط معه من حروف وأرقام و _ و . و : و - فقط، والوسيط ${bad + 1} لا ينطبق عليه ذلك. ${BATCH_ARGS_HELP}`;
 }
 
 /**
@@ -117,7 +117,7 @@ export function scriptProblem(label: string, command: string, args: readonly str
  */
 export function customLaunch(spec: AcpAgentSpec, platform: NodeJS.Platform = process.platform): LaunchSpec | { state: EngineState; message: string } {
   const command = spec.commands[0] ?? "";
-  if (spec.unconfirmed) return { state: "error", message: `إعدادات ${spec.label} تغيّرت من برا SeeWork بعد آخر تأكيد. افتحها في إدارة المحرّكات وأكّد الأمر من جديد.` };
+  if (spec.unconfirmed) return { state: "error", message: `تغيّرت إعدادات ${spec.label} من خارج SeeWork بعد آخر تأكيد. افتحها في إدارة المحرّكات وأكّد الأمر من جديد.` };
   const refuse = (message: string) => ({ state: "error" as const, message });
   const win = platform === "win32";
   if (win) {
@@ -134,13 +134,13 @@ export function customLaunch(spec: AcpAgentSpec, platform: NodeJS.Platform = pro
     }
     resolved = file ? command : null;
   } else resolved = resolveCommand(command, platform);
-  if (!resolved || !existsSync(resolved)) return { state: "not-installed", message: `ما لقينا الأمر ${command}. تأكد إنه مثبّت وموجود في PATH حق SeeWork، أو اكتب مساره الكامل.` };
+  if (!resolved || !existsSync(resolved)) return { state: "not-installed", message: `لم نعثر على الأمر ${command}. تأكد من أنه مثبّت وموجود في PATH الخاص بـ SeeWork، أو اكتب مساره الكامل.` };
   if (win) {
     // الأمر اسم في PATH وطلع ملفاً دفعياً أو PowerShell (مثل gemini.cmd من npm)
     const problem = scriptProblem(spec.label, resolved, spec.args);
     if (problem) return refuse(problem);
     if (BATCH.test(resolved)) {
-      if (!SAFE_BATCH_PATH.test(resolved)) return refuse(`${spec.label}: مسار الملف ${path.basename(resolved)} فيه رموز (" أو %) ما تنمرّر لـ cmd.exe بأمان. انقل الملف لمسار بدونها.`);
+      if (!SAFE_BATCH_PATH.test(resolved)) return refuse(`${spec.label}: يحتوي مسار الملف ${path.basename(resolved)} على رموز (" أو %) لا يمكن تمريرها إلى cmd.exe بأمان. انقل الملف إلى مسار بدونها.`);
       return { file: process.env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"${path.normalize(resolved)}" ${spec.args.join(" ")}`.trimEnd()], verbatim: true };
     }
   }
@@ -153,7 +153,7 @@ export function foundProjectConfig(spec: AcpAgentSpec, cwd: string): string[] {
 }
 
 export const projectConfigNotice = (spec: AcpAgentSpec, files: string[]) =>
-  `${spec.label} يقرأ إعدادات من هذا المشروع بنفسه (${files.join("، ")}). هذي الإعدادات ممكن تسمح بأوامر أو أدوات بدون ما تمر على موافقتك في SeeWork، فراجعها لو المشروع مو من مصدر تثق فيه.`;
+  `${spec.label} يقرأ إعدادات من هذا المشروع بنفسه (${files.join("، ")}). قد تسمح هذه الإعدادات بأوامر أو أدوات دون أن تمر على موافقتك في SeeWork، فراجعها إذا لم يكن المشروع من مصدر تثق به.`;
 
 /** بيئة عملية الوكيل: بيئة SeeWork بدون مفاتيح المزوّدين الثانيين ولا متغيرات SeeWork الداخلية */
 export function acpEnvironment(spec: AcpAgentSpec, source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {

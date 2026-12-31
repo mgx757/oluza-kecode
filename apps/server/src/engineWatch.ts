@@ -77,7 +77,7 @@ export class EngineWatch {
         if (!known || before === now) continue;
         // المحرّك يجدّد ملفه بنفسه وهو يشتغل: هذا مو تغيير من المستخدم
         if (now !== "none" && before !== "none" && this.deps.provenRecently(engine)) continue;
-        log.info("ملف دخول المحرّك تغيّر؛ نعيد فحصه", { data: { engine, signedOut: now === "none" } });
+        log.info("تغيّر ملف دخول المحرّك؛ سيُعاد فحصه", { data: { engine, signedOut: now === "none" } });
         await this.deps.changed(engine);
         if (now !== "none") await this.deps.verify(engine);
       }

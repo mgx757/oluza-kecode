@@ -113,7 +113,7 @@ export async function runHeadless(o: HeadlessOptions, deps: HeadlessDeps = {}): 
     );
     o.signal.addEventListener("abort", stop, { once: true });
     if (o.signal.aborted) stop();
-    if (!s) throw new Error("ما بدأت الجلسة.");
+    if (!s) throw new Error("لم تبدأ الجلسة.");
     let quiet = Date.now();
     const quietMs = deps.quietMs ?? 1500;
     while (Date.now() - quiet < quietMs) {

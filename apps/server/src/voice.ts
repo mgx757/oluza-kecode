@@ -47,8 +47,8 @@ export function cleanTranscript(raw: string): string {
 /** WAV اللي تسجّله الواجهة بالضبط: PCM ‏16 بت، قناة وحدة، 16kHz */
 export function checkWav(wav: Buffer): void {
   const ok = wav.length > HEADER && wav.toString("latin1", 0, 4) === "RIFF" && wav.toString("latin1", 8, 16) === "WAVEfmt " && wav.readUInt16LE(20) === 1 && wav.readUInt16LE(22) === 1 && wav.readUInt32LE(24) === RATE && wav.readUInt16LE(34) === 16;
-  if (!ok) throw new Error("التسجيل غير صالح. سجّل مرة ثانية.");
-  if (wav.length > HEADER + (MAX_VOICE_SECONDS + 5) * RATE * 2) throw new Error("التسجيل طويل. سجّل أقل من 3 دقايق.");
+  if (!ok) throw new Error("التسجيل غير صالح. سجّل مرة أخرى.");
+  if (wav.length > HEADER + (MAX_VOICE_SECONDS + 5) * RATE * 2) throw new Error("التسجيل طويل. سجّل أقل من 3 دقائق.");
 }
 
 export interface VoiceDeps {
@@ -179,11 +179,11 @@ export class Voice {
       // بعد ما نزل كامل: لو فشل أو انلغى يبقى الأول مستخدم
       job.signal.throwIfAborted();
       await writeFile(this.choiceFile(), model);
-      log.info("جهز تحويل الصوت لنص", { data: { model } });
+      log.info("جُهّز تحويل الصوت إلى نص", { data: { model } });
     } catch (err) {
       if (!job.signal.aborted) {
-        log.warn("تعذّر تجهيز تحويل الصوت لنص", { err });
-        this.error = err instanceof Mismatch || err instanceof NoSpace ? err.message : "ما كمل التنزيل. تأكد من النت والمساحة وأعد المحاولة.";
+        log.warn("تعذّر تجهيز تحويل الصوت إلى نص", { err });
+        this.error = err instanceof Mismatch || err instanceof NoSpace ? err.message : "لم يكتمل التنزيل. تأكد من الاتصال بالإنترنت والمساحة وأعد المحاولة.";
       }
     } finally {
       this.installing = null;
@@ -196,7 +196,7 @@ export class Voice {
     const model = VOICE_MODELS.find((m) => m === wanted);
     if (!model || this.installing || model === this.current() || model === this.using) return;
     await rm(this.modelFile(model), { force: true });
-    log.info("انحذف نموذج صوت", { data: { model } });
+    log.info("حُذف نموذج صوت", { data: { model } });
     this.deps.changed(this.state());
   }
 
@@ -238,9 +238,9 @@ export class Voice {
   }
 
   async transcribe(wav: Buffer, id = ""): Promise<string> {
-    if (this.state().state !== "ready") throw new Error("تحويل الصوت لنص مو جاهز.");
+    if (this.state().state !== "ready") throw new Error("تحويل الصوت إلى نص غير جاهز.");
     checkWav(wav);
-    if (this.busy) throw new Error("فيه تسجيل ثاني يتحوّل الحين. انتظر لحظات.");
+    if (this.busy) throw new Error("يوجد تسجيل آخر قيد التحويل الآن. انتظر لحظات.");
     this.busy = true;
     // المستخدم ممكن يبدّل النموذج والتسجيل يتحوّل: ما ينحذف اللي نستخدمه
     const model = (this.using = this.current());
@@ -258,8 +258,8 @@ export class Voice {
       // المستخدم ألغى: نص فاضي مو خطأ
       if (job.signal.aborted) return "";
       // محتوى الكلام ما ينكتب في السجل
-      log.warn("تعذّر تحويل الصوت لنص", { data: { code: String((err as { code?: unknown }).code ?? "failed") } });
-      throw new Error("ما قدرنا نحوّل الصوت لنص. سجّل مرة ثانية.");
+      log.warn("تعذّر تحويل الصوت إلى نص", { data: { code: String((err as { code?: unknown }).code ?? "failed") } });
+      throw new Error("تعذّر تحويل الصوت إلى نص. سجّل مرة أخرى.");
     } finally {
       this.busy = false;
       this.using = null;
@@ -271,12 +271,12 @@ export class Voice {
 
 class Mismatch extends Error {
   constructor() {
-    super("الملف اللي نزل ما يطابق الأصلي، فحذفناه وما شغّلناه.");
+    super("الملف الذي نُزّل لا يطابق الأصلي، فحُذف ولم يُشغَّل.");
   }
 }
 
 class NoSpace extends Error {
   constructor(need: number, free: number) {
-    super(`المساحة ما تكفي: التنزيل ${Math.round(need / 1e6)} ميجا والفاضي في القرص ${Math.round(free / 1e6)} ميجا. فضّ مساحة وأعد المحاولة.`);
+    super(`المساحة لا تكفي: التنزيل ${Math.round(need / 1e6)} ميجابايت والمتاح في القرص ${Math.round(free / 1e6)} ميجابايت. أفرغ مساحة وأعد المحاولة.`);
   }
 }

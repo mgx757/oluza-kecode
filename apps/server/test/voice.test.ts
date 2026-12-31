@@ -38,7 +38,7 @@ describe("تحويل الصوت لنص على الجهاز", () => {
   it("ما ينزّل ولا يشغّل شي قبل الطلب، وبعده يجهز ويحوّل ويحذف التسجيل", async () => {
     const { voice, states, run } = setup();
     expect(voice.state().state).toBe("missing");
-    await expect(voice.transcribe(wav())).rejects.toThrow("مو جاهز");
+    await expect(voice.transcribe(wav())).rejects.toThrow("غير جاهز");
     expect(run).not.toHaveBeenCalled();
     await voice.install();
     expect(voice.state().state).toBe("ready");
@@ -52,7 +52,7 @@ describe("تحويل الصوت لنص على الجهاز", () => {
   it("ملف ما يطابق بصمته ينحذف وما يتشغّل", async () => {
     const { voice, run } = setup({ program: { ...item("https://x/p.zip"), sha256: "0".repeat(64) } });
     await voice.install();
-    expect(voice.state()).toMatchObject({ state: "missing", error: expect.stringContaining("ما يطابق الأصلي") });
+    expect(voice.state()).toMatchObject({ state: "missing", error: expect.stringContaining("لا يطابق الأصلي") });
     expect(run).not.toHaveBeenCalled();
     expect(existsSync(path.join(dir(), "program.zip.part"))).toBe(false);
   });
@@ -110,7 +110,7 @@ describe("تحويل الصوت لنص على الجهاز", () => {
     free = 260_000_000;
     fetched.length = 0;
     await voice.install("accurate");
-    expect(voice.state()).toMatchObject({ state: "ready", model: "fast", error: expect.stringMatching(/المساحة ما تكفي.*260 ميجا/) });
+    expect(voice.state()).toMatchObject({ state: "ready", model: "fast", error: expect.stringMatching(/المساحة لا تكفي.*260 ميجابايت/) });
     expect(fetched).toEqual([]);
     await voice.install("fast");
     expect(voice.state()).not.toHaveProperty("error");
@@ -120,7 +120,7 @@ describe("تحويل الصوت لنص على الجهاز", () => {
     const { voice } = setup({ fetch: (async (u: string) => new Response(u.endsWith("big.bin") ? "tampered" : files[u as keyof typeof files])) as never });
     await voice.install();
     await voice.install("accurate");
-    expect(voice.state()).toMatchObject({ state: "ready", model: "fast", error: expect.stringContaining("ما يطابق") });
+    expect(voice.state()).toMatchObject({ state: "ready", model: "fast", error: expect.stringContaining("لا يطابق") });
   });
 
   it("إلغاء الكتابة: نص فاضي بدون خطأ، والمايك يرجع يشتغل", async () => {

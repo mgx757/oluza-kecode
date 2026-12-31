@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 const results: CheckRun[] = [
   { command: "pnpm typecheck", ok: true, code: 0, output: "Done" },
   { command: "pnpm test", ok: false, code: 1, output: "FAIL src/a.test.ts\nexpected 2 got 3" },
-  { command: "pnpm lint", ok: false, output: "", message: "ما انشغّل: أُوقفت الفحوص." },
+  { command: "pnpm lint", ok: false, output: "", message: "لم يُشغَّل: أُوقفت الفحوص." },
 ];
 const item: Extract<FeedItem, { kind: "checks" }> = { kind: "checks", key: "checks-1", ok: false, results, durationMs: 1200 };
 
@@ -33,7 +33,7 @@ describe("فحوص المشروع في الواجهة", () => {
     expect(long).toContain("THE END");
     expect(long.length).toBeLessThan(FAILURE_OUTPUT_CHARS + 300);
     stubLang("ar");
-    expect(failurePrompt(results)).toContain("$ pnpm test (الكود 1)");
+    expect(failurePrompt(results)).toContain("$ pnpm test (الرمز 1)");
   });
 
   it("البطاقة: نتيجة كل أمر، وزر إرسال الفشل (معطّل أثناء الدور)، والنجاح بدون زر", () => {
@@ -54,7 +54,7 @@ describe("فحوص المشروع في الواجهة", () => {
     expect(idle).toContain("شغّل الفحوص");
     expect(idle).toContain("إعداد الفحوص");
     const running = renderToStaticMarkup(createElement(ChecksBar, { running: { current: "pnpm test", index: 1, total: 2 }, busy: false, onRun: () => {}, onStop: () => {}, onSettings: () => {} }));
-    expect(running).toContain("جاري الفحص 2/2");
+    expect(running).toContain("جارٍ الفحص 2/2");
     expect(running).toContain("pnpm test");
     expect(running).toContain("أوقف الفحوص");
   });
