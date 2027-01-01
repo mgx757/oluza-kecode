@@ -156,6 +156,23 @@ describe("الحزم", () => {
     expect(await checkSafetyPackages(S, dir)).toMatchObject({ whole: false });
   });
 
+  it("رد فاضي من السجل مو رد نظيف، وملف خرب ما يرجّع ثغرة وصل ردها", async () => {
+    put("package-lock.json", lock("1.2.0"));
+    setAdvisoryFetch(async () => ({ left: [advisory("a", "<1.3.0")] }));
+    await runSafetyScan(S, dir);
+    setAdvisoryFetch(async () => null as never);
+    await runSafetyScan(S, dir);
+    expect(found()).toMatchObject([{ name: "left" }]);
+    expect(safetyState(S, dir).report!.gaps).toContain("npm");
+    // نفس الحزمة في ملف ثاني سليم، والأول خرب
+    put("package-lock.json", "{ broken");
+    put("web/package-lock.json", lock("1.2.0"));
+    setAdvisoryFetch(async () => ({}));
+    await runSafetyScan(S, dir);
+    expect(safetyState(S, dir).report!.gaps).toContain("files");
+    expect(found()).toEqual([]);
+  });
+
   it("رد وصل بنصه: اللي وصل رده نظيفاً ما يرجع، والباقي يبقى", async () => {
     const names = Array.from({ length: 1200 }, (_, i) => `p${i}`);
     put("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(names.map((n) => [`node_modules/${n}`, { version: "1.0.0", resolved: `https://registry.npmjs.org/${n}/-/${n}.tgz` }])) }));
