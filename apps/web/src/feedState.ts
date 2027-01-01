@@ -299,9 +299,14 @@ export function reducer(state: State, action: Action): State {
     case "pr-comment-result":
     case "tasks":
     case "schedules":
+    case "automations":
+    case "links":
+    case "safety":
+    case "arch-map":
     case "app-control":
     case "reminder":
     case "judge":
+    case "team-plan":
     case "summary-run":
     case "task-queue":
     case "pr-draft":
@@ -320,6 +325,7 @@ export function reducer(state: State, action: Action): State {
     case "clone-failed":
     case "claude-auth":
     case "opencode-key":
+    case "providers":
     case "codex-auth":
     case "claude-key-test":
     case "updates":
@@ -337,11 +343,14 @@ export function reducer(state: State, action: Action): State {
     case "browser-compare":
     case "browser-element":
     case "browser-source":
+    case "browser-visual":
     case "issues":
     case "git-overview":
     case "git-files":
     case "session-files":
     case "git-pulls":
+    case "git-runs":
+    case "fix-run":
     case "import-chats":
     case "terminal-opened":
     case "terminal-output":

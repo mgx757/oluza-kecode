@@ -38,6 +38,7 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
           <span className="composer-menu-text">
             {m.label}
                       </span>
+          {(m.local || m.free || m.light) && <small className="muted em-tag" title={m.light ? tx("للمهام الخفيفة: لا يستخدم الأدوات أو سياقه قصير", "Light tasks only: no tool use, or a short context") : undefined}>{[m.local && tx("محلي", "Local"), m.free && tx("مجاني", "Free"), m.light && tx("خفيف", "Light")].filter(Boolean).join(" · ")}</small>}
           <span className="menu-check">{m.paid && <span className="engine-warn"><IconWarn size={16} /><span className="sr-only">{tx("مدفوع وخارج اشتراكك", "Paid, outside your plan")}</span></span>}{m.value === props.current && <IconCheck />}</span>
         </button>
       ))}

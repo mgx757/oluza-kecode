@@ -1,4 +1,5 @@
-import type { BrowserElement } from "@seework/shared";
+import { MAX_VISUAL_TEXT, VISUAL_PROPS, type BrowserElement, type VisualState } from "@seework/shared";
+import { PICK_KEY } from "./browserVisual.js";
 import { redactSecrets } from "./log.js";
 
 /**
@@ -20,6 +21,20 @@ const INSPECT = String.raw`(x, y, full) => {
     el = inner;
   }
   if (!el) return null;
+  // للمحرر البصري: معاينة العنصر السابق ترجع، والمختار ينحفظ بشكله الأصلي
+  let visual;
+  if (full) {
+    const old = window.${PICK_KEY};
+    if (old && old.el.isConnected) {
+      if (old.css === null) old.el.removeAttribute("style"); else old.el.setAttribute("style", old.css);
+      if (old.node && old.node.data !== old.data) old.node.data = old.data;
+    }
+    const kids = [...el.childNodes].filter((c) => c.nodeType !== 8);
+    const node = kids.length === 1 && kids[0].nodeType === 3 && kids[0].data.trim() && !/^(script|style|textarea|option)$/.test(el.localName) ? kids[0] : null;
+    Object.defineProperty(window, "${PICK_KEY}", { value: { el, css: el.getAttribute("style"), node, data: node?.data }, configurable: true, enumerable: false });
+    const now = getComputedStyle(el);
+    visual = { styles: Object.fromEntries(${JSON.stringify(VISUAL_PROPS)}.map((k) => [k, now.getPropertyValue(k)])), text: node ? node.data.trim() : undefined };
+  }
   const only = (root, s) => { try { return root.querySelectorAll(s).length === 1; } catch { return false; } };
   const parts = [];
   const root = el.getRootNode();
@@ -86,6 +101,7 @@ const INSPECT = String.raw`(x, y, full) => {
     selector: parts.join(" > "),
     components: names,
     source,
+    visual,
     styles: { color: s.color, background: s.backgroundColor, font: s.fontSize + " / " + s.fontWeight, padding: s.padding, margin: s.margin, display: s.display },
     box: { x: (r.left - v.offsetLeft) * v.scale, y: (r.top - v.offsetTop) * v.scale, width: r.width * v.scale, height: r.height * v.scale },
   };
@@ -105,6 +121,8 @@ export function cleanElement(raw: unknown): BrowserElement | null {
   const r = raw as Record<string, unknown> | null | undefined;
   if (!r || typeof r !== "object" || typeof r.tag !== "string" || !r.box || typeof r.box !== "object") return null;
   const box = r.box as Record<string, unknown>;
+  const visual = r.visual && typeof r.visual === "object" ? (r.visual as { text?: unknown; styles?: Record<string, unknown> }) : null;
+  const words = visual && typeof visual.text === "string" && visual.text.length <= MAX_VISUAL_TEXT && redactSecrets(visual.text) === visual.text ? visual.text : undefined;
   const styles = r.styles && typeof r.styles === "object" ? Object.entries(r.styles).slice(0, 10) : [];
   return {
     tag: text(r.tag, 60),
@@ -115,6 +133,7 @@ export function cleanElement(raw: unknown): BrowserElement | null {
     components: Array.isArray(r.components) ? r.components.map((c) => text(c, 80)).filter(Boolean).slice(0, 3) : [],
     source: text(r.source, 300),
     styles: styles.map(([k, v]) => `${text(k, 30)}: ${text(v, 80)}`).join("; "),
+    ...(visual ? { visual: { styles: Object.fromEntries(VISUAL_PROPS.map((k) => [k, text(visual.styles?.[k], 80)])) as VisualState["styles"], ...(words ? { text: words } : {}) } } : {}),
     box: { x: px(box.x), y: px(box.y), width: px(box.width), height: px(box.height) },
   };
 }

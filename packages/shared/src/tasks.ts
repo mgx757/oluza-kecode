@@ -1,3 +1,5 @@
+import type { AutomationSource } from "./automation.ts";
+import type { TaskTeam } from "./team.ts";
 import type { Engine } from "./engines.ts";
 import type { WorkLimits } from "./project.ts";
 
@@ -111,6 +113,8 @@ export interface ProjectTask {
   reports?: Record<string, TaskReport>;
   /** جات من GitHub: تفاصيلها كتبها صاحب الـ Issue، مو المستخدم */
   issue?: TaskIssue;
+  /** بدأت بسبب حدث على GitHub: رابطه ونصه للعرض (كتبه أي أحد، وما يدخل في تعليمات الوكيل)، وقاعدته لو بدأت منها */
+  source?: AutomationSource & { rule?: string };
   /** الخطة اللي انقسمت منها (سياق لجلسة المهمة) */
   plan?: string;
   createdAt: number;
@@ -124,6 +128,8 @@ export interface ProjectTask {
   after?: TaskAfter;
   /** الجدولة اللي أضافت المهمة */
   schedule?: string;
+  /** خطوة من فريق وكلاء */
+  team?: TaskTeam;
   /** آخر رأي للحَكَم في محاولاتها */
   verdict?: TaskVerdict;
   /** سقف لهذي المهمة لحالها، لكل محاولة؛ الحقل غير الموجود يمشي على سقف المشروع */
@@ -150,6 +156,8 @@ export type TaskCondition = "passed" | "failed";
 export interface TaskAfter {
   /** معرّف المهمة اللي ننتظرها */
   task: string;
+  /** مهام ثانية ننتظرها معها؛ اللي تخلص تنشال، وتبدأ المهمة لما تخلص آخر وحدة */
+  also?: string[];
   /** بدونه: بعد الدمج أو «تمت» */
   when?: TaskCondition;
   engine: Engine;

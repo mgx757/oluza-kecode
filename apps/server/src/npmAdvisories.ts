@@ -3,7 +3,7 @@
 const ENDPOINT = "https://registry.npmjs.org/-/npm/v1/security/advisories/bulk";
 const TIMEOUT_MS = 10_000;
 
-type Advisory = { title?: unknown; severity?: unknown; url?: unknown };
+export type Advisory = { title?: unknown; severity?: unknown; url?: unknown; vulnerable_versions?: unknown };
 export type AdvisoryFetch = (body: Record<string, string[]>) => Promise<Record<string, Advisory[]>>;
 
 const askNpm: AdvisoryFetch = async (body) => {

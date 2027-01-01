@@ -3,6 +3,7 @@
 // كل موضوع في ملفه، والاستيراد يبقى من "@seework/shared".
 export * from "./chat.ts";
 export * from "./engines.ts";
+export * from "./providers.ts";
 export * from "./toolkit.ts";
 export * from "./pr.ts";
 export * from "./gitView.ts";
@@ -14,11 +15,17 @@ export * from "./session.ts";
 export * from "./merge.ts";
 export * from "./checks.ts";
 export * from "./tasks.ts";
+export * from "./team.ts";
+export * from "./automation.ts";
+export * from "./links.ts";
+export * from "./arch.ts";
+export * from "./safety.ts";
 export * from "./delegation.ts";
 export * from "./events.ts";
 export * from "./app.ts";
 export * from "./commands.ts";
 export * from "./browser.ts";
+export * from "./visual.ts";
 export * from "./approvals.ts";
 export * from "./security.ts";
 export * from "./clone.ts";

@@ -5,6 +5,7 @@ import path from "node:path";
 import { setDefaultKeyStore, setDefaultSettingsResolver } from "../src/claudeAuth.js";
 import { setMcpSecretStore } from "../src/mcpServers.js";
 import { setOpenCodeKeyStore } from "../src/openCodeKey.js";
+import { setProviderBackends } from "../src/providers.js";
 import { setCodexKeyStore } from "../src/codexAuth.js";
 import { setProjectSecretStore } from "../src/projectSecrets.js";
 import { setDefaultSharedClaudeDir } from "../src/claudeConfig.js";
@@ -29,6 +30,14 @@ const mcpSecrets = new Map<string, string>();
 setMcpSecretStore((name) => ({ get: () => mcpSecrets.get(name) ?? null, set: (v) => void mcpSecrets.set(name, v), delete: () => void mcpSecrets.delete(name) }));
 let goKey: string | null = null;
 setOpenCodeKeyStore({ get: () => goKey, set: (v) => void (goKey = v), delete: () => void (goKey = null) });
+// مزوّدو النماذج: لا مخزن حقيقي ولا شبكة (ولا الخوادم المحلية الشغّالة على جهاز المطوّر)
+const providerKeys = new Map<string, string>();
+setProviderBackends({
+  store: (id) => ({ get: () => providerKeys.get(id) ?? null, set: (v) => void providerKeys.set(id, v), delete: () => void providerKeys.delete(id) }),
+  fetch: async () => {
+    throw new TypeError("no network in tests");
+  },
+});
 const projectSecrets = new Map<string, string>();
 setProjectSecretStore((scope, name) => {
   const id = `${scope}:${name}`;

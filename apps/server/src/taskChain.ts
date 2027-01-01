@@ -5,7 +5,7 @@ import type { Session } from "./session.js";
 import { endsWithQuestion, hasUnmerged, outcomeText, sessionActive } from "./sessionOutcome.js";
 import { needsReminder, remind, taskOutcome } from "./taskCheck.js";
 import { boardAnchor, boardOf } from "./taskBoards.js";
-import { dropFailureLinks, failFollower, followersOf, readTasks, taskSessions, updateTask } from "./tasks.js";
+import { dropFailureLinks, failFollower, followersOf, readTasks, releaseWaits, taskSessions, updateTask } from "./tasks.js";
 
 /**
  * المهام المترابطة: مهمة تبدأ لحالها بعد ما تخلص اللي قبلها: اندمجت أو علّمها المستخدم «تمت»،
@@ -32,10 +32,16 @@ function announce(ctx: ServerCtx, scope: string, dir: string, tasks: ProjectTask
 export async function taskFinished(ctx: ServerCtx, scope: string, dir: string, taskId: string): Promise<void> {
   announce(ctx, scope, dir, dropFailureLinks(scope, dir, taskId));
   await startFollowers(ctx, scope, dir, taskId, followersOf(scope, taskId), true);
+  // خطوات الفريق في المشاريع المربوطة
+  for (const b of readTasks(scope).find((t) => t.id === taskId)?.team?.boards ?? [])
+    if (b.scope !== scope) await startFollowers(ctx, b.scope, b.dir, taskId, followersOf(b.scope, taskId), true);
 }
 
 /** يبدأ المهام المنتظرة. الفشل ينحفظ على المهمة ويظهر في اللوحة، وما يوقف الباقي */
-async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId: string, followers: ProjectTask[], merged: boolean): Promise<void> {
+async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId: string, waiting: ProjectTask[], merged: boolean): Promise<void> {
+  // اللي تنتظر غيرها معها ما تبدأ الحين: ينشال انتظار هذي بس
+  const followers = waiting.filter((t) => !t.after!.also?.length);
+  announce(ctx, scope, dir, releaseWaits(scope, dir, taskId, waiting.map((t) => t.id)));
   // وحدة ورا الثانية: إنشاء نسختين من نفس المستودع مع بعض يتزاحم على أقفال git
   for (const task of followers) {
     const key = `${scope}:${task.id}`;

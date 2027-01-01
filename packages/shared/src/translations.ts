@@ -315,6 +315,18 @@ const CATALOG: readonly Entry[] = [
   ["أرفق صورة أو ملفاً نصياً بحجم 64 كيلوبايت أو أقل للتخطيط.", "For planning, attach an image or a text file of 64 KB or less."],
   ["يحتاج ملف التخطيط النصي إلى ترميز UTF-8.", "The text file for planning must be UTF-8."],
 
+  // ── مزوّدو النماذج ──
+  ["يجب أن يكون اسم المزوّد من 1 إلى {0} حرف.", "The provider name must be 1 to {0} characters."],
+  ["العنوان غير صحيح. مثال: http://127.0.0.1:8080/v1", "That address isn’t valid. Example: http://127.0.0.1:8080/v1"],
+  ["العنوان خارج شبكتك يجب أن يبدأ بـ https، حتى لا يُرسل المفتاح والكود مكشوفين.", "An address outside your network must start with https, so the key and code aren’t sent in the open."],
+  ["المفتاح غير صحيح. انسخه كاملاً بدون مسافات.", "That key isn’t valid. Copy all of it, without spaces."],
+  ["المزوّد غير موجود.", "That provider doesn’t exist."],
+  ["الحد {0} مزوّداً مخصصاً.", "At most {0} custom providers."],
+  ["رفض {0} المفتاح. تأكد منه ثم احفظه من جديد.", "{0} rejected the key. Check it, then save it again."],
+  ["لم يُرجع {0} قائمة نماذج. تأكد من العنوان، فغالباً ينتهي بـ /v1.", "{0} didn’t return a model list. Check the address; it usually ends with /v1."],
+  ["تعذّر الاتصال بـ {0}. تأكد أن الخادم يعمل وأن الشبكة متصلة.", "Couldn’t connect to {0}. Make sure the server is running and you’re online."],
+  ["{0} غير متاح الآن. تأكد أن خادمه يعمل وأن مفتاحه محفوظ في إعدادات المزوّدين، أو اختر نموذجاً آخر.", "{0} isn’t available right now. Make sure its server is running and its key is saved in the provider settings, or pick another model."],
+
   // ── قائمة الانتظار ──
   ["الرسالة فارغة.", "The message is empty."],
   ["الرسالة أطول من الحد.", "The message is too long."],
@@ -392,6 +404,60 @@ const CATALOG: readonly Entry[] = [
   ["توقف المحرّك الفرعي قبل أن يرد.", "The sub-agent’s engine stopped before replying."],
   ["يوجد تفويض قيد التشغيل الآن. أرسل المرفقات بعد أن ينتهي.", "A delegation is running. Send the attachments after it finishes."],
   ["الجلسة تعمل الآن. أوقفها أولاً.", "The session is working. Stop it first."],
+
+  // ── الخريطة المعمارية ──
+  ["تعذّرت قراءة كود المشروع.", "Couldn’t read the project’s code."],
+
+  // ── ربط المشاريع ──
+  ["أقصى طول لوصف الربط {0} حرف.", "The link description can be at most {0} characters."],
+  ["الربط غير موجود (ربما حُذف من نافذة أخرى).", "That link doesn’t exist (it may have been removed in another window)."],
+  ["اختر مشروعاً من مشاريعك في SeeWork.", "Pick one of your projects in SeeWork."],
+  ["لا يمكن ربط المشروع بنفسه.", "A project can’t be linked to itself."],
+  ["المشروعان مربوطان من قبل.", "These projects are already linked."],
+  ["أقصى عدد {0} مشاريع مربوطة للمشروع الواحد.", "A project can have at most {0} linked projects."],
+  ["«{0}» ليس مشروعاً مربوطاً بهذا المشروع.", "“{0}” isn’t linked to this project."],
+
+  // ── المحرر البصري ──
+  ["تغيّر الكود بعد أن عرضنا مكان الحفظ. راجع المكان ثم احفظ من جديد.", "The code changed after we showed where it would be saved. Check the place, then save again."],
+  ["لا يوجد تعديل يمكن حفظه مباشرة. اطلبه من الوكيل.", "None of these changes can be saved directly. Ask the agent for them."],
+  ["لا يوجد حفظ للتراجع عنه.", "There’s no save to undo."],
+  ["الصفحة ليست من هذا الجهاز، فلا يمكن تعديل كودها من هنا.", "This page isn’t from this computer, so its code can’t be edited here."],
+
+  // ── قواعد الأحداث ──
+  ["القاعدة غير موجودة (ربما حُذفت من نافذة أخرى).", "That rule doesn’t exist (it may have been deleted in another window)."],
+  ["أقصى عدد {0} قواعد في المشروع.", "A project can have at most {0} rules."],
+  ["الحدث غير معروف.", "Unknown event."],
+  ["يجب أن يكون حد اليوم من {0} إلى {1}.", "The daily limit must be from {0} to {1}."],
+  ["رد gh على تشغيلات GitHub Actions غير مفهوم.", "Couldn’t read gh’s reply about GitHub Actions runs."],
+  ["تعذّر جلب تشغيلات GitHub Actions من {0}: {1}", "Couldn’t get the GitHub Actions runs from {0}: {1}"],
+  ["آخر تشغيل على الفرع الأساسي لم يفشل، فلا يوجد ما يُصلح.", "The latest run on the default branch didn’t fail, so there’s nothing to fix."],
+  ["لا توجد ثغرات معروفة في حزم المشروع.", "The project's packages have no known vulnerabilities."],
+  ["تعذّر فحص حزم المشروع.", "Couldn't check the project's packages."],
+  ["تعذّر سؤال قواعد الثغرات عن حزم المشروع. تأكد من اتصال الإنترنت.", "Couldn't ask the vulnerability databases about the project's packages. Check your internet connection."],
+  ["تعذّر فحص المشروع.", "Couldn't scan the project."],
+  ["الملاحظة غير موجودة. أعد الفحص.", "This finding no longer exists. Scan again."],
+  ["اكتب سبب التجاهل.", "Write why you're ignoring it."],
+  ["أقصى طول لسبب التجاهل {0} حرف.", "The reason can be at most {0} characters."],
+  ["الملاحظات المتجاهلة كثيرة. أرجع بعضها أولاً.", "Too many ignored findings. Restore some first."],
+  ["لا توجد ملاحظات يمكن للوكيل إصلاحها. أعد الفحص.", "There are no findings the agent can fix. Scan again."],
+  ["أقصى عدد في مهمة واحدة {0} ملاحظة.", "One task can take at most {0} findings."],
+  ["لا يوجد طلب دمج مفتوح تنطبق عليه هذه القاعدة.", "No open pull request matches this rule."],
+  ["لم نعثر على تشغيل فاشل بهذا الرقم. حدّث القائمة.", "No failed run with that number. Refresh the list."],
+  ["مجلد المشروع لا يحتوي على التعديل الذي فشل. اسحب آخر نسخة من GitHub (git pull)، ثم حاول مرة أخرى.", "The project folder doesn’t have the change that failed. Get the latest version from GitHub (git pull), then try again."],
+
+  // ── فرق الوكلاء ──
+  ["خطة الفريق غير مفهومة. حاول مرة أخرى.", "The team plan couldn’t be read. Try again."],
+  ["يحتاج الفريق إلى خطوتين على الأقل. أضف هذا العمل مهمة واحدة بدلاً من فريق.", "A team needs at least two steps. Add this work as a single task instead."],
+  ["أقصى {0} خطوات للفريق الواحد. قسّم الهدف إلى أجزاء.", "A team can have at most {0} steps. Split the goal into parts."],
+  ["في خطة الفريق خطوة بدون عنوان.", "One step in the team plan has no title."],
+  ["خطوات الفريق تنتظر بعضها بلا نهاية.", "The team’s steps wait for each other in a loop."],
+  ["اكتب هدف الفريق.", "Write the team’s goal."],
+  ["أقصى طول لهدف الفريق {0} حرف.", "The team’s goal can be at most {0} characters."],
+  ["يحتاج الفريق إلى مشروع. افتح مشروعاً أولاً.", "A team needs a project. Open one first."],
+  ["يحتاج الفريق إلى مشروع git فيه حفظ (commit) واحد على الأقل، حتى يعمل كل وكيل في نسخته.", "A team needs a git project with at least one commit, so each agent can work in its own copy."],
+  ["المشرف يخطط لهذا المشروع الآن.", "The supervisor is already planning for this project."],
+  ["تجاوز المشرف المهلة.", "The supervisor took too long."],
+  ["لم تبدأ خطوة «{0}»: {1}", "The step “{0}” didn’t start: {1}"],
 
   // ── المهام والذاكرة وطلب الدمج ──
   ["عنوان المهمة فارغ.", "The task title is empty."],

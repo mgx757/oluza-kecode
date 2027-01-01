@@ -363,6 +363,8 @@ export interface EngineAdapter {
   restart?(): Promise<void>;
   /** تغيّر مفتاح المحرّك المحفوظ في SeeWork */
   credentialsChanged?(): Promise<void>;
+  /** قائمة النماذج بدون محادثة ولا رسالة (خادم مؤقت ينقفل بعدها)؛ null = ما وصلت */
+  probeModels?(log: ScopedLogger, signal: AbortSignal): Promise<ModelChoice[] | null>;
   /** حدود خطة الاشتراك (null = ما تنطبق، مثل مفتاح API). غير موجودة = المحرّك ما يعطيها */
   planUsage?(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null>;
 }

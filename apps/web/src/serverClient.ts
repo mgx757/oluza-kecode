@@ -1,3 +1,9 @@
+import type { ArchState } from "./seework/ArchMapView";
+import type { SafetyInfo } from "./seework/SafetyView";
+import type { LinksInfo } from "./seework/ProjectLinks";
+import type { AutomationsInfo } from "./seework/AutomationsPanel";
+import type { ProvidersState } from "./Providers";
+import type { TeamPlanState } from "./seework/TeamDialog";
 import { type AppConnectorState, GENERAL_BOARD, GENERAL_MEMORY, type PrFailure, type ReportKind, type ReportLang, type ToolkitFile, type ToolkitItem, type TaskSchedule, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type TrustEntry, type UpdateInfo, ServerEvent } from "@seework/shared";
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { voiceRecorder } from "./voiceRecorder";
@@ -146,6 +152,12 @@ export interface ServerView {
   /** لوحة مهام كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة طلبتها */
   tasks: Record<string, TasksInfo>;
   schedules: Record<string, SchedulesInfo>;
+  automations: Record<string, AutomationsInfo>;
+  links: Record<string, LinksInfo>;
+  /** خريطة كل مشروع بمحادثته اللي طلبتها */
+  arch: Record<string, ArchState>;
+  /** صفحة الأمان لكل مشروع (scope) */
+  safety: Record<string, SafetyInfo>;
   taskScopes: Record<string, string>;
   prDrafts: Record<string, PrDraft>;
   prResults: Record<string, PrResult>;
@@ -158,6 +170,8 @@ export interface ServerView {
   /** آخر 30 يوم دائماً (للاختيار التلقائي): engineStats يتغيّر مع مدة صفحة الوكلاء */
   monthStats: EngineStatsData | null;
   judging: Record<string, JudgeState>;
+  /** خطة الفريق لكل مشروع بمفتاح لوحته */
+  teamPlans: Record<string, TeamPlanState>;
   auditLog: AuditLogData | null;
   usagePage: UsagePageData | null;
   /** الاستنساخات اللي طلبناها (بمعرّف كل نافذة) */
@@ -167,6 +181,7 @@ export interface ServerView {
   preferences: Preferences | null;
   codexAuth: CodexAuthState;
   openCodeKey: { saved: boolean; error?: string } | null;
+  providers: ProvidersState | null;
   claudeAuth: { info: ClaudeAuthInfo; error?: string; at: number } | null;
   /** وكلاء ACP المضافين من الإعدادات، وسبب رفض آخر طلب أو معرّف آخر حفظ (للطالب بس) */
   acpAgents: { agents: CustomAcpAgentInfo[]; error?: string; savedId?: string; at: number } | null;
@@ -217,6 +232,10 @@ export function createServerClient() {
     checksConfig: {},
     tasks: {},
     schedules: {},
+    automations: {},
+    links: {},
+    arch: {},
+    safety: {},
     taskScopes: {},
     prDrafts: {},
     prResults: {},
@@ -225,6 +244,7 @@ export function createServerClient() {
     engineStats: null,
     monthStats: null,
     judging: {},
+    teamPlans: {},
     auditLog: null,
     usagePage: null,
     clones: {},
@@ -232,6 +252,7 @@ export function createServerClient() {
     preferences: null,
     codexAuth: null,
     openCodeKey: null,
+    providers: null,
     claudeAuth: null,
     acpAgents: null,
     keyTest: null,
@@ -282,6 +303,10 @@ export function createServerClient() {
   const setChecksConfig = setter("checksConfig");
   const setTasks = setter("tasks");
   const setSchedules = setter("schedules");
+  const setAutomations = setter("automations");
+  const setLinks = setter("links");
+  const setArch = setter("arch");
+  const setSafety = setter("safety");
   const setTaskScopes = setter("taskScopes");
   const setPrDrafts = setter("prDrafts");
   const setPrResults = setter("prResults");
@@ -290,6 +315,7 @@ export function createServerClient() {
   const setEngineStats = setter("engineStats");
   const setMonthStats = setter("monthStats");
   const setJudging = setter("judging");
+  const setTeamPlans = setter("teamPlans");
   const setAuditLog = setter("auditLog");
   const setUsagePage = setter("usagePage");
   const setClones = setter("clones");
@@ -297,6 +323,7 @@ export function createServerClient() {
   const setPreferences = setter("preferences");
   const setCodexAuth = setter("codexAuth");
   const setOpenCodeKey = setter("openCodeKey");
+  const setProviders = setter("providers");
   const setClaudeAuth = setter("claudeAuth");
   const setAcpAgents = setter("acpAgents");
   const setKeyTest = setter("keyTest");
@@ -587,6 +614,10 @@ export function createServerClient() {
           if (event.days === 30) setMonthStats(event);
           return setEngineStats(event);
         }
+        if (event.type === "team-plan") {
+          const { scope, running, plan, started, error } = event;
+          return setTeamPlans((m) => ({ ...m, [scope]: { running, ...(plan ? { plan } : {}), ...(started ? { started } : {}), ...(error ? { error } : {}), at: Date.now() } }));
+        }
         if (event.type === "judge") {
           return setJudging((m) => ({ ...m, [`${event.scope}:${event.taskId}`]: { running: event.running, ...(event.error ? { error: event.error } : {}) } }));
         }
@@ -604,6 +635,7 @@ export function createServerClient() {
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "codex-auth") return setCodexAuth({ info: event.info, ...(event.error ? { error: event.error } : {}) });
         if (event.type === "opencode-key") return setOpenCodeKey({ saved: event.saved, ...(event.error ? { error: event.error } : {}) });
+        if (event.type === "providers") return setProviders({ providers: event.providers, ...(event.error ? { error: event.error } : {}), ...(event.savedId ? { savedId: event.savedId } : {}), at: Date.now() });
         if (event.type === "updates") return setUpdates(event.info);
         if (event.type === "preferences") return setPreferences(event.prefs);
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
@@ -633,6 +665,19 @@ export function createServerClient() {
           // تطبيق سطح المكتب عرضه إشعار ويندوز، والجوال يوصله من الخادم
           if (!event.native && !isRemoteMode()) showNotification(event.title, event.detail ?? tx("تذكير", "Reminder"), `seework-reminder-${event.id}`, openTasks, false);
           return;
+        }
+        if (event.type === "arch-map") {
+          // الفشل يبقي الخريطة السابقة معروضة
+          return setArch((m) => ({ ...m, [event.sessionId]: event.map ? { map: event.map } : { ...(m[event.sessionId]?.map ? { map: m[event.sessionId]!.map! } : {}), error: event.error ?? "" } }));
+        }
+        if (event.type === "safety") {
+          return setSafety((m) => ({ ...m, [event.scope]: { dir: event.dir, state: event.state, ...(event.error ? { error: event.error } : {}), ...(event.started ? { started: true as const } : {}) } }));
+        }
+        if (event.type === "links") {
+          return setLinks((m) => ({ ...m, [event.scope]: { dir: event.dir, links: event.links, ...(event.error ? { error: event.error } : {}), at: Date.now() } }));
+        }
+        if (event.type === "automations") {
+          return setAutomations((m) => ({ ...m, [event.scope]: { dir: event.dir, rules: event.rules, ...(event.error ? { error: event.error } : {}), at: Date.now() } }));
         }
         if (event.type === "schedules") {
           return setSchedules((m) => ({ ...m, [event.scope]: { dir: event.dir, schedules: event.schedules, ...(event.error ? { error: event.error } : {}) } }));

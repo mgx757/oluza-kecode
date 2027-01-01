@@ -13,7 +13,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PushNotifier } from "./remote/push.js";
-import { type Reminder, APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@seework/shared";
+import { cleanVisualEdit, VISUAL_PROPS, type Reminder, APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@seework/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -21,6 +21,7 @@ import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { codexAuthInfo, deleteCodexKey, saveCodexKey, setCodexAuthMode } from "./codexAuth.js";
 import { deleteOpenCodeKey, openCodeKey, saveOpenCodeKey } from "./openCodeKey.js";
+import { checkProviders, deleteProvider, hasSavedProviders, listProviders, saveProvider } from "./providers.js";
 import { ClaudeAuth } from "./claudeAuth.js";
 import { engineProvider, SIGN_IN_ENGINES } from "./engines/providers.js";
 import { Connectors } from "./connectors.js";
@@ -40,6 +41,7 @@ import { taskFinished, TaskOutcomes } from "./taskChain.js";
 import { TaskQueue } from "./taskQueue.js";
 import { BrowserManager } from "./sessionBrowser.js";
 import { findSource, openSource, saveSource } from "./browserSource.js";
+import { saveVisual, splitVisual, undoVisual, visualTargets, type VisualUndo } from "./browserVisual.js";
 import { previewUrlProblem } from "./agentPreview.js";
 import { countUnmerged } from "./sessionUnmerged.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
@@ -49,6 +51,7 @@ import { auditLog, pruneAudit } from "./auditLog.js";
 import { publicSchedules } from "./schedules.js";
 import { readTasks } from "./tasks.js";
 import { TaskScheduler } from "./taskScheduler.js";
+import { AutomationWatcher } from "./automationWatch.js";
 import { PrWatcher } from "./prWatch.js";
 import { UpdateChecker } from "./updates.js";
 import { PreferencesStore } from "./preferences.js";
@@ -85,6 +88,8 @@ export interface ServerOptions {
   checkEngines?: () => Promise<EngineStatus[]>;
   /** كل كم نمر على المهام المجدولة (للاختبارات) */
   scheduleTickMs?: number;
+  /** كل كم نمر على قواعد الأحداث (الاختبارات) */
+  automationTickMs?: number;
   /** يفحص وكيل ACP مضاف واحد بعد إضافته أو تعديله؛ يُستبدل في الاختبارات */
   checkCustomEngine?: (engine: Engine) => Promise<EngineStatus | null>;
   /** إعادة فحص محرّك ما رد في وقته؛ الافتراضي الحقيقي بس لما فحص المحرّكات نفسه حقيقي */
@@ -181,6 +186,7 @@ export async function startServer({
   host,
   handlerSpy,
   scheduleTickMs,
+  automationTickMs,
   onReminder,
   checkEngines = realCheckEngines,
   checkCustomEngine = realCheckCustomEngine,
@@ -298,6 +304,7 @@ export async function startServer({
     s.onRelease(async () => {
       sourceFiles.delete(s.id);
       sourceSearch.delete(s.id);
+      visualUndo.delete(s.id);
     });
     s.onRelease(() => mcpGate.closeSession(s.id));
   };
@@ -479,10 +486,11 @@ export async function startServer({
     push.reminder(r);
     broadcast({ type: "reminder", ...r, native: !!onReminder });
   };
-  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, restore, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id), taskQueue: null as never };
+  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, restore, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, remind, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id), taskQueue: null as never , automations: null as never};
   outcomes = new TaskOutcomes(ctx);
   ctx.taskQueue = taskQueue = new TaskQueue(ctx, () => preferences.get().maxParallelTasks);
   const scheduler = new TaskScheduler(ctx);
+  const automations = (ctx.automations = new AutomationWatcher(ctx));
 
   const http = createServer((req, res) => {
     // أداة التفويض من خادم MCP المحلي (seework-mcp.mjs)
@@ -572,6 +580,7 @@ export async function startServer({
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: authInfo() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "opencode-key", saved: !!openCodeKey() } satisfies ServerEvent));
+    if (!deviceId) ws.send(JSON.stringify({ type: "providers", providers: listProviders() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "codex-auth", info: codexAuthInfo() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "updates", info: updates.info() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "preferences", prefs: preferences.get() } satisfies ServerEvent));
@@ -657,7 +666,7 @@ export async function startServer({
         handleBrowser(b, reply).catch((err) => {
           log.warn("رُفض أمر متصفح", { data: { command: b.type, reason: clip((err as Error).message, 200) } });
           const error = (err as Error).message;
-          reply(b.type === "browser-source" || b.type === "browser-source-save" ? { type: "browser-source", sessionId: String(b.sessionId), error, ...reqOf(b) } : { type: "browser-state", sessionId: String(b.sessionId), error });
+          reply(b.type === "browser-visual" ? { type: "browser-visual", sessionId: String(b.sessionId), error, ...reqOf(b) } : b.type === "browser-source" || b.type === "browser-source-save" ? { type: "browser-source", sessionId: String(b.sessionId), error, ...reqOf(b) } : { type: "browser-state", sessionId: String(b.sessionId), error });
         });
         return;
       }
@@ -682,6 +691,15 @@ export async function startServer({
         } catch (err) {
           reply({ type: "opencode-key", saved: !!openCodeKey(), error: clip((err as Error).message, 200) });
         }
+        return;
+      }
+      if (cmd.type === "providers-check" || cmd.type === "provider-save" || cmd.type === "provider-delete") {
+        // المفتاح ما يُكتب في السجل ولا يرجع في أي رد
+        done(true);
+        void providerCommand(cmd, reply).catch((err) => {
+          log.warn("رُفض أمر مزوّد نماذج", { data: { command: cmd.type, reason: clip((err as Error).message, 200) } });
+          reply({ type: "providers", providers: listProviders(), error: clip((err as Error).message, 200) });
+        });
         return;
       }
       if (cmd.type === "set-codex-auth" || cmd.type === "save-codex-key" || cmd.type === "delete-codex-key") {
@@ -750,7 +768,7 @@ export async function startServer({
         })().catch((err: unknown) => fail((err as Error).message));
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-codex-auth" | "save-codex-key" | "delete-codex-key" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-codex-auth" | "save-codex-key" | "delete-codex-key" | "save-opencode-key" | "delete-opencode-key" | "providers-check" | "provider-save" | "provider-delete" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>;
       // قرار موافقة أو جواب من الصندوق وصل بعد ما انحل الطلب (تبويب ثاني، انتهى الدور، إيقاف): خطأ واضح للطالب بس
       if (msgId && (command.type === "approve" || command.type === "reject" || command.type === "answer")) {
         const s = sessions.get(command.sessionId);
@@ -852,6 +870,52 @@ export async function startServer({
     uiLog[level](message, { err: stack ? { name: "UIError", message, stack } : undefined, data: { origin } });
   }
 
+  /** قائمة نماذج OpenCode بعد تغيّر المزوّدين، بدون انتظار أول محادثة. طلب وسط التشغيل ينعاد بعده مرة */
+  const modelsAbort = new AbortController();
+  let modelsRun: Promise<void> | null = null;
+  let modelsAgain = false;
+  let modelsOf = "";
+  function refreshOpenCodeModels(): Promise<void> {
+    if (modelsRun) {
+      modelsAgain = true;
+      return modelsRun;
+    }
+    return (modelsRun = (async () => {
+      await engines.initialCheck.catch(() => null);
+      if (!engines.enginesEvent?.statuses.some((s) => s.engine === "opencode" && s.state === "ready")) return;
+      do {
+        modelsAgain = false;
+        const models = await createAdapter("opencode").probeModels?.(scope("engine:opencode"), modelsAbort.signal);
+        if (models && !modelsAbort.signal.aborted) sessionEmit({ type: "models", engine: "opencode", models });
+      } while (modelsAgain && !modelsAbort.signal.aborted);
+    })().catch((err) => log.warn("تعذّر تحديث قائمة نماذج OpenCode", { err })).finally(() => {
+      modelsRun = null;
+    }));
+  }
+  if (hasSavedProviders()) void refreshOpenCodeModels();
+
+  async function providerCommand(cmd: Extract<ClientCommand, { type: "providers-check" | "provider-save" | "provider-delete" }>, reply: (e: ServerEvent) => void) {
+    if (cmd.type === "providers-check") {
+      const providers = await checkProviders();
+      broadcastLocal({ type: "providers", providers });
+      // نشغّل OpenCode لحظات بس لو تغيّر اللي نعرفه عن النماذج
+      const seen = JSON.stringify(providers.map((p) => [p.id, p.models]));
+      if (seen === modelsOf) return;
+      modelsOf = seen;
+      if (providers.some((p) => p.models.length)) void refreshOpenCodeModels();
+      return;
+    }
+    let savedId: string | undefined;
+    if (cmd.type === "provider-save") savedId = saveProvider(cmd);
+    else deleteProvider(cmd.id);
+    log.info("تغيّر مزوّد نماذج", { data: { command: cmd.type, provider: savedId ?? cmd.id } });
+    const providers = await checkProviders([savedId ?? cmd.id!]);
+    broadcastLocal({ type: "providers", providers });
+    if (savedId) reply({ type: "providers", providers, savedId });
+    for (const s of sessions.values()) if (s.engine === "opencode") s.credentialsChanged();
+    void refreshOpenCodeModels();
+  }
+
   async function handleClaudeAuth(cmd: ClaudeAuthCommand, reply: (e: ServerEvent) => void) {
     switch (cmd.type) {
       case "engine-login-start": {
@@ -892,6 +956,8 @@ export async function startServer({
   const sourceFiles = new Map<string, Set<string>>();
   /** آخر بحث عن ملف العنصر لكل محادثة */
   const sourceSearch = new Map<string, symbol>();
+  /** آخر حفظ من المحرر البصري لكل جلسة */
+  const visualUndo = new Map<string, VisualUndo[]>();
 
   async function handleBrowser(cmd: BrowserCommand, reply: (e: ServerEvent) => void) {
     const problem = checkBrowserCommand(cmd as BrowserCommand & Record<string, unknown>);
@@ -915,6 +981,35 @@ export async function startServer({
       const matches = previewUrlProblem(picked.url) ? [] : await findSource(s.cwd, picked.element, s.workspace.originalDir ?? undefined);
       if (sourceSearch.get(s.id) === search) sourceFiles.set(s.id, new Set(matches.map((m) => m.file)));
       return reply({ type: "browser-source", sessionId: s.id, ...reqOf(cmd), matches, ...(matches[0] ? { open: { ...matches[0], ...(await openSource(s.cwd, matches[0].file)) } } : {}) });
+    }
+    if (cmd.type === "browser-visual") {
+      const answer = (extra: Partial<Extract<ServerEvent, { type: "browser-visual" }>>) => reply({ type: "browser-visual", sessionId: s.id, ...reqOf(cmd), ...extra });
+      if (cmd.undo) {
+        const undo = visualUndo.get(s.id);
+        if (!undo) throw new Error("لا يوجد حفظ للتراجع عنه.");
+        await undoVisual(s.cwd, undo);
+        visualUndo.delete(s.id);
+        await browsers.settle(s.id, null);
+        void countUnmerged(s);
+        return answer({ undone: true });
+      }
+      const edit = cleanVisualEdit(cmd.edit);
+      const picked = browsers.picked(s.id);
+      if (!picked || !edit) throw new Error("حدد العنصر من جديد.");
+      if (previewUrlProblem(picked.url)) throw new Error("الصفحة ليست من هذا الجهاز، فلا يمكن تعديل كودها من هنا.");
+      const rules = await browsers.rules(s.id, VISUAL_PROPS.filter((p) => edit.styles[p] !== undefined));
+      const original = s.workspace.originalDir ?? undefined;
+      if (cmd.save === undefined) return answer({ targets: await visualTargets(s.cwd, picked.element, edit, rules, original) });
+      const { targets, undo } = await saveVisual(s.cwd, picked.element, edit, rules, cmd.save, original);
+      visualUndo.set(s.id, undo);
+      // المحفوظ يصير شكل العنصر الأصلي، واللي يحتاج الوكيل يبقى معاينة فوقه
+      const [done, rest] = splitVisual(edit, targets);
+      await browsers.act(s.id, { kind: "style", edit: done });
+      await browsers.settle(s.id, done);
+      if (rest.text !== undefined || Object.keys(rest.styles).length) await browsers.act(s.id, { kind: "style", edit: rest });
+      log.info("حُفظ تعديل من المحرر البصري", { sessionId: s.id, data: { files: undo.length, changes: targets.filter((t) => t.file).length } });
+      void countUnmerged(s);
+      return answer({ targets, saved: true });
     }
     if (cmd.type === "browser-open") return browsers.open(cmd.sessionId, cmd);
     if (cmd.type === "browser-view") return browsers.view(cmd.sessionId, cmd.on);
@@ -1013,7 +1108,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-codex-auth" | "save-codex-key" | "delete-codex-key" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-codex-auth" | "save-codex-key" | "delete-codex-key" | "save-opencode-key" | "delete-opencode-key" | "providers-check" | "provider-save" | "provider-delete" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "place-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
     if (cmd.type === "voice-state") return reply({ type: "voice-state", voice: voice.state() });
     if (cmd.type === "voice-install") return void voice.install(cmd.model);
     if (cmd.type === "voice-remove") return voice.remove(cmd.model);
@@ -1113,6 +1208,7 @@ export async function startServer({
   // SEEWORK_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
   if (process.env.SEEWORK_UPDATE_CHECK !== "0") updates.start();
   scheduler.start(scheduleTickMs);
+  automations.start(automationTickMs);
   if (watching) engineWatch.start();
   void connectors.start().catch((err: unknown) => log.warn("تعذّر تشغيل التطبيقات المربوطة", { err }));
   prWatch.start();
@@ -1131,9 +1227,11 @@ export async function startServer({
       ctx.taskQueue.stop();
       const checked = outcomes.stop();
       engineWatch.stop();
+      modelsAbort.abort();
       connectors.stop();
       voice.stop();
       scheduler.stop();
+      automations.stop();
       prWatch.stop();
       push.stop();
       for (const l of logins.values()) l.cancel();
@@ -1141,7 +1239,7 @@ export async function startServer({
       offPreferences();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), browsers.closeAll(), mcpGate.closeAll(), remote.stop()));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), browsers.closeAll(), mcpGate.closeAll(), remote.stop(), modelsRun ?? Promise.resolve()));
       sessions.clear();
       clones.cancelAll();
       for (const [ws, c] of clients) {

@@ -1,4 +1,4 @@
-import type { ChangedFile, ClientCommand, GitOverview, GitPull, ServerEvent } from "@seework/shared";
+import type { ChangedFile, CiRun, ClientCommand, GitOverview, GitPull, ServerEvent } from "@seework/shared";
 
 type Loadable<T> = { data?: T; error?: string; busy?: boolean };
 export interface GitView {
@@ -6,9 +6,12 @@ export interface GitView {
   /** «work» = اللي ما انحفظ، وغيره معرّف commit */
   files: Record<string, Loadable<ChangedFile[]> | undefined>;
   pulls: { open?: Loadable<GitPull[]>; all?: Loadable<GitPull[]> };
+  runs?: Loadable<CiRun[]>;
+  /** «أصلحه» لكل تشغيل: جاري، أو بدأت مهمته، أو السبب */
+  fixes?: Record<number, { busy?: boolean; error?: string }>;
 }
 const EMPTY: GitView = { files: {}, pulls: {} };
-type GitCommand = Extract<ClientCommand, { type: "git-overview" | "git-files" | "git-pulls" }>;
+type GitCommand = Extract<ClientCommand, { type: "git-overview" | "git-files" | "git-pulls" | "git-runs" | "fix-run" }>;
 
 /** بيانات تبويب Git لكل محادثة سألنا منها، خارج الـ reducer: التبويب بس يحتاجها */
 class GitStore {
@@ -30,6 +33,8 @@ class GitStore {
     this.set(cmd.sessionId, (v) => {
       if (cmd.type === "git-overview") return { ...v, overview: { ...v.overview, busy: true } };
       if (cmd.type === "git-files") return { ...v, files: { ...v.files, [cmd.commit ?? "work"]: { ...v.files[cmd.commit ?? "work"], busy: true } } };
+      if (cmd.type === "git-runs") return { ...v, runs: { ...v.runs, busy: true } };
+      if (cmd.type === "fix-run") return { ...v, fixes: { ...v.fixes, [cmd.run]: { busy: true } } };
       const key = cmd.all ? "all" : "open";
       return { ...v, pulls: { ...v.pulls, [key]: { ...v.pulls[key], busy: true } } };
     });
@@ -38,6 +43,8 @@ class GitStore {
   handle(e: ServerEvent): boolean {
     if (e.type === "git-files") this.set(e.sessionId, (v) => ({ ...v, files: { ...v.files, [e.commit ?? "work"]: e.error ? { error: e.error } : { data: e.files ?? [] } } }));
     else if (e.type === "git-pulls") this.set(e.sessionId, (v) => ({ ...v, pulls: { ...v.pulls, [e.all ? "all" : "open"]: e.error ? { error: e.error } : { data: e.pulls ?? [] } } }));
+    else if (e.type === "git-runs") this.set(e.sessionId, (v) => ({ ...v, runs: e.error ? { error: e.error } : { data: e.runs ?? [] } }));
+    else if (e.type === "fix-run") this.set(e.sessionId, (v) => ({ ...v, fixes: { ...v.fixes, [e.run]: e.error ? { error: e.error } : {} } }));
     else if (e.type === "git-overview") this.set(e.sessionId, (v) => ({ ...v, overview: e.overview ? { data: joinLog(v.overview?.data, e.overview, e.skip), ...(e.fetchError ? { fetchError: e.fetchError } : {}) } : { error: e.error ?? "" } }));
     else return false;
     return true;

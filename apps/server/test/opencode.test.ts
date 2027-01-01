@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { classifyEngineError, emptyUsage, MULTI_ANSWER_SEPARATOR, type ApprovalMode, type ServerEvent } from "@seework/shared";
 import { deleteOpenCodeKey, saveOpenCodeKey } from "../src/openCodeKey.js";
+import { setProviderBackends } from "../src/providers.js";
 import { OpenCodeAdapter, POLICY_MESSAGE, opencodePlan } from "../src/engines/opencode.js";
 import { SEEWORK_RULES, PLAN_RULES, seeworkMcpConfig, safeEnv } from "../src/engines/opencode-process.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
@@ -692,6 +693,29 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     expect(t.requests("POST", /\/model$/).at(-1)!.body.model).toEqual({ providerID: "opencode", id: "big-pickle" });
     expect(t.of("turn-done")[0].models).toEqual(["opencode/big-pickle"]);
     expect(t.of("notice")).toEqual([]);
+  });
+
+  it("مزوّد في الإعداد يظهر في الدفعة الثانية: القائمة تنتظره، والمحلي أولاً ثم المجاني", async () => {
+    setProviderBackends({ fetch: (async (url: string | URL | Request) => {
+      if (String(url) === "http://127.0.0.1:8080/v1/models") return Response.json({ data: [{ id: "C:/My Models/q.gguf", owned_by: "llamacpp" }] });
+      throw new TypeError("offline");
+    }) as typeof fetch });
+    try {
+      const t = setup({ flags: ["--late-provider"] });
+      await t.session.send("say:x");
+      await t.idleAfterTurn();
+      await waitFor(() => t.of("models").at(-1)?.models.some((m) => m.value === "sw-llamacpp/q") ?? false, "ظهور نموذج المزوّد");
+      expect(t.of("models").at(-1)!.models.map(({ value, local, free, light }) => ({ value, local, free, light }))).toEqual([
+        { value: "default" },
+        { value: "sw-llamacpp/q", local: true },
+        { value: "opencode/free", free: true, light: true },
+        { value: "prov/m1" },
+        { value: "router/paid" },
+      ]);
+      expect(JSON.parse(t.starts()[0]!.env!.configContent!).providers["sw-llamacpp"].models.q.modelID).toBe("C:/My Models/q.gguf");
+    } finally {
+      setProviderBackends({ fetch: async () => { throw new TypeError("offline"); } });
+    }
   });
 
   it("المفتاح ما ينحفظ إلا بشكل صحيح", () => {

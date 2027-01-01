@@ -58,6 +58,9 @@ export interface ModelInfo {
   /** السعر لكل مليون توكن (شرائح)؛ المجاني كله أصفار */
   cost?: { input?: number; output?: number }[];
   limit?: { context?: number; input?: number; output?: number };
+  capabilities?: { tools?: boolean };
+  /** إعدادات الاتصال؛ نقرأ منها العنوان بس (فيها المفتاح) */
+  settings?: { baseURL?: unknown };
 }
 
 export interface ProviderInfo {

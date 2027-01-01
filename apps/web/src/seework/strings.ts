@@ -373,6 +373,7 @@ export const L = catalog({
 
   /* الإعدادات */
   generalAndTheme: ["عام والمظهر", "General & appearance"],
+  providers: ["المزوّدون", "Model providers"],
   agentBehavior: ["سلوك الوكلاء", "Agent behavior"],
   remoteAccess: ["الوصول البعيد", "Remote access"],
   securityAndPermissions: ["الأمان والصلاحيات", "Security & permissions"],
@@ -427,6 +428,11 @@ export const L = catalog({
   startAttempts: (n: number) => tx(n === 1 ? "ابدأ محاولة واحدة" : `ابدأ ${n} محاولات`, n === 1 ? "Start 1 attempt" : `Start ${n} attempts`),
   attemptsLeft: (n: number) => tx(`بقي ${n} من المحاولات`, `${n} attempt(s) left`),
   schedules: ["مهام مجدولة", "Scheduled tasks"],
+  archMap: ["الخريطة", "Map"],
+  safety: ["الأمان", "Security"],
+  linkedProjects: ["الربط", "Linked"],
+  eventRule: ["تشغيل وكيل عند حدث", "Run an agent on an event"],
+  agentTeam: ["فريق وكلاء", "Agent team"],
   newSchedule: ["تذكير أو مهمة مجدولة", "New reminder or scheduled task"],
   scheduleHint: ["تتكرر تلقائياً بتوقيت جهازك، وكل مرة في محادثة جديدة. يجب أن يكون SeeWork قيد التشغيل، وإذا لم يُراجَع عمل المرة السابقة فإنها تنتظر.", "Repeats on its own in your computer's time, each time in a new chat. SeeWork must be running, and it waits if the last run's work hasn't been reviewed."],
   scheduleTitleHint: ["المهمة، مثل: حدّث المكتبات وشغّل الاختبارات", "The task, for example: update dependencies and run the tests"],

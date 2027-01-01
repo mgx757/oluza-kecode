@@ -1,9 +1,10 @@
 import path from "node:path";
-import { DEFAULT_SEARCH, SEARCH_ENGINES, type BrowserAct, type BrowserElement, type BrowserShot, type BrowserState, type SearchEngine, type ServerEvent } from "@seework/shared";
+import { DEFAULT_SEARCH, SEARCH_ENGINES, type BrowserAct, type BrowserElement, type BrowserShot, type BrowserState, type SearchEngine, type ServerEvent, cleanVisualEdit, type VisualEdit, type VisualProp } from "@seework/shared";
 import { findBrowser, previewUrlProblem, startBrowser, webUrlProblem, windowBrowser, type InstalledBrowser, type RunningBrowser } from "./agentPreview.js";
 import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 import { PageLog } from "./browserLog.js";
 import { cleanElement, inspectScript } from "./browserPick.js";
+import { applyScript, cleanRules, rulesScript, settleScript, type PageRule } from "./browserVisual.js";
 import { userDataDir } from "./datadir.js";
 import { redactSecrets, scope } from "./log.js";
 
@@ -64,6 +65,8 @@ interface Entry {
   off?: () => void;
   /** آخر عنصر اختاره المستخدم، ورابط صفحته */
   picked?: { element: BrowserElement; url: string };
+  /** المختار قبل آخر حفظ من المحرر البصري */
+  unsettled?: BrowserElement | undefined;
 }
 
 export interface BrowserOpen {
@@ -521,6 +524,29 @@ export class BrowserManager {
     e.idle = setTimeout(() => void this.close(e.sessionId), this.opts.idleMs ?? IDLE_MS).unref();
   }
 
+  /** قواعد CSS اللي تحكم العنصر المختار في الصفحة، لكل خاصية */
+  async rules(sessionId: string, props: readonly VisualProp[]): Promise<PageRule[]> {
+    const e = this.entries.get(sessionId);
+    if (!e || e.state.dialog || !props.length) return [];
+    const r = await this.send(e, "Runtime.evaluate", { expression: rulesScript(props), returnByValue: true, timeout: 3000 }).catch(() => null);
+    return cleanRules((r?.result as { value?: unknown } | undefined)?.value);
+  }
+
+  /** انحفظ التعديل: العنصر المختار صار بنصه الجديد. null = تراجع لما قبله */
+  async settle(sessionId: string, edit: VisualEdit | null): Promise<void> {
+    const e = this.entries.get(sessionId);
+    if (!e?.picked) return;
+    const { element } = e.picked;
+    if (edit) {
+      e.unsettled = element;
+      if (edit.text !== undefined && element.visual) e.picked = { ...e.picked, element: { ...element, text: edit.text, visual: { ...element.visual, text: edit.text } } };
+    } else if (e.unsettled) {
+      e.picked = { ...e.picked, element: e.unsettled };
+      e.unsettled = undefined;
+    }
+    if (!e.state.dialog) await this.send(e, "Runtime.evaluate", { expression: settleScript(!edit), returnByValue: true, timeout: 1000 }).catch(() => null);
+  }
+
   async act(sessionId: string, act: BrowserAct) {
     const e = this.entries.get(sessionId);
     if (!e) throw new Error("المتصفح مغلق.");
@@ -545,8 +571,17 @@ export class BrowserManager {
         // رسالة الصفحة توقفها، وصفحة معلّقة ما ترد: نرجع بدون عنصر بدل ما ننتظر
         const r = e.state.dialog ? null : await this.send(e, "Runtime.evaluate", { expression: inspectScript(act.x, act.y, act.pick), returnByValue: true, timeout: 1000 }).catch(() => null);
         const element = cleanElement((r?.result as { value?: unknown } | undefined)?.value);
-        if (act.pick) e.picked = element ? { element, url: e.state.url } : undefined;
+        if (act.pick) {
+          e.picked = element ? { element, url: e.state.url } : undefined;
+          e.unsettled = undefined;
+        }
         return void this.opts.emit({ type: "browser-element", sessionId, element, picked: act.pick });
+      }
+      case "style": {
+        const edit = act.edit === null ? null : cleanVisualEdit(act.edit);
+        if (!e.picked || e.state.dialog) return;
+        await this.send(e, "Runtime.evaluate", { expression: applyScript(edit), returnByValue: true, timeout: 1000 });
+        return;
       }
       case "compare":
         return this.compare(e, "compare", act.reload);

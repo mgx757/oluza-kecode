@@ -277,6 +277,12 @@ export interface ModelChoice {
   supportedEfforts?: ReasoningEffort[];
   /** ما يشمله الاشتراك: يشتغل برصيد إضافي بس */
   paid?: true;
+  /** يشتغل على خادم نماذج في هذا الجهاز */
+  local?: true;
+  /** بدون تكلفة عند مزوّده */
+  free?: true;
+  /** ما يستخدم الأدوات أو سياقه قصير: للمهام الخفيفة، مو وكيل كامل (modelFit) */
+  light?: true;
 }
 
 export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;

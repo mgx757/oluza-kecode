@@ -186,7 +186,11 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   };
 
   // تحديد عنصر: الماوس يسأل عن العنصر بدل ما يوصل للصفحة
-  const clearPick = () => browserStore.clearPick(sessionId);
+  const clearPick = () => {
+    // معاينة ما انحفظت: العنصر يرجع لشكله
+    if (browserStore.get(sessionId).visual) send({ type: "browser-act", sessionId, act: { kind: "style", edit: null } });
+    return browserStore.clearPick(sessionId);
+  };
   /** false = فيه تعديل ما انحفظ، والمحرر يسأل عنه */
   const pickMode = (on: boolean): boolean => {
     if (!clearPick()) return false;
@@ -378,7 +382,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
               }}
             />
             {picking && !state!.dialog && (
-              <PickBox width={state!.width} height={state!.height} hover={view.hover} picked={view.picked} />
+              <PickBox width={state!.width} height={state!.height} hover={view.hover} picked={view.visual ? undefined : view.picked} />
             )}
             {state!.dialog && <PageDialog key={state!.dialog.message} dialog={state!.dialog} onAnswer={(accept, text) => act({ kind: "dialog", accept, ...(text !== undefined ? { text } : {}) })} />}
           </div>
@@ -405,6 +409,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
             url={state?.url ?? view.address}
             el={view.picked}
             source={view.source}
+            visual={view.visual}
             low={!!state && view.picked.box.y + view.picked.box.height / 2 < state.height / 2}
             local={!state || isLocal(state.url)}
             connected={props.connected}

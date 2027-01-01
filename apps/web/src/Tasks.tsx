@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isMerged, type ClientCommand, type ProjectTask, type SessionInfo } from "@seework/shared";
+import { isMerged, type ClientCommand, type ProjectTask, type SessionInfo, waitsFor } from "@seework/shared";
 import { IconClose, IconPlus, IconTrash } from "./icons";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import type { TasksInfo } from "./useServer";
@@ -27,13 +27,9 @@ export function taskStatus(task: ProjectTask, sessions: Record<string, SessionIn
 /** المهام اللي تقدر هذي تنتظرها: ما خلصت، وما تنتظر هذي (مباشرة أو بالسلسلة) */
 export function linkTargets(task: ProjectTask, tasks: ProjectTask[], sessions: Record<string, SessionInfo>): ProjectTask[] {
   const waitsForThis = (t: ProjectTask) => {
-    let x: ProjectTask | undefined = t;
-    for (let n = 0; x && n <= tasks.length; n++) {
-      if (x.id === task.id) return true;
-      const next: string | undefined = x.after?.task;
-      x = next ? tasks.find((y) => y.id === next) : undefined;
-    }
-    return false;
+    const chain = new Set([t.id]);
+    for (const id of chain) for (const next of waitsFor(tasks.find((y) => y.id === id) ?? {})) chain.add(next);
+    return chain.has(task.id);
   };
   return tasks.filter((t) => !waitsForThis(t) && taskStatus(t, sessions) !== "done");
 }

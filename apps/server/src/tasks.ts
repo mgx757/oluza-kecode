@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, toApprovalMode, type ProjectTask, type TaskAfter, type TaskIssue, type TaskReport, type TaskVerdict } from "@seework/shared";
+import { ENGINES, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, toApprovalMode, type ProjectTask, type TaskAfter, type TaskIssue, type TaskReport, type TaskVerdict, type TeamRole, type TeamStep, type Engine, waitsFor } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { parseLimits } from "./workLimits.js";
 
@@ -133,11 +133,66 @@ export function updateTask(scope: string, dir: string, id: unknown, patch: { tit
   return tasks;
 }
 
+/** يشيل مهمة من اللي تنتظرها t. true = ما بقى شي تنتظره */
+function stopWaiting(t: ProjectTask, id: string): boolean {
+  const left = waitsFor(t);
+  if (!left.includes(id)) return false;
+  const [task, ...also] = left.filter((x) => x !== id);
+  if (!task) {
+    delete t.after;
+    return true;
+  }
+  t.after!.task = task;
+  if (also.length) t.after!.also = also;
+  else delete t.after!.also;
+  return false;
+}
+
+interface TeamBoard {
+  scope: string;
+  dir: string;
+}
+
+/** boards = لوحة كل خطوة بترتيبها (مشروعها أو مشروع مربوط). الانتظار بين لوحتين بمعرّف المهمة، وهو فريد */
+/** خطوات الفريق في اللوحة: كل خطوة مهمة، والمنتظرة مربوطة باللي قبلها. after = أرقام خطوات قبلها */
+export function addTeam(boards: readonly TeamBoard[], goal: string, steps: ReadonlyArray<TeamStep & { engine: Engine; model?: string }>, lang: "ar" | "en"): { boards: Array<TeamBoard & { tasks: ProjectTask[] }>; added: ProjectTask[] } {
+  const plan = [goal, "", ...steps.map((s, i) => `${i + 1}. [${s.role}] ${s.title}${s.project ? ` {project: ${s.project}}` : ""}${s.files.length ? ` (${s.files.join(", ")})` : ""}`)].join("\n");
+  const unique = [...new Map(boards.map((b) => [b.scope, { scope: b.scope, dir: b.dir }])).values()];
+  // قبل أي كتابة: لوحة ممتلية ما تترك نص فريق في لوحة ثانية
+  for (const b of unique) if (readTasks(b.scope).length + boards.filter((x) => x.scope === b.scope).length > MAX_TASKS) throw new TasksError(`أقصى عدد ${MAX_TASKS} مهمة في اللوحة؛ احذف المهام المنتهية.`);
+  const added: ProjectTask[] = [];
+  const out = unique.map((b) => {
+    const mine = steps.flatMap((s, i) => (boards[i]!.scope === b.scope ? [{ s, i }] : []));
+    const tasks = addTasks(b.scope, b.dir, mine.map((x) => x.s), plan);
+    tasks.slice(-mine.length).forEach((t, k) => (added[mine[k]!.i] = t));
+    return { ...b, tasks };
+  });
+  const id = randomUUID();
+  for (const [i, s] of steps.entries()) {
+    const t = added[i]!;
+    t.team = { id, goal: clip(goal, MAX_TASK_TITLE), role: s.role, ...(s.files.length ? { files: s.files } : {}), ...(unique.length > 1 ? { boards: unique } : {}) };
+    const [task, ...also] = s.after.map((n) => added[n]!.id);
+    if (task) t.after = { task, ...(also.length ? { also } : {}), engine: s.engine, approvalMode: "partial", lang, ...(s.model ? { model: s.model } : {}) };
+  }
+  for (const b of out) writeTasks(b.scope, b.dir, b.tasks);
+  return { boards: out, added };
+}
+
 export function deleteTask(scope: string, dir: string, id: unknown): ProjectTask[] {
   const tasks = readTasks(scope);
   const next = tasks.filter((x) => x.id !== id);
   // المهام اللي تنتظر المحذوفة ما عاد تنتظر شي، وما تبدأ لحالها
-  for (const t of next) if (t.after?.task === id) delete t.after;
+  if (typeof id === "string") {
+    for (const t of next) stopWaiting(t, id);
+    // فريق في أكثر من مشروع: اللي تنتظرها في لوحة ثانية ما تبقى تنتظر للأبد
+    for (const b of tasks.find((x) => x.id === id)?.team?.boards ?? []) {
+      if (b.scope === scope) continue;
+      const others = readTasks(b.scope);
+      if (!others.some((t) => waitsFor(t).includes(id))) continue;
+      for (const t of others) stopWaiting(t, id);
+      writeTasks(b.scope, b.dir, others);
+    }
+  }
   if (next.length !== tasks.length) writeTasks(scope, dir, next);
   return next;
 }
@@ -163,6 +218,15 @@ export function setVerdict(scope: string, dir: string, id: string, verdict: Task
     writeTasks(scope, dir, tasks);
   }
   return tasks;
+}
+
+/** الحدث اللي بدأت بسببه؛ للعرض بس */
+export function setTaskSource(scope: string, dir: string, id: string, source: NonNullable<ProjectTask["source"]>): void {
+  const tasks = readTasks(scope);
+  const t = tasks.find((x) => x.id === id);
+  if (!t) return;
+  t.source = source;
+  writeTasks(scope, dir, tasks);
 }
 
 /** سقف لهذي المهمة لحالها؛ بدون قيم ينشال وترجع لسقف المشروع */
@@ -199,8 +263,9 @@ export function linkTask(scope: string, dir: string, id: unknown, after: unknown
   if (t.doneAt || taskSessions(t).some(sessions.live)) throw new TasksError("بدأت المهمة أو انتهت، فلا يمكن ربطها.");
   if (first.doneAt || taskSessions(first).some(sessions.merged)) throw new TasksError("المهمة التي تريد انتظارها انتهت. ابدأ هذه المهمة مباشرة.");
   // حلقة (أ تنتظر ب، وب تنتظر أ) ما تبدأ أبداً
-  for (let x: ProjectTask | undefined = first, n = 0; x && n <= tasks.length; x = tasks.find((y) => y.id === x!.after?.task), n++)
-    if (x.id === t.id) throw new TasksError("هذا الربط يجعل المهام تنتظر بعضها بلا نهاية.");
+  const chain = new Set([first.id]);
+  for (const x of chain) for (const y of waitsFor(tasks.find((z) => z.id === x) ?? {})) chain.add(y);
+  if (chain.has(t.id)) throw new TasksError("هذا الربط يجعل المهام تنتظر بعضها بلا نهاية.");
   const engine = ENGINES.find((e) => e.id === a.engine && e.available)?.id;
   if (!engine) throw new TasksError("المحرّك غير متاح.");
   if (toApprovalMode(a.approvalMode) !== "partial") throw new TasksError("المهمة التي تبدأ تلقائياً لا تقبل وضع «الوصول الكامل».");
@@ -212,7 +277,17 @@ export function linkTask(scope: string, dir: string, id: unknown, after: unknown
 }
 
 /** المهام اللي تنتظر هذي المهمة */
-export const followersOf = (scope: string, id: string): ProjectTask[] => readTasks(scope).filter((t) => t.after?.task === id && !t.doneAt);
+export const followersOf = (scope: string, id: string): ProjectTask[] => readTasks(scope).filter((t) => waitsFor(t).includes(id) && !t.doneAt);
+
+/** خلصت مهمة: اللي تنتظر غيرها معها يبقى انتظارها للباقي بس. null = ما تغيّر شي */
+export function releaseWaits(scope: string, dir: string, id: string, ids: readonly string[]): ProjectTask[] | null {
+  const tasks = readTasks(scope);
+  const some = tasks.filter((t) => ids.includes(t.id) && t.after?.also?.length && waitsFor(t).includes(id));
+  if (!some.length) return null;
+  for (const t of some) stopWaiting(t, id);
+  writeTasks(scope, dir, tasks);
+  return tasks;
+}
 
 /** المهمة خلصت بنجاح: اللي تنتظر فشلها ترجع مهمة عادية. null = ما فيه */
 export function dropFailureLinks(scope: string, dir: string, id: string): ProjectTask[] | null {
@@ -248,6 +323,15 @@ export function failFollower(scope: string, dir: string, id: string, message: st
   return tasks;
 }
 
+const ROLE_PROMPTS: Record<TeamRole, { ar: string; en: string }> = {
+  build: { ar: "البناء. اكتب الميزة أو الإصلاح واختباراتها.", en: "build. Write the feature or fix and its tests." },
+  ui: { ar: "الواجهة. ابنِ الشاشة بأسلوب المشروع الحالي، وافتحها لتتأكد منها إن استطعت.", en: "interface. Build the screen in the project's existing style, and open it to check it if you can." },
+  test: { ar: "الاختبار. اكتب اختبارات تغطي عمل الخطوات السابقة مجتمعة. إذا كشف اختبار خطأ فاذكره ولا تغيّر الاختبار ليمر.", en: "tests. Write tests that cover the earlier steps together. If a test finds a bug, report it. Don't change the test to make it pass." },
+  security: { ar: "الأمان. افحص عمل الخطوات السابقة بحثاً عن مشكلات أمنية وأصلح ما تجده.", en: "security. Check the earlier steps for security problems and fix what you find." },
+  docs: { ar: "التوثيق. حدّث التوثيق ليطابق ما بُني فعلاً.", en: "docs. Update the documentation to match what was actually built." },
+  review: { ar: "المراجعة. اقرأ العمل المدمج للخطوات السابقة، وشغّل الفحوص إن وُجدت، واذكر المشكلات بملفاتها وأسطرها. لا تعدّل أي ملف.", en: "review. Read the merged work of the earlier steps, run the checks if there are any, and report problems with their files and lines. Do not edit any file." },
+};
+
 /** الرسالة الأولى لجلسة المهمة: المهمة وتفاصيلها، والخطة كاملة للسياق */
 export function taskPrompt(task: ProjectTask, lang: "ar" | "en" = "ar"): string {
   const ar = lang === "ar";
@@ -269,6 +353,14 @@ export function taskPrompt(task: ProjectTask, lang: "ar" | "en" = "ar"): string 
     parts.push(ar
       ? `تُعتبر المهمة منتهية عندما يتحقق كل هذا:\n${list}\n\nقبل أن تنهي، تأكد من كل شرط فعلياً (شغّل الأمر أو افتح الصفحة أو اقرأ النتيجة)، ثم أبلغ عن نتائجها كلها بأداة task_check. إذا لم يتحقق شرط فأكمل العمل عليه، وإذا لم تستطع تحقيقه فأبلغ عنه وأخبر المستخدم بالسبب.`
       : `The task is done when all of this is true:\n${list}\n\nBefore you finish, check each one for real (run the command, open the page, read the output), then report all the results with the task_check tool. If one is not met, keep working on it. If you can't meet it, report it and tell the user why.`);
+  }
+  if (task.team) {
+    const { role, files } = task.team;
+    parts.push(ar ? `دورك في الفريق: ${ROLE_PROMPTS[role].ar}` : `Your role in the team: ${ROLE_PROMPTS[role].en}`);
+    if (role !== "review" && files?.length)
+      parts.push(ar
+        ? `عدّل في هذه الأماكن فقط، فوكلاء آخرون يعملون الآن على غيرها:\n${files.map((f) => `- ${f}`).join("\n")}\nإذا احتجت إلى تعديل خارجها فاجعله أصغر ما يمكن، واذكره بوضوح في ردك الأخير.`
+        : `Edit only these places, because other agents are working on the rest right now:\n${files.map((f) => `- ${f}`).join("\n")}\nIf you must change something outside them, keep it as small as possible and say so clearly in your last reply.`);
   }
   if (task.plan) {
     parts.push(ar ? "الخطة كاملة للسياق (نفّذ المهمة المذكورة أعلاه فقط، فالمهام الأخرى لها جلسات خاصة):" : "The full plan for context (do only the task above; the other tasks have their own sessions):");
