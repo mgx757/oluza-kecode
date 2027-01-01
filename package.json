@@ -1,7 +1,7 @@
 {
   "name": "seework",
   "private": true,
-  "version": "0.4.0-beta.35",
+  "version": "0.4.0-beta.36",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -27,8 +27,8 @@
       "app-builder-lib>minimatch": "11.0.25",
       "plist": "5.2.2",
       "app-builder-lib>semver": "7.8.6",
-      "app-builder-lib>tar": "8.1.12",
-      "node-gyp>tar": "8.1.12",
+      "app-builder-lib>tar": "8.2.2",
+      "node-gyp>tar": "8.2.2",
       "js-yaml@4": "4.3.3",
       "vitest@4.1.12>vite": "6.4.6"
     },
