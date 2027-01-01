@@ -50,6 +50,8 @@ export interface WorkspaceInfo {
   missing?: boolean;
   /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
   scratch?: boolean;
+  /** محادثة المساعد العائم (سريعة دائماً): وكيلها ياخذ دور إدارة التطبيق */
+  assistant?: true;
   /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من SeeWork */
   pr?: { url: string; status?: PrStatus; auto?: PrAutoFix };
   /** worktree فقط: تحديث النسخة من الفرع الأصلي وقف على تعارض، وهذي ملفاته (باقي تنحل وتنحفظ) */

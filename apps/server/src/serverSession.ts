@@ -140,7 +140,7 @@ export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broa
     } else {
       // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
       workspace = scratch
-        ? { mode: "direct", originalDir: dir, git: false, scratch: true }
+        ? { mode: "direct", originalDir: dir, git: false, scratch: true, ...(cmd.assistant === true ? { assistant: true as const } : {}) }
         : { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
     }
     const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, effort: cmd.effort, planMode: cmd.planMode, siblings, ...projectOpts(engine) });

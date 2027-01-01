@@ -1,4 +1,5 @@
 import { ENGINES, isReasoningEffort, type Engine, type HistoryEvent, type ReasoningEffort } from "@seework/shared";
+import { ASSISTANT_PROMPT } from "./assistantPrompt.js";
 import { DRAFT_BLOCK_PROMPT } from "./draftBlock.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { EngineAdapter, ProjectLaunch } from "./engines/types.js";
@@ -155,7 +156,7 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     planMode: s.planning, effort: state.effort, ...(state.model ? { model: state.model } : {}),
     ...(project.projectLaunch ? { project: () => s.adapter === adapter ? s.projectLaunch() : null } : {}),
     ...(project.projectTrusted ? { projectTrusted: () => s.adapter === adapter && s.projectTrusted() } : {}),
-    memory: () => (s.adapter === adapter ? [s.memoryText(), s.outputStyleFn(), DRAFT_BLOCK_PROMPT].filter(Boolean).join("\n\n") : ""),
+    memory: () => (s.adapter === adapter ? [s.workspace.assistant ? ASSISTANT_PROMPT : "", s.memoryText(), s.outputStyleFn(), DRAFT_BLOCK_PROMPT].filter(Boolean).join("\n\n") : ""),
     handoff: () => (s.adapter === adapter ? s.takeHandoff() : ""),
     seeworkTools: () => (s.adapter === adapter ? seeworkToolsFor(s) : null),
     mcpServers: () => (s.adapter === adapter ? launchMcp() : []),

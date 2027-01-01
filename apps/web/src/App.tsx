@@ -68,6 +68,8 @@ import { AlertMark } from "./AlertMark";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import { isRemoteMode } from "./deviceAuth";
+import { useBotPrefs } from "./assistant/prefs";
+import { startCommand } from "./startRules";
 import { EngineSetupDialog } from "./EngineSetupDialog";
 import { ConnectionStatus } from "./OutboxView";
 import { attachmentFile, needsKey, SessionView } from "./SessionView";
@@ -79,8 +81,8 @@ import { StartDialogs } from "./StartDialogs";
 import { useSessionDialogs } from "./useSessionDialogs";
 import { useStartChat } from "./useStartChat";
 
-/** تصميم البوت العائم: في نسخة التطوير بس لين ينشغل فعلياً، وما يدخل في البناء */
-const AssistantBot = import.meta.env.DEV ? lazy(() => import("./assistant/AssistantBot")) : null;
+/** المساعد العائم: ينزل بعد الصفحة، فما يأخر فتح التطبيق */
+const AssistantBot = lazy(() => import("./assistant/AssistantBot"));
 
 const PANEL_KEY = "seework.panel";
 
@@ -285,6 +287,15 @@ export function App() {
   useEffect(() => {
     if (list.length && !onboarded) markOnboarded();
   }, [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bot = useBotPrefs();
+  /** محادثة سريعة للمساعد بآخر وكيل استُخدم، بدون ما تنتقل لها الواجهة. صلاحيتها الجزئية دائماً: هو يدير التطبيق والمستخدم يوافق */
+  const startAssistant = async (text: string) => {
+    const engine = quickEngine();
+    if (!engineReady(engine)) throw new Error(tx("لا يوجد وكيل جاهز. جهّز واحدًا من الإعدادات، في قسم الوكلاء.", "No agent is ready. Set one up in Settings, under Agents."));
+    const id = await server.startWithPrompt({ ...startCommand(engine, { cwd: "", scratch: true, assistant: true, approvalMode: "partial" }), prompt: { text } });
+    if (id) updateSessionPreference(id, { name: tx("مساعد SeeWork", "SeeWork assistant") });
+    return id;
+  };
   const showOnboarding = !onboarded && connected && !!engines && !list.length;
   const [swTerminal, setSwTerminal] = useState(false);
   const [swTerminalBlock, setSwTerminalBlock] = useState<string | null>(null);
@@ -869,7 +880,25 @@ export function App() {
 
       {/* تأكيد «تثبيت/تسجيل الدخول/تحديث» وطرفيته المستقلة؛ آخر شي حتى يطلع فوق الإعدادات */}
       <EngineSetupDialog send={send} statuses={engines?.statuses} />
-      {AssistantBot && !mobile && <Suspense><AssistantBot /></Suspense>}
+      {bot.visible && !mobile && !isRemoteMode() && !showOnboarding && !!engines && (
+        <Suspense>
+          <AssistantBot
+            sessions={sessions}
+            feeds={feeds}
+            loaded={loaded}
+            connected={connected}
+            waiting={pendingTotal > 0}
+            send={send}
+            sendPrompt={(id, text) => server.sendPrompt(id, text, [])}
+            start={startAssistant}
+            loadHistory={loadHistory}
+            openChat={(id) => {
+              setActiveId(id);
+              goPage("chat");
+            }}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }
