@@ -1,3 +1,6 @@
+import { ArchMapView } from "./seework/ArchMapView";
+import { SafetyView } from "./seework/SafetyView";
+import { ProjectLinks } from "./seework/ProjectLinks";
 import { useCallback, useEffect, useMemo, useRef, useState, lazy, Suspense } from "react";
 import { type AppControlAction, ENGINES, type Engine, type SessionInfo } from "@seework/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
@@ -22,7 +25,7 @@ const NEWS_KEY = "seework.update.newsClosed";
 import { notifyVersion, remindLaterVersion, setRemindLater } from "./updateModel";
 import { lastModel, modelsFor, rememberModel } from "./models";
 import { activeWorktree, lsGet, lsSet } from "./sessionUi";
-import { folderName, isScratch, projectDir, projectKey } from "./sidebarModel";
+import { folderName, groupProjects, isScratch, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { dropKeptPage, keptPage, trackPage } from "./resumePage";
 import { hideProject, onAppControl } from "./appControl";
@@ -304,6 +307,8 @@ export function App() {
       readyEngines={readyEngines}
       judgeEngine={server.preferences?.judgeEngine}
       judging={server.judging}
+      teamPlans={server.teamPlans}
+      automations={server.automations}
       changes={changes}
       onMerge={requestMerge}
       modelFor={(e) => (ENGINES.find((x) => x.id === e)?.models ? lastModel(e) : undefined)}
@@ -314,6 +319,7 @@ export function App() {
       }}
     />
   );
+  const linksInfo = Object.values(server.links).find((x) => projectKey(x.dir) === projectKey(swProjectDir));
   const loadTasks = useCallback((sessionId: string) => void send({ type: "get-tasks", sessionId }), [send]);
 
   const projectComposer = (dir: string) => {
@@ -658,6 +664,45 @@ export function App() {
                     />
                   ),
                 } : {})}
+                arch={(sessionId) => (
+                  <ArchMapView
+                    key={projectKey(swProjectDir)}
+                    sessionId={sessionId}
+                    state={server.arch[sessionId]}
+                    connected={connected}
+                    send={send}
+                    onAsk={(text) => setDrafts((m) => {
+                      const key = `project:${swProjectDir}`;
+                      const old = m[key] ?? { text: "", files: [], sending: false };
+                      return { ...m, [key]: { ...old, text: `${old.text.trimEnd()}${old.text.trim() ? "\n" : ""}${text}` } };
+                    })}
+                  />
+                )}
+                safety={(sessionId) => (
+                  <SafetyView
+                    key={projectKey(swProjectDir)}
+                    sessionId={sessionId}
+                    info={Object.values(server.safety).find((x) => projectKey(x.dir) === projectKey(swProjectDir))}
+                    engine={list.filter((s) => projectKey(projectDir(s)) === projectKey(swProjectDir)).sort((a, b) => b.lastActivity - a.lastActivity)[0]?.engine ?? "claude-code"}
+                    connected={connected}
+                    send={send}
+                  />
+                )}
+                {...(isRemoteMode() ? {} : {
+                  linkCount: linksInfo?.links.length,
+                  links: (sessionId: string) => (
+                    <ProjectLinks
+                      key={projectKey(swProjectDir)}
+                      sessionId={sessionId}
+                      dir={swProjectDir}
+                      info={linksInfo}
+                      projects={groupProjects(list).map((p) => ({ dir: projectDir(p.sessions[0]!), name: projectPreferences[p.key]?.name ?? p.name }))}
+                      connected={connected}
+                      send={send}
+                      onOpen={setSwProjectDir}
+                    />
+                  ),
+                })}
                 composer={projectComposer(swProjectDir)}
                 onPinChat={(s) => updateSessionPreference(s.id, { pinned: !sessionPreferences[s.id]?.pinned })}
                 onRenameChat={(s, name) => updateSessionPreference(s.id, { name })}
@@ -731,6 +776,7 @@ export function App() {
                 send={send}
                 trustList={server.trustList}
                 acpAgents={server.acpAgents}
+                providers={server.providers}
                 updates={server.updates}
                 preferences={server.preferences}
                 readyEngines={readyEngines}

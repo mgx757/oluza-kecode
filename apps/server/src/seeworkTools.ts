@@ -23,6 +23,7 @@ import { askApproval } from "./sessionAsk.js";
 import { addMemory, deleteMemory, generalMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory, updateMemory } from "./projectMemory.js";
 import { callGitTool, GIT_TOOL_NAMES, gitToolSpecs } from "./seeworkGitTools.js";
 import { callCodeTool, CODE_TOOL_NAMES, codeToolSpecs, hasPackage } from "./seeworkCodeTools.js";
+import { LINKED_TOOL, linkedTool, linkedToolSpec } from "./projectLinks.js";
 import { listProjects, PROJECT_TOOL_NAME, projectToolSpec } from "./seeworkProjectTools.js";
 import { chatToolSpecs, MESSAGE_CHAT, messageChat, PROJECT_CHATS, projectChats } from "./agentChats.js";
 import { APP_TOOL, appTool, appToolSpec } from "./agentApp.js";
@@ -45,6 +46,7 @@ import type { Session } from "./session.js";
  * - memory_read: يقرأ ذاكرة المشروع (قراءة بس). memory_propose: يقترح ملاحظة، تنحفظ بس لو وافق المستخدم من بطاقتها.
  * - add_tasks وschedule_task وset_reminder (seeworkTaskTools.ts): مهام ومواعيد يطلبها المستخدم في المحادثة، وتنضاف في صفحة المهام.
  * - list_projects (seeworkProjectTools.ts): مشاريع المستخدم ومهامها المفتوحة (قراءة بس)، لو الإعداد مفعّل.
+ * - linked_project (projectLinks.ts): قراءة مشروع ربطه المستخدم بهذا المشروع (قراءة بس)، لو فيه ربط.
  * - seework_app (agentApp.ts): إدارة التطبيق نفسه (مهام، مواعيد، مشاريع، محادثات، صفحات)، لو الإعداد مفعّل.
  * - project_chats وmessage_chat (agentChats.ts): محادثات المشروع الثانية ومراسلة وكلائها ببطاقة، لو الإعداد مفعّل.
  * ما فيه أي أداة في وضع التخطيط (القراءة فقط). النصوص للنموذج بالإنجليزي.
@@ -223,6 +225,8 @@ function specs(s: Session): SeeWorkToolSpec[] {
   if (taskOfChat(s)) out.push(taskCheckSpec());
   if (deps?.app && deps.prefs().app) out.push(appToolSpec());
   if (deps?.prefs().listProjects) out.push(projectToolSpec());
+  const linked = linkedToolSpec(s);
+  if (linked) out.push(linked);
   if (deps?.prefs().chats && !s.workspace.scratch) out.push(...chatToolSpecs());
   if (s.workspace.git) out.push(...gitToolSpecs());
   if (!s.workspace.scratch && hasPackage(s.cwd)) out.push(...codeToolSpecs());
@@ -312,6 +316,8 @@ export async function callSeeWorkTool(s: Session, name: string, args: unknown, s
         return await appTool(s, obj(args), signal);
       case PROJECT_TOOL_NAME:
         return listProjects(s, obj(args));
+      case LINKED_TOOL:
+        return await linkedTool(s, obj(args));
       case PROJECT_CHATS:
         return projectChats(s, obj(args));
       case MESSAGE_CHAT:

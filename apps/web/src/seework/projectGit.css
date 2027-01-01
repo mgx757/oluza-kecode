@@ -12,8 +12,8 @@
 @media (prefers-reduced-motion: reduce) { .pg-spin { animation: none; } }
 .pg-error { margin: 0; padding: 8px 14px; border-radius: calc(10px * var(--corner, 1)); background: var(--del-bg); color: var(--danger); font-size: 13px; overflow-wrap: anywhere; }
 /* بعرض ضيق الطلبات قبل السجل: السجل طويل ويدفنها */
-.pg-cols { display: grid; grid-template: "changes" "pulls" "log" / minmax(0, 1fr); gap: 14px; align-items: start; }
-@container (min-width: 860px) { .pg-cols { grid-template: "changes pulls" auto "log pulls" 1fr / minmax(0, 3fr) minmax(0, 2fr); } }
+.pg-cols { display: grid; grid-template: "changes" "pulls" "runs" "log" / minmax(0, 1fr); gap: 14px; align-items: start; }
+@container (min-width: 860px) { .pg-cols { grid-template: "changes pulls" auto "log pulls" auto "log runs" 1fr / minmax(0, 3fr) minmax(0, 2fr); } }
 .pg-card { min-inline-size: 0; border: 1px solid var(--line); border-radius: calc(14px * var(--corner, 1)); background: var(--surface); overflow: hidden; }
 .pg-card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-block-size: 46px; padding: 6px 16px; border-block-end: 1px solid var(--line); }
 .pg-card h2 { margin: 0; font-size: 15px; font-weight: 650; }

@@ -1,3 +1,6 @@
+import type { VisualEdit } from "./visual.ts";
+import type { AutomationInput } from "./automation.ts";
+import type { TeamStartStep } from "./team.ts";
 import type { ClaudeAuthMode, CodexAuthMode, Engine, LoginEngine, ReasoningEffort } from "./engines.ts";
 import type { AppConnectorId, McpDraft, ToolkitDraft, VoiceModel, InstructionFile } from "./toolkit.ts";
 import type { MemoryKind, PackagesChoice, ProjectPolicy, TrustDecision, TrustEngine, WorkLimits } from "./project.ts";
@@ -179,6 +182,12 @@ type ClientCommandBody =
   | { type: "plan-to-tasks"; sessionId: string; planId: string }
   /** «اسأل الحَكَم» عن محاولات المهمة (محرّكه من الإعدادات)؛ lang = لغة الرد */
   | { type: "judge-task"; sessionId: string; id: string; lang?: "ar" | "en" }
+  /** فريق وكلاء: المشرف يقترح خطوات (قراءة بس)؛ الرد team-plan */
+  | { type: "team-plan"; sessionId: string; goal: string; engine: Engine; model?: string; lang?: "ar" | "en" }
+  /** يوقف التخطيط أو يشيل الخطة المقترحة */
+  | { type: "team-plan-cancel"; sessionId: string }
+  /** وافق المستخدم على الخطة: خطواتها تصير مهام وتبدأ */
+  | { type: "team-start"; sessionId: string; goal: string; steps: TeamStartStep[]; lang?: "ar" | "en" }
   | { type: "add-tasks"; sessionId: string; general?: true; tasks: { title: string; detail?: string; criteria?: string[] }[] }
   | { type: "update-task"; sessionId: string; general?: true; id: string; title?: string; detail?: string; criteria?: string[]; done?: boolean }
   /** الـ Issues المفتوحة في مستودع مشروع الجلسة، وتحويل المختار منها لمهام في لوحته */
@@ -197,6 +206,12 @@ type ClientCommandBody =
   /** المهام المجدولة: إضافة أو تعديل، وحذف، و«شغّلها الحين»؛ الرد schedules */
   | { type: "save-schedule"; sessionId: string; general?: true; schedule: ScheduleInput }
   | { type: "delete-schedule" | "run-schedule"; sessionId: string; general?: true; id: string }
+  /** ربط مشروع الجلسة بمشروع ثانٍ (dir = جديد)، أو تعديل وصف ربط (id)؛ الرد links */
+  | { type: "save-link"; sessionId: string; id?: string; dir?: string; note?: string }
+  | { type: "delete-link"; sessionId: string; id: string }
+  /** قواعد الأحداث لمشروع الجلسة؛ الرد automations */
+  | { type: "save-automation"; sessionId: string; rule: AutomationInput }
+  | { type: "delete-automation" | "run-automation"; sessionId: string; id: string }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
@@ -207,6 +222,18 @@ type ClientCommandBody =
   | { type: "session-files"; sessionId: string }
   | { type: "git-files"; sessionId: string; commit?: string }
   | { type: "git-pulls"; sessionId: string; all?: true }
+  /** تشغيلات GitHub Actions في مستودع المشروع، و«أصلحه» لواحد فشل: مهمة تبدأ بنسختها */
+  | { type: "git-runs"; sessionId: string }
+  /** الخريطة المعمارية لمشروع الجلسة: تنقرأ من الكود من جديد */
+  | { type: "arch-map"; sessionId: string }
+  /** صفحة الأمان: آخر فحص، وفحص جديد، وتجاهل ملاحظة بسبب (بدونه ترجع)، ومهمة تصلح ملاحظات بنسختها */
+  | { type: "safety"; sessionId: string }
+  | { type: "scan-safety"; sessionId: string }
+  | { type: "ignore-safety"; sessionId: string; id: string; reason?: string }
+  | { type: "fix-safety"; sessionId: string; ids: string[]; engine: Engine; model?: string; lang?: "ar" | "en" }
+  /** إرسال أسماء حزم غير npm وإصداراتها لقاعدة OSV، لكل المشاريع */
+  | { type: "safety-osv"; sessionId: string; on: boolean }
+  | { type: "fix-run"; sessionId: string; run: number; engine: Engine; model?: string; lang?: "ar" | "en" }
   /** جزء من صورة أو فيديو في مجلد الجلسة، من offset؛ الرد media-chunk */
   | { type: "read-media"; sessionId: string; path: string; offset: number }
   /** يفتح مجلد نسخة الجلسة في مستكشف الملفات */
@@ -317,6 +344,8 @@ type ClientCommandBody =
   | { type: "browser-source"; sessionId: string; file?: string; /** يرجع مع الرد، عشان رد طلب قديم ما ينعرض */ req?: number }
   /** hash = بصمة الملف وقت ما انفتح: لو تغيّر بعدها ما نكتب فوقه */
   | { type: "browser-source-save"; sessionId: string; file: string; hash: string; text: string; req?: number }
+  /** المحرر البصري: وين ينحفظ التعديل؛ save = احفظه في هذي الأماكن (targetsKey اللي انعرضت)؛ undo = تراجع عن آخر حفظ */
+  | { type: "browser-visual"; sessionId: string; edit?: VisualEdit; save?: string; undo?: true; req?: number }
   | { type: "browser-act"; sessionId: string; act: BrowserAct }
   /** الواجهة تعرض المتصفح (نبث صورته) أو أخفته */
   | { type: "browser-view"; sessionId: string; on: boolean }
@@ -335,6 +364,11 @@ type ClientCommandBody =
   /** مفتاح OpenCode Go في مخزن كلمات المرور حق النظام؛ الرد opencode-key بدون المفتاح */
   | { type: "save-opencode-key"; key: string }
   | { type: "delete-opencode-key" }
+  /** مزوّدو النماذج: قراءة حالتهم ونماذجهم من جديد؛ الرد providers */
+  | { type: "providers-check" }
+  /** مفتاح خدمة معروفة (id وkey)، أو مزوّد مخصص (بدون id = جديد). key بدون قيمة = يبقى، وفاضي = ينحذف */
+  | { type: "provider-save"; id?: string; name?: string; baseUrl?: string; key?: string }
+  | { type: "provider-delete"; id: string }
   /** طريقة اتصال Codex ومفتاحه؛ الرد codex-auth بدون المفتاح */
   | { type: "set-codex-auth"; mode: CodexAuthMode }
   | { type: "save-codex-key"; key: string }

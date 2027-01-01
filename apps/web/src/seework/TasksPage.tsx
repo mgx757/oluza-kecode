@@ -7,9 +7,11 @@
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ENGINES, GENERAL_BOARD, isMerged, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits } from "@seework/shared";
+import { ENGINES, GENERAL_BOARD, isMerged, MAX_CRITERIA, MAX_CRITERION, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskCondition, type TaskIssue, type WorkLimits, waitsFor } from "@seework/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
+import { AutomationsPanel, type AutomationsInfo } from "./AutomationsPanel";
+import { roleLabel, TeamDialog, teamProgress, TeamStrip, type TeamPlanState } from "./TeamDialog";
 import { groupProjects, projectKey } from "../sidebarModel";
 import { linkTargets, taskSessions, taskStatus } from "../Tasks";
 import { isRemoteMode } from "../deviceAuth";
@@ -60,6 +62,10 @@ export function SwTasks(props: {
   /** محرّك الحَكَم من الإعدادات (فاضي = مطفّي)، وحالة سؤاله لكل مهمة بمفتاح «المشروع:المهمة» */
   judgeEngine?: Engine | "" | undefined;
   judging?: Record<string, JudgeState | undefined>;
+  /** خطة الفريق لكل مشروع بمفتاح لوحته */
+  teamPlans?: Record<string, TeamPlanState | undefined>;
+  /** قواعد الأحداث لكل مشروع */
+  automations?: Record<string, AutomationsInfo | undefined>;
   /** المحرّكات الجاهزة للمحاولات المتوازية */
   readyEngines?: Engine[];
   /** آخر تغييرات كل جلسة (للمقارنة بين المحاولات) */
@@ -133,9 +139,26 @@ export function SwTasks(props: {
   const [adding, setAdding] = useState(false);
   const [scheduling, setScheduling] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [teaming, setTeaming] = useState(false);
+  const [automating, setAutomating] = useState(false);
   const issueProjects = boards.filter((b) => !("general" in b) && (props.only === undefined || b.key === projectKey(props.only)))
     .map((b) => ({ key: b.key, name: b.name, sessionId: b.sessionId, tasks: Object.values(props.tasks).find((t) => t && projectKey(t.dir) === b.key)?.tasks ?? [] }));
   const picker = importing && issueProjects.length > 0 && <IssuesPicker projects={issueProjects} connected={props.connected} send={props.send} onClose={() => setImporting(false)} />;
+  const teamProjects = boards.filter((b) => !("general" in b) && (props.only === undefined || b.key === projectKey(props.only))).map((b) => {
+    const scope = Object.entries(props.tasks).find(([, t]) => t && projectKey(t.dir) === b.key)?.[0];
+    const plan = scope ? props.teamPlans?.[scope] : undefined;
+    return { key: b.key, name: b.name, sessionId: b.sessionId, ...(plan ? { plan } : {}) };
+  });
+  const autoProjects = teamProjects.map(({ plan: _, ...b }) => {
+    const info = Object.values(props.automations ?? {}).find((x) => x && projectKey(x.dir) === b.key);
+    return { ...b, ...(info ? { info } : {}) };
+  });
+  const autoTitle = autoProjects.length ? L.eventRule : L.openProjectFirst;
+  const automations = (
+    <AutomationsPanel projects={autoProjects} engines={props.readyEngines ?? []} modelFor={props.modelFor} creating={automating && autoProjects.length > 0} off={!props.connected} send={props.send} onOpenSession={props.onOpenSession} onCloseForm={() => setAutomating(false)} />
+  );
+  const teamTitle = teamProjects.length ? L.agentTeam : L.openProjectFirst;
+  const team = teaming && teamProjects.length > 0 && <TeamDialog projects={teamProjects} engines={props.readyEngines ?? []} modelFor={props.modelFor} connected={props.connected} send={props.send} onClose={() => setTeaming(false)} />;
   const scheduleProjects: ScheduleProject[] = boards.map((b) => {
     const info = "general" in b ? props.schedules?.[GENERAL_BOARD] : Object.values(props.schedules ?? {}).find((x) => x && projectKey(x.dir) === b.key);
     return { ...b, ...(info ? { info } : {}) };
@@ -165,7 +188,7 @@ export function SwTasks(props: {
     },
     readyEngines: props.readyEngines ?? [],
     linkTargets: (r: Row) => linkTargets(r.task, rows.filter((x) => x.scope === r.scope).map((x) => x.task), byId),
-    before: (r: Row) => rows.find((x) => x.scope === r.scope && x.task.id === r.task.after?.task),
+    before: (r: Row) => waitsFor(r.task).flatMap((id) => rows.find((x) => x.task.id === id) ?? []),
     link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "partial" }) =>
       props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: { ...after, lang: isEnglish() ? "en" : "ar", ...(props.modelFor?.(after.engine) ? { model: props.modelFor(after.engine) } : {}) } }),
     unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, ...(r.general ? { general: true as const } : {}), id: r.task.id, after: null }),
@@ -213,6 +236,10 @@ export function SwTasks(props: {
             <GithubMark size={16} />
             {L.fromGithub}
           </button>
+          <button type="button" aria-haspopup="dialog" disabled={!teamProjects.length || off} onClick={() => setTeaming(true)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+            <Ms n="smart_toy" className="text-icon-md" />
+            {L.agentTeam}
+          </button>
           <button type="button" aria-haspopup="dialog" disabled={!board.length || off} onClick={() => setAdding(true)} className={`flex-1 h-11 inline-flex items-center justify-center gap-gutter-xs rounded-xl border border-dashed border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
             <Ms n="add" className="text-icon-md" />
             {L.newTask}
@@ -220,9 +247,11 @@ export function SwTasks(props: {
           {adding && board.length > 0 && <AddTask projects={board} send={props.send} onClose={() => setAdding(false)} />}
         </div>
         {mine.length === 0 && <p className={`py-gutter-md text-center font-body text-body-md ${TV}`}>{L.noProjectTasks}</p>}
+        <TeamStrip teams={teamProgress(mine)} />
         {mine.map((r) => <ArtkTaskRow key={r.task.id} row={r} off={off} actions={actions} />)}
         {compare}
         {picker}
+        {team}
       </div>
     );
   }
@@ -242,6 +271,12 @@ export function SwTasks(props: {
             <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="gh-connect">
               <span className="gh-connect-in"><GithubMark size={16} /><span>{L.fromGithub}</span></span>
             </button>
+            <button type="button" title={teamTitle} aria-label={teamTitle} aria-haspopup="dialog" disabled={!teamProjects.length || off} onClick={() => setTeaming(true)} className={TASK_BTN}>
+              <Ms n="smart_toy" className="text-icon-xl" />
+            </button>
+            <button type="button" title={autoTitle} aria-label={autoTitle} aria-haspopup="dialog" disabled={!autoProjects.length || off} onClick={() => setAutomating(true)} className={TASK_BTN}>
+              <Ms n="bolt" className="text-icon-xl" />
+            </button>
             <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setScheduling(true)} className={TASK_BTN}>
               <Ms n="schedule" className="text-icon-xl" />
             </button>
@@ -252,12 +287,15 @@ export function SwTasks(props: {
             {adding && <AddTask projects={boards} send={props.send} onClose={() => setAdding(false)} />}
           </div>
           {schedulesPanel}
+          {automations}
+          <TeamStrip teams={teamProgress(rows)} />
           <section aria-label={L.tasks} className="space-y-gutter-sm">
             {shown.map((r) => <ArtkTaskRow key={`${r.scope}:${r.task.id}`} row={r} off={off} actions={actions} />)}
           </section>
         </div>
         {compare}
         {picker}
+        {team}
       </main>
     );
   }
@@ -278,6 +316,12 @@ export function SwTasks(props: {
             <button type="button" title={L.fromGithub} aria-label={L.fromGithub} disabled={!issueProjects.length || off} onClick={() => setImporting(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <GithubMark size={16} />
             </button>
+            <button type="button" title={teamTitle} aria-label={teamTitle} aria-haspopup="dialog" disabled={!teamProjects.length || off} onClick={() => setTeaming(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+              <Ms n="smart_toy" className="text-icon-md" />
+            </button>
+            <button type="button" title={autoTitle} aria-label={autoTitle} aria-haspopup="dialog" disabled={!autoProjects.length || off} onClick={() => setAutomating(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+              <Ms n="bolt" className="text-icon-md" />
+            </button>
             <button type="button" title={boards.length ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-haspopup="dialog" disabled={!boards.length || off} onClick={() => setScheduling(true)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="schedule" className="text-icon-md" />
             </button>
@@ -289,6 +333,8 @@ export function SwTasks(props: {
         </div>
 
         {schedulesPanel}
+        {automations}
+        <TeamStrip teams={teamProgress(rows)} />
 
         {view === "board" ? (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md">
@@ -315,7 +361,7 @@ export function SwTasks(props: {
                   {r.task.detail && <p className={`font-body text-body-sm ${TV} truncate`} dir="auto">{r.task.detail}</p>}
                   <QueueNote row={r} off={off} actions={actions} />
                 </div>
-                {r.task.issue && <IssueLink issue={r.task.issue} />}
+                {r.task.issue && <IssueLink issue={r.task.issue} />}{r.task.source && <SourceLink source={r.task.source} />}
                 <span className={`font-label text-label-sm ${TV} shrink-0`}>{r.project}</span>
                 {r.session && <EngineTag session={r.session} />}
                 <StatusBadge row={r} />
@@ -327,6 +373,7 @@ export function SwTasks(props: {
       </div>
       {compare}
       {picker}
+      {team}
     </main>
   );
 }
@@ -337,7 +384,7 @@ type Actions = {
   tryEngines: (r: Row, engines: Engine[]) => void;
   readyEngines: Engine[];
   linkTargets: (r: Row) => ProjectTask[];
-  before: (r: Row) => Row | undefined;
+  before: (r: Row) => Row[];
   link: (r: Row, after: { task: string; when?: TaskCondition; engine: Engine; approvalMode: "partial" }) => void;
   unlink: (r: Row) => void;
   limit: (r: Row, limits: WorkLimits) => void;
@@ -559,8 +606,8 @@ function LinkNote(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
   const after = r.task.after;
   if (!after || r.column !== "todo") return null;
-  const before = props.actions.before(r);
-  const text = after.failed ? L.linkFailed(serverText(after.failed)) : !before || before.column === "done" ? L.linkReady : (after.when === "passed" ? L.startsPassed : after.when === "failed" ? L.startsFailed : L.startsAfter)(before.task.title, engineLabel(after.engine));
+  const before = props.actions.before(r).filter((x) => x.column !== "done");
+  const text = after.failed ? L.linkFailed(serverText(after.failed)) : !before.length ? L.linkReady : (after.when === "passed" ? L.startsPassed : after.when === "failed" ? L.startsFailed : L.startsAfter)(before.map((x) => x.task.title).join(tx("» و«", "” and “")), engineLabel(after.engine));
   return (
     <div className={`flex items-center gap-gutter-xs font-label text-label-sm ${after.failed ? "text-light-error dark:text-dark-error" : TV}`}>
       <Ms n={after.failed ? "error" : "link"} className="text-icon-sm shrink-0" />
@@ -660,7 +707,8 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
     <article className={`group rounded-sm border ${r.running ? "border-light-outline dark:border-dark-outline" : "border-light-outline-variant dark:border-dark-outline-variant"} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-xs`}>
       <div className="flex items-center justify-between gap-gutter-sm">
         <span className={`font-label text-label-lg ${TS}`} dir="auto">{r.task.title}</span>
-        {r.task.issue && <IssueLink issue={r.task.issue} />}
+        {r.task.team && <span className="team-role small-text" title={r.task.team.goal}>{roleLabel(r.task.team.role)}</span>}
+        {r.task.issue && <IssueLink issue={r.task.issue} />}{r.task.source && <SourceLink source={r.task.source} />}
         <StatusBadge row={r} />
       </div>
       {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
@@ -693,6 +741,11 @@ function StatusBadge(props: { row: Row }) {
 function IssueLink(props: { issue: TaskIssue }) {
   const { url } = props.issue;
   return externalHref(url) ? <a href={externalHref(url)} target="_blank" rel={EXTERNAL_REL} title={`${props.issue.repo}#${props.issue.number}`} dir="ltr" className={`shrink-0 font-mono text-mono-sm ${TV} hover:underline`}>#{props.issue.number}</a> : null;
+}
+
+/** الحدث اللي بدأت بسببه المهمة، يفتحه في GitHub */
+function SourceLink(props: { source: NonNullable<ProjectTask["source"]> }) {
+  return externalHref(props.source.url) ? <a href={externalHref(props.source.url)} target="_blank" rel={EXTERNAL_REL} title={props.source.text} className={`max-w-64 truncate font-label text-label-sm ${TV} hover:underline`}><bdi>{props.source.text}</bdi></a> : null;
 }
 
 function EngineTag(props: { session: SessionInfo }) {
@@ -779,7 +832,8 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-gutter-xs">
             <h3 className={`font-title text-title-md ${TS} truncate`} dir="auto">{r.task.title}</h3>
-            {r.task.issue && <IssueLink issue={r.task.issue} />}
+            {r.task.team && <span className="team-role small-text" title={r.task.team.goal}>{roleLabel(r.task.team.role)}</span>}
+            {r.task.issue && <IssueLink issue={r.task.issue} />}{r.task.source && <SourceLink source={r.task.source} />}
             {badge}
           </div>
           {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}

@@ -16,6 +16,7 @@ import { AutoCompactSection, AgentProjectsSection, LargeReadsSection, AlertsSect
 import { OutputStyleSection } from "../OutputStyle";
 import { RemoteSection } from "../RemoteAccess";
 import { AcpAgentsSection, type AcpAgentsState } from "../AcpAgents";
+import { ProvidersSection, type ProvidersState } from "../Providers";
 import { activeLang, selectLang } from "../locale";
 import type { AlertSettings } from "../alerts";
 import type { Theme } from "../theme";
@@ -47,6 +48,7 @@ const SELECT = `h-8 rounded-sm border ${BOV} bg-light-surface-container dark:bg-
 const CATEGORIES = [
   { id: "sw-set-general", get label() { return L.generalAndTheme; } },
   { id: "sw-set-agents", get label() { return L.agents; } },
+  { id: "sw-set-providers", get label() { return L.providers; } },
   { id: "sw-set-behavior", get label() { return L.agentBehavior; } },
   { id: "sw-set-security", get label() { return L.securityAndPermissions; } },
   { id: "sw-set-remote", get label() { return L.remoteAccess; } },
@@ -70,6 +72,7 @@ export function SwSettings(props: {
   send: (cmd: ClientCommand) => boolean;
   trustList: { entries: TrustEntry[]; error?: string } | null;
   acpAgents?: AcpAgentsState | null;
+  providers?: ProvidersState | null;
   updates?: UpdateInfo | null;
   preferences?: Preferences | null;
   readyEngines?: Engine[];
@@ -92,7 +95,7 @@ export function SwSettings(props: {
     <main data-sw-settings="" className="relative flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-[1160px] mx-auto grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
         <aside aria-label={L.settingsSections} className="lg:col-span-3 space-y-gutter-xs lg:sticky lg:top-0 self-start">
-          {CATEGORIES.filter((c) => c.id !== "sw-set-remote" || !isRemoteMode()).map((c) => (
+          {CATEGORIES.filter((c) => (c.id !== "sw-set-remote" && c.id !== "sw-set-providers") || !isRemoteMode()).map((c) => (
             <button key={c.id} type="button" aria-current={current === c.id || undefined} onClick={() => go(c.id)} className={current === c.id ? `w-full px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border ${BOV} text-start font-label text-label-lg ${TS}` : `w-full px-gutter-md py-gutter-sm rounded-sm border border-transparent text-start font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>{c.label}</button>
           ))}
         </aside>
@@ -150,6 +153,12 @@ export function SwSettings(props: {
           </Panel>
 
           <Panel id="sw-set-agents" title={L.agents}>{props.agents}</Panel>
+
+          {!isRemoteMode() && (
+            <Panel id="sw-set-providers" title={L.providers}>
+              <Legacy><ProvidersSection state={props.providers ?? null} openCode={props.engines?.statuses.find((s) => s.engine === "opencode")?.state} connected={props.connected} send={props.send} /></Legacy>
+            </Panel>
+          )}
 
           <Panel id="sw-set-behavior" title={L.agentBehavior}>
             <Legacy>

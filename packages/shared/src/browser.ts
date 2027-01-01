@@ -1,4 +1,5 @@
 import type { ClientCommand } from "./commands.ts";
+import { cleanVisualEdit, type VisualEdit, type VisualState } from "./visual.ts";
 
 /** أقصى عدد طرفيات مفتوحة لكل جلسة */
 export const MAX_TERMINALS_PER_SESSION = 4;
@@ -124,6 +125,8 @@ export interface BrowserElement {
   /** «ملف:سطر» لو الصفحة تعرفه */
   source: string;
   styles: string;
+  /** قيمه الحالية للمحرر البصري؛ للمختار بس */
+  visual?: VisualState;
   /** مكانه في الصورة */
   box: { x: number; y: number; width: number; height: number };
 }
@@ -132,6 +135,8 @@ export interface BrowserElement {
 export type BrowserAct =
   /** العنصر تحت النقطة؛ pick = المستخدم اختاره (بدون ما تنضغط الصفحة) */
   | { kind: "inspect"; x: number; y: number; pick: boolean }
+  /** معاينة تعديل على العنصر المختار في الصفحة بس؛ null = يرجع لشكله */
+  | { kind: "style"; edit: VisualEdit | null }
   | { kind: "reload" | "back" | "forward" }
   /** يقدّم النافذة الحقيقية */
   | { kind: "show" }
@@ -162,12 +167,14 @@ export function checkBrowserCommand(cmd: { type: string } & Record<string, unkno
       : (cmd.search === undefined || Object.hasOwn(SEARCH_ENGINES, cmd.search as string)) && (cmd.window === undefined || typeof cmd.window === "boolean") ? null : bad;
   if (cmd.type === "browser-source") return cmd.file === undefined || str(cmd.file, 1000) ? null : bad;
   if (cmd.type === "browser-source-save") return str(cmd.file, 1000) && str(cmd.hash) && str(cmd.text, MAX_SOURCE_CHARS) ? null : bad;
+  if (cmd.type === "browser-visual") return cmd.undo === true || (cleanVisualEdit(cmd.edit) !== null && (cmd.save === undefined || str(cmd.save, 5000))) ? null : bad;
   if (cmd.type === "browser-view") return typeof cmd.on === "boolean" ? null : bad;
   if (cmd.type === "browser-close") return null;
   const a = cmd.act as Record<string, unknown> | null;
   if (cmd.type !== "browser-act" || !a || typeof a !== "object") return bad;
   const ok =
     a.kind === "reload" || a.kind === "back" || a.kind === "forward" || a.kind === "before" || a.kind === "show" ? true
+    : a.kind === "style" ? a.edit === null || cleanVisualEdit(a.edit) !== null
     : a.kind === "compare" ? typeof a.reload === "boolean"
     : a.kind === "resize" ? size(a)
     : a.kind === "dialog" ? typeof a.accept === "boolean" && (a.text === undefined || str(a.text, 2000))

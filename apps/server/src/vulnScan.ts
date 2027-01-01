@@ -5,7 +5,7 @@ import path from "node:path";
 import type { PackageFinding } from "@seework/shared";
 import { git, splitZ } from "./git.js";
 import { scope } from "./log.js";
-import { askAdvisories } from "./npmAdvisories.js";
+import { askAdvisories, type Advisory } from "./npmAdvisories.js";
 import { excludeSpec } from "./mergeGuard.js";
 
 /**
@@ -15,6 +15,7 @@ import { excludeSpec } from "./mergeGuard.js";
  */
 const log = scope("server");
 const LOCKS = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock"]);
+export const isLockFile = (file: string) => LOCKS.has(path.posix.basename(file));
 const MAX_LOCK_BYTES = 30 * 1024 * 1024;
 const MAX_LOCKS = 20;
 const CHUNK = 500;
@@ -171,7 +172,7 @@ async function scan(worktree: string, given: readonly string[], excludes: readon
   const fresh = splitZ((await git(["ls-files", "-z", "--others", "--exclude-standard", "--full-name", "--", ...specs], opts)).stdout);
   const locks = [...new Set([...changed, ...fresh])].filter((f) => LOCKS.has(path.posix.basename(f)));
   if (locks.length > MAX_LOCKS) failed = true;
-  const dirs = new Set([worktree, os.homedir()]);
+  const dirs = new Set([worktree]);
   for (const file of locks.slice(0, MAX_LOCKS)) {
     const abs = path.join(worktree, ...file.split("/"));
     const now = readSmall(abs, MAX_LOCK_BYTES);
@@ -194,44 +195,60 @@ async function scan(worktree: string, given: readonly string[], excludes: readon
   }
   if (!added.size) return { findings: [], failed };
 
+  const got = await npmVulns([...added.values()], dirs);
+  const findings: PackageFinding[] = [];
+  for (const [name, list] of got.advisories) {
+    const bad = list.filter((a) => typeof a.severity === "string" && RANK[a.severity]).sort((a, b) => RANK[b.severity as string]! - RANK[a.severity as string]!);
+    const worst = bad[0];
+    if (!worst) continue;
+    findings.push({
+      name, versions: got.asked.get(name) ?? [], severity: worst.severity as "high" | "critical", title: String(worst.title ?? "").slice(0, 200), count: bad.length,
+      ...(typeof worst.url === "string" && /^https:\/\/github\.com\/advisories\/GHSA-[\w-]+$/.test(worst.url) ? { url: worst.url } : {}),
+    });
+  }
+  findings.sort((a, b) => RANK[b.severity]! - RANK[a.severity]! || a.name.localeCompare(b.name));
+  return { findings, failed: failed || got.failed || got.skipped };
+}
+
+export type NpmAdvisory = Advisory;
+
+/**
+ * ثغرات حزم npm من سجلها. dirs = مجلدات ملفات القفل، لإعدادات السجل فيها.
+ * asked = النسخ اللي سألنا عنها. skipped = حزم من سجل خاص ما انرسلت أسماؤها، failed = السجل ما رد
+ */
+export async function npmVulns(packages: readonly LockedPackage[], folders: Iterable<string>): Promise<{ advisories: Map<string, Advisory[]>; asked: Map<string, string[]>; failed: boolean; skipped: boolean }> {
+  const dirs = new Set([...folders, os.homedir()]);
+  let [failed, skipped] = [false, false];
   const config = (names: string[]) => [...dirs].flatMap((d) => names.map((n) => readConfig(path.join(d, n))));
   const registryLines = config([".yarnrc", ".yarnrc.yml", "bunfig.toml", ".bunfig.toml", "pnpm-workspace.yaml"]).flatMap((t) => (/regist/i.test(t) ? [t] : []));
   const env = process.env.npm_config_registry ?? process.env.NPM_CONFIG_REGISTRY;
   const own = privateScopes([...config([".npmrc"]), env ? `registry=${env}` : ""], registryLines);
   const body = new Map<string, string[]>();
-  for (const p of added.values()) {
+  for (const p of packages) {
     if (!NAME.test(p.name) || !VERSION.test(p.version)) continue;
     const scopeName = p.name.startsWith("@") ? p.name.split("/")[0]!.toLowerCase() : "";
     // رابط عام مكتوب في القفل يكفي، وإلا لازم ما يكون للحزمة سجل خاص
     if (p.resolved ? !PUBLIC.test(p.resolved) : own.all || own.scopes.has(scopeName)) {
-      failed = true;
+      skipped = true;
       continue;
     }
     body.set(p.name, [...(body.get(p.name) ?? []), p.version]);
   }
 
   const names = [...body.keys()];
-  const findings: PackageFinding[] = [];
+  const advisories = new Map<string, Advisory[]>();
   for (let i = 0; i < names.length; i += CHUNK) {
     const part = Object.fromEntries(names.slice(i, i + CHUNK).map((n) => [n, body.get(n)!]));
     try {
       const got = await askAdvisories(part);
       for (const [name, list] of Object.entries(got)) {
-        if (!body.has(name) || !Array.isArray(list)) continue;
-        const bad = list.filter((a) => typeof a.severity === "string" && RANK[a.severity]).sort((a, b) => RANK[b.severity as string]! - RANK[a.severity as string]!);
-        const worst = bad[0];
-        if (!worst) continue;
-        findings.push({
-          name, versions: body.get(name)!, severity: worst.severity as "high" | "critical", title: String(worst.title ?? "").slice(0, 200), count: bad.length,
-          ...(typeof worst.url === "string" && /^https:\/\/github\.com\/advisories\/GHSA-[\w-]+$/.test(worst.url) ? { url: worst.url } : {}),
-        });
+        if (body.has(name) && Array.isArray(list)) advisories.set(name, list);
       }
     } catch (err) {
       failed = true;
-      log.warn("تعذّر فحص ثغرات الحزم الجديدة", { err, data: { packages: names.length } });
+      log.warn("تعذّر سؤال سجل npm عن ثغرات الحزم", { err, data: { packages: names.length } });
       break;
     }
   }
-  findings.sort((a, b) => RANK[b.severity]! - RANK[a.severity]! || a.name.localeCompare(b.name));
-  return { findings, failed };
+  return { advisories, asked: body, failed, skipped };
 }

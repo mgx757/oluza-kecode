@@ -1,3 +1,4 @@
+import type { AutomationWatcher } from "./automationWatch.js";
 import type { TaskQueue } from "./taskQueue.js";
 import type { Engine, EnginePlan, Reminder, ServerEvent } from "@seework/shared";
 import type { ClaudeAuth } from "./claudeAuth.js";
@@ -44,6 +45,8 @@ export interface ServerCtx {
   remind: (r: Reminder) => void;
   /** «شغّلها الحين» لمهمة مجدولة */
   runSchedule: (scope: string, dir: string, id: unknown) => Promise<void>;
+  /** قواعد الأحداث وتشغيلات GitHub Actions */
+  automations: AutomationWatcher;
   /** بدء مهمة بدون ما يتابعها أحد: تبدأ أو تنتظر دورها (taskQueue.ts) */
   taskQueue: TaskQueue;
   /** انربطت مهمة: اللي قبلها ممكن تكون خلصت شغلها */

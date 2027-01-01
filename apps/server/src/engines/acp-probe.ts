@@ -60,7 +60,7 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
         const init = await conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.34" },
+          clientInfo: { name: "seework", title: "SeeWork", version: "0.4.0-beta.35" },
         });
         if (init.protocolVersion !== acp.PROTOCOL_VERSION) {
           return { state: "unsupported", message: `${spec.label} يستخدم إصدار ACP ${String(init.protocolVersion)} وSeeWork يدعم ${acp.PROTOCOL_VERSION}. حدّثه إلى آخر إصدار.` };

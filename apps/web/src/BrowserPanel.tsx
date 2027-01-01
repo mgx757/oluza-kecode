@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import { BROWSER_DEVICES, SEARCH_ENGINES, type BrowserAct, type BrowserDevice, type BrowserSize, type ClientCommand } from "@seework/shared";
 import { BrowserCompare } from "./BrowserCompare";
 import { BrowserLog } from "./BrowserLog";
@@ -186,7 +186,13 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   };
 
   // تحديد عنصر: الماوس يسأل عن العنصر بدل ما يوصل للصفحة
-  const clearPick = () => browserStore.clearPick(sessionId);
+  const sender = useRef(send);
+  sender.current = send;
+  const clearPick = useCallback(() => {
+    // معاينة ما انحفظت: العنصر يرجع لشكله
+    if (browserStore.get(sessionId).visual) sender.current({ type: "browser-act", sessionId, act: { kind: "style", edit: null } });
+    return browserStore.clearPick(sessionId);
+  }, [sessionId]);
   /** false = فيه تعديل ما انحفظ، والمحرر يسأل عنه */
   const pickMode = (on: boolean): boolean => {
     if (!clearPick()) return false;
@@ -198,8 +204,8 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
     setPicking(live && !inWindow && unsaved(browserStore.get(sessionId).source));
   }, [live, inWindow, sessionId]);
   useEffect(() => () => {
-    if (!unsaved(browserStore.get(sessionId).source)) browserStore.clearPick(sessionId);
-  }, [sessionId]);
+    if (!unsaved(browserStore.get(sessionId).source)) clearPick();
+  }, [sessionId, clearPick]);
 
   const blocked = externalHref(state?.blocked);
   const fit = screen && area.height ? Math.min(1, area.height / screen.height, area.width / screen.width) : 1;
@@ -378,7 +384,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
               }}
             />
             {picking && !state!.dialog && (
-              <PickBox width={state!.width} height={state!.height} hover={view.hover} picked={view.picked} />
+              <PickBox width={state!.width} height={state!.height} hover={view.hover} picked={view.visual ? undefined : view.picked} />
             )}
             {state!.dialog && <PageDialog key={state!.dialog.message} dialog={state!.dialog} onAnswer={(accept, text) => act({ kind: "dialog", accept, ...(text !== undefined ? { text } : {}) })} />}
           </div>
@@ -405,6 +411,7 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
             url={state?.url ?? view.address}
             el={view.picked}
             source={view.source}
+            visual={view.visual}
             low={!!state && view.picked.box.y + view.picked.box.height / 2 < state.height / 2}
             local={!state || isLocal(state.url)}
             connected={props.connected}

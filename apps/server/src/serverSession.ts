@@ -1,10 +1,15 @@
+import { archMap } from "./archMap.js";
+import { deleteLink, linksOf, saveLink } from "./projectLinks.js";
+import { projectRows } from "./seeworkProjectTools.js";
+import { deleteRule, publicRules, saveRule } from "./automations.js";
+import { ignoreFinding, runSafetyScan, safetyState, setOsv } from "./safety.js";
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, toApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@seework/shared";
 import { chatReport } from "./chatReport.js";
 import { scratchDir } from "./datadir.js";
-import { scope } from "./log.js";
+import { clip, scope } from "./log.js";
 import { checkNodeVersion } from "./nodeInfo.js";
 import { dismissProblem, fixProblem } from "./problems.js";
 import { applyPackagesChoice, dismissPackages, linkPackages, planShared, relinkPackages } from "./packages.js";
@@ -24,7 +29,8 @@ import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
 import { fixPrBlock, fixPrPrompt, prFailures } from "./prFailure.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
-import { boardAt, boardOf, generalBoard, isGeneral } from "./taskBoards.js";
+import { boardAnchor, boardAt, boardOf, generalBoard, isGeneral } from "./taskBoards.js";
+import { cancelTeamPlan, planTeam, startTeam, teamPlanEvent } from "./team.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, setTaskLimits, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { moveSession } from "./sessionMove.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
@@ -316,6 +322,62 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ ...base, error: (err as Error).message });
       }
     }
+    case "arch-map": {
+      const { scope, dir } = boardOf(s);
+      try {
+        if (isGeneral({ scope })) throw new GitViewError("هذه المحادثة ليس لها مشروع.");
+        return reply({ type: "arch-map", sessionId: s.id, scope, map: await archMap(scope, dir) });
+      } catch (err) {
+        log.warn("تعذّر بناء خريطة المشروع", { sessionId: s.id, err });
+        return reply({ type: "arch-map", sessionId: s.id, scope, error: err instanceof GitViewError ? err.message : "تعذّرت قراءة كود المشروع." });
+      }
+    }
+    case "safety":
+    case "scan-safety":
+    case "ignore-safety":
+    case "safety-osv":
+    case "fix-safety": {
+      const { scope, dir } = boardOf(s);
+      const event = () => ({ type: "safety" as const, sessionId: s.id, scope, dir, state: safetyState(scope, dir) });
+      try {
+        if (isGeneral({ scope })) throw new TasksError("هذه المحادثة ليس لها مشروع.");
+        if (cmd.type === "safety") return reply(event());
+        if (cmd.type === "fix-safety") {
+          const engine = ENGINES.find((e) => e.id === cmd.engine && e.available)?.id;
+          if (!engine) throw new TasksError("المحرّك غير متاح.");
+          await ctx.automations.fixSafety(scope, dir, cmd.ids, { engine, model: normalizeModel(cmd.model), lang: cmd.lang === "en" ? "en" : "ar", failedLater: (error) => reply({ ...event(), error }) });
+          return reply({ ...event(), started: true });
+        }
+        if (cmd.type === "scan-safety") await runSafetyScan(scope, dir, () => broadcast(event()));
+        else if (cmd.type === "ignore-safety") ignoreFinding(scope, dir, cmd.id, cmd.reason);
+        else setOsv(cmd.on === true);
+        broadcast(event());
+        return;
+      } catch (err) {
+        log.warn("تعذّر أمر صفحة الأمان", { sessionId: s.id, data: { action: cmd.type }, err });
+        const error = cmd.type === "scan-safety" && !(err instanceof TasksError) ? "تعذّر فحص المشروع." : clip((err as Error).message, 300);
+        // الفحص الفاشل انتهى: النوافذ الثانية تعرف إنه وقف
+        if (cmd.type === "scan-safety") broadcast(event());
+        return reply({ ...(isGeneral({ scope }) ? { type: "safety" as const, sessionId: s.id, scope, dir, state: { running: false, osv: true } } : event()), error });
+      }
+    }
+    case "git-runs":
+    case "fix-run": {
+      const { scope, dir } = boardOf(s);
+      const run = cmd.type === "fix-run" ? Number(cmd.run) : 0;
+      try {
+        if (isGeneral({ scope })) throw new GitViewError("هذه المحادثة ليس لها مشروع.");
+        if (cmd.type === "git-runs") return reply({ type: "git-runs", sessionId: s.id, runs: await ctx.automations.runs(scope, dir) });
+        const engine = ENGINES.find((e) => e.id === cmd.engine && e.available)?.id;
+        if (!engine) throw new TasksError("المحرّك غير متاح.");
+        await ctx.automations.fixRun(scope, dir, run, { engine, model: normalizeModel(cmd.model), lang: cmd.lang === "en" ? "en" : "ar", failedLater: (error) => reply({ type: "fix-run", sessionId: s.id, run, error }) });
+        return reply({ type: "fix-run", sessionId: s.id, run });
+      } catch (err) {
+        log.warn("تعذّر أمر GitHub Actions", { sessionId: s.id, data: { action: cmd.type }, err });
+        const error = clip((err as Error).message, 300);
+        return reply(cmd.type === "git-runs" ? { type: "git-runs", sessionId: s.id, error } : { type: "fix-run", sessionId: s.id, run, error });
+      }
+    }
     case "read-media":
       return reply({ type: "media-chunk", sessionId: s.id, path: cmd.path, chunk: readMediaChunk(s, cmd.path, cmd.offset) });
     case "merge-workspace":
@@ -370,6 +432,11 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       try {
         if (cmd.type === "get-tasks") {
           reply(send(readTasks(scope)));
+          if (!isGeneral({ scope })) {
+            reply(teamPlanEvent(s));
+            reply({ type: "automations", sessionId: s.id, scope, dir, rules: publicRules(scope) });
+            reply({ type: "links", sessionId: s.id, scope, dir, links: linksOf(dir) });
+          }
           return reply({ type: "schedules", sessionId: s.id, scope, dir, schedules: publicSchedules(scope) });
         }
         let tasks: ProjectTask[];
@@ -384,7 +451,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         else if (cmd.type === "link-task")
           tasks = linkTask(scope, dir, cmd.id, cmd.after, { live: (id) => sessions.has(id), merged: (id) => isMerged(sessions.get(id)?.workspace) });
         else if (cmd.type === "limit-task") tasks = setTaskLimits(scope, dir, cmd.id, cmd.limits);
-        else tasks = deleteTask(scope, dir, cmd.id);
+        else tasks = deleteTask(scope, dir, cmd.id, (b) => {
+          const anchor = boardAnchor(sessions.values(), b.scope);
+          if (anchor) broadcast({ type: "tasks", sessionId: anchor.id, ...b });
+        });
         log.info("تغيّرت لوحة مهام المشروع", { sessionId: s.id, data: { action: cmd.type, tasks: tasks.length } });
         broadcast(send(tasks));
         if (cmd.type === "link-task") ctx.taskLinked(scope, cmd.id);
@@ -410,8 +480,58 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ type: "issues", sessionId: s.id, error: err.message });
       }
     }
+    case "team-plan":
+    case "team-plan-cancel":
+    case "team-start":
+      try {
+        if (cmd.type === "team-plan") return await planTeam(ctx, s, cmd);
+        if (cmd.type === "team-plan-cancel") return cancelTeamPlan(ctx, s);
+        return await startTeam(ctx, s, cmd);
+      } catch (err) {
+        if (!(err instanceof TasksError)) throw err;
+        return reply(teamPlanEvent(s, { error: err.message }));
+      }
     case "judge-task":
       return judgeAttempts(ctx, s, cmd.id, cmd.lang === "en" ? "en" : "ar");
+    case "save-link":
+    case "delete-link": {
+      const { scope, dir } = boardOf(s);
+      try {
+        if (isGeneral({ scope })) throw new TasksError("هذه المحادثة ليس لها مشروع.");
+        const before = linksOf(dir).map((l) => l.dir);
+        if (cmd.type === "save-link") saveLink(dir, cmd, projectRows([...sessions.values()], s).map((r) => r.dir));
+        else deleteLink(dir, cmd.id);
+        log.info("تغيّر ربط المشاريع", { sessionId: s.id, data: { action: cmd.type } });
+        // الربط من الجهتين: صفحة المشروع الثاني تتحدّث معها
+        for (const d of new Map([dir, ...before, ...linksOf(dir).map((l) => l.dir)].map((x) => [memoryScope(x), x])).values()) {
+          const anchor = memoryScope(d) === scope ? s : boardAnchor(sessions.values(), memoryScope(d));
+          if (anchor) broadcast({ type: "links", sessionId: anchor.id, scope: memoryScope(d), dir: d, links: linksOf(d) });
+        }
+        return;
+      } catch (err) {
+        if (!(err instanceof TasksError)) throw err;
+        return reply({ type: "links", sessionId: s.id, scope, dir, links: linksOf(dir), error: err.message });
+      }
+    }
+    case "save-automation":
+    case "delete-automation":
+    case "run-automation": {
+      const { scope, dir } = boardOf(s);
+      const event = () => ({ type: "automations" as const, sessionId: s.id, scope, dir, rules: publicRules(scope) });
+      try {
+        if (isGeneral({ scope })) throw new TasksError("هذه المحادثة ليس لها مشروع.");
+        if (cmd.type === "run-automation") return await ctx.automations.runNow(scope, dir, cmd.id);
+        if (cmd.type === "save-automation") saveRule(scope, dir, cmd.rule);
+        else deleteRule(scope, dir, cmd.id);
+        ctx.automations.wake(scope);
+        log.info("تغيّرت قواعد الأحداث", { sessionId: s.id, data: { action: cmd.type } });
+        broadcast(event());
+        return;
+      } catch (err) {
+        if (!(err instanceof TasksError || err instanceof PrError)) throw err;
+        return reply({ ...event(), error: err.message });
+      }
+    }
     case "save-schedule":
     case "delete-schedule":
     case "run-schedule": {

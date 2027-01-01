@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_SOURCE_CHARS, type BrowserElement, type ClientCommand } from "@seework/shared";
-import { browserStore, nextRequest, type SourceView } from "./browserStore";
+import { browserStore, nextRequest, type SourceView, type VisualView } from "./browserStore";
 import { serverText, composerText as tx } from "./composerLocale";
 import { IconCheck, IconClose, IconCopy } from "./icons";
+import { EMPTY_EDIT, VisualEditor } from "./VisualEditor";
 
 /** تحديد عنصر في المتصفح المدمج: مربع فوقه، وبطاقة فيها كوده، واقتباسه لمربع الكتابة، وفتح ملفه من المشروع وتعديله */
 
@@ -41,7 +42,7 @@ export function PickBox(props: { width: number; height: number; hover: BrowserEl
 }
 
 /** low = العنصر في نص الصفحة الفوقاني، فالبطاقة تحت. local = الصفحة من هذا الجهاز، فممكن كودها في المشروع */
-export function ElementCard(props: { sessionId: string; url: string; el: BrowserElement; source: SourceView | undefined; low: boolean; local: boolean; connected: boolean; send: (c: ClientCommand) => void; onQuote: (text: string) => void; onClose: () => void }) {
+export function ElementCard(props: { sessionId: string; url: string; el: BrowserElement; source: SourceView | undefined; visual: VisualView | undefined; low: boolean; local: boolean; connected: boolean; send: (c: ClientCommand) => void; onQuote: (text: string) => void; onClose: () => void }) {
   const { el, source, sessionId } = props;
   const [copied, setCopied] = useState(false);
   const card = useRef<HTMLDivElement>(null);
@@ -56,7 +57,7 @@ export function ElementCard(props: { sessionId: string; url: string; el: Browser
   return (
     <div
       ref={card}
-      className={`browser-card ${source?.open ? "full" : props.low ? "low" : ""}`}
+      className={`browser-card ${source?.open ? "full" : `${props.low ? "low" : ""} ${props.visual ? "visual" : ""}`}`}
       role="dialog"
       aria-label={tx("العنصر المحدد", "Selected element")}
       onKeyDown={(e) => {
@@ -85,13 +86,23 @@ export function ElementCard(props: { sessionId: string; url: string; el: Browser
               <IconClose size={15} />
             </button>
           </header>
+          {props.visual && el.visual ? (
+            <VisualEditor sessionId={sessionId} el={el} view={props.visual} connected={props.connected} send={props.send}
+              onAsk={(request) => props.onQuote(`${elementQuote(props.url, el)}${request}`)}
+              onBack={() => {
+                props.send({ type: "browser-act", sessionId, act: { kind: "style", edit: null } });
+                browserStore.patch(sessionId, { visual: undefined });
+              }} />
+          ) : <>
           <pre className="browser-card-code" dir="ltr" tabIndex={0} aria-label={tx("كود العنصر", "Element code")}><code>{code}</code></pre>
           {source?.error && <p className="browser-card-note" role="alert">{serverText(source.error)}</p>}
           {source?.matches && !source.error && <p className="browser-card-note" role="status">{tx("لم نعثر على هذا العنصر في ملفات المشروع. اقتبسه وسيبحث عنه الوكيل.", "This element wasn’t found in the project files. Quote it and the agent can look for it.")}</p>}
           <footer className="browser-dialog-actions">
             <button ref={first} type="button" className="btn small primary" onClick={() => props.onQuote(elementQuote(props.url, el))}>{tx("اقتباس", "Quote")}</button>
+            {props.local && el.visual && <button type="button" className="btn small" disabled={!props.connected} onClick={() => browserStore.patch(sessionId, { visual: { edit: EMPTY_EDIT } })}>{tx("عدّل شكله", "Edit its look")}</button>}
             {props.local && <button type="button" className="btn small" disabled={!!source?.finding || !props.connected} onClick={find}>{source?.finding ? tx("جارٍ البحث عنه…", "Looking for it…") : tx("افتح ملفه وعدّله", "Open its file and edit")}</button>}
           </footer>
+          </>}
         </>
       )}
     </div>

@@ -405,6 +405,7 @@ describe("البوابة: التصنيف الإلزامي", () => {
       "start-session": { cwd: os.tmpdir(), approvalMode: "full" },
       "set-preference": { key: "allowAgentDelegation", value: true },
       "save-schedule": { sessionId: "s", schedule: { title: "x", limits: { minutes: 5 } } },
+      "save-automation": { sessionId: "s", rule: { event: "ci", limits: { minutes: 5 } } },
     };
     const types = [...blocked, "x-unknown"];
     for (const [i, type] of types.entries()) send(c.ws, { type, clientMsgId: `blocked-${i}`, ...(unsafe[type] ?? { sessionId: "s", deviceId: d.id }) });

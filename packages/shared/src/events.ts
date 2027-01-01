@@ -1,6 +1,13 @@
+import type { ArchMap } from "./arch.ts";
+import type { SafetyState } from "./safety.ts";
+import type { ProjectLink } from "./links.ts";
+import type { VisualTarget } from "./visual.ts";
+import type { AutomationRule, CiRun } from "./automation.ts";
+import type { TeamPlan } from "./team.ts";
 import type { AskQuestion, PendingEdit, PendingTool, UsageTotals } from "./chat.ts";
 import type { ClaudeAuthInfo, ClaudeKeyTest, CodexAuthInfo, CustomAcpAgentInfo, Engine, EngineCommand, EngineLoginState, EnginePlan, EngineState, EngineStats, EngineStatus, LoginEngine, ModelChoice, PlanLimit, ProjectUsage, UsageWindow } from "./engines.ts";
 import type { AppConnectorState, InstructionFile, ToolkitFile, ToolkitItem, VoiceState } from "./toolkit.ts";
+import type { ModelProvider } from "./providers.ts";
 import type { PrFailure } from "./pr.ts";
 import type { GitOverview, GitPull } from "./gitView.ts";
 import type { AuditEntry, FolderInfo, MemoryAction, MemoryEntry, MemoryProposalKind, TrustEntry } from "./project.ts";
@@ -112,14 +119,24 @@ export type ServerEvent =
   | { type: "session-files"; sessionId: string; files?: string[]; more?: boolean; error?: string }
   | { type: "git-files"; sessionId: string; commit?: string; files?: ChangedFile[]; error?: string }
   | { type: "git-pulls"; sessionId: string; all: boolean; pulls?: GitPull[]; error?: string }
+  | { type: "git-runs"; sessionId: string; runs?: CiRun[]; error?: string }
+  /** started: مهمة الإصلاح بدأت أو تنتظر دورها */
+  | { type: "safety"; sessionId: string; scope: string; dir: string; state: SafetyState; error?: string; started?: true }
+  | { type: "arch-map"; sessionId: string; scope: string; map?: ArchMap; error?: string }
+  /** «أصلحه»: بدأت المهمة (أو تنتظر دورها)، أو سبب إنها ما بدأت */
+  | { type: "fix-run"; sessionId: string; run: number; error?: string }
   /** رد list-issues (issues) أو add-issues (added = كم مهمة انضافت)، للنافذة اللي طلبت */
   | { type: "issues"; sessionId: string; repo?: string; issues?: GithubIssue[]; added?: number; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
+  | { type: "links"; sessionId: string; scope: string; dir: string; links: ProjectLink[]; error?: string }
+  | { type: "automations"; sessionId: string; scope: string; dir: string; rules: AutomationRule[]; error?: string }
   /** كل المهام اللي تنتظر دورها (عند الاتصال، ومع كل تغيير) */
   | { type: "task-queue"; waiting: QueuedTask[] }
   /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
   | { type: "judge"; scope: string; taskId: string; running: boolean; error?: string }
+  /** خطة الفريق لمشروع: جاري التخطيط، أو الخطة المقترحة، أو ما فيه (بدونهما). started = فريق بدأ الحين */
+  | { type: "team-plan"; sessionId: string; scope: string; running: boolean; plan?: TeamPlan; started?: string; error?: string }
   /** الوكيل بدأ يكتب ملخص المحادثة أو خلص؛ الملخص يوصل مع memory */
   | { type: "summary-run"; sessionId: string; running: boolean; error?: string }
   | { type: "pr-comment-result"; sessionId: string; id: string; ok: boolean; url?: string; error?: string }
@@ -275,6 +292,8 @@ export type ServerEvent =
   /** العنصر تحت الماوس في وضع التحديد؛ null = ما فيه عنصر */
   | { type: "browser-element"; sessionId: string; element: BrowserElement | null; picked: boolean }
   /** ملف العنصر المختار: matches فاضية = ما لقيناه. saved = انحفظ، وhash بصمته الجديدة */
+  /** saved = انحفظت الأماكن اللي لها ملف؛ undone = رجعت الملفات */
+  | { type: "browser-visual"; sessionId: string; req?: number; targets?: VisualTarget[]; saved?: true; undone?: true; error?: string }
   | { type: "browser-source"; sessionId: string; req?: number; matches?: SourceMatch[]; open?: SourceMatch & { text: string; hash: string }; saved?: { file: string; hash: string }; error?: string }
   /** رسائل الصفحة وطلباتها: الجديد والمتغيّر (بنفس المعرّف)؛ reset = امسح اللي قبل */
   | { type: "browser-log"; sessionId: string; reset?: boolean; console: BrowserConsoleEntry[]; requests: BrowserRequest[] }
@@ -298,6 +317,8 @@ export type ServerEvent =
   /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
   | { type: "opencode-key"; saved: boolean; error?: string }
+  /** المزوّدون بدون مفاتيحهم؛ savedId أو error لصاحب الطلب بس */
+  | { type: "providers"; providers: ModelProvider[]; savedId?: string; error?: string }
   | { type: "codex-auth"; info: CodexAuthInfo; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }

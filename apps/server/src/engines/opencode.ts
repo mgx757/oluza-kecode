@@ -1,7 +1,7 @@
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type PlanLimit, type ReasoningEffort } from "@seework/shared";
+import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, modelFit, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type PlanLimit, type ReasoningEffort } from "@seework/shared";
 import { outputText } from "./outputText.js";
 import { commandName, commandText } from "./command-metadata.js";
 import { SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
@@ -14,7 +14,10 @@ import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineSt
 import { loadProjectInstructions } from "./instructions.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
 import { openCodeKey, openCodeKeyVersion } from "../openCodeKey.js";
+import { isLocalHost, openCodeProviders, providersVersion } from "../providers.js";
 import { partialRead } from "../fileReads.js";
+import { userDataDir } from "../datadir.js";
+import type { ScopedLogger } from "../log.js";
 
 /** رد /api/session/active: الجلسات الشغّالة بس، ومفتاح كل وحدة معرّفها */
 type ActiveSessions = { data: Record<string, { type: string }> };
@@ -33,6 +36,13 @@ type ActiveSessions = { data: Record<string, { type: string }> };
 
 /** معرّف مزوّد اشتراك OpenCode Go */
 const GO = "opencode-go";
+/** يتغيّر مع كل تغيير في مفتاح Go أو المزوّدين */
+const credentialsVersion = () => `${openCodeKeyVersion()}:${providersVersion()}`;
+/** خادم النموذج على هذا الجهاز (LM Studio وOllama وllama.cpp، ومخصص بعنوان محلي) */
+const onThisDevice = (m: ModelInfo) => {
+  const url = m.settings?.baseURL;
+  return typeof url === "string" && URL.canParse(url) && isLocalHost(new URL(url).hostname);
+};
 /** النموذج المجاني اللي يختاره OpenCode نفسه بدون حساب */
 const FREE_DEFAULT = "big-pickle";
 /** أول رسالة بعد التشغيل ممكن تنتظر OpenCode يجهّز نماذجه والمجلد، و5 ثواني ما كانت تكفي */
@@ -150,7 +160,7 @@ export class OpenCodeAdapter implements EngineAdapter {
 
   send(text: string, attachments: SavedAttachment[]) {
     if (this.stopping) return;
-    if (this.ready && !this.busy && this.keyVersion !== openCodeKeyVersion()) {
+    if (this.ready && !this.busy && this.keyVersion !== credentialsVersion()) {
       this.catalogReady = false;
       void this.teardown();
     }
@@ -284,9 +294,12 @@ export class OpenCodeAdapter implements EngineAdapter {
       try {
         // أدوات SeeWork (مو في التخطيط): رمز جديد لكل تشغيل للخادم
         const tools = this.options.planMode ? null : this.options.seeworkTools?.() ?? null;
-        this.keyVersion = openCodeKeyVersion();
+        this.keyVersion = credentialsVersion();
         this.goKey = openCodeKey();
-        this.startingServer = startServer({ goKey: this.goKey, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: { ...this.extraEnv, ...this.options.projectEnv?.() }, seework: tools?.stdio?.() ?? null });
+        const providers = await openCodeProviders();
+        if (gen !== this.generation) return;
+        this.expected = Object.keys(providers);
+        this.startingServer = startServer({ goKey: this.goKey, providers, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: { ...this.extraEnv, ...this.options.projectEnv?.() }, seework: tools?.stdio?.() ?? null });
         server = await this.startingServer;
       } catch (err) {
         if (gen !== this.generation) return;
@@ -394,6 +407,8 @@ export class OpenCodeAdapter implements EngineAdapter {
         this.host.onEffortOptionsChanged?.();
       }
     }
+    // مزوّد ما ظهر أبداً: اللي وصل هو القائمة، وما نبقى ننتظره
+    if (gen === this.generation && this.catalog?.length) this.catalogReady = true;
   }
 
   // ------------------------------------------------------------------ النماذج والجهد
@@ -406,7 +421,9 @@ export class OpenCodeAdapter implements EngineAdapter {
   private defaultModel: ModelRef | null = null;
   /** المفتاح اللي اشتغلت به العملية الحالية */
   private goKey: string | null = null;
-  private keyVersion = 0;
+  private keyVersion = "";
+  /** مزوّدون مررناهم للعملية الحالية ولازم تظهر نماذجهم */
+  private expected: string[] = [];
   /** النموذج أو الجهد تغيّر: يُطبّق على الجلسة قبل الرسالة الجاية */
   private modelDirty = false;
 
@@ -422,7 +439,8 @@ export class OpenCodeAdapter implements EngineAdapter {
     this.providerNames = new Map(providers.data.map((p) => [p.id, p.name]));
     const usable = (m: ModelInfo) => m.enabled !== false && m.status !== "deprecated" && (!m.type || m.type === "chat") && this.runnable(m);
     this.catalog = (models.data ?? []).filter(usable);
-    this.catalogReady = !!models.data?.length;
+    // تجي على دفعتين (جرّبناه على 2.4.4): نماذج OpenCode والخوادم المحلية، وبعدها بلحظات المزوّدون اللي في الإعداد
+    this.catalogReady = !!models.data?.length && this.expected.every((id) => models.data.some((m) => m.providerID === id));
     // في 2.4.4 مع المزوّد المجاني المفعّل تلقائياً بس: /api/model يرجع [] والافتراضي موجود (جرّبناه)، فنضيفه للقائمة
     if (def.data && usable(def.data) && !this.catalog.some((m) => m.providerID === def.data!.providerID && m.id === def.data!.id)) this.catalog.unshift(def.data);
     const first = def.data && usable(def.data) ? def.data : this.catalog.find((m) => m.id === FREE_DEFAULT) ?? this.catalog[0];
@@ -444,7 +462,30 @@ export class OpenCodeAdapter implements EngineAdapter {
     return `${this.providerNames.get(m.providerID) ?? m.providerID} / ${m.name ?? m.id}`;
   }
 
-  /** القائمة كما تعرضها الواجهة: الافتراضي أولاً، والقيمة مزوّد/نموذج */
+  /** القائمة بدون محادثة ولا جلسة: خادم مؤقت يشتغل لين تجهز نماذجه وينقفل. null = ما وصلت القائمة */
+  async probeModels(log: ScopedLogger, signal: AbortSignal): Promise<ModelChoice[] | null> {
+    const spec = this.launchSpec();
+    if (!spec) return null;
+    // مجلد فاضي: القائمة ما تتأثر بمشروع
+    const cwd = path.join(userDataDir(), "model-probe");
+    mkdirSync(cwd, { recursive: true });
+    this.options = { cwd, uploadsDir: cwd, log };
+    this.goKey = openCodeKey();
+    const providers = await openCodeProviders();
+    this.expected = Object.keys(providers);
+    this.server = await startServer({ goKey: this.goKey, providers, spec, cwd, rules: PLAN_RULES, signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]), log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv });
+    try {
+      for (let i = 0; i < 20 && !this.catalogReady && !signal.aborted; i++) {
+        if (i) await new Promise((r) => setTimeout(r, 500));
+        await this.loadCatalog();
+      }
+      return this.catalog?.length ? this.modelChoices() : null;
+    } finally {
+      await this.teardown();
+    }
+  }
+
+  /** القائمة كما تعرضها الواجهة: الافتراضي أولاً، ثم اللي على الجهاز، ثم المجاني، والقيمة مزوّد/نموذج */
   private modelChoices(): ModelChoice[] {
     const def = this.defaultModel && this.catalog?.find((m) => m.providerID === this.defaultModel!.providerID && m.id === this.defaultModel!.id);
     const out: ModelChoice[] = [{ value: DEFAULT_MODEL, label: "الافتراضي", description: def ? `الافتراضي في OpenCode: ${this.modelLabel(def)}` : "النموذج الافتراضي في إعدادات OpenCode" }];
@@ -452,9 +493,13 @@ export class OpenCodeAdapter implements EngineAdapter {
       const value = `${m.providerID}/${m.id}`;
       if (!MODEL_ID.test(value)) continue;
       const efforts = variantIds(m).filter(isReasoningEffort);
-      out.push({ value, label: this.modelLabel(m), ...(efforts.length ? { supportedEfforts: efforts } : {}) });
+      const local = onThisDevice(m);
+      const free = !local && !!m.cost?.length && m.cost.every((c) => !c.input && !c.output);
+      const light = modelFit({ tools: m.capabilities?.tools, context: m.limit?.context || undefined }) === "light";
+      out.push({ value, label: this.modelLabel(m), ...(efforts.length ? { supportedEfforts: efforts } : {}), ...(local ? { local } : {}), ...(free ? { free } : {}), ...(light ? { light } : {}) });
     }
-    return out;
+    const rank = (m: ModelChoice) => (m.value === DEFAULT_MODEL ? 0 : m.local ? 1 : m.free ? 2 : 3);
+    return out.sort((a, b) => rank(a) - rank(b));
   }
 
   /** النموذج المختار (مزوّد/نموذج) أو الافتراضي */
@@ -732,7 +777,9 @@ export class OpenCodeAdapter implements EngineAdapter {
   /** نموذج يحتاج مفتاح Go أو مفتاحه مرفوض: نقول وش المطلوب بدل «النموذج غير متاح» */
   private accountProblem(type?: string): string | undefined {
     const ref = this.currentModel();
-    if (!ref || (ref.providerID !== "opencode" && ref.providerID !== GO)) return undefined;
+    if (!ref) return undefined;
+    if (ref.providerID !== "opencode" && ref.providerID !== GO)
+      return type === "provider.no-route" ? `${ref.providerID}/${ref.id} غير متاح الآن. تأكد أن خادمه يعمل وأن مفتاحه محفوظ في إعدادات المزوّدين، أو اختر نموذجاً آخر.` : undefined;
     if (type === "provider.auth" && ref.providerID === GO) return "رفض OpenCode مفتاح Go المحفوظ. احفظ مفتاحاً جديداً من الإعدادات وأرسل رسالتك مرة أخرى.";
     if (type !== "provider.no-route") return undefined;
     const name = `${ref.providerID}/${ref.id}`;

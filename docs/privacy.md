@@ -1,6 +1,6 @@
 # SeeWork privacy policy
 
-Last updated: 28 December 2026
+Last updated: 31 December 2026
 
 SeeWork is a Windows app that runs AI coding agents (such as Claude, Codex and OpenCode) on projects on your own computer. It is published by Ozilla Flow.
 
@@ -15,8 +15,11 @@ Chats, project settings, project memory, the general memory about you, tasks, up
 ## What is sent to others, and when
 
 - **The AI agent you choose.** Your messages, the files and command output the agent reads while working, and what you saved in the project's memory and the general memory about you, go to that agent's provider (for example Anthropic for Claude or OpenAI for Codex) under your own account with them. Their privacy policy applies.
+- **Model providers you add** (such as OpenRouter, Groq or a server of your own). Only if you add them. SeeWork contacts them to check your key and list their models, and what the agent sends goes to the provider of the model you pick. Models running on your own computer (LM Studio, Ollama, llama.cpp) are found by asking those apps on the same computer.
+- **Projects you link.** If you link two projects, agents in each can read the other’s files (except sensitive ones), and what they read goes to that agent’s provider.
 - **Apps you connect** (such as Google Drive, GitHub or Slack). Only if you connect them. What the agent reads from them is also sent to the provider of the agent you are using.
-- **GitHub.** When you clone a project, open a pull request or import issues. The version downloaded from GitHub also asks GitHub whether a newer version exists. The Microsoft Store version doesn't.
+- **GitHub.** When you clone a project, open a pull request, import issues, open a project’s Git tab, or add a rule that starts an agent on a GitHub event (SeeWork then checks that repository every few minutes while it’s open). The version downloaded from GitHub also asks GitHub whether a newer version exists. The Microsoft Store version doesn't.
+- **Vulnerability databases.** When you merge, scan a project from its Security page, or add a rule that watches its packages, SeeWork asks the npm registry about its npm packages. The Security page and that rule also ask OSV (api.osv.dev, run by Google) about packages from other languages; you can turn that off on the page. Only package names and versions are sent, and packages from a private registry are left out.
 - **Downloads you start.** Installing an agent contacts its publisher or npm. Turning on voice typing downloads a speech model from Hugging Face.
 - **Websites you open** in the built-in browser. What you search for from its address bar goes to the search engine you choose (Bing by default). An agent needs your approval before it opens or reads a website, unless you gave it full access.
 
@@ -47,6 +50,8 @@ We update this page when the app changes how it handles data. The page's history
 - **ما نجمع شي:** ما فيه حساب لـ SeeWork ولا إعلانات ولا تحليلات، ومحادثاتك وملفاتك ومفاتيحك ما توصلنا.
 - **بياناتك على جهازك:** المحادثات في مجلد بيانات التطبيق، والمفاتيح في مخزن كلمات المرور في ويندوز.
 - **الوكيل اللي تختاره** يستقبل رسائلك والملفات اللي يقراها، وذاكرة المشروع والذاكرة العامة اللي كتبتها عنك، بحسابك أنت عنده، وتنطبق سياسته.
+- **مزوّدو النماذج اللي تضيفهم** (مثل OpenRouter وGroq) اختياريون. يتصل بهم SeeWork ليفحص مفتاحك ويقرأ قائمة نماذجهم، ورسائلك تروح لمزوّد النموذج اللي تختاره.
+- **قواعد الثغرات:** عند الدمج أو فحص صفحة الأمان أو قاعدة متابعة الحزم، يسأل SeeWork سجل npm عن حزم npm. وصفحة الأمان والقاعدة تسألان OSV (‏api.osv.dev من Google) عن حزم اللغات الثانية، وتقدر توقفه من الصفحة. يطلع اسم الحزمة وإصدارها بس، وحزم السجلات الخاصة ما تنرسل.
 - **التطبيقات اللي تربطها** اختيارية، واللي يقراه الوكيل منها يوصل لشركته.
 - **المايك** يشتغل وقت التسجيل بس، والصوت يتحوّل لنص على جهازك.
 - **ردود الوكلاء من الذكاء الاصطناعي** وممكن تكون غلط. للإبلاغ: <https://github.com/mgx757/seework/issues/new>، بدون بيانات خاصة لأن البلاغات عامة.

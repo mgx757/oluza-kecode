@@ -73,10 +73,11 @@ export function hasRules(actual: PermissionRule[] | undefined, wanted: Permissio
  * متغيرات ما نورثها لـ opencode: إعدادات SeeWork الداخلية، وكلمات سر/إعدادات OpenCode اللي نحددها نحن
  * (حتى ما يطغى عليها شي من بيئة المستخدم، مثل OPENCODE_CONFIG_PROJECT_DISABLE=0 اللي له الأولوية في opencode)
  */
-export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv; seework?: DelegateStdio | null; goKey?: string | null }): NodeJS.ProcessEnv {
+export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv; seework?: DelegateStdio | null; goKey?: string | null; providers?: Record<string, object> }): NodeJS.ProcessEnv {
   const env = openCodeEnvironment(opts.source);
   env.OPENCODE_SERVER_PASSWORD = opts.password;
-  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, ...seeworkMcpConfig(opts.seework ?? null), ...(opts.goKey ? { providers: { "opencode-go": { settings: { apiKey: opts.goKey } } } } : {}), permissions: opts.rules });
+  const providers = { ...opts.providers, ...(opts.goKey ? { "opencode-go": { settings: { apiKey: opts.goKey } } } : {}) };
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, ...seeworkMcpConfig(opts.seework ?? null), ...(Object.keys(providers).length ? { providers } : {}), permissions: opts.rules });
   return env;
 }
 
@@ -136,6 +137,8 @@ export interface StartOptions {
   extraEnv?: NodeJS.ProcessEnv;
   /** مفتاح OpenCode Go من الإعدادات */
   goKey?: string | null;
+  /** مزوّدو المستخدم بصيغة إعدادات OpenCode (providers.ts) */
+  providers?: Record<string, object>;
   /** خادم أدوات SeeWork لهذي الجلسة (null = بدون أدوات، مثل وضع التخطيط) */
   seework?: DelegateStdio | null;
   /** مهلة `opencode --version` (الافتراضي VERSION_TIMEOUT_MS؛ الاختبارات تقصّرها) */
@@ -240,7 +243,7 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
   const args = [...spec.args, "serve", "--hostname", "127.0.0.1", "--port", String(port)];
   const child = spawn(spec.file, args, {
     cwd: opts.cwd,
-    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv }, seework: opts.seework, goKey: opts.goKey }), ...profile.env },
+    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv }, seework: opts.seework, goKey: opts.goKey, providers: opts.providers }), ...profile.env },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
     // خارج ويندوز: قائد مجموعة حتى نقتل الشجرة كاملة بمعرّفها

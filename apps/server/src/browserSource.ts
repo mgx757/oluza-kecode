@@ -11,6 +11,7 @@ import { git } from "./git.js";
  */
 
 const CODE = /\.(?:html?|jsx?|tsx?|mjs|cjs|vue|svelte|astro|php|erb|ejs|hbs|twig|liquid|njk|pug|mdx?|json)$/i;
+const STYLES = /\.(?:css|html?)$/i;
 const SKIP_DIR = /^(?:node_modules|dist|build|out|coverage|vendor|target|\..*)$/i;
 const SKIP_FILE = /(?:\.min\.|(?:^|\/)(?:package-lock|composer|tsconfig[^/]*)\.json$|\.(?:test|spec|stories|d)\.)/i;
 const MAX_FILES = 6000;
@@ -21,11 +22,14 @@ const GIT_MS = 10_000;
 const slashes = (p: string) => p.replaceAll("\\", "/");
 
 /** ملفات المشروع: من git (بدون المتجاهَل)، أو من المجلد نفسه */
-async function projectFiles(root: string): Promise<string[]> {
+async function projectFiles(root: string, kind = CODE): Promise<string[]> {
+  return (await listFiles(root)).filter((f) => kind.test(f) && !SKIP_FILE.test(f) && !isSensitivePath(f) && !f.split("/").some((part) => SKIP_DIR.test(part))).slice(0, MAX_FILES);
+}
+
+async function listFiles(root: string): Promise<string[]> {
   const r = await git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, timeoutMs: GIT_MS, allowFail: true }).catch(() => null);
   const listed = r && r.code === 0 ? r.stdout.toString("utf8").split("\0").filter(Boolean) : [];
-  const files = listed.length ? listed : await walk(root);
-  return files.filter((f) => CODE.test(f) && !SKIP_FILE.test(f) && !isSensitivePath(f) && !f.split("/").some((part) => SKIP_DIR.test(part))).slice(0, MAX_FILES);
+  return listed.length ? listed : walk(root);
 }
 
 async function walk(root: string): Promise<string[]> {
@@ -51,6 +55,24 @@ export function parseSource(source: string): { file: string; line?: number } | n
   let file = slashes(m[1]!).replace(/^(?:webpack:\/\/[^/]*\/|file:\/\/\/?|https?:\/\/[^/]+\/)/i, "").replace(/[?#].*$/, "").replace(/^(?:\.\/)+/, "");
   if (file.startsWith("@fs/")) file = file.slice(4);
   return file ? { file, ...(m[2] ? { line: Number(m[2]) } : {}) } : null;
+}
+
+/** ملفات من نوع محدد، بدون الاختبارات والمولّدة؛ all = حتى ملفات الإعداد اللي ينتخطاها البحث */
+export async function codeFiles(root: string, kind: RegExp, all = false): Promise<string[]> {
+  return all ? (await listFiles(root)).filter((f) => kind.test(f) && !f.split("/").some((part) => SKIP_DIR.test(part))) : projectFiles(root, kind);
+}
+
+/** نص ملف داخل المجلد؛ null = برّاه أو حساس أو كبير أو مو نص */
+export async function readInside(root: string, rel: string): Promise<string | null> {
+  const full = inside(root, rel);
+  if (!full) return null;
+  try {
+    if (statSync(full).size > MAX_BYTES) return null;
+    const text = await readFile(full, "utf8");
+    return text.includes("\0") ? null : text.replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
+  } catch {
+    return null;
+  }
 }
 
 /** المسار المذكور ← ملف من القائمة: نفسه، أو نسبي لمجلد المشروع أو أصله (النسخة تاخذ مكان الأصل)، أو ينتهي به */
@@ -171,6 +193,8 @@ interface Loaded {
 async function load(root: string, rel: string): Promise<Loaded> {
   const full = inside(root, rel);
   if (!full) throw new Error("لا يمكن فتح هذا الملف.");
+  // الحد بالأحرف تحت؛ هنا ما نقرأ ملفاً ضخماً كله عشان نرفضه
+  if (statSync(full).size > MAX_SOURCE_CHARS * 4) throw new Error("الملف أكبر من أن يفتحه هذا المحرر. افتحه في محررك.");
   const bytes = await readFile(full);
   const raw = bytes.toString("utf8");
   if (raw.length > MAX_SOURCE_CHARS) throw new Error("الملف أكبر من أن يفتحه هذا المحرر. افتحه في محررك.");
@@ -179,6 +203,17 @@ async function load(root: string, rel: string): Promise<Loaded> {
   if (!Buffer.from(raw, "utf8").equals(bytes) || raw.includes("\0") || /\r(?!\n)/.test(raw) || (crlf && /(^|[^\r])\n/.test(raw))) throw new Error("لا يمكن تعديل ترميز هذا الملف من هنا. افتحه في محررك.");
   const bom = raw.startsWith("\uFEFF");
   return { full, text: (bom ? raw.slice(1) : raw).replaceAll("\r\n", "\n"), hash: hashOf(bytes), bom, crlf };
+}
+
+export const loadSource = (root: string, rel: string): Promise<{ text: string; hash: string }> => load(root, rel);
+
+/** ملفات CSS وصفحات HTML في المشروع بنصوصها، للبحث عن قاعدة. اللي ما ينقرأ أو كبير ينتخطى */
+export async function projectStyles(root: string): Promise<{ file: string; text: string }[]> {
+  const files = await projectFiles(root, STYLES);
+  const out: { file: string; text: string }[] = [];
+  for (let i = 0; i < files.length; i += 40)
+    out.push(...(await Promise.all(files.slice(i, i + 40).map(async (file) => ({ file, text: (await load(root, file).catch(() => null))?.text ?? "" })))).filter((f) => f.text));
+  return out;
 }
 
 export async function openSource(root: string, rel: string): Promise<{ text: string; hash: string }> {

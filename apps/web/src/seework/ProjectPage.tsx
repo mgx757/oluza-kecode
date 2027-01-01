@@ -52,6 +52,13 @@ export function SwProjectPage(props: {
   loadTasks?: (sessionId: string) => void;
   /** تبويب Git: يقرأ مستودع المشروع عن طريق محادثة فيه */
   git?: (sessionId: string) => ReactNode;
+  /** تبويب الخريطة المعمارية */
+  arch?: (sessionId: string) => ReactNode;
+  /** تبويب الأمان */
+  safety?: (sessionId: string) => ReactNode;
+  /** تبويب المشاريع المربوطة، وعددها */
+  links?: (sessionId: string) => ReactNode;
+  linkCount?: number | undefined;
   /** مربع الكتابة (Composer المحادثة) */
   composer: ReactNode;
   onPinChat: (s: SessionInfo) => void;
@@ -70,7 +77,7 @@ export function SwProjectPage(props: {
   const headBtn = phone ? "size-11" : "size-10";
   const key = projectKey(props.dir);
   const chats = useMemo(() => groupProjects(props.sessions).find((p) => p.key === key)?.sessions ?? [], [props.sessions, key]);
-  const [tab, setTab] = useState<"chats" | "tasks" | "git">("chats");
+  const [tab, setTab] = useState<"chats" | "tasks" | "git" | "links" | "arch" | "safety">("chats");
   const { loadTasks } = props;
   const anchor = chats.find((s) => !props.lost[s.id])?.id;
   // محادثة وحدة تكفي لقراءة المستودع: ما نبدّلها مع كل رسالة جديدة، وإلا التبويب يعيد التحميل
@@ -81,7 +88,7 @@ export function SwProjectPage(props: {
   useEffect(() => {
     if (anchor) loadTasks?.(anchor);
   }, [anchor, loadTasks]);
-  const tabButton = (id: "chats" | "tasks" | "git", label: string, count: number | undefined) => (
+  const tabButton = (id: "chats" | "tasks" | "git" | "links" | "arch" | "safety", label: string, count: number | undefined) => (
     <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`${phone ? "h-11" : "h-8"} ${round} px-gutter-md font-label text-label-lg ${tab === id ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : `${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}`}>
       {label}{count !== undefined && ` (${count})`}
     </button>
@@ -101,6 +108,9 @@ export function SwProjectPage(props: {
                 {tabButton("chats", L.projectChats, chats.length)}
                 {props.tasks && tabButton("tasks", L.projectTasks, props.taskCount)}
                 {git && tabButton("git", "Git", undefined)}
+                {props.arch && gitId && tabButton("arch", L.archMap, undefined)}
+                {props.safety && anchor && tabButton("safety", L.safety, undefined)}
+                {props.links && anchor && tabButton("links", L.linkedProjects, props.linkCount || undefined)}
               </div>
             ) : <h2 className={`m-0 font-label text-label-lg ${TV}`}>{L.projectChats} ({chats.length})</h2>}
             <div className={`flex min-w-0 items-center gap-gutter-xs${phone ? " w-full" : ""}`}>
@@ -117,8 +127,8 @@ export function SwProjectPage(props: {
             </div>
           </header>
 
-          <section aria-label={tab === "tasks" ? L.projectTasks : tab === "git" && git ? "Git" : L.projectChats} className="space-y-gutter-sm">
-            {tab === "git" && git ? git(gitId!) : tab === "tasks" ? props.tasks : chats.length === 0 ? (
+          <section aria-label={tab === "tasks" ? L.projectTasks : tab === "git" && git ? "Git" : tab === "links" ? L.linkedProjects : tab === "arch" ? L.archMap : tab === "safety" ? L.safety : L.projectChats} className="space-y-gutter-sm">
+            {tab === "safety" && props.safety && anchor ? props.safety(anchor) : tab === "arch" && props.arch && gitId ? props.arch(gitId) : tab === "links" && props.links && anchor ? props.links(anchor) : tab === "git" && git ? git(gitId!) : tab === "tasks" ? props.tasks : chats.length === 0 ? (
               <div className={`${card} border border-dashed border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg text-center`}>
                 <p className={`font-body text-body-md ${TV}`}>{L.noProjectChats}</p>
               </div>

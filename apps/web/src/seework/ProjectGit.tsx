@@ -1,7 +1,9 @@
 /** تبويب Git في صفحة المشروع: الفرع، والتغييرات اللي ما انحفظت، والسجل الحقيقي، وطلبات الدمج. عرض بس، ما يغيّر شي في المستودع */
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { GIT_PAGE, type ChangedFile, type ClientCommand, type GitCommitRow, type GitPull, type SessionInfo } from "@seework/shared";
-import { composerText as tx, dateLocale, serverText } from "../composerLocale";
+import { GIT_PAGE, type ChangedFile, type CiRun, type ClientCommand, type GitCommitRow, type GitPull, type SessionInfo } from "@seework/shared";
+import { composerText as tx, dateLocale, isEnglish, serverText } from "../composerLocale";
+import { lastModel } from "../models";
+import { openTasks } from "../settingsNav";
 import { DiffView, diffCounts } from "../DiffView";
 import { EXTERNAL_REL, externalHref } from "../safeUrl";
 import { relTime } from "../sidebarModel";
@@ -41,6 +43,10 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
   useEffect(() => {
     if (connected && repo) loadPulls();
   }, [connected, repo, loadPulls]);
+  const loadRuns = useCallback(() => gitStore.ask(send, { type: "git-runs", sessionId }), [send, sessionId]);
+  useEffect(() => {
+    if (connected && repo) loadRuns();
+  }, [connected, repo, loadRuns]);
   // فرق مفتوح يتحدّث مع التغييرات
   const working = !!open?.startsWith("work:");
   useEffect(() => {
@@ -54,6 +60,8 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
     toggle(sha);
   };
   const pulls = view.pulls[all ? "all" : "open"];
+  // وكيل آخر محادثة في المشروع
+  const agent = [...props.chats].sort((a, b) => b.lastActivity - a.lastActivity)[0]?.engine ?? "claude-code";
   return (
     <div className="pg">
       <div className="pg-bar">
@@ -61,7 +69,7 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
         {o.upstream
           ? <span className="pg-sync">{o.ahead ? <b>{tx(`لم يُرفع: ${o.ahead}`, `Not pushed: ${o.ahead}`)}</b> : null}{o.behind ? <b>{tx(`جديد على `, "New on ")}<bdi dir="ltr">{o.upstream}</bdi>: {o.behind}</b> : null}{!o.ahead && !o.behind && <>{tx("مطابق لـ ", "Up to date with ")}<bdi dir="ltr">{o.upstream}</bdi></>}</span>
           : o.branch && <span className="pg-sync">{tx("الفرع غير مرتبط بفرع على GitHub", "This branch isn’t linked to a remote branch")}</span>}
-        <button type="button" className="pg-btn" disabled={!connected || busy} onClick={() => { load(true); if (repo) loadPulls(); }}><Ms n="sync" className={busy ? "pg-spin" : ""} /> {tx("حدّث", "Refresh")}</button>
+        <button type="button" className="pg-btn" disabled={!connected || busy} onClick={() => { load(true); if (repo) { loadPulls(); loadRuns(); } }}><Ms n="sync" className={busy ? "pg-spin" : ""} /> {tx("حدّث", "Refresh")}</button>
       </div>
       {error !== undefined && <p className="pg-error" role="alert">{serverText(error)}</p>}
       {fetchError && <p className="pg-error" role="alert">{tx("تعذّر جلب الجديد من الخادم البعيد: ", "Couldn’t get the latest from the remote: ")}<bdi>{serverText(fetchError)}</bdi></p>}
@@ -93,6 +101,14 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
             : !pulls.data.length ? <p className="pg-note">{all ? tx("لا توجد طلبات دمج.", "No pull requests.") : tx("لا توجد طلبات مفتوحة.", "No open pull requests.")}</p>
             : pulls.data.map((p) => <PullRow key={p.number} pull={p} chat={props.chats.find((s) => s.workspace.branch === p.head)} onOpenChat={props.onOpenChat} />)}
         </Card>
+        {repo && (
+          <Card area="runs" title="GitHub Actions">
+            {view.runs?.error !== undefined ? <p className="pg-note">{serverText(view.runs.error)}</p>
+              : !view.runs?.data ? <p className="pg-note" role="status">{tx("جارٍ جلبها من GitHub…", "Loading from GitHub…")}</p>
+              : !view.runs.data.length ? <p className="pg-note">{tx("لا توجد تشغيلات.", "No runs.")}</p>
+              : view.runs.data.slice(0, 10).map((r) => <RunRow key={r.id} run={r} fix={view.fixes?.[r.id]} disabled={!connected} onFix={() => gitStore.ask(send, { type: "fix-run", sessionId, run: r.id, engine: agent, model: lastModel(agent), lang: isEnglish() ? "en" : "ar" })} />)}
+          </Card>
+        )}
         <Card area="log" title={tx("السجل", "History")}>
           {!o.commits.length && <p className="pg-note">{tx("لا توجد commits بعد.", "No commits yet.")}</p>}
           {o.commits.map((c) => (
@@ -171,6 +187,31 @@ function CommitFiles(props: { sha: string; open: string | null; setOpen: (id: st
           const id = `${sha}:${f.path}`;
           return <FileRow key={id} file={f} full={f} open={props.open === id} onToggle={() => props.setOpen(props.open === id ? sha : id)} />;
         })}
+    </div>
+  );
+}
+
+const RUN: Record<CiRun["state"], { cls: string; label: () => string }> = {
+  passed: { cls: "ok", label: () => tx("نجح", "Passed") },
+  failed: { cls: "bad", label: () => tx("فشل", "Failed") },
+  running: { cls: "warn", label: () => tx("يعمل الآن", "Running") },
+  cancelled: { cls: "", label: () => tx("أُلغي", "Cancelled") },
+};
+
+/** تشغيل في GitHub Actions. «أصلحه» يبدأ مهمة بنسختها، وما يرفع شي */
+export function RunRow({ run: r, fix, disabled, onFix }: { run: CiRun; fix: { busy?: boolean; error?: string } | undefined; disabled: boolean; onFix: () => void }) {
+  const at = Date.parse(r.at);
+  return (
+    <div className="pg-item pg-pull">
+      <a className="pg-title" href={externalHref(r.url)} target="_blank" rel={EXTERNAL_REL}><bdi>{r.title}</bdi></a>
+      <span className="pg-sub"><bdi>{r.workflow}</bdi>{at ? <> · {relTime(at)}</> : null}<span dir="ltr" className="pg-flow">{r.branch}</span></span>
+      <span className="pg-chips">
+        <span className={`pg-chip ${RUN[r.state].cls}`}>{RUN[r.state].label()}</span>
+        {r.state === "failed" && (fix && !fix.busy && fix.error === undefined
+          ? <button type="button" className="pg-link" onClick={openTasks}>{tx("بدأت مهمة إصلاحه", "A task is fixing it")}</button>
+          : <button type="button" className="pg-link" disabled={disabled || fix?.busy} onClick={onFix}>{fix?.busy ? tx("جارٍ البدء…", "Starting…") : tx("أصلحه", "Fix it")}</button>)}
+      </span>
+      {fix?.error !== undefined && <span className="pg-sub" role="alert">{serverText(fix.error)}</span>}
     </div>
   );
 }
