@@ -2,9 +2,15 @@ import { MAX_TEST_EXPECT, MAX_TEST_NAME, type PageTest } from "@seework/shared";
 import { previewUrlProblem } from "./agentPreview.js";
 import { parseSteps, STEP_ACTIONS, stepText, type PreviewStep } from "./agentPreviewSteps.js";
 import type { SeeWorkToolResult, SeeWorkToolSpec } from "./engines/types.js";
-import { keepResult, readPageTests, runPageTest, savePageTest } from "./pageTests.js";
+import { keepResult, readPageTests, runPageTest, savePageTest, runningPageTest } from "./pageTests.js";
 import type { Session } from "./session.js";
 import { boardOf } from "./taskBoards.js";
+
+/** اختبار شغّله المستخدم من اللوحة يبقى ظاهر فيها وإحنا نحدّث القائمة */
+const nowRunning = (scope: string) => {
+  const id = runningPageTest(scope);
+  return id ? { running: id } : {};
+};
 
 /** أداة الوكيل لاختبارات المتصفح المحفوظة: يشوفها ويشغّلها بعد تعديله، ويحفظ اختباراً بموافقة المستخدم على خطواته */
 export const PAGE_TESTS = "page_tests";
@@ -64,7 +70,7 @@ export async function pageTestTool(s: Session, a: Record<string, unknown>, signa
       if (signal.aborted) return fail("Cancelled.");
       const { result: r, image } = await runPageTest(t, signal);
       // اللوحة تعرض نتيجة الوكيل مثل نتيجة المستخدم
-      if (!signal.aborted && keepResult(scope, dir, t, r)) s.emit({ type: "page-tests", sessionId: s.id, scope, tests: readPageTests(scope), done: { id: t.id, ...(image ? { image } : {}) } });
+      if (!signal.aborted && keepResult(scope, dir, t, r)) s.emit({ type: "page-tests", sessionId: s.id, scope, tests: readPageTests(scope), ...nowRunning(scope), done: { id: t.id, ...(image ? { image } : {}) } });
       if (!r.ok) failed++;
       lines.push(`- "${t.name}": ${r.ok ? "passed" : `FAILED. ${r.error ?? ""}`}${r.messages.length ? `\n  Page errors: ${r.messages.join("; ")}` : ""}`);
     }
@@ -80,6 +86,6 @@ export async function pageTestTool(s: Session, a: Record<string, unknown>, signa
   const decision = await ask(name, url, steps);
   if (!decision.approved) return fail(`The user did not approve this test${decision.reason ? `: ${decision.reason}` : "."}`);
   const test = savePageTest(scope, dir, { name, expect: a.expect }, { url, steps, ...(a.mobile === true ? { mobile: true } : {}) });
-  s.emit({ type: "page-tests", sessionId: s.id, scope, tests: readPageTests(scope) });
+  s.emit({ type: "page-tests", sessionId: s.id, scope, tests: readPageTests(scope), ...nowRunning(scope) });
   return ok(`Saved "${test.name}" with ${test.steps.length} step(s): ${steps.map(stepText).join("; ")}. Run it to check that it passes.`);
 }

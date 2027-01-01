@@ -83,7 +83,7 @@ describe("مزوّدو النماذج", () => {
     routes["http://127.0.0.1:11434/api/ps"] = { models: [] };
     routes["http://127.0.0.1:11434/api/show"] = { capabilities: ["completion", "tools"], model_info: { "qwen.context_length": 40960 } };
     await checkProviders(["ollama"]);
-    expect(one("ollama").models).toEqual([{ id: "qwen:9b", name: "qwen:9b", context: 40960, loaded: false, tools: true }]);
+    expect(one("ollama").models).toEqual([{ id: "qwen:9b", name: "qwen:9b", context: 40960, loaded: false, tools: true, vision: false }]);
     routes["http://127.0.0.1:11434/api/show"] = { capabilities: ["embedding"] };
     await checkProviders(["ollama"]);
     expect(one("ollama").models).toEqual([]);

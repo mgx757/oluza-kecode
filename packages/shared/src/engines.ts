@@ -45,7 +45,7 @@ export function classifyEngineError(message: string, code?: string): EngineError
 }
 
 /** المحرّكات المعروفة في الكود */
-export type BuiltinEngine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini" | "grok" | "antigravity" | "copilot" | "kiro";
+export type BuiltinEngine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini" | "grok" | "antigravity" | "copilot" | "kiro" | "huom";
 /** وكيل ACP أضافه المستخدم من الإعدادات (محفوظ في مجلد بيانات SeeWork)؛ معرّفه يبدأ بـ acp- */
 export type CustomAcpEngine = `acp-${string}`;
 /** المحرّك اللي يشغّل الجلسة */
@@ -88,6 +88,8 @@ export interface EngineInfo {
   toolLabel?: string;
   /** له محوّل في الخادم */
   available: boolean;
+  /** داخل SeeWork نفسه: ما ينثبّت ولا له دخول، وجاهز أول ما يكون فيه نموذج من «المزوّدون» أو على الجهاز */
+  builtIn?: true;
   /** يبلّغ عن التكلفة بالدولار؛ غيره يعمل باشتراك المستخدم فتظهر التكلفة "ضمن اشتراكك" */
   reportsCost: boolean;
   /** ما يُختار إلا لما فحص المحرّكات يقول جاهز (مثلاً لأن بروتوكوله تجريبي ومرتبط بإصدار) */
@@ -154,6 +156,8 @@ export const ENGINES: EngineInfo[] = [
   // مبنيين على توثيقهم، وما انجربوا بحساب حقيقي بعد
   { id: "copilot", label: "Copilot", toolLabel: "GitHub Copilot CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
   { id: "kiro", label: "Kiro", toolLabel: "Kiro CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
+  // داخل الخادم نفسه بدون أداة تنثبّت (apps/server/src/engines/huom.ts): يكلّم OpenRouter وGroq والنماذج المحلية مباشرة
+  { id: "huom", label: "HUOM", available: true, builtIn: true, reportsCost: true, requiresReady: true, models: true, caps: { compact: true, planMode: true, delegateTool: true } },
 ];
 
 /** وصف وكيل ACP مضاف في قائمة المحرّكات: نفس قدرات وكلاء ACP المعروفين */
@@ -281,6 +285,8 @@ export interface ModelChoice {
   local?: true;
   /** بدون تكلفة عند مزوّده */
   free?: true;
+  /** يرى الصور اللي ترسلها */
+  vision?: true;
   /** ما يستخدم الأدوات أو سياقه قصير: للمهام الخفيفة، مو وكيل كامل (modelFit) */
   light?: true;
 }

@@ -9,7 +9,7 @@ import { trustOptions } from "../src/projectTrust.js";
 
 describe("تعريف المحرّكات في مكان واحد", () => {
   it("كل محرّك في ENGINES له تعريف بنفس الترتيب، والعكس", () => {
-    expect(PROVIDERS.map((p) => p.engine)).toEqual(ENGINES.filter((e) => !isCustomAcpEngine(e.id)).map((e) => e.id));
+    expect(PROVIDERS.map((p) => p.engine)).toEqual(ENGINES.filter((e) => !isCustomAcpEngine(e.id) && !e.builtIn).map((e) => e.id));
   });
 
   it("كل محرّك له محوّل وأمر تثبيت، ووكلاء ACP وسائطهم ثابتة وآمنة لـ cmd.exe", async () => {

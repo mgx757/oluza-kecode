@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import path from "node:path";
-import { CUSTOM_PROVIDER_PREFIX, MAX_CUSTOM_PROVIDERS, MAX_PROVIDER_NAME, MODEL_ID, type ModelProvider, type ProviderModel } from "@seework/shared";
+import { CUSTOM_PROVIDER_PREFIX, MAX_CUSTOM_PROVIDERS, MAX_PROVIDER_NAME, MODEL_ID, type ModelChoice, type ModelProvider, type ProviderModel } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { systemKeyStore, type SecretStore } from "./claudeAuth.js";
 import { userDataDir } from "./datadir.js";
@@ -200,13 +200,19 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(
 /** llama.cpp يسمّي النموذج بمسار ملفه، والمسار ممكن فيه مسافات أو اسم المستخدم */
 const fileName = (id: string) => (/\.gguf$/i.test(id) ? id.split(/[\\/]/).at(-1)!.slice(0, -5) : undefined);
 /** نص من خادم خارجي: المعرّف لازم يطابق شكل النموذج، والباقي ينقص */
-function model(id: unknown, rest: { name?: unknown; context?: unknown; loaded?: boolean | undefined; tools?: boolean | undefined; free?: boolean }): Found[] {
+function model(id: unknown, rest: { name?: unknown; context?: unknown; loaded?: boolean | undefined; tools?: boolean | undefined; vision?: boolean | undefined; free?: boolean }): Found[] {
   if (typeof id !== "string" || !id || id.length > 1000) return [];
   const file = fileName(id);
   const own = file ? file.replace(/[^\w.-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "").slice(0, 100) : id;
   if (!MODEL_ID.test(own)) return [];
   const context = num(rest.context);
-  return [{ id: own, ...(own === id ? {} : { ref: id }), name: str(rest.name) ?? file ?? id, ...(context ? { context } : {}), ...(rest.loaded === undefined ? {} : { loaded: rest.loaded }), ...(rest.tools === undefined ? {} : { tools: rest.tools }), ...(rest.free ? { free: true as const } : {}) }];
+  return [{ id: own, ...(own === id ? {} : { ref: id }), name: str(rest.name) ?? file ?? id, ...(context ? { context } : {}), ...(rest.loaded === undefined ? {} : { loaded: rest.loaded }), ...(rest.tools === undefined ? {} : { tools: rest.tools }), ...(rest.vision === undefined ? {} : { vision: rest.vision }), ...(rest.free ? { free: true as const } : {}) }];
+}
+/** كل خادم يقولها بطريقته: أنواع المدخلات (OpenRouter)، أو قائمة قدرات */
+function sees(m: any): boolean | undefined {
+  const inputs = m?.architecture?.input_modalities ?? m?.input_modalities;
+  if (Array.isArray(inputs)) return inputs.includes("image");
+  return Array.isArray(m?.capabilities) && m.capabilities.includes("vision") ? true : undefined;
 }
 const rows = (v: unknown): any[] => {
   if (!Array.isArray(v)) throw new Error("no model list");
@@ -234,6 +240,7 @@ const CLOUD: Def[] = [
         name: m.name,
         context: m.context_length,
         tools: Array.isArray(m.supported_parameters) ? m.supported_parameters.includes("tools") : undefined,
+        vision: sees(m),
         free: Number(m.pricing?.prompt) === 0 && Number(m.pricing?.completion) === 0,
       }));
     },
@@ -266,7 +273,7 @@ const LOCAL: Def[] = [
       const list = await getJson(`${LMSTUDIO}/api/v0/models`, { timeoutMs: LOCAL_TIMEOUT });
       return rows(list.data).filter((m) => m.type === "llm" || m.type === "vlm").flatMap((m) => {
         const loaded = m.state === "loaded";
-        return model(m.id, { context: (loaded && num(m.loaded_context_length)) || m.max_context_length, loaded, tools: Array.isArray(m.capabilities) ? m.capabilities.includes("tool_use") : undefined });
+        return model(m.id, { context: (loaded && num(m.loaded_context_length)) || m.max_context_length, loaded, tools: Array.isArray(m.capabilities) ? m.capabilities.includes("tool_use") : undefined, vision: m.type === "vlm" });
       });
     },
   },
@@ -288,7 +295,7 @@ const LOCAL: Def[] = [
         const caps: unknown = info?.capabilities ?? m.capabilities;
         if (Array.isArray(caps) && !caps.includes("completion")) return [];
         const max = Object.entries(info?.model_info ?? {}).find(([k]) => k.endsWith(".context_length"))?.[1];
-        return model(id, { context: running.get(id) ?? max, loaded: running.has(id), tools: Array.isArray(caps) ? caps.includes("tools") : undefined });
+        return model(id, { context: running.get(id) ?? max, loaded: running.has(id), tools: Array.isArray(caps) ? caps.includes("tools") : undefined, vision: Array.isArray(caps) ? caps.includes("vision") : undefined });
       }))).flat();
     },
   },
@@ -309,6 +316,7 @@ const LOCAL: Def[] = [
         context: props?.default_generation_settings?.n_ctx ?? m.meta?.n_ctx,
         loaded: true,
         tools: typeof caps === "boolean" ? caps : undefined,
+        vision: typeof props?.modalities?.vision === "boolean" ? props.modalities.vision : undefined,
       }));
     },
   },
@@ -322,7 +330,7 @@ const customDef = (c: Custom): Def => {
     timeoutMs,
     async models(key) {
       const list = await getJson(`${c.baseUrl}/models`, { key, timeoutMs });
-      return rows(list.data).filter((m) => isChat(m.id)).flatMap((m) => model(m.id, { name: m.name, context: m.context_length ?? m.max_model_len ?? m.context_window ?? m.meta?.n_ctx }));
+      return rows(list.data).filter((m) => isChat(m.id)).flatMap((m) => model(m.id, { name: m.name, context: m.context_length ?? m.max_model_len ?? m.context_window ?? m.meta?.n_ctx, vision: sees(m) }));
     },
   };
 };
@@ -422,4 +430,76 @@ export async function openCodeProviders(): Promise<Record<string, object>> {
     };
   }));
   return out;
+}
+
+// ------------------------------------------------------------------ محرّك HUOM
+
+/** وين يكلّم محرّك HUOM نموذجاً، بدون OpenCode. key ما ينطبع */
+export interface ChatTarget {
+  provider: string;
+  name: string;
+  /** جذر الواجهة المتوافقة مع OpenAI، قبل ‎/chat/completions */
+  base: string;
+  key: string | null;
+  /** اسم النموذج عند خادمه */
+  model: string;
+  local: boolean;
+  free: boolean;
+  context?: number;
+  tools?: boolean;
+  vision?: boolean;
+  loaded?: boolean;
+}
+
+const CHAT_BASE: Record<string, string> = { openrouter: "https://openrouter.ai/api/v1", groq: "https://api.groq.com/openai/v1" };
+
+/** كل النماذج اللي نعرفها الحين، من آخر فحص للمزوّدين. القيمة: مزوّد/نموذج */
+export function chatTargets(): Map<string, ChatTarget> {
+  const out = new Map<string, ChatTarget>();
+  for (const d of defs()) {
+    const r = results.get(d.id);
+    if (r?.state !== "ok" || !r.models.length) continue;
+    const base = CHAT_BASE[d.id] ?? (d.kind === "local" ? `${d.baseUrl}/v1` : d.baseUrl);
+    if (!base) continue;
+    const local = isLocalHost(new URL(base).hostname);
+    const key = d.kind === "local" ? null : readKey(d.id);
+    for (const m of r.models) {
+      out.set(`${d.id}/${m.id}`, {
+        provider: d.id, name: `${d.name} / ${m.name}`, base, key, model: m.ref ?? m.id, local, free: local || m.free === true,
+        ...(m.context ? { context: m.context } : {}), ...(m.tools === undefined ? {} : { tools: m.tools }), ...(m.vision === undefined ? {} : { vision: m.vision }), ...(m.loaded === undefined ? {} : { loaded: m.loaded }),
+      });
+    }
+  }
+  return out;
+}
+
+/** أقل سياق تكفيه أدوات المساعد وتعليماته ومحادثة قصيرة */
+const MIN_ASSISTANT_CONTEXT = 8_000;
+/** والبرمجة: ملفات ونتائج أوامر */
+export const MIN_CODING_CONTEXT = 32_000;
+const fits = (t: ChatTarget, min = MIN_ASSISTANT_CONTEXT) => t.tools !== false && (t.context === undefined || t.context >= min);
+
+/**
+ * ترتيب «تلقائي»: نموذج محمّل على الجهاز (فوري وخاص)، ثم المجاني في السحابة (الأكبر سياقاً)، ثم محلي يحتاج تحميل.
+ * المدفوع ما ينختار لحاله أبداً: المستخدم يحدده بنفسه
+ */
+export function autoTargets(all: ReadonlyMap<string, ChatTarget>, min = MIN_ASSISTANT_CONTEXT): string[] {
+  const rank = (t: ChatTarget) => (t.local ? (t.loaded ? 0 : 2) : 1);
+  return [...all].filter(([, t]) => t.free && t.tools === true && fits(t, min)).sort(([, a], [, b]) => rank(a) - rank(b) || (b.context ?? 0) - (a.context ?? 0)).map(([id]) => id);
+}
+
+/** للواجهة: النماذج اللي تصلح للمساعد أول، والباقي معلّم «خفيف» */
+export function huomModels(): ModelChoice[] {
+  const list = [...chatTargets()].map(([value, t]): ModelChoice => ({ value, label: t.name, ...(t.local ? { local: true as const } : {}), ...(t.free && !t.local ? { free: true as const } : {}), ...(t.vision ? { vision: true as const } : {}), ...(fits(t) ? {} : { light: true as const }) }));
+  const rank = (m: ModelChoice) => (m.light ? 4 : 0) + (m.local ? 0 : m.free ? 1 : 2);
+  return list.sort((a, b) => rank(a) - rank(b));
+}
+
+/** آخر فحص قديم أو ما صار: نفحص قبل ما نختار */
+export async function freshProviders(): Promise<void> {
+  const old = defs().filter((d) => {
+    const r = results.get(d.id);
+    return !r || r.state === "error" || Date.now() - r.at > (d.kind === "cloud" ? 10 * 60_000 : FRESH_MS);
+  });
+  if (old.length) await checkProviders(old.map((d) => d.id));
 }

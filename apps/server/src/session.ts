@@ -1,3 +1,4 @@
+import type { McpGate } from "./mcpGate.js";
 import { randomUUID } from "node:crypto";
 import { ReplayPool } from "./replay.js";
 import {
@@ -141,6 +142,8 @@ export class Session {
   /** خلص دور من بعد آخر ضغط تلقائي */
   compactReady = false;
   outputStyleFn: () => string = () => "";
+  /** وسيط خوادم MCP (الخادم يعطيه للجلسة)؛ بدونه محرّك HUOM يشتغل بدونها */
+  mcpGate?: McpGate;
   /** جلسة بدون مخزن (اختبارات): أحداثها في الذاكرة عشان نقل السياق */
   memEvents: HistoryEvent[] = [];
   /** آخر seq أُعطي لحدث في هذي الجلسة (الأحداث المحفوظة بس) */
@@ -763,7 +766,7 @@ export class Session {
   // ---------------------------------------------------------------- فحوص المشروع
 
   /** إعداد فحوص مشروع الجلسة: المحفوظ، أو المقترح من ملفات المشروع لو ما فيه إعداد */
-  checksConfig(): { commands: string[]; auto: boolean; configured: boolean; suggested: string[] } { return checks.checksConfig(this); }
+  checksConfig(): { commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[] } { return checks.checksConfig(this); }
 
   /**
    * «شغّل الفحوص»: أوامر المشروع بالترتيب في مجلد الجلسة، كل أمر بدون shell وبمهلة. النتيجة بطاقة في السجل

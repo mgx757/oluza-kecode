@@ -18,6 +18,7 @@ import { initSkin } from "./skin";
 import { initGlass } from "./seework/glass";
 import { initDesign } from "./seework/design";
 import { initLocale } from "./locale";
+import { moveSourcesToHuom } from "./modelSources";
 import { registerServiceWorker } from "./pwa";
 // المقاييس المشتركة (طبقات z-index) قبل كل الأنماط
 import "./tokens.css";
@@ -34,6 +35,7 @@ import "./remote.css";
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui
 installGlobalErrorHandlers();
 initLocale();
+moveSourcesToHuom();
 initTheme();
 initSkin();
 initDesign();

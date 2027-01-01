@@ -86,7 +86,8 @@ describe("startServer", () => {
     const err = got.find((e): e is Extract<ServerEvent, { type: "error" }> => e.type === "error")!;
     expect(err.message).toContain("غير مثبّت");
     expect(err.message).toContain("install-claude");
-    expect(got.some((e) => e.type === "session")).toBe(false);
+    const started = () => got.some((e) => e.type === "session" && e.session.engine === "huom");
+    expect(started()).toBe(false);
     await h.stop();
   });
 });

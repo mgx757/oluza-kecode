@@ -2,6 +2,7 @@ import type { ScheduleRun } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import { allSchedules, deleteSchedule, lastSlot, localDate, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
 import type { ServerCtx } from "./serverContext.js";
+import type { QueueHooks, QueueOwner } from "./taskQueue.js";
 import { removeSession } from "./serverSession.js";
 import { boardAnchor } from "./taskBoards.js";
 import { hasUnmerged } from "./sessionOutcome.js";
@@ -100,15 +101,15 @@ export class TaskScheduler {
     this.finish(scope, dir, s, { at, result: "reminded" });
   }
 
-  private async run(scope: string, dir: string, s: StoredSchedule): Promise<void> {
+  /** متابعة مهمة موعد: النتيجة تنكتب على الجدولة، والموعد محجوز لين تبدأ أو تفشل */
+  private follow(scope: string, dir: string, s: StoredSchedule, added: string, at: number) {
     const key = `${scope}:${s.id}`;
-    if (this.starting.has(key)) return;
-    this.starting.add(key);
-    const at = this.now();
-    let added: string | undefined;
     const session = () => readTasks(scope).find((t) => t.id === added)?.sessionId;
     /** لسا نفس الموعد الواحد؟ المستخدم ممكن خلاها متكررة وهي تنتظر دورها */
     const once = () => !!s.date && readSchedules(scope).find((x) => x.id === s.id)?.date === s.date;
+    const settle = async (then: () => unknown) => {
+      try { await then(); } finally { this.starting.delete(key); }
+    };
     const started = async () => {
       const sessionId = session();
       const last: ScheduleRun = { at, result: "started", ...(sessionId ? { sessionId } : {}) };
@@ -125,40 +126,57 @@ export class TaskScheduler {
       log.warn("لم تبدأ المهمة المجدولة", { data: { engine: s.engine }, err });
       // الجلسة ممكن تكون بدأت وفشلت رسالتها: مهمتها تبقى، والخطأ في محادثتها
       const sessionId = session();
-      if (added && !sessionId) deleteTask(scope, dir, added);
+      if (!sessionId) deleteTask(scope, dir, added);
       this.finish(scope, dir, s, { at, result: "failed", message: clip((err as Error).message, 300), ...(sessionId ? { sessionId } : {}) });
     };
-    // تنتظر دورها: الموعد يبقى محجوز لين تبدأ أو تفشل، وما ينكتب «بدأت» قبلها
-    let queued = false;
-    const settle = (then: () => unknown) => async () => {
-      try { await then(); } finally { this.starting.delete(key); }
+    const hooks: QueueHooks = {
+      owner: { kind: "schedule", scope, dir, task: added, id: s.id, at },
+      started: () => settle(started),
+      failed: (err) => settle(() => failed(err)),
+      // مهمتها رجعت مهمة عادية في اللوحة، أو بدأها المستخدم بيده
+      dropped: () => settle(() => {
+        if (session()) return started();
+        if (once()) deleteSchedule(scope, dir, s.id);
+        this.finish(scope, dir, s, { at, result: "failed", message: "أُزيلت من الدور قبل أن تبدأ." });
+      }),
     };
+    return hooks;
+  }
+
+  /** مهمة موعد كانت تنتظر دورها قبل إعادة التشغيل. جدولتها انحذفت: تبدأ وما فيه وين نكتب نتيجتها */
+  resume(o: Extract<QueueOwner, { kind: "schedule" }>): QueueHooks {
+    const s = readSchedules(o.scope).find((x) => x.id === o.id);
+    if (!s) return {};
+    this.starting.add(`${o.scope}:${s.id}`);
+    return this.follow(o.scope, o.dir, s, o.task, o.at);
+  }
+
+  private async run(scope: string, dir: string, s: StoredSchedule): Promise<void> {
+    const key = `${scope}:${s.id}`;
+    if (this.starting.has(key)) return;
+    this.starting.add(key);
+    const at = this.now();
+    let hooks: QueueHooks | undefined;
     try {
       const earlier = readTasks(scope).filter((t) => t.schedule === s.id);
       const waiting = await this.unfinished(earlier.flatMap((t) => taskSessions(t)));
-      if (waiting) return this.finish(scope, dir, s, { at, result: "skipped", sessionId: waiting });
+      if (waiting) {
+        this.starting.delete(key);
+        return this.finish(scope, dir, s, { at, result: "skipped", sessionId: waiting });
+      }
       // مهمة وحدة لكل جدولة في اللوحة: السابقة خلصت أو ما غيّرت شي، ومحادثتها باقية في القائمة
       for (const t of earlier) deleteTask(scope, dir, t.id);
-      added = addTasks(scope, dir, [{ title: s.date ? s.title : `${s.title} · ${localDate(at)}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
+      const added = addTasks(scope, dir, [{ title: s.date ? s.title : `${s.title} · ${localDate(at)}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
+      hooks = this.follow(scope, dir, s, added, at);
       if (s.limits) setTaskLimits(scope, dir, added, s.limits);
       log.info("بدأت مهمة مجدولة", { data: { engine: s.engine } });
-      await this.ctx.taskQueue.run({ type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } }, undefined, {
-        started: settle(started),
-        failed: (err) => settle(() => failed(err))(),
-        // مهمتها رجعت مهمة عادية في اللوحة، أو بدأها المستخدم بيده
-        dropped: settle(() => {
-          if (session()) return started();
-          if (once()) deleteSchedule(scope, dir, s.id);
-          this.finish(scope, dir, s, { at, result: "failed", message: "أُزيلت من الدور قبل أن تبدأ." });
-        }),
-      });
-      queued = this.ctx.taskQueue.list().some((x) => x.scope === scope && x.id === added);
-      if (!queued) await started();
+      await this.ctx.taskQueue.run({ type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } }, undefined, hooks);
+      if (!this.ctx.taskQueue.list().some((x) => x.scope === scope && x.id === added)) await hooks.started!();
     } catch (err) {
-      queued = false;
-      failed(err);
-    } finally {
-      if (!queued) this.starting.delete(key);
+      if (hooks) return void (await hooks.failed!(err));
+      this.starting.delete(key);
+      log.warn("لم تبدأ المهمة المجدولة", { data: { engine: s.engine }, err });
+      this.finish(scope, dir, s, { at, result: "failed", message: clip((err as Error).message, 300) });
     }
   }
 

@@ -1,6 +1,7 @@
 import type { ProjectTask } from "@seework/shared";
 import { clip, scope as logScope } from "./log.js";
 import type { ServerCtx } from "./serverContext.js";
+import type { QueueOwner } from "./taskQueue.js";
 import type { Session } from "./session.js";
 import { endsWithQuestion, hasUnmerged, outcomeText, sessionActive } from "./sessionOutcome.js";
 import { needsReminder, remind, taskOutcome } from "./taskCheck.js";
@@ -37,6 +38,20 @@ export async function taskFinished(ctx: ServerCtx, scope: string, dir: string, t
     if (b.scope !== scope) await startFollowers(ctx, b.scope, b.dir, taskId, followersOf(b.scope, taskId), true);
 }
 
+/** متابعة مهمة مربوطة تنتظر دورها؛ نفسها للي رجعت بعد إعادة التشغيل */
+export function chainHooks(ctx: ServerCtx, owner: Extract<QueueOwner, { kind: "chain" }>) {
+  const { scope, dir, task, after } = owner;
+  return {
+    owner,
+    failed: (err: unknown) => {
+      log.warn("لم تبدأ المهمة المربوطة", { err });
+      // الجلسة ممكن تكون بدأت وفشلت رسالتها: وقتها الربط انشال، والخطأ في محادثتها
+      announce(ctx, scope, dir, failFollower(scope, dir, task, clip((err as Error).message, 300)));
+    },
+    valid: () => readTasks(scope).find((t) => t.id === task)?.after?.task === after,
+  };
+}
+
 /** يبدأ المهام المنتظرة. الفشل ينحفظ على المهمة ويظهر في اللوحة، وما يوقف الباقي */
 async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId: string, waiting: ProjectTask[], merged: boolean): Promise<void> {
   // اللي تنتظر غيرها معها ما تبدأ الحين: ينشال انتظار هذي بس
@@ -48,19 +63,14 @@ async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId
     if (starting.has(key)) continue;
     starting.add(key);
     const { engine, model, approvalMode, lang, when } = task.after!;
-    const failed = (err: unknown) => {
-      const message = clip((err as Error).message, 300);
-      log.warn("لم تبدأ المهمة المربوطة", { data: { engine }, err });
-      // الجلسة ممكن تكون بدأت وفشلت رسالتها: وقتها الربط انشال، والخطأ في محادثتها
-      announce(ctx, scope, dir, failFollower(scope, dir, task.id, message));
-    };
+    const hooks = chainHooks(ctx, { kind: "chain", scope, dir, task: task.id, after: taskId });
     try {
       log.info("بدأت مهمة مربوطة بعد انتهاء المهمة التي قبلها", { data: { engine, when: when ?? "merged" } });
       // خطوة الفريق في نسختها دائماً: لو تعذّرت النسخة تفشل البداية، وما تشتغل في المجلد الأصلي
       const before = when ? previous(ctx, scope, taskId) : null;
-      await ctx.taskQueue.run({ type: "start-session", cwd: dir, engine, approvalMode, ...(task.team ? { isolation: "worktree" as const } : {}), ...(model ? { model } : {}), task: { id: task.id, lang } }, before ? outcomeText(before.session, before.title, merged) : undefined, { failed, valid: () => readTasks(scope).find((t) => t.id === task.id)?.after?.task === taskId });
+      await ctx.taskQueue.run({ type: "start-session", cwd: dir, engine, approvalMode, ...(task.team ? { isolation: "worktree" as const } : {}), ...(model ? { model } : {}), task: { id: task.id, lang } }, before ? outcomeText(before.session, before.title, merged) : undefined, hooks);
     } catch (err) {
-      failed(err);
+      hooks.failed(err);
     } finally {
       starting.delete(key);
     }

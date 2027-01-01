@@ -173,6 +173,20 @@ export interface EngineHost {
   onCommands?(commands: EngineCommand[]): void;
 }
 
+/** أداة من خادم MCP حق المستخدم كما يعلنها */
+export interface McpBridgeTool {
+  name: string;
+  description?: string;
+  inputSchema: Record<string, unknown>;
+}
+/** خوادم MCP عبر وسيط SeeWork (mcpGate.ts) لمحرّك داخل العملية: المفاتيح تبقى عنده، وكل استدعاء له بطاقة موافقة */
+export interface McpBridge {
+  names(): string[];
+  /** ما يرمي: خادم ما اتصل = بدون أدوات، والمستخدم يوصله السبب */
+  tools(name: string): Promise<McpBridgeTool[]>;
+  call(name: string, tool: string, args: unknown, signal: AbortSignal): Promise<{ content: unknown[]; isError?: boolean; structuredContent?: unknown }>;
+}
+
 export interface EngineStartOptions {
   planMode?: boolean;
   /** مجلد المشروع الذي يعمل المحرّك داخله */
@@ -219,6 +233,15 @@ export interface EngineStartOptions {
   seeworkTools?: () => SeeWorkTools | null;
   /** خوادم MCP اللي أضافها المستخدم (mcpServers.ts)؛ مو في التخطيط. Claude وCodex بس، والباقين عبر الوسيط (DelegateStdio.gates) */
   mcpServers?: () => McpLaunch[];
+  /**
+   * فحوص المشروع لمحرّك HUOM، يتحقق بها قبل ما ينهي رده. ready = المستخدم اعتمد أوامرها؛
+   * looped = الفحص والإصلاح بعد الدور شغّالين للمشروع، فما نكررها داخله. null = ما فيه مشروع (محادثة سريعة)
+   */
+  projectChecks?: () => { ready: boolean; looped: boolean } | null;
+  /** نفس الخوادم لمحرّك HUOM، بدون ما توصله مفاتيحها */
+  mcpBridge?: McpBridge;
+  /** محادثة المساعد العائم: محرّك HUOM يعرض فيها أدوات إدارة التطبيق بس، بدون ملفات ولا أوامر */
+  appOnly?: boolean;
   /** أسرار المشروع اللي المستخدم سمح للوكيل فيها: تنضاف لبيئة عملية المحرّك عند كل تشغيل */
   projectEnv?: () => Record<string, string>;
   /** أقصى سياق اختاره المستخدم بالتوكنز؛ 0 = حد النموذج */

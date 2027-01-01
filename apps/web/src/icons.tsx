@@ -9,6 +9,7 @@ import grokLogo from "./assets/engines/grok.svg";
 import openRouterLogo from "./assets/engines/openrouter.svg";
 import localModelsLogo from "./assets/engines/local-models.svg";
 import copilotLogo from "./assets/engines/github-copilot.svg";
+import huomLogo from "./assets/engines/huom.svg";
 import kiroLogo from "./assets/engines/kiro-color.svg";
 import opencodeDark from "./assets/engines/opencode-logo-dark-square.svg";
 import opencodeLight from "./assets/engines/opencode-logo-light-square.svg";
@@ -127,7 +128,7 @@ export type EngineDot = "run" | "wait" | "err" | null;
 export function EngineIcon({ engine, size = 16, dot = null }: { engine: string; size?: number; dot?: EngineDot }) {
   const dim = { width: size, height: size };
   let logo: React.ReactNode;
-  const color = { "claude-code": claudeLogo, gemini: geminiLogo, antigravity: antigravityLogo, kiro: kiroLogo }[engine];
+  const color = { "claude-code": claudeLogo, gemini: geminiLogo, antigravity: antigravityLogo, kiro: kiroLogo, huom: huomLogo }[engine];
   const mono = { cursor: cursorLogo, grok: grokLogo, copilot: copilotLogo, openrouter: openRouterLogo, "local-models": localModelsLogo }[engine];
   if (color) logo = <img src={color} alt="" aria-hidden="true" draggable={false} {...dim} />;
   else if (engine === "codex")

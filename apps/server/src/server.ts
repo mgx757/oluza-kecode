@@ -24,7 +24,8 @@ import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { codexAuthInfo, deleteCodexKey, saveCodexKey, setCodexAuthMode } from "./codexAuth.js";
 import { deleteOpenCodeKey, openCodeKey, saveOpenCodeKey } from "./openCodeKey.js";
-import { LOCAL_PROVIDERS, checkProviders, deleteProvider, hasSavedProviders, listProviders, saveProvider } from "./providers.js";
+import { huomChoices, huomStatus } from "./engines/huom.js";
+import { LOCAL_PROVIDERS, checkProviders, deleteProvider, freshProviders, hasSavedProviders, listProviders, saveProvider } from "./providers.js";
 import { ClaudeAuth } from "./claudeAuth.js";
 import { engineProvider, SIGN_IN_ENGINES } from "./engines/providers.js";
 import { Connectors } from "./connectors.js";
@@ -40,7 +41,7 @@ import { runGh, type GhRunner } from "./pr.js";
 import { isEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore, type SessionMeta } from "./store.js";
 import { adoptCliRuns } from "./cliRuns.js";
-import { taskFinished, TaskOutcomes } from "./taskChain.js";
+import { chainHooks, taskFinished, TaskOutcomes } from "./taskChain.js";
 import { TaskQueue } from "./taskQueue.js";
 import { BrowserManager } from "./sessionBrowser.js";
 import { findSource, openSource, saveSource } from "./browserSource.js";
@@ -340,6 +341,7 @@ export async function startServer({
       sourceSearch.delete(s.id);
       visualUndo.delete(s.id);
     });
+    s.mcpGate = mcpGate;
     s.onRelease(() => mcpGate.closeSession(s.id));
   };
   let connSeq = 0;
@@ -434,9 +436,9 @@ export async function startServer({
     }
   };
   const watching = checkEngines === realCheckEngines;
-  const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, recheckEngine, auth, authInfo: () => authInfo(), agents, broadcast, ...(watching ? { verify: verifyEngine } : {}) });
+  const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, recheckEngine, auth, authInfo: () => authInfo(), agents, ownEngine: huomStatus, broadcast, ...(watching ? { verify: verifyEngine } : {}) });
   const engineWatch = new EngineWatch({
-    engines: () => ENGINES.filter((e) => e.available).map((e) => e.id),
+    engines: () => ENGINES.filter((e) => e.available && !e.builtIn).map((e) => e.id),
     ready: (engine) => !!engines.enginesEvent?.statuses.some((s) => s.engine === engine && s.state === "ready"),
     provenRecently: (engine) => engines.provenRecently(engine),
     stamp: signInStamp,
@@ -525,6 +527,8 @@ export async function startServer({
   ctx.taskQueue = taskQueue = new TaskQueue(ctx, () => preferences.get().maxParallelTasks);
   const scheduler = new TaskScheduler(ctx);
   const automations = (ctx.automations = new AutomationWatcher(ctx));
+  // قبل أول موعد أو حدث: الجدولة اللي مهمتها تنتظر ما تبدأ مرة ثانية
+  taskQueue.restore((o) => (o.kind === "chain" ? chainHooks(ctx, o) : o.kind === "schedule" ? scheduler.resume(o) : automations.resume(o)));
 
   const http = createServer((req, res) => {
     // أداة التفويض من خادم MCP المحلي (seework-mcp.mjs)
@@ -611,6 +615,7 @@ export async function startServer({
     for (const s of sessions.values()) if (s.summaryRun) ws.send(JSON.stringify({ type: "summary-run", sessionId: s.id, running: true } satisfies ServerEvent));
     if (ctx.taskQueue.list().length) ws.send(JSON.stringify({ type: "task-queue", waiting: ctx.taskQueue.list() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
+    ctx.taskQueue.release();
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: authInfo() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "opencode-key", saved: !!openCodeKey() } satisfies ServerEvent));
@@ -943,6 +948,17 @@ export async function startServer({
       modelsRun = null;
     }));
   }
+  /** نماذج محرّك HUOM (المساعد): من آخر فحص للمزوّدين، بدون تشغيل أي برنامج */
+  let huomModelsOf = "[]";
+  const sendHuomModels = () => {
+    const models = huomChoices();
+    const seen = JSON.stringify(models);
+    if (seen === huomModelsOf || modelsAbort.signal.aborted) return;
+    huomModelsOf = seen;
+    sessionEmit({ type: "models", engine: "huom", models });
+    engines.ownChanged();
+  };
+  void freshProviders().then(sendHuomModels, (err: unknown) => log.warn("تعذّر تجهيز نماذج المساعد", { err }));
   // خادم نماذج شغّال على الجهاز له شعاره في القوائم من أول محادثة، حتى بدون مزوّد محفوظ
   if (hasSavedProviders()) void refreshOpenCodeModels();
   else void checkProviders(LOCAL_PROVIDERS).then((list) => {
@@ -953,6 +969,7 @@ export async function startServer({
     if (cmd.type === "providers-check") {
       const providers = await checkProviders();
       broadcastLocal({ type: "providers", providers });
+      sendHuomModels();
       // نشغّل OpenCode لحظات بس لو تغيّر اللي نعرفه عن النماذج
       const seen = JSON.stringify(providers.map((p) => [p.id, p.models]));
       if (seen === modelsOf) return;
@@ -969,6 +986,7 @@ export async function startServer({
     log.info("تغيّر مزوّد نماذج", { data: { command: cmd.type, provider: savedId ?? cmd.id } });
     const providers = await checkProviders([savedId ?? cmd.id!]);
     broadcastLocal({ type: "providers", providers });
+    sendHuomModels();
     if (savedId) reply({ type: "providers", providers, savedId });
     for (const s of sessions.values()) if (s.engine === "opencode") s.credentialsChanged();
     void refreshOpenCodeModels();

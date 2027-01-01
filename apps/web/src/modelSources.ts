@@ -3,8 +3,8 @@ import { composerText as tx } from "./composerLocale";
 import { lsGet, lsSet } from "./sessionUi";
 
 /**
- * مصادر نماذج لها شعارها في قوائم الاختيار، مع إن اللي يشغّلها OpenCode: المستخدم ربطها بنفسه، فيدوّر عليها باسمها هي.
- * الشعار والقائمة هنا بس؛ المحادثة نفسها محرّكها opencode.
+ * مصادر نماذج لها شعارها في قوائم الاختيار: المستخدم ربطها بنفسه، فيدوّر عليها باسمها هي. يشغّلها محرّك HUOM.
+ * واللي يبي OpenCode يشغّلها يختاره بيده: نفس النماذج في قائمته هو بأسماء مزوّديها.
  */
 export type SourceId = "openrouter" | "local-models";
 export interface ModelSource {
@@ -17,8 +17,8 @@ export interface ModelSource {
 }
 
 export const MODEL_SOURCES: readonly ModelSource[] = [
-  { id: "openrouter", engine: "opencode", name: () => "OpenRouter", note: () => tx("بمفتاحك، ويشغّلها OpenCode", "With your key, run by OpenCode"), has: (m) => m.value.startsWith("openrouter/") },
-  { id: "local-models", engine: "opencode", name: () => tx("نماذج جهازك", "Models on this computer"), note: () => tx("Ollama وLM Studio، ويشغّلها OpenCode", "Ollama and LM Studio, run by OpenCode"), has: (m) => m.local === true },
+  { id: "openrouter", engine: "huom", name: () => "OpenRouter", note: () => tx("بمفتاحك، ويشغّلها محرّك HUOM", "With your key, run by the HUOM engine"), has: (m) => m.value.startsWith("openrouter/") },
+  { id: "local-models", engine: "huom", name: () => tx("نماذج جهازك", "Models on this computer"), note: () => tx("Ollama وLM Studio، ويشغّلها محرّك HUOM", "Ollama and LM Studio, run by the HUOM engine"), has: (m) => m.local === true },
 ];
 
 /** مصدر النموذج المختار؛ null = من نماذج المحرّك نفسه */
@@ -42,4 +42,18 @@ export const rememberSourceModel = (id: SourceId, model: string): void => lsSet(
 export function sourceModel(id: SourceId, models: readonly ModelChoice[]): string {
   const last = lsGet(KEY + id);
   return models.find((m) => m.value === last)?.value ?? models.find((m) => !m.light)?.value ?? models[0]?.value ?? DEFAULT_MODEL;
+}
+
+const MOVED = "seework.source.moved";
+/**
+ * مرة وحدة بعد التحديث: اللي آخر اختياره نموذج من هذي المصادر عن طريق OpenCode ينتقل لمحرّك HUOM بنفس النموذج.
+ * بعدها اختياره هو اللي يمشي: رجع لـ OpenCode بيده = يبقى. والمحادثات الموجودة ما تتغيّر
+ */
+export function moveSourcesToHuom(): void {
+  if (lsGet(MOVED)) return;
+  lsSet(MOVED, "1");
+  const model = lsGet("seework.model.opencode") ?? "";
+  if (lsGet("seework.engine") !== "opencode" || !/^(openrouter|lmstudio|ollama|sw-llamacpp)\//.test(model)) return;
+  lsSet("seework.engine", "huom");
+  lsSet("seework.model.huom", model);
 }

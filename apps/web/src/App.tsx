@@ -1,3 +1,4 @@
+import { brainStart, savedBrain } from "./assistant/brain";
 import { ArchMapView } from "./seework/ArchMapView";
 import { SafetyView } from "./seework/SafetyView";
 import { ProjectLinks } from "./seework/ProjectLinks";
@@ -86,6 +87,7 @@ const AssistantBot = lazy(() => import("./assistant/AssistantBot"));
 
 const PANEL_KEY = "seework.panel";
 
+const NO_MODELS: never[] = [];
 export function App() {
   const server = useServer();
   const { sessions, feeds, lost, loaded, connected, lastError, engines, checking, folderInfo, nativeFolder, changes, result, modelsByEngine, send, loadHistory, deleting } = server;
@@ -290,9 +292,10 @@ export function App() {
   const bot = useBotPrefs();
   /** محادثة سريعة للمساعد بآخر وكيل استُخدم، بدون ما تنتقل لها الواجهة. صلاحيتها الجزئية دائماً: هو يدير التطبيق والمستخدم يوافق */
   const startAssistant = async (text: string) => {
-    const engine = quickEngine();
-    if (!engineReady(engine)) throw new Error(tx("لا يوجد وكيل جاهز. جهّز واحدًا من الإعدادات، في قسم الوكلاء.", "No agent is ready. Set one up in Settings, under Agents."));
-    const id = await server.startWithPrompt({ ...startCommand(engine, { cwd: "", scratch: true, assistant: true, approvalMode: "partial" }), prompt: { text } });
+    const own = brainStart(savedBrain(), modelsByEngine.huom ?? []);
+    const engine = own?.engine ?? quickEngine();
+    if (!own && !engineReady(engine)) throw new Error(tx("لا يوجد وكيل جاهز. جهّز واحدًا من الإعدادات، في قسم الوكلاء.", "No agent is ready. Set one up in Settings, under Agents."));
+    const id = await server.startWithPrompt({ ...startCommand(engine, { cwd: "", scratch: true, assistant: true, approvalMode: "partial", ...(own ? { model: own.model } : {}) }), prompt: { text } });
     if (id) updateSessionPreference(id, { name: tx("مساعد SeeWork", "SeeWork assistant") });
     return id;
   };
@@ -891,6 +894,7 @@ export function App() {
             send={send}
             sendPrompt={(id, text) => server.sendPrompt(id, text, [])}
             start={startAssistant}
+            models={modelsByEngine.huom ?? NO_MODELS}
             loadHistory={loadHistory}
             openChat={(id) => {
               setActiveId(id);

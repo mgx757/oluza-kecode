@@ -198,6 +198,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* The blossom occupies about half its SVG. OpenCode fills its height with solid strokes. */
 .eng-ico[data-engine="codex"] img { transform: scale(1.96); }
 .eng-ico[data-engine="opencode"] img { transform: scale(.92); }
+/* شعلة HUOM: توهج النيون حولها، بدون ما يصغر الشعار داخل مربعه */
+.eng-ico[data-engine="huom"] img { transform: scale(1.12); filter: drop-shadow(0 0 3px rgb(255 96 30 / .5)); }
 .eng-ico .eng-on-light { display: none; }
 /* ألوان الكود في الردود (codeHighlight.ts) */
 :root { --code-com: #969088; --code-str: #a5c98a; --code-num: #e5ab72; --code-kw: #cf9cec; --code-fn: #82b6f2; --code-typ: #6fc9c2; --code-var: #e39a93; }

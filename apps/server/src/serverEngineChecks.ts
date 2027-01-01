@@ -50,6 +50,8 @@ export interface EngineChecksDeps {
   /** إعداد Claude مع الحساب المسجّل (للبث)؛ بدون الحساب لو ما انمرر */
   authInfo?: () => ClaudeAuthInfo;
   agents: CustomAcpAgents;
+  /** حالة محرّك HUOM الحين */
+  ownEngine?: () => EngineStatus;
   broadcast: (event: ServerEvent) => void;
 }
 
@@ -76,11 +78,18 @@ export class EngineChecks {
       if (s.state === "needs-login" && (failed || this.wasReady.has(s.engine))) return { ...s, signedOut: true as const };
       return s.state === "ready" && issue ? { ...s, issue } : s;
     });
+  /** حالات الفحص ومعها محرّك HUOM: ما له أداة تنفحص، فحالته من نماذجه */
+  private shown(statuses: EngineStatus[]): EngineStatus[] {
+    const own = this.deps.ownEngine?.();
+    return own ? this.withLoginFailures([...statuses.filter((s) => s.engine !== own.engine), own]) : this.withLoginFailures(statuses);
+  }
+  /** تغيّرت نماذج محرّك HUOM */
+  readonly ownChanged = () => this.publish();
   private readonly wasReady = new Set<Engine>();
   private publish(): void {
     for (const s of this.rawStatuses) if (s.state === "ready") this.wasReady.add(s.engine);
     if (!this.enginesEvent) return;
-    this.enginesEvent = { ...this.enginesEvent, statuses: this.withLoginFailures(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
+    this.enginesEvent = { ...this.enginesEvent, statuses: this.shown(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
     this.deps.broadcast(this.enginesEvent);
   }
 
@@ -89,6 +98,8 @@ export class EngineChecks {
     if (!kind) return;
     // OpenCode: الخطأ غالباً عن مفتاح نموذج واحد، والنماذج المجانية تبقى تشتغل. Claude بمفتاح API: المفتاح من الإعدادات
     if (kind === "invalid_credentials" && engineCaps(engine).subscriptionKey) return;
+    // محرّك HUOM: المفتاح حق مزوّد واحد، وما له دخول ولا أداة ينعاد فحصها
+    if (ENGINES.find((e) => e.id === engine)?.builtIn && (isSignInError(kind) || kind === "startup_failed" || kind === "engine_stopped")) return;
     if (engine === "codex" && isSignInError(kind) && codexAuthMode() === "apiKey") return;
     if (isSignInError(kind)) return engine === "claude-code" && this.deps.auth.info().mode !== "claudeLogin" ? undefined : this.markNeedsLogin(engine, SIGNED_OUT_MESSAGE);
     if (kind === "missing_dependency" || kind === "unsupported_version" || kind === "startup_failed" || kind === "engine_stopped") return void this.recheckOne(engine);
@@ -153,7 +164,7 @@ export class EngineChecks {
         else this.loginFailures.clear();
         for (const s of statuses) if (s.state === "ready") this.wasReady.add(s.engine);
         for (const s of statuses) if (s.slow) void this.recheckSlow(s.engine);
-        return (this.enginesEvent = { type: "engines-status", statuses: this.withLoginFailures(applyClaudeAuth(statuses, this.deps.auth)), checkedAt: Date.now(), git });
+        return (this.enginesEvent = { type: "engines-status", statuses: this.shown(applyClaudeAuth(statuses, this.deps.auth)), checkedAt: Date.now(), git });
       })
       .finally(() => (this.inflight = null)));
   /** محرّك كان جاهز وفحصه الجديد ما رد في وقته: يبقى جاهز لين تطلع نتيجة إعادة الفحص. اللي رفض التشغيل بسبب الدخول ما نعتمد جاهزيته القديمة */
@@ -179,7 +190,7 @@ export class EngineChecks {
       // ما رد حتى بالمهلة الطويلة: هذي مو زحمة عابرة، فما نعتمد جاهزيته القديمة
       this.rawStatuses = this.rawStatuses.map((s) => (s.engine === engine ? status : s));
       if (!this.enginesEvent) return;
-      this.enginesEvent = { ...this.enginesEvent, statuses: this.withLoginFailures(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
+      this.enginesEvent = { ...this.enginesEvent, statuses: this.shown(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
       this.deps.broadcast(this.enginesEvent);
     })().finally(() => this.rechecks.delete(engine));
     this.rechecks.set(engine, run);
