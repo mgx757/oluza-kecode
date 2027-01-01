@@ -24,7 +24,10 @@ export function ChatHero(props: { engine: Engine; engines: EnginesInfo | null; /
     const status = props.engines?.statuses.find((s) => s.engine === e.id);
     if (e.id !== props.engine && (!e.available || status?.state !== "ready")) return [];
     const row = { key: e.id as string, engine: e.id, name: e.label, pick: undefined as string | undefined, ready: status?.state === "ready", state: status ? (status.state === "ready" ? tx("جاهز", "Ready") : stateLabel(status.state)) : tx("جارٍ الفحص…", "Checking…"), known: !!status };
-    return [row, ...(row.ready ? splitSources(e.id, props.modelsOf?.(e.id) ?? []).sources.map((s) => ({ ...row, key: s.source.id, name: s.source.name(), pick: sourceModel(s.source.id, s.models), state: s.source.note() })) : [])];
+    const split = row.ready ? splitSources(e.id, props.modelsOf?.(e.id) ?? []) : { own: [], sources: [] };
+    // كل نماذجه تحت شعارات مصادرها: شعاره بيختار «تلقائي» وهو ما عنده
+    const alone = split.sources.length > 0 && !split.own.length && current !== e.id;
+    return [...(alone ? [] : [row]), ...split.sources.map((s) => ({ ...row, key: s.source.id, name: s.source.name(), pick: sourceModel(s.source.id, s.models), state: s.source.note() }))];
   });
   const named = list.find((e) => e.key === (over ?? current)) ?? list.find((e) => e.engine === props.engine);
   return (

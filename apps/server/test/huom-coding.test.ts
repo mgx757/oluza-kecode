@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { CodingTools, globRegex, middleOut, replaceText } from "../src/engines/huomCoding.js";
+import { CodingTools, globMatcher, middleOut, replaceText } from "../src/engines/huomCoding.js";
 import type { ApprovalDecision, ApprovalRequest } from "../src/engines/types.js";
 
 let root: string, cwd: string, outside: string, uploads: string;
@@ -108,8 +108,12 @@ describe("البحث", () => {
     expect((await call(t, "search", { query: "(", regex: true })).isError).toBe(true);
   });
   it("أنماط الأسماء", () => {
-    const hit = (p: string, f: string) => globRegex(p).test(f);
-    expect([hit("*.ts", "a/b/c.ts"), hit("src/*.ts", "src/a/b.ts"), hit("src/**/*.ts", "src/b.ts"), hit("*.{ts,tsx}", "a.tsx"), hit("a.b", "axb"), hit("{a,b", "a")]).toEqual([true, false, true, true, false, true]);
+    const hit = (p: string, f: string) => globMatcher(p)(f);
+    expect([hit("*.ts", "a/b/c.ts"), hit("src/*.ts", "src/a/b.ts"), hit("src/**/*.ts", "src/b.ts"), hit("*.{ts,tsx}", "a.tsx"), hit("a.b", "axb"), hit("**/x/*.ts", "a/b/x/c.ts"), hit("src/**", "src/a/b.ts"), hit("a?c.ts", "q/abc.ts")]).toEqual([true, false, true, true, false, true, true, true]);
+    // نجوم كثيرة ما تعلّق الخادم
+    const t0 = Date.now();
+    expect(hit(`${"*a".repeat(40)}*b`, "a".repeat(200))).toBe(false);
+    expect(Date.now() - t0).toBeLessThan(200);
   });
 });
 

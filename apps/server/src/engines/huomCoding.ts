@@ -139,21 +139,57 @@ const int = (v: unknown, otherwise: number, min: number, max: number) => {
   return typeof n === "number" && Number.isFinite(n) ? Math.min(max, Math.max(min, Math.trunc(n))) : otherwise;
 };
 
-/** نمط أسماء ملفات ← تعبير: * و** و? و{a,b} */
-export function globRegex(pattern: string): RegExp {
-  const p = slash(pattern.trim()).replace(/^\.\//, "");
-  let depth = 0;
-  const body = p.replace(/\*\*\/|\*\*|\*|\?|[{},]|[.+^$()|[\]\\]/g, (m) => {
-    if (m === "**/") return "(?:[^/]+/)*";
-    if (m === "**") return ".*";
-    if (m === "*") return "[^/]*";
-    if (m === "?") return "[^/]";
-    if (m === "{") return depth++, "(?:";
-    if (m === "}" && depth) return depth--, ")";
-    if (m === "," && depth) return "|";
-    return `\\${m}`;
-  });
-  return new RegExp(`^${p.includes("/") ? "" : "(?:.*/)?"}${body}${")".repeat(depth)}$`, process.platform === "linux" ? "" : "i");
+const MAX_BRACES = 64;
+/** {a,b} ← كل الأشكال، بحد */
+function braces(p: string): string[] {
+  let out = [p];
+  for (let guard = 0; guard < 8; guard++) {
+    const next: string[] = [];
+    let found = false;
+    for (const x of out) {
+      const m = /\{([^{}]*)\}/.exec(x);
+      if (!m) next.push(x);
+      else {
+        found = true;
+        for (const o of m[1]!.split(",")) next.push(x.slice(0, m.index) + o + x.slice(m.index + m[0].length));
+      }
+    }
+    out = next.slice(0, MAX_BRACES);
+    if (!found) break;
+  }
+  return out;
+}
+/** * و? داخل اسم واحد. رجعة وحدة لآخر نجمة، فالوقت محدود مهما كثرت النجوم */
+function segment(p: string, f: string): boolean {
+  let i = 0, k = 0, star = -1, mark = 0;
+  while (k < f.length) {
+    if (i < p.length && (p[i] === "?" || (p[i] === f[k] && p[i] !== "*"))) i++, k++;
+    else if (p[i] === "*") (star = i++), (mark = k);
+    else if (star >= 0) (i = star + 1), (k = ++mark);
+    else return false;
+  }
+  while (p[i] === "*") i++;
+  return i === p.length;
+}
+/** نمط أسماء ملفات: * داخل المجلد، و** عبر المجلدات، و? و{a,b}. بدون / يطابق اسم الملف في أي مكان */
+export function globMatcher(pattern: string): (file: string) => boolean {
+  const fold = (x: string) => (process.platform === "linux" ? x : x.toLowerCase());
+  const clean = fold(slash(pattern.trim()).replace(/^\.\//, ""));
+  const all = braces(clean).map((p) => (p.includes("/") ? p : `**/${p}`).split("/").filter((x, i, a) => !(x === "**" && a[i - 1] === "**")));
+  return (file) => {
+    const parts = fold(slash(file)).split("/");
+    return all.some((p) => {
+      // ok[k] = النمط لحد هنا يطابق أول k أجزاء
+      let ok = [true, ...parts.map(() => false)];
+      for (const seg of p) {
+        const next = ok.map(() => false);
+        if (seg === "**") for (let k = 0, on = false; k < ok.length; k++) next[k] = on ||= ok[k]!;
+        else for (let k = 1; k < ok.length; k++) next[k] = ok[k - 1]! && segment(seg, parts[k - 1]!);
+        ok = next;
+      }
+      return ok[parts.length]!;
+    });
+  };
 }
 
 /** نص ملف UTF-8؛ null = ثنائي أو بترميز ثاني، فما نعرضه ولا نكتب فوقه */
@@ -310,6 +346,7 @@ export class CodingTools {
       out += next;
     }
     if (from === 1 && line > rows.length) this.ctx.host.onFileRead?.(callId, abs);
+    this.ctx.host.onToolDone(callId);
     return ok(line <= rows.length ? `${out}… ${rows.length - line + 1} more line(s). Read on with from_line ${line}.` : out);
   }
 
@@ -337,8 +374,8 @@ export class CodingTools {
     const pattern = str(a.pattern).trim();
     if (!pattern || pattern.length > 300) return fail("pattern is required.");
     this.show("find_files", pattern);
-    const re = globRegex(pattern);
-    const hits = (await this.files()).filter((f) => re.test(f));
+    const match = globMatcher(pattern);
+    const hits = (await this.files()).filter(match);
     if (!hits.length) return ok("No files match.");
     return ok([...hits.slice(0, MAX_FOUND), ...(hits.length > MAX_FOUND ? [`… ${hits.length - MAX_FOUND} more. Use a narrower pattern.`] : [])].join("\n"));
   }
@@ -350,7 +387,7 @@ export class CodingTools {
     const abs = path.resolve(this.cwd, str(a.path) || ".");
     if (!inside(this.cwd, abs) || !inside(real(this.cwd), real(abs))) return fail("search works inside the project folder only.");
     const sub = slash(path.relative(this.cwd, abs)) || ".";
-    const only = str(a.files) ? globRegex(str(a.files)) : null;
+    const only = str(a.files) ? globMatcher(str(a.files).slice(0, 300)) : null;
     // literal-pathspecs: اسم مجلد يبدأ بـ «:(» ما ينقرأ كأمر من git. و-z يعطي الأسماء العربية كما هي
     const args = (repo: boolean) => ["--literal-pathspecs", "grep", ...(repo ? ["--untracked"] : ["--no-index", "--exclude-standard"]), "-z", "-n", "-I", "--no-color", a.regex === true ? "-E" : "-F", ...(a.ignore_case === true ? ["-i"] : []), "-e", query, "--", sub];
     let r = await git(args(true), { cwd: this.cwd, allowFail: true, timeoutMs: GIT_MS });
@@ -359,7 +396,7 @@ export class CodingTools {
     let hidden = 0;
     const hits = r.stdout.toString("utf8").split("\n").flatMap((h) => {
       const [file, line, ...rest] = h.split("\0");
-      if (!file || !line || (only && !only.test(file))) return [];
+      if (!file || !line || (only && !only(file))) return [];
       // ملف أسرار: اسمه بس، ومحتواه بطلب قراءة يوافق عليه المستخدم
       if (isSensitivePath(file)) return hidden++, [];
       return [`${file}:${line}:${clip(rest.join("").trimEnd(), 300)}`];

@@ -30,8 +30,14 @@ export type NextStep =
   | { do: "ask"; text: string };
 
 const base = (file: string) => file.split(/[\\/]/).at(-1)!;
-/** نفس الفشل؟ الأوقات والأرقام تتغيّر كل تشغيل */
-const signature = (text: string) => text.replace(/\d+/g, "#").replace(/\s+/g, " ").slice(-4000);
+/** نفس الفشل؟ الأوقات تتغيّر كل تشغيل فما تنحسب؛ وباقي الأرقام هي الخطأ نفسه (expected 2, got 3) */
+const signature = (text: string) => text.replace(/\d+(?::\d+){1,2}(?:\.\d+)?/g, "").replace(/\d+(?:\.\d+)?\s*(?:ms|seconds?|secs?|sec|s|minutes?|mins?|m)\b/gi, "").replace(/\bduration_ms\s+[\d.]+/g, "").replace(/\s+/g, " ").slice(-4000);
+/** يعرض أو يغيّر ملفات، وما يفحصها: «git diff -- test/a.js» فيه اسم الملف وكلمة test */
+const VIEWER = /^(?:git|cat|type|less|more|head|tail|ls|dir|tree|find|grep|rg|echo|cd|pwd|sed|awk|cp|mv|rm|mkdir|touch|code|get-\w+|select-string|set-\w+|write-\w+|copy-item|move-item|remove-item|gc|gci|sls)$/i;
+/** يشغّل ملفاً */
+const RUNNER = /^(?:node|deno|bun|tsx|ts-node|npx|python\d?(?:\.\d+)?|py|ruby|php|perl|lua|java|go|cargo|dotnet|swift|rscript|bash|sh|zsh|pwsh|powershell)(?:\.exe)?$/i;
+/** الأجزاء اللي تشتغل فعلاً في سطر أمر */
+const parts = (command: string) => command.split(/&&|\|\||[;|\n]/).map((x) => x.trim().replace(/^(?:\w+=\S*\s+)+/, "")).filter(Boolean);
 
 export class TurnCheck {
   private readonly changed = new Set<string>();
@@ -65,12 +71,19 @@ export class TurnCheck {
       if (DECLINED.test(r.text)) return "declined";
       // الأداة نفسها ما اشتغلت (ما فيه فحوص للمشروع مثلاً): مو نتيجة
       if (r.isError) return null;
-      return /\b(?:failed|FAIL|Problems found)\b/.test(r.text.split("\n").slice(0, 3).join("\n")) ? "failed" : "passed";
+      const first = r.text.split("\n", 1)[0]!;
+      if (/^(?:Checks failed|Affected tests failed|Problems found)/.test(first)) return "failed";
+      // ما خلصت، أو ما فيه اختبار يغطي الملف: مو نجاح، فالفحص لسا مطلوب
+      return /^(?:Checks passed|Affected tests passed|No errors)/.test(first) ? "passed" : null;
     }
     if (name !== "run_command" || typeof args.command !== "string") return null;
-    const command = args.command;
-    // تشغيل الملف اللي تغيّر نفسه فحص كمان (node sum.js)
-    if (!CHECK.test(command) && ![...this.changed].some((f) => command.includes(base(f)))) return null;
+    const checks = parts(args.command).some((p) => {
+      const program = p.split(/\s+/, 1)[0]!.replace(/^["']|["']$/g, "").split(/[\\/]/).at(-1)!;
+      if (VIEWER.test(program)) return false;
+      // تشغيل الملف اللي تغيّر نفسه فحص كمان (node sum.js)
+      return CHECK.test(p) || ((RUNNER.test(program) || /^\.?[\\/]/.test(p)) && [...this.changed].some((f) => p.includes(base(f))));
+    });
+    if (!checks) return null;
     return DECLINED.test(r.text) ? "declined" : r.isError ? "failed" : "passed";
   }
 

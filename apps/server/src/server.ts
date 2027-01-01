@@ -1258,7 +1258,9 @@ export async function startServer({
     if (isProjectCommand(cmd)) return handleProjectCommand(ctx, cmd, reply);
 
     if (cmd.type === "check-engines") {
-      return broadcast(await engines.runEngineCheck());
+      // محرّك HUOM حالته من المزوّدين: خادم نماذج اشتغل بعد SeeWork ينكتشف هنا
+      const [checked] = await Promise.all([engines.runEngineCheck(), checkProviders().then(sendHuomModels, (err: unknown) => log.warn("تعذّر فحص مزوّدي النماذج", { err }))]);
+      return broadcast(engines.enginesEvent ?? checked);
     }
 
     if (cmd.type === "acp-agent-save" || cmd.type === "acp-agent-delete") {

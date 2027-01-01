@@ -173,14 +173,21 @@ export async function chat(t: ChatTarget, body: { messages: readonly ChatMessage
       throw new ChatError(failureOf(res.status, text), `HTTP ${res.status} ${text.slice(0, 300)}`, after > 0 ? after * 1000 : undefined);
     }
     if (!res.body) throw new ChatError("bad", "empty reply");
-    alive();
+    // المهلة الأولى تبقى لين يوصل أول جزء من الرد: خادم محلي يرد بالعناوين قبل ما يحمّل النموذج
     const decoder = new TextDecoder();
     let rest = "";
     let events = 0;
+    let finished = false;
+    /** رد كامل بدون بث، ممكن على عدة أسطر */
+    let plain = "";
     const line = (l: string) => {
-      if (!l.startsWith("data:")) return;
+      if (!l.startsWith("data:")) {
+        if (!events && !l.startsWith(":")) plain += `${l}\n`;
+        return;
+      }
       const data = l.slice(5).trim();
-      if (!data || data === "[DONE]") return;
+      if (data === "[DONE]") finished = true;
+      if (!data || finished) return;
       events++;
       take(JSON.parse(data));
     };
@@ -190,11 +197,13 @@ export async function chat(t: ChatTarget, body: { messages: readonly ChatMessage
       const lines = rest.split(/\r?\n/);
       rest = lines.pop()!;
       for (const l of lines) line(l);
-      if (rest.length > MAX_TEXT) throw new ChatError("bad", "reply too long");
+      if (rest.length + plain.length > MAX_ARGS) throw new ChatError("bad", "reply too long");
+      // مزوّد يترك الاتصال مفتوحاً بعد ما خلص: الخروج من الحلقة يقفله
+      if (finished) break;
     }
     rest += decoder.decode();
     if (rest.startsWith("data:")) line(rest);
-    else if (!events && rest.trim().startsWith("{")) take(JSON.parse(rest));
+    else if (!events && (plain + rest).trim().startsWith("{")) take(JSON.parse(plain + rest));
   } catch (err) {
     if (err instanceof ChatError) throw err;
     if (o.signal.aborted) throw err;

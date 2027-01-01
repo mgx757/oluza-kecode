@@ -102,11 +102,11 @@ export class TaskScheduler {
   }
 
   /** متابعة مهمة موعد: النتيجة تنكتب على الجدولة، والموعد محجوز لين تبدأ أو تفشل */
-  private follow(scope: string, dir: string, s: StoredSchedule, added: string, at: number) {
+  private follow(scope: string, dir: string, s: StoredSchedule, added: string, at: number, date: string | null = s.date ?? null) {
     const key = `${scope}:${s.id}`;
     const session = () => readTasks(scope).find((t) => t.id === added)?.sessionId;
     /** لسا نفس الموعد الواحد؟ المستخدم ممكن خلاها متكررة وهي تنتظر دورها */
-    const once = () => !!s.date && readSchedules(scope).find((x) => x.id === s.id)?.date === s.date;
+    const once = () => !!date && readSchedules(scope).find((x) => x.id === s.id)?.date === date;
     const settle = async (then: () => unknown) => {
       try { await then(); } finally { this.starting.delete(key); }
     };
@@ -130,7 +130,7 @@ export class TaskScheduler {
       this.finish(scope, dir, s, { at, result: "failed", message: clip((err as Error).message, 300), ...(sessionId ? { sessionId } : {}) });
     };
     const hooks: QueueHooks = {
-      owner: { kind: "schedule", scope, dir, task: added, id: s.id, at },
+      owner: { kind: "schedule", scope, dir, task: added, id: s.id, at, date },
       started: () => settle(started),
       failed: (err) => settle(() => failed(err)),
       // مهمتها رجعت مهمة عادية في اللوحة، أو بدأها المستخدم بيده
@@ -148,7 +148,7 @@ export class TaskScheduler {
     const s = readSchedules(o.scope).find((x) => x.id === o.id);
     if (!s) return {};
     this.starting.add(`${o.scope}:${s.id}`);
-    return this.follow(o.scope, o.dir, s, o.task, o.at);
+    return this.follow(o.scope, o.dir, s, o.task, o.at, o.date);
   }
 
   private async run(scope: string, dir: string, s: StoredSchedule): Promise<void> {

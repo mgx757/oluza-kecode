@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -229,6 +229,16 @@ describe("محرّك HUOM", () => {
       expect([runs.length, sent.length]).toEqual([1, 3]);
     });
 
+    it("المزوّد فشل بعد التعديل: الدور اللي بعده يفحصه", async () => {
+      replies = [change(2), new Response("{}", { status: 402 })];
+      const c = checks("Checks passed (1s).");
+      const s = run({ ...c.opts, model: "openrouter/c/paid" }, yes);
+      expect((await s.turn("غيّر")).isError).toBe(true);
+      replies = [say("كمّلت")];
+      await s.turn("كمّل");
+      expect(c.runs).toEqual(["run_checks"]);
+    });
+
     it("الفحص والإصلاح بعد الدور مفعّلين، أو تعديل رفضه المستخدم: ما نكرر شي", async () => {
       replies = [change(2), say("غيّرتها")];
       const c = checks();
@@ -363,6 +373,18 @@ describe("محرّك HUOM", () => {
     expect(h[0]!.content).toContain("2 earlier image(s) removed");
   });
 
+  it("تعليمات المشروع تنقرأ، إلا لو كانت رابطاً لملف أسرار", async () => {
+    writeFileSync(path.join(dir, "AGENTS.md"), "Use tabs.");
+    replies = [say("أهلاً"), say("أهلاً")];
+    await run().turn("هلا");
+    expect(sent[0]!.body.messages[0]!.content).toContain("Use tabs.");
+    rmSync(path.join(dir, "AGENTS.md"));
+    writeFileSync(path.join(dir, ".env"), "KEY=top-secret");
+    try { symlinkSync(path.join(dir, ".env"), path.join(dir, "AGENTS.md")); } catch { return; /* بدون صلاحية روابط */ }
+    await run().turn("هلا");
+    expect(sent[1]!.body.messages[0]!.content).not.toContain("top-secret");
+  });
+
   it("بدون نموذج: سبب واضح قبل ما تنقبل الرسالة", async () => {
     free = [];
     await checkProviders();
@@ -377,6 +399,11 @@ describe("قراءة ردود الخوادم", () => {
   it("خادم تجاهل البث، وخطأ وسط البث، وسكوت طويل", async () => {
     replies = [Response.json({ choices: [{ message: { content: "كامل" } }] })];
     expect((await call()).text).toBe("كامل");
+    replies = [new Response(JSON.stringify({ choices: [{ message: { content: "مرتب" } }] }, null, 2) + "\n")];
+    expect((await call()).text).toBe("مرتب");
+    // خلص وترك الاتصال مفتوحاً
+    replies = [new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"تم"}}]}\n\ndata: [DONE]\n\n')) }))];
+    expect((await call({ quietMs: 200 })).text).toBe("تم");
     replies = [sse({ error: { code: 429, message: "slow" } })];
     await expect(call()).rejects.toMatchObject({ kind: "rate" });
     replies = [async (signal) => new Response(new ReadableStream({ start: (c) => {

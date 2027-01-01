@@ -45,6 +45,19 @@ describe("التحقق قبل نهاية الدور", () => {
     expect(c.next(true)).toEqual({ do: "finish", why: "failing" });
   });
 
+  it("فشل ثاني بقيمة مختلفة تقدّم مو تكرار، واختبار ما خلص مو نجاح", () => {
+    const c = new TurnCheck();
+    edit(c);
+    c.note("run_checks", {}, good("Checks failed (1s).\nexpected 2, got 1"));
+    c.next(true);
+    edit(c);
+    c.note("run_checks", {}, good("Checks failed (1s).\nexpected 2, got 3"));
+    expect(c.next(true).do).toBe("ask");
+    edit(c);
+    for (const t of ["Affected tests did not finish.", "No affected tests found."]) c.note("affected_tests", {}, good(t));
+    expect(c.next(true)).toEqual({ do: "run" });
+  });
+
   it("حد للمحاولات", () => {
     const c = new TurnCheck();
     for (let i = 0; i < MAX_FIXES; i++) {
@@ -77,7 +90,8 @@ describe("التحقق قبل نهاية الدور", () => {
       return c.state;
     };
     expect(["npx tsc --noEmit", "python -m pytest -q", "go vet ./...", "cargo clippy", "node src/sum.js", "node --check x.js", "./gradlew assemble"].map((x) => state(x))).toEqual(Array(7).fill("passed"));
-    expect(["git status", "ls src", "cat package.json", "git checkout main"].map((x) => state(x))).toEqual(Array(4).fill("none"));
+    expect(["git status", "ls src", "cat package.json", "git checkout main", "git diff -- src/sum.js", "cat src/sum.js", "ls test", "cd test && git log", "Get-Content build/a.js"].map((x) => state(x))).toEqual(Array(9).fill("none"));
+    expect(["cd src && npm test", "git status; node sum.js", "./sum.js"].map((x) => state(x))).toEqual(Array(3).fill("passed"));
     const c = new TurnCheck();
     edit(c);
     c.note("diagnostics", {}, good("Problems found.\nTypes: 1 error(s)"));

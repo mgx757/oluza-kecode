@@ -114,7 +114,8 @@ export function EngineModelPicker(props: {
       // اسم النموذج بس: «OpenCode / Big Pickle» تحت OpenCode يكفيه «Big Pickle»
       ({ key, id, name, note, status, ready, state, sameEngine: on, on: on && key === (source?.id ?? props.engine), models: list.map((m) => (m.label.startsWith(`${name} / `) ? { ...m, label: m.label.slice(name.length + 3) } : m)) });
     return [
-      row(id, engineName, null, own.length ? own : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }]),
+      // كل نماذجه تحت شعارات مصادرها، وما عنده «تلقائي»: صفه بيكون اختياراً ما يشتغل
+      ...(own.length || !sources.length ? [row(id, engineName, null, own.length ? own : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }])] : []),
       ...sources.map((s) => row(s.source.id, s.source.name(), s.source.note(), s.models)),
     ];
   });

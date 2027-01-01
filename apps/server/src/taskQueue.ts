@@ -24,7 +24,8 @@ interface Item extends QueuedTask {
 }
 export type QueueOwner = { scope: string; dir: string; task: string } & (
   | { kind: "chain"; after: string }
-  | { kind: "schedule"; id: string; at: number }
+  /** date: موعدها الواحد لما انحطت في الدور (null = متكررة). تعديله وهي تنتظر موعد ثاني ما ينحذف معها */
+  | { kind: "schedule"; id: string; at: number; date?: string | null }
   | { kind: "event"; lock: string; engine: Engine; at: number; rule?: string; source?: AutomationSource }
 );
 type Saved = Pick<Item, "scope" | "id" | "engine" | "at" | "cmd" | "context"> & { owner?: QueueOwner };

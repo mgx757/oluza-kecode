@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { DEFAULT_MODEL, type EngineStatus, type ModelChoice } from "@seework/shared";
+import { DEFAULT_MODEL, isSensitivePath, type EngineStatus, type ModelChoice } from "@seework/shared";
 import { atomicWriteFileSync } from "../atomic.js";
 import { clip } from "../log.js";
 import { projectFiles, projectTree } from "../projectMap.js";
@@ -105,7 +105,9 @@ function projectInstructions(cwd: string): string {
     try {
       const file = path.join(cwd, name);
       // رابط لملف برا المشروع ما ينقرأ
-      if (path.dirname(realpathSync.native(file)) !== realpathSync.native(cwd)) continue;
+      const target = realpathSync.native(file);
+      // ولا رابط لملف أسرار داخله: التعليمات تنرسل للمزوّد بدون سؤال
+      if (path.dirname(target) !== realpathSync.native(cwd) || isSensitivePath(target)) continue;
       const text = readFileSync(file, "utf8").trim();
       if (text) return `# Project instructions (${name})\n${clip(text, 16_000)}`;
     } catch { /* ما فيه ملف */ }
@@ -234,6 +236,8 @@ export class HuomAdapter implements EngineAdapter {
   private closed = false;
   private planning = false;
   private unpriced = false;
+  /** تعديلات ما انحسم فحصها بعد؛ تنمسح لما ينتهي الدور بدون خطأ */
+  private unchecked: TurnCheck | null = null;
   /** ملفات المشروع لما بدأت المحادثة: ثابتة، فبداية التعليمات تبقى في كاش المزوّد */
   private tree: string | undefined;
   private coding!: CodingTools;
@@ -306,7 +310,9 @@ export class HuomAdapter implements EngineAdapter {
   }
   private candidates(all: ReadonlyMap<string, ChatTarget>): string[] {
     if (this.model) return all.has(this.model) ? [this.model] : [];
-    const list = autoTargets(all, this.options.appOnly ? undefined : MIN_CODING_CONTEXT);
+    // ما فيه نموذج بسياق يريح البرمجة: الأصغر أحسن من لا شي، والمستخدم ينبّه لصغره
+    const roomy = this.options.appOnly ? [] : autoTargets(all, MIN_CODING_CONTEXT);
+    const list = roomy.length ? roomy : autoTargets(all);
     // في المحادثة صورة: «تلقائي» يختار من اللي يشوفون، لو فيه
     const seeing = this.history.some((m) => m.role === "user" && m.images?.length) ? list.filter((id) => all.get(id)!.vision) : [];
     return (seeing.length ? seeing : list).slice(0, MAX_TRIES);
@@ -323,6 +329,7 @@ export class HuomAdapter implements EngineAdapter {
       })
       .then((r) => {
         if (this.turn === turn) this.turn = null;
+        if (!r.isError) this.unchecked = null;
         // سؤالين أو نتيجة أداة بدون رد بعدها: قوالب نماذج كثيرة ترفضها
         const last = this.history.at(-1)?.role;
         if (last === "user" || last === "tool") this.history.push({ role: "assistant", content: turn.signal.aborted ? "(stopped by the user)" : "(no reply: the model failed)" });
@@ -386,7 +393,8 @@ export class HuomAdapter implements EngineAdapter {
     let tries = 0;
     let nudged = false;
     let nudgedAfterWork = false;
-    const check = new TurnCheck();
+    // دور سابق غيّر كوداً وفشل مزوّده قبل الفحص: هذا الدور يكمل عنه
+    const check = (this.unchecked ??= new TurnCheck());
     const verify = !this.options.appOnly && !this.planning && !saidNoRun(text);
     for (let round = 0; ; round++) {
       if (signal.aborted) return { isError: false, models: [...used] };
@@ -647,7 +655,7 @@ export class HuomAdapter implements EngineAdapter {
     this.count(reply, t);
     const summary = reply.text.trim();
     if (!summary) throw new Error("empty summary");
-    this.history = [{ role: "user", content: `Summary of the work so far in this conversation:\n${clip(summary, Math.floor(room))}${lastUser ? `\n\nThe user's latest message, in full:\n${clip(lastUser, Math.floor(room * 0.6))}` : ""}`, ...(asked?.images?.length ? { images: asked.images } : {}) }, ...tail];
+    this.history = [{ role: "user", content: `Summary of the work so far in this conversation:\n${clip(summary, Math.floor(room))}${lastUser ? `\n\nThe user's latest message, in full:\n${tokens(lastUser) <= room * 0.6 ? lastUser : clip(lastUser, Math.floor(room * 1.6))}` : ""}`, ...(asked?.images?.length ? { images: asked.images } : {}) }, ...tail];
     this.save();
     this.host.onCompacted?.(Math.round(before * this.ratio), Math.round(this.history.reduce((n, m) => n + size(m), 0) * this.ratio));
   }

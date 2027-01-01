@@ -470,13 +470,14 @@ function BotPanel(props: PanelProps) {
   };
   const busy = running || sending !== null;
   const chooseBrain = (v: string) => pick(() => {
+    const next = brainStart(v, props.models);
+    // ما وصل للخادم (منقطع): الاختيار ما ينحفظ، وإلا القائمة تقول نموذجاً والمحادثة على غيره
+    if (session && next?.engine === session.engine && !props.send({ type: "set-model", sessionId: session.id, model: next.model })) return setProblem(tx("لم يتغيّر النموذج. انتظر عودة الاتصال ثم حاول مرة أخرى.", "The model wasn't changed. Wait for the connection, then try again."));
     setBrain(v);
     saveBrain(v);
-    const next = brainStart(v, props.models);
-    if (!session) return;
-    if (next?.engine === session.engine) props.send({ type: "set-model", sessionId: session.id, model: next.model });
+    if (!session || next?.engine === session.engine) return;
     // محرّك ثاني: المحادثة الحالية تبقى في القائمة، والرسالة الجاية تبدأ محادثة جديدة
-    else if (next || session.engine === "huom") props.onSession("");
+    if (next || session.engine === "huom") props.onSession("");
   });
 
   return (
@@ -627,7 +628,7 @@ function BrainMenu({ models, brain, choose }: { models: readonly ModelChoice[]; 
   );
   return (
     <div className="bot-menu bot-brain" role="menu" aria-label={tx("نموذج المساعد", "Assistant model")}>
-      {row("auto", tx("تلقائي", "Automatic"), tx("نموذج بلا تكلفة: محمّل على جهازك، أو مجاني من مزوّدك", "A model at no cost: loaded on your computer, or free from your provider"))}
+      {row("auto", tx("تلقائي", "Automatic"), tx("نموذج بلا تكلفة على جهازك أو من مزوّدك. وإن لم يوجد، آخر وكيل استخدمته", "A model at no cost, on your computer or from your provider. If there is none, the last agent you used"))}
       {row("agent", tx("آخر وكيل استخدمته", "The last agent you used"), tx("يُحسب من اشتراكه", "Counts toward its plan"))}
       {all.length > 8 && <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("ابحث عن نموذج", "Search models")} aria-label={tx("ابحث عن نموذج", "Search models")} />}
       {shown.slice(0, 60).map((m) => row(m.value, m.label, m.local ? tx("على جهازك", "On your computer") : m.free ? tx("مجاني", "Free") : tx("مدفوع", "Paid")))}

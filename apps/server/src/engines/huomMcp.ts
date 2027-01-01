@@ -84,11 +84,16 @@ export class McpTools {
     signal.removeEventListener("abort", stop);
   }
 
+  /** خادم وأداة ← اسمها المعروض. ثابت طول المحادثة: ترتيب القائمة يتغيّر، والنموذج يستخدم اسماً شافه قبل */
+  private readonly ids = new Map<string, string>();
+  private readonly taken = new Set<string>([FIND_TOOL, USE_TOOL]);
+
   private index() {
-    const taken = new Set<string>([FIND_TOOL, USE_TOOL]);
     this.known = [...this.servers].sort(([a], [b]) => (a < b ? -1 : 1)).flatMap(([server, tools]) => tools.map((tool) => {
-      const id = functionName(server, tool.name, taken);
-      taken.add(id);
+      const key = `${server}\n${tool.name}`;
+      const id = this.ids.get(key) ?? functionName(server, tool.name, this.taken);
+      this.ids.set(key, id);
+      this.taken.add(id);
       return { id, server, tool };
     }));
   }

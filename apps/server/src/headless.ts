@@ -5,6 +5,8 @@ import { ClaudeAuth } from "./claudeAuth.js";
 import { createRunDir, finishRunDir } from "./cliRuns.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { checkCustomEngine, checkGit, recheckEngine } from "./engines/check.js";
+import { huomStatus } from "./engines/huom.js";
+import { freshProviders } from "./providers.js";
 import { createAdapter as realCreateAdapter } from "./engines/index.js";
 import { outputStylePrompt } from "./outputStyle.js";
 import { PreferencesStore } from "./preferences.js";
@@ -85,7 +87,7 @@ export async function runHeadless(o: HeadlessOptions, deps: HeadlessDeps = {}): 
   };
 
   // المحرّك المطلوب بس: فحصها كلها ياخذ ثواني
-  const checkOne = async () => [await recheckEngine(o.engine)].filter((x) => x !== null);
+  const checkOne = async () => o.engine === "huom" ? (await freshProviders(), [huomStatus()]) : [await recheckEngine(o.engine)].filter((x) => x !== null);
   const engines = new EngineChecks({ checkEngines: deps.checkEngines ?? checkOne, checkGit, checkCustomEngine, auth, agents, broadcast: () => {} });
   const stop = () => void s?.interrupt();
   try {
