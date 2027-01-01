@@ -321,7 +321,8 @@ export class HuomAdapter implements EngineAdapter {
   send(text: string, attachments: SavedAttachment[]): void {
     if (this.closed || this.turn) return;
     const turn = (this.turn = new AbortController());
-    this.running = (text.trim() === "/compact" ? this.compactNow(turn.signal) : this.run(text, attachments, turn.signal))
+    const compacting = text.trim() === "/compact";
+    this.running = (compacting ? this.compactNow(turn.signal) : this.run(text, attachments, turn.signal))
       .catch((err: unknown) => {
         if (turn.signal.aborted) return { isError: false };
         this.options.log.error("فشل دور في محرّك HUOM", { err });
@@ -329,7 +330,8 @@ export class HuomAdapter implements EngineAdapter {
       })
       .then((r) => {
         if (this.turn === turn) this.turn = null;
-        if (!r.isError) this.unchecked = null;
+        // التلخيص ما هو دور عمل: تعديل ينتظر فحصه يبقى ينتظر
+        if (!r.isError && !compacting) this.unchecked = null;
         // سؤالين أو نتيجة أداة بدون رد بعدها: قوالب نماذج كثيرة ترفضها
         const last = this.history.at(-1)?.role;
         if (last === "user" || last === "tool") this.history.push({ role: "assistant", content: turn.signal.aborted ? "(stopped by the user)" : "(no reply: the model failed)" });
@@ -689,7 +691,10 @@ export class HuomAdapter implements EngineAdapter {
     this.usage.outputTokens += r.usage.output;
     if (!t.free) {
       // مزوّد مدفوع ما يقول السعر: التكلفة «غير معروفة»، مو صفر
-      if (r.usage.cost === undefined) this.unpriced = true;
+      if (r.usage.cost === undefined) {
+        this.unpriced = true;
+        this.host.onNotice?.(`لا يعلن ${t.name.split(" / ")[0]!} تكلفة هذا النموذج، فالتكلفة المعروضة لا تشمله، ولا يعمل سقف التكلفة معه.`);
+      }
       else this.usage.costUsd += r.usage.cost;
     }
     this.host.onUsage?.(this.spent());

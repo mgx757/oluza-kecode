@@ -127,6 +127,7 @@ describe("محرّك HUOM", () => {
     const s = run({ model: "openrouter/c/paid" });
     expect((await s.turn("هلا")).usage).toMatchObject({ costUsd: 0.02 });
     expect((await s.turn("هلا")).usage).not.toHaveProperty("costUsd");
+    expect(s.log.at(-2)).toContain("سقف التكلفة");
   });
 
   it("نص خطأ الخادم ما يوصل للمستخدم", async () => {
@@ -234,7 +235,8 @@ describe("محرّك HUOM", () => {
       const c = checks("Checks passed (1s).");
       const s = run({ ...c.opts, model: "openrouter/c/paid" }, yes);
       expect((await s.turn("غيّر")).isError).toBe(true);
-      replies = [say("كمّلت")];
+      replies = [say("ملخص"), say("كمّلت")];
+      await s.turn("/compact");
       await s.turn("كمّل");
       expect(c.runs).toEqual(["run_checks"]);
     });
@@ -260,7 +262,7 @@ describe("محرّك HUOM", () => {
     replies = [new Response("{}", { status: 503 }), new Response("{}", { status: 429 }), say("تم")];
     const s = run({ model: "openrouter/c/paid" });
     expect((await s.turn("هلا")).isError).toBe(false);
-    expect(s.log.filter((l) => /^(net|notice)/.test(l))).toEqual([expect.stringContaining("مشغولة")]);
+    expect(s.log.filter((l) => /^net|مشغولة/.test(l))).toEqual([expect.stringContaining("مشغولة")]);
     replies = [new TypeError("fetch failed"), say("رجعت")];
     await s.turn("هلا");
     expect(s.log.filter((l) => l.startsWith("net"))).toEqual(["net:true", "net:false"]);

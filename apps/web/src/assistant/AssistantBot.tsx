@@ -470,6 +470,8 @@ function BotPanel(props: PanelProps) {
   };
   const busy = running || sending !== null;
   const chooseBrain = (v: string) => pick(() => {
+    // القائمة مفتوحة وبدأت رسالة: المحادثة اللي تنشأ الحين على الاختيار السابق
+    if (busy) return;
     const next = brainStart(v, props.models);
     // ما وصل للخادم (منقطع): الاختيار ما ينحفظ، وإلا القائمة تقول نموذجاً والمحادثة على غيره
     if (session && next?.engine === session.engine && !props.send({ type: "set-model", sessionId: session.id, model: next.model })) return setProblem(tx("لم يتغيّر النموذج. انتظر عودة الاتصال ثم حاول مرة أخرى.", "The model wasn't changed. Wait for the connection, then try again."));

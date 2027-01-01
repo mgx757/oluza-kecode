@@ -143,7 +143,7 @@ const MAX_BRACES = 64;
 /** {a,b} ← كل الأشكال، بحد */
 function braces(p: string): string[] {
   let out = [p];
-  for (let guard = 0; guard < 8; guard++) {
+  for (;;) {
     const next: string[] = [];
     let found = false;
     for (const x of out) {
@@ -154,7 +154,9 @@ function braces(p: string): string[] {
         for (const o of m[1]!.split(",")) next.push(x.slice(0, m.index) + o + x.slice(m.index + m[0].length));
       }
     }
-    out = next.slice(0, MAX_BRACES);
+    // القص بصمت يخفي ملفات مطابقة
+    if (next.length > MAX_BRACES) throw new Error(`Too many {a,b} choices in the pattern (the limit is ${MAX_BRACES}). Use a simpler pattern.`);
+    out = next;
     if (!found) break;
   }
   return out;
@@ -304,8 +306,8 @@ export class CodingTools {
 
   // ------------------------------------------------------------------ القراءة
 
-  /** null = يقرأ. برا المجلد، أو رابط يطلع منه، أو ملف أسرار = بطاقة للمستخدم */
-  private async mayRead(abs: string, signal: AbortSignal): Promise<ToolOutcome | null> {
+  /** المسار الحقيقي اللي ينقرأ، أو سبب الرفض. برا المجلد، أو رابط يطلع منه، أو ملف أسرار = بطاقة للمستخدم */
+  private async mayRead(abs: string, signal: AbortSignal): Promise<ToolOutcome | string> {
     const roots = [this.cwd, this.ctx.options.uploadsDir];
     // نص المسار أول: مسار شبكة (\\server) ما نلمسه قبل الموافقة، فحتى السؤال عنه يتصل بالخادم
     const home = roots.find((r) => inside(r, abs));
@@ -313,23 +315,26 @@ export class CodingTools {
     if (home) {
       target = real(abs);
       const secret = isSensitivePath(abs) || isSensitivePath(target);
-      if (inside(real(home), target) && (!secret || home !== this.cwd)) return null;
+      if (inside(real(home), target) && (!secret || home !== this.cwd)) return target;
     }
-    if (this.full()) return null;
+    if (this.full()) return target;
     const d = await this.allowed({ kind: "tool", tool: "Read", input: { file_path: target }, signal }, "reading this file");
-    return "input" in d ? null : d;
+    // نقرأ نفس المسار اللي وافق عليه: رابط يتغيّر بعد البطاقة ما ينتبع
+    return "input" in d ? target : d;
   }
 
   private async read(a: Record<string, unknown>, callId: string, signal: AbortSignal, maxChars: number): Promise<ToolOutcome> {
     if (!str(a.path)) return fail("path is required.");
     const abs = path.resolve(this.cwd, str(a.path));
     this.show("read_file", this.rel(abs));
-    const no = await this.mayRead(abs, signal);
-    if (no) return no;
-    const info = statSync(abs);
+    const file = await this.mayRead(abs, signal);
+    if (typeof file !== "string") return file;
+    const info = statSync(file);
     if (info.isDirectory()) return fail("That is a folder. Use find_files to see what is in it.");
+    // أنبوب أو جهاز: قراءته تعلّق الخادم كله
+    if (!info.isFile()) return fail("That is not a regular file.");
     if (info.size > MAX_FILE_BYTES) return fail(`The file is too large to read (${Math.round(info.size / 1024)} KB). Use search to find the part you need.`);
-    const body = decode(readFileSync(abs));
+    const body = decode(readFileSync(file));
     if (body === null) return fail("This is not a UTF-8 text file. If it is an image and you have view_image, use that.");
     this.seen.add(abs);
     if (!body) return ok("(the file is empty)");
@@ -354,10 +359,12 @@ export class CodingTools {
     if (!str(a.path)) return fail("path is required.");
     const abs = path.resolve(this.cwd, str(a.path));
     this.show("view_image", this.rel(abs));
-    const no = await this.mayRead(abs, signal);
-    if (no) return no;
-    if (statSync(abs).size > MAX_IMAGE_BYTES) return fail("The image is too large (the limit is 10 MB).");
-    const image = keepImage(this.ctx.options.uploadsDir, readFileSync(abs));
+    const file = await this.mayRead(abs, signal);
+    if (typeof file !== "string") return file;
+    const info = statSync(file);
+    if (!info.isFile()) return fail("That is not a regular file.");
+    if (info.size > MAX_IMAGE_BYTES) return fail("The image is too large (the limit is 10 MB).");
+    const image = keepImage(this.ctx.options.uploadsDir, readFileSync(file));
     return image ? { ...ok("The image is attached below."), images: [image] } : fail("This is not a png, jpeg, gif or webp image.");
   }
 
@@ -419,6 +426,8 @@ export class CodingTools {
   }
   private before(abs: string): Buffer | null {
     try {
+      const info = statSync(abs);
+      if (!info.isFile() && !info.isDirectory()) throw new Error("That is not a regular file.");
       return readFileSync(abs);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;

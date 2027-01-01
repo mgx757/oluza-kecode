@@ -254,6 +254,7 @@ const CATALOG: readonly Entry[] = [
   ["يحمّل {0} النموذج على جهازك. قد يستغرق ذلك دقيقة أو أكثر في أول رسالة.", "{0} is loading the model on your computer. This can take a minute or more for the first message."],
   ["ما زال الفحص فاشلاً بعد {0} من محاولات الإصلاح. راجع آخر نتيجة قبل أن تعتمد التعديل.", "The check still fails after {0} fix attempts. Review the last result before you accept the change."],
   ["لم يُفحص هذا التعديل. شغّل الفحوص أو راجعه بنفسك.", "This change was not checked. Run the checks or review it yourself."],
+  ["لا يعلن {0} تكلفة هذا النموذج، فالتكلفة المعروضة لا تشمله، ولا يعمل سقف التكلفة معه.", "{0} doesn't report what this model costs, so the cost shown leaves it out and the cost limit doesn't apply to it."],
   ["سياق النموذج لا يكفي لهذه المحادثة. اختر نموذجاً سياقه أكبر.", "The model's context is too small for this conversation. Choose one with a larger context."],
   ["سياق هذا النموذج صغير ({0} ألف توكن)، فقد ينسى أجزاء من العمل الطويل. الأنسب للبرمجة 32 ألفاً أو أكثر.", "This model's context is small ({0}k tokens), so it may forget parts of long work. For coding, 32k or more is best."],
   ["ضُغط سياق المحادثة.", "The conversation context was compacted."],

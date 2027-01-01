@@ -110,6 +110,7 @@ describe("البحث", () => {
   it("أنماط الأسماء", () => {
     const hit = (p: string, f: string) => globMatcher(p)(f);
     expect([hit("*.ts", "a/b/c.ts"), hit("src/*.ts", "src/a/b.ts"), hit("src/**/*.ts", "src/b.ts"), hit("*.{ts,tsx}", "a.tsx"), hit("a.b", "axb"), hit("**/x/*.ts", "a/b/x/c.ts"), hit("src/**", "src/a/b.ts"), hit("a?c.ts", "q/abc.ts")]).toEqual([true, false, true, true, false, true, true, true]);
+    expect(() => globMatcher("{a,b}{c,d}{e,f}{g,h}{i,j}{k,l}{m,n}.ts")).toThrow("Too many");
     // نجوم كثيرة ما تعلّق الخادم
     const t0 = Date.now();
     expect(hit(`${"*a".repeat(40)}*b`, "a".repeat(200))).toBe(false);
