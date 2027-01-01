@@ -13,7 +13,10 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PushNotifier } from "./remote/push.js";
-import { cleanVisualEdit, VISUAL_PROPS, type Reminder, APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@seework/shared";
+import { deletePageTest, PageTestError, readPageTests, runningPageTest, runPageTests, savePageTest, stopAllPageTests, stopPageTests } from "./pageTests.js";
+import { RunErrors } from "./runErrors.js";
+import { boardOf } from "./taskBoards.js";
+import { type PageTestDraft, cleanVisualEdit, VISUAL_PROPS, type Reminder, APP_CONNECTORS, isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@seework/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -21,7 +24,7 @@ import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { codexAuthInfo, deleteCodexKey, saveCodexKey, setCodexAuthMode } from "./codexAuth.js";
 import { deleteOpenCodeKey, openCodeKey, saveOpenCodeKey } from "./openCodeKey.js";
-import { checkProviders, deleteProvider, hasSavedProviders, listProviders, saveProvider } from "./providers.js";
+import { LOCAL_PROVIDERS, checkProviders, deleteProvider, hasSavedProviders, listProviders, saveProvider } from "./providers.js";
 import { ClaudeAuth } from "./claudeAuth.js";
 import { engineProvider, SIGN_IN_ENGINES } from "./engines/providers.js";
 import { Connectors } from "./connectors.js";
@@ -294,11 +297,42 @@ export async function startServer({
   const browsers = new BrowserManager({ emit: (e) => broadcastLocal(e) });
   /** خوادم MCP والتطبيقات المربوطة لوكلاء ACP وOpenCode */
   const mcpGate = new McpGate();
-  const terminals = new TerminalManager({ emit: (e) => broadcast(e), spawn: spawnPty, secrets: [token] });
+  /** أخطاء البرامج الشغّالة لكل محادثة */
+  const runErrors = new Map<string, RunErrors>();
+  const errorsOf = (id: string) => {
+    let r = runErrors.get(id);
+    if (!r) runErrors.set(id, (r = new RunErrors((errors) => broadcast({ type: "run-errors", sessionId: id, errors }))));
+    return r;
+  };
+  /** طرفية ← محادثتها */
+  const watched = new Map<string, string>();
+  const terminals = new TerminalManager({ emit: (e) => {
+    broadcast(e);
+    // طرفيات التثبيت وتسجيل الدخول مو برامج المشروع
+    if (e.type === "terminal-opened" && !e.setup) watched.set(e.terminalId, e.sessionId);
+    else if (e.type === "terminal-exit") {
+      const id = watched.get(e.terminalId);
+      if (id) runErrors.get(id)?.closed(`t:${e.terminalId}`);
+      watched.delete(e.terminalId);
+    }
+    else if (e.type === "terminal-output") {
+      const id = watched.get(e.terminalId);
+      if (id) errorsOf(id).feed(`t:${e.terminalId}`, e.data);
+    }
+  }, spawn: spawnPty, secrets: [token] });
   /** يضيف الجلسة للقائمة؛ طرفياتها تنقفل معها (وقبل حذف نسختها أو دمجها) */
   const addSession = (s: Session) => {
     sessions.set(s.id, s);
     s.browser = browsers;
+    s.agentProcs.watch = {
+      output: (id, command, text) => errorsOf(s.id).feed(id, text, command),
+      failed: (id, command, code, tail) => errorsOf(s.id).ended(id, code, tail, command),
+    };
+    s.onRelease(async () => {
+      runErrors.get(s.id)?.stop();
+      // الطرفية تقفل بنفس الوقت وممكن ترسل آخر مخرجاتها: نحذفه بعدها، فما ينبني واحد جديد
+      setTimeout(() => !sessions.has(s.id) && runErrors.delete(s.id), 10_000).unref();
+    });
     s.onRelease(() => terminals.closeSession(s.id));
     s.onRelease(() => browsers.close(s.id));
     s.onRelease(async () => {
@@ -650,6 +684,17 @@ export async function startServer({
       client.markReady();
       // الأوامر اللي ردها أحداثها الخاصة (طرفيات، إعداد Claude والمحرّكات، الاستنساخ): ack عند الاستلام
       if (cmd.type.startsWith("terminal-") || cmd.type.startsWith("browser-") || cmd.type === "set-claude-auth" || cmd.type === "save-claude-key" || cmd.type === "delete-claude-key" || cmd.type === "test-claude-key" || cmd.type === "engine-setup" || cmd.type === "clone-repo" || cmd.type === "cancel-clone") done(true);
+      if (cmd.type === "run-errors" || cmd.type === "run-error-drop") {
+        done(true);
+        if (!sessions.has(cmd.sessionId)) return;
+        if (cmd.type === "run-errors") return reply({ type: "run-errors", sessionId: cmd.sessionId, errors: runErrors.get(cmd.sessionId)?.errors ?? [] });
+        return errorsOf(cmd.sessionId).drop(cmd.id, cmd.mute === true);
+      }
+      if (cmd.type.startsWith("page-test")) {
+        done(true);
+        void handlePageTests(cmd as Extract<ClientCommand, { type: `page-test${string}` }>, reply);
+        return;
+      }
       if (cmd.type.startsWith("terminal-")) {
         // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
         const t = cmd as TerminalCommand;
@@ -898,7 +943,11 @@ export async function startServer({
       modelsRun = null;
     }));
   }
+  // خادم نماذج شغّال على الجهاز له شعاره في القوائم من أول محادثة، حتى بدون مزوّد محفوظ
   if (hasSavedProviders()) void refreshOpenCodeModels();
+  else void checkProviders(LOCAL_PROVIDERS).then((list) => {
+    if (list.some((p) => LOCAL_PROVIDERS.includes(p.id) && p.models.length) && !modelsAbort.signal.aborted) void refreshOpenCodeModels();
+  }, (err: unknown) => log.warn("تعذّر البحث عن نماذج على الجهاز", { err }));
 
   async function providerCommand(cmd: Extract<ClientCommand, { type: "providers-check" | "provider-save" | "provider-delete" }>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "providers-check") {
@@ -1026,6 +1075,58 @@ export async function startServer({
     if (cmd.type === "browser-open") return browsers.open(cmd.sessionId, cmd);
     if (cmd.type === "browser-view") return browsers.view(cmd.sessionId, cmd.on);
     return browsers.act(cmd.sessionId, cmd.act);
+  }
+
+  /** آخر تسجيل خطوات لكل محادثة، لين ينحفظ أو ينرمى */
+  const testDrafts = new Map<string, PageTestDraft>();
+  async function handlePageTests(cmd: Extract<ClientCommand, { type: `page-test${string}` }>, reply: (e: ServerEvent) => void) {
+    const s = sessions.get(cmd.sessionId);
+    if (!s) return;
+    const { scope: board, dir } = boardOf(s);
+    const list = (extra: { done?: { id: string; image?: string }; error?: string } = {}): ServerEvent => {
+      const running = runningPageTest(board);
+      return { type: "page-tests", sessionId: s.id, scope: board, tests: readPageTests(board), ...(running ? { running } : {}), ...extra };
+    };
+    const draft = (d: PageTestDraft | null, error?: string): ServerEvent => ({ type: "page-test-draft", sessionId: s.id, draft: d, ...(error ? { error } : {}) });
+    const recording = cmd.type === "page-test-record" || cmd.type === "page-test-drop";
+    try {
+      switch (cmd.type) {
+        case "page-tests":
+          reply(list());
+          return reply(draft(browsers.recording(s.id) ?? testDrafts.get(s.id) ?? null));
+        case "page-test-record": {
+          if (cmd.on) {
+            testDrafts.delete(s.id);
+            return broadcast(draft(browsers.recordStart(s.id)));
+          }
+          const done = await browsers.recordStop(s.id);
+          if (done) testDrafts.set(s.id, done);
+          return broadcast(draft(done ?? testDrafts.get(s.id) ?? null));
+        }
+        case "page-test-drop":
+          await browsers.recordStop(s.id);
+          testDrafts.delete(s.id);
+          return broadcast(draft(null));
+        case "page-test-save":
+          savePageTest(board, dir, cmd, cmd.id === undefined ? testDrafts.get(s.id) : undefined);
+          if (cmd.id === undefined) {
+            testDrafts.delete(s.id);
+            broadcast(draft(null));
+          }
+          return broadcast(list());
+        case "page-test-delete":
+          deletePageTest(board, dir, cmd.id);
+          return broadcast(list());
+        case "page-test-stop":
+          return stopPageTests(board);
+        case "page-test-run":
+          await runPageTests(board, dir, Array.isArray(cmd.ids) ? cmd.ids : undefined, (done) => broadcast(list(done ? { done } : {})));
+      }
+    } catch (err) {
+      const message = (err as Error).message;
+      if (!(err instanceof PageTestError) && !recording) log.warn("فشل أمر اختبارات المتصفح", { sessionId: s.id, err });
+      reply(recording ? draft(null, message) : list({ error: message }));
+    }
   }
 
   async function handleTerminal(cmd: TerminalCommand) {
@@ -1251,7 +1352,7 @@ export async function startServer({
       offPreferences();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), browsers.closeAll(), mcpGate.closeAll(), remote.stop(), modelsRun ?? Promise.resolve()));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(checked, terminals.closeAll(), (stopAllPageTests(), browsers.closeAll()), mcpGate.closeAll(), remote.stop(), modelsRun ?? Promise.resolve()));
       sessions.clear();
       clones.cancelAll();
       for (const [ws, c] of clients) {
@@ -1301,4 +1402,4 @@ const LOCAL_HOST_HEADER = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
 /** أحداث ما توصل لجهاز بعيد: الطرفيات وإعداد المحرّكات وإدارة الوصول البعيد */
 const optionalText = (v: unknown) => (typeof v === "string" && v.length <= 1000 ? v : undefined);
-const localOnlyEvent = (e: ServerEvent) => e.type.startsWith("terminal-") || e.type.startsWith("browser-") || e.type.startsWith("engine-setup") || e.type === "engine-login" || e.type === "apps" || e.type.startsWith("voice-") || e.type.startsWith("remote-");
+const localOnlyEvent = (e: ServerEvent) => e.type === "run-errors" || e.type.startsWith("page-test") || e.type.startsWith("terminal-") || e.type.startsWith("browser-") || e.type.startsWith("engine-setup") || e.type === "engine-login" || e.type === "apps" || e.type.startsWith("voice-") || e.type.startsWith("remote-");

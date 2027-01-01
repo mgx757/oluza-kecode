@@ -361,6 +361,25 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ ...(isGeneral({ scope }) ? { type: "safety" as const, sessionId: s.id, scope, dir, state: { running: false, osv: true } } : event()), error });
       }
     }
+    case "git-deploys":
+    case "deploy-decide": {
+      const { scope, dir } = boardOf(s);
+      try {
+        if (isGeneral({ scope })) throw new GitViewError("هذه المحادثة ليس لها مشروع.");
+        const decided = cmd.type === "deploy-decide" ? { run: cmd.run, environment: cmd.environment, approve: cmd.approve } : undefined;
+        if (cmd.type === "deploy-decide") await ctx.automations.decideDeploy(scope, dir, cmd);
+        try {
+          return reply({ type: "git-deploys", sessionId: s.id, view: await ctx.automations.deploys(scope, dir), ...(decided ? { decided } : {}) });
+        } catch (err) {
+          // القرار وصل GitHub، والقائمة بعده هي اللي ما انقرت: ما يبان كأنه فشل
+          if (!decided) throw err;
+          return reply({ type: "git-deploys", sessionId: s.id, decided, error: clip((err as Error).message, 300) });
+        }
+      } catch (err) {
+        log.warn("تعذّر أمر النشر", { sessionId: s.id, data: { action: cmd.type }, err });
+        return reply({ type: "git-deploys", sessionId: s.id, error: clip((err as Error).message, 300) });
+      }
+    }
     case "git-runs":
     case "fix-run": {
       const { scope, dir } = boardOf(s);

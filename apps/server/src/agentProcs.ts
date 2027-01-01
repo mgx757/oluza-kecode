@@ -40,6 +40,8 @@ interface AgentProc {
   /** أوقفناها بأنفسنا (عشان الخروج ينحسب stopped) */
   stopping: boolean;
   exited: Promise<ProcExit>;
+  /** proc_start رجع والعملية شغّالة: فشلها بعده ما يدري عنه أحد */
+  left?: true;
   /** ينادى مع كل مخرجات جديدة وعند الخروج (انتظار wait_for) */
   listeners: Set<() => void>;
 }
@@ -69,6 +71,8 @@ export function tailLines(raw: string, n: number, filter?: string): { text: stri
 }
 
 export class AgentProcs {
+  /** مخرجات كل عملية أول بأول، ونهايتها لو وقفت لحالها بفشل بعد ما رجع proc_start (اللي قبله يوصل للوكيل من الأداة نفسها) */
+  watch?: { output(id: string, command: string, text: string): void; failed(id: string, command: string, code: number | null, tail: string): void };
   private procs = new Map<string, AgentProc>();
   private seq = 0;
 
@@ -115,7 +119,9 @@ export class AgentProcs {
     };
     const notify = () => p.listeners.forEach((l) => l());
     const append = (d: Buffer) => {
-      p.out += d.toString("utf8");
+      const text = d.toString("utf8");
+      p.out += text;
+      this.watch?.output(id, cmd, text);
       if (p.out.length > KEEP_CHARS * 2) p.out = p.out.slice(p.out.length - KEEP_CHARS);
       notify();
     };
@@ -126,6 +132,7 @@ export class AgentProcs {
       p.exit = { code, stopped: p.stopping };
       resolveExit(p.exit);
       notify();
+      if (code !== 0 && !p.stopping && p.left) this.watch?.failed(id, cmd, code, tailLines(p.out, 30).text);
       this.opts.log?.info("انتهت عملية الوكيل في الخلفية", { data: { id, code, stopped: p.stopping, ms: Date.now() - p.startedAt } });
     };
     child.on("error", (err) => {
@@ -154,6 +161,7 @@ export class AgentProcs {
       opts.signal?.addEventListener("abort", done, { once: true });
       check();
     });
+    if (!p.exit) p.left = true;
     return { id, status: p.exit ? "exited" : "running", exit: p.exit, matched: seen(), waitedMs: Date.now() - t0, tail: tailLines(p.out, 40).text };
   }
 

@@ -98,6 +98,8 @@ export function Composer(props: {
   draft?: ComposerDraft;
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
   onPickEngine: (engine: Engine, model?: string) => void;
+  /** انفتحت قائمة النماذج */
+  onOpenModels?: () => void;
   /** نماذج باقي المحرّكات، لقائمة المحرّك والنموذج */
   modelsOf?: ((engine: Engine) => ModelChoice[]) | undefined;
   engines: EnginesInfo | null;
@@ -171,6 +173,10 @@ export function Composer(props: {
   const setSending = (sending: boolean) => updateDraft((current) => ({ ...current, sending }));
   const [notice, setNotice] = useState<string | { message: string; context?: string } | null>(null);
   const [modelOpen, setModelOpen] = useState(false);
+  // من الزر أو من ‎/model‎
+  useEffect(() => {
+    if (modelOpen) props.onOpenModels?.();
+  }, [modelOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (modelOpen && !props.disabled && !props.offline) props.onLoadModels?.();
   }, [modelOpen, props.engine, props.disabled, props.offline]); // eslint-disable-line react-hooks/exhaustive-deps

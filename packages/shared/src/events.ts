@@ -1,5 +1,8 @@
 import type { ArchMap } from "./arch.ts";
 import type { SafetyState } from "./safety.ts";
+import type { DeployView } from "./deployments.ts";
+import type { RunError } from "./runErrors.ts";
+import type { PageTest, PageTestDraft } from "./pageTests.ts";
 import type { ProjectLink } from "./links.ts";
 import type { VisualTarget } from "./visual.ts";
 import type { AutomationRule, CiRun } from "./automation.ts";
@@ -120,7 +123,14 @@ export type ServerEvent =
   | { type: "git-files"; sessionId: string; commit?: string; files?: ChangedFile[]; error?: string }
   | { type: "git-pulls"; sessionId: string; all: boolean; pulls?: GitPull[]; error?: string }
   | { type: "git-runs"; sessionId: string; runs?: CiRun[]; error?: string }
+  /** decided = القرار وصل GitHub، والقائمة بعده */
+  | { type: "git-deploys"; sessionId: string; view?: DeployView; decided?: { run: number; environment: number; approve: boolean }; error?: string }
   /** started: مهمة الإصلاح بدأت أو تنتظر دورها */
+  | { type: "run-errors"; sessionId: string; errors: RunError[] }
+  /** اختبارات المشروع. running = الشغّال الحين؛ done = اللي خلص للتو وصورة صفحته */
+  | { type: "page-tests"; sessionId: string; scope: string; tests: PageTest[]; running?: string; done?: { id: string; image?: string }; error?: string }
+  /** تسجيل الخطوات؛ null = ما فيه */
+  | { type: "page-test-draft"; sessionId: string; draft: PageTestDraft | null; error?: string }
   | { type: "safety"; sessionId: string; scope: string; dir: string; state: SafetyState; error?: string; started?: true }
   | { type: "arch-map"; sessionId: string; scope: string; map?: ArchMap; error?: string }
   /** «أصلحه»: بدأت المهمة (أو تنتظر دورها)، أو سبب إنها ما بدأت */

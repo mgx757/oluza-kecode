@@ -288,12 +288,17 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
     }
   }
   const findings: SafetyPackage[] = [];
+  /** حزم وصل ردها كاملاً: نتيجتها الجديدة تغلب القديمة، حتى لو ملفها الأول ما عاد ينقرأ */
+  const answered = new Set<string>();
   /** أسماء npm اللي سألنا عنها وما وصل ردها */
   const open = new Set<string>();
   if (npm.size) {
     const got = await npmVulns([...npm.values()].map((x) => x.p), dirs);
     if (got.failed) gaps.add("npm");
-    for (const name of got.asked.keys()) if (!got.answered.has(name)) open.add(name);
+    for (const [name, versions] of got.asked) {
+      if (!got.answered.has(name)) open.add(name);
+      else for (const v of versions) answered.add(`npm:${name}@${v}`);
+    }
     if (got.skipped) gaps.add("private");
     for (const { p, file } of npm.values()) {
       // نفس الاسم بنسخة من سجل خاص: ممكن تكون حزمة ثانية، وما سألنا عنها
@@ -307,6 +312,7 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
     try {
       const got = await askOsv([...other.values()].map((x) => x.p));
       if (got.partial) gaps.add("osv");
+      else for (const id of other.keys()) answered.add(id);
       for (const v of got.found) {
         const vulns = v.vulns.filter((x) => x.level !== "low").sort((a, b) => ORDER.indexOf(a.level as SafetyLevel) - ORDER.indexOf(b.level as SafetyLevel));
         const worst = vulns[0];
@@ -326,6 +332,7 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
   for (const f of o.known ?? []) {
     if (f.type !== "package" || have.has(f.id)) continue;
     const id = `${f.name}@${f.version}`;
+    if (answered.has(`${f.ecosystem}:${id}`)) continue;
     if (unread.has(f.path) || (f.ecosystem === "npm" ? open.has(f.name) && npm.has(id) : hidden.has(`${f.ecosystem}:${id}`) || (gaps.has("osv") && other.has(`${f.ecosystem}:${id}`)))) findings.push(f);
   }
   return { findings, packages: npm.size + other.size, gaps: [...gaps] };

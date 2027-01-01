@@ -302,16 +302,21 @@ export class OpenCodeAdapter implements EngineAdapter {
       try {
         // أدوات SeeWork (مو في التخطيط): رمز جديد لكل تشغيل للخادم
         const tools = this.options.planMode ? null : this.options.seeworkTools?.() ?? null;
-        this.keyVersion = credentialsVersion();
-        this.goKey = openCodeKey();
+        const keyVersion = credentialsVersion();
+        const goKey = openCodeKey();
         let providers = {};
+        let modelsVersion = 0;
         // تغيّرت النماذج وإحنا نسأل: ممكن القائمة اللي معنا قديمة، فنعيد (من الذاكرة غالباً)
         for (let i = 0; i < 3; i++) {
-          this.modelsVersion = localModelsVersion();
+          modelsVersion = localModelsVersion();
           providers = await openCodeProviders();
-          if (this.modelsVersion === localModelsVersion()) break;
+          if (modelsVersion === localModelsVersion()) break;
         }
+        // تشغيل انلغى وإحنا نسأل ما يكتب فوق اللي بدأ بعده
         if (gen !== this.generation) return;
+        this.keyVersion = keyVersion;
+        this.goKey = goKey;
+        this.modelsVersion = modelsVersion;
         this.expected = Object.keys(providers);
         this.startingServer = startServer({ goKey: this.goKey, providers, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: { ...this.extraEnv, ...this.options.projectEnv?.() }, seework: tools?.stdio?.() ?? null });
         server = await this.startingServer;

@@ -179,6 +179,11 @@ export default function AssistantBot(props: AssistantProps) {
         o.bounce(1);
         if (ended === "peek" && !b.drag && !openRef.current) say(tx("ها أنا!", "Here I am!"), 1800);
       }
+      // بدأ يكتب أو انتظره قرار وسط المزحة: يرجع مكانه بهدوء، بدون كلام ولا نطة
+      if (b.prank && (quietRef.current || !mayPrank(document))) {
+        b.prank = null;
+        setBubble(null);
+      }
       // وهو يلحق المؤشر ما ياخذ ضغطات المستخدم
       if (button.current) button.current.style.pointerEvents = b.prank?.kind === "chase" ? "none" : "";
       const resting = !b.prank && !b.drag && !openRef.current && o.near === 0 && Math.hypot(b.vx, b.vy) < 4 && (moodRef.current === "idle" || moodRef.current === "sleep");

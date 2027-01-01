@@ -12,6 +12,8 @@ import { sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { PendingApprovalBar } from "./PendingApprovalBar";
+import { RunErrorCard } from "./RunErrorCard";
+import { rememberModel } from "./models";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 import { PlanCard } from "./PlanCard";
 import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
@@ -67,6 +69,9 @@ export function attachmentFile(a: Attachment): File {
 
 /** المفتاح يتغيّر من الكمبيوتر بس، فما نعرض الصف على الجوال المربوط */
 export const needsKey = (engine: string, key: { saved: boolean } | null) => !!engineCaps(engine).subscriptionKey && key?.saved === false && !isRemoteMode();
+
+/** آخر سؤال عن نماذج المزوّدين من قائمة النماذج */
+let modelsAsked = 0;
 
 export function SessionView(props: {
   /** الجوال: مكان أدوات الجلسة في الشريط العلوي (createPortal)؛ بدون قيمة = فوق المحادثة كما هي */
@@ -460,7 +465,10 @@ export function SessionView(props: {
               <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />)}
             <div className="chat-col">
               {(props.seework ? feed.every(isEngineSwitch) : feed.length === 0) && (
-                <ChatHero engine={session.engine} engines={props.engines} disabled={!props.connected || busy || !!session.switchingEngine} onPick={(engine) => props.onPickEngine(engine)} />
+                <ChatHero engine={session.engine} engines={props.engines} model={session.model} modelsOf={props.modelsOf} disabled={!props.connected || busy || !!session.switchingEngine} onPick={(engine, model) => props.onPickEngine(engine, model)} onPickModel={(model) => {
+                  rememberModel(model, session.engine);
+                  send({ type: "set-model", sessionId: session.id, model });
+                }} />
               )}
               <ActionLock.Provider value={lock}><PrComments.Provider value={props.prComments ?? NO_PR_COMMENTS}>
               <OutboxContext.Provider value={props.outbox ?? null}>
@@ -510,6 +518,7 @@ export function SessionView(props: {
             <PackagesCard key={`packages-${session.id}`} session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             <EngineAlert status={props.engines?.statuses.find((s) => s.engine === session.engine)} />
             <ProblemCard session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
+            {!isRemoteMode() && <RunErrorCard key={`run-${session.id}`} sessionId={session.id} connected={!offline && !props.lost} busy={busy || !!workspaceOp} disabled={unusable ?? undefined} send={send} onFix={(text) => props.sendPrompt(session.id, text, [])} />}
             {props.seework && <div ref={setQuestionDockEl} className="q-dock-slot empty:hidden" />}
             <Composer
               busy={busy}
@@ -541,6 +550,12 @@ export function SessionView(props: {
               model={session.model}
               models={props.models}
               onLoadModels={engineCaps(session.engine).preloadModels ? () => send({ type: "get-models", sessionId: session.id }) : undefined}
+              onOpenModels={() => {
+                // Ollama أو LM Studio ممكن اشتغل بعد فتح SeeWork: نسأل مع فتح القائمة، مو أكثر من مرة في الدقيقة
+                if (isRemoteMode() || Date.now() - modelsAsked < 60_000) return;
+                modelsAsked = Date.now();
+                send({ type: "providers-check" });
+              }}
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
               effort={session.effort}
               effortOptions={session.effortOptions}

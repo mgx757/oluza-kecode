@@ -31,6 +31,7 @@ import { TASK_CHECK, taskCheckSpec, taskCheckTool, taskOfChat } from "./taskChec
 import { ADD_TASKS, addTasksTool, SCHEDULE_TASK, scheduleTaskTool, SET_REMINDER, setReminderTool, taskToolSpecs } from "./seeworkTaskTools.js";
 import { capturePreview, DEVICES, findBrowser, previewUrlProblem, webUrlProblem } from "./agentPreview.js";
 import { siteOf } from "./sessionBrowser.js";
+import { PAGE_TESTS, pageTestSpec, pageTestTool } from "./pageTestTool.js";
 import { MAX_SCROLL, MAX_STEPS, parseSteps, STEP_ACTIONS, SCROLL_DIRECTIONS, STEP_KEYS, stepText, type PreviewStep } from "./agentPreviewSteps.js";
 import type { Session } from "./session.js";
 
@@ -222,6 +223,7 @@ function specs(s: Session): SeeWorkToolSpec[] {
     },
   );
   out.push(...taskToolSpecs(s));
+  if (findBrowser()) out.push(pageTestSpec());
   if (taskOfChat(s)) out.push(taskCheckSpec());
   if (deps?.app && deps.prefs().app) out.push(appToolSpec());
   if (deps?.prefs().listProjects) out.push(projectToolSpec());
@@ -344,6 +346,8 @@ export async function callSeeWorkTool(s: Session, name: string, args: unknown, s
         return memoryRead(s, obj(args));
       case "memory_propose":
         return memoryPropose(s, obj(args));
+      case PAGE_TESTS:
+        return await pageTestTool(s, obj(args), signal, (name, url, steps) => askSaveTest(s, name, url, steps, signal));
       case "browser_page":
         return await browserPage(s, obj(args), signal);
       case "preview_screenshot":
@@ -609,6 +613,17 @@ async function askPreviewSteps(s: Session, url: string, steps: readonly PreviewS
     signal,
   }, { engine: s.engine, planning: () => s.planning, active: () => !s.closed, engineSessionId: () => s.engineSessionId });
   if (decision.approved && remember) origins.add(origin);
+  return { approved: decision.approved, reason: decision.approved ? undefined : decision.reason };
+}
+
+/** حفظ اختبار يبقى بعد المحادثة وينعاد: يسأل كل مرة، حتى لو الموقع انوافق عليه قبل، وموافقته ما تفتح الموقع لخطوات ثانية */
+async function askSaveTest(s: Session, name: string, url: string, steps: readonly PreviewStep[], signal: AbortSignal) {
+  const decision = await askApproval(s, {
+    kind: "tool",
+    tool: "PreviewSteps",
+    input: { description: `Save a browser test named "${name}" for this project. It runs these steps in ${new URL(url).origin}, in a separate browser with no sign-ins, whenever you or an agent run it.`, url, steps: steps.map((x, i) => redactSecrets(`${i + 1}. ${stepText(x)}`)) },
+    signal,
+  }, { engine: s.engine, planning: () => s.planning, active: () => !s.closed, engineSessionId: () => s.engineSessionId });
   return { approved: decision.approved, reason: decision.approved ? undefined : decision.reason };
 }
 

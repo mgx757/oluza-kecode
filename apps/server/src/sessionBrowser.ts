@@ -1,7 +1,7 @@
 import path from "node:path";
-import { DEFAULT_SEARCH, SEARCH_ENGINES, type BrowserAct, type BrowserElement, type BrowserShot, type BrowserState, type SearchEngine, type ServerEvent, cleanVisualEdit, type VisualEdit, type VisualProp } from "@seework/shared";
+import { DEFAULT_SEARCH, SEARCH_ENGINES, type BrowserAct, type BrowserElement, type BrowserShot, type BrowserState, type SearchEngine, type ServerEvent, cleanVisualEdit, type VisualEdit, type VisualProp, MAX_TEST_STEPS, type PageTestDraft, type PageTestStep } from "@seework/shared";
 import { findBrowser, previewUrlProblem, startBrowser, webUrlProblem, windowBrowser, type InstalledBrowser, type RunningBrowser } from "./agentPreview.js";
-import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
+import { pickTarget, runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 import { PageLog } from "./browserLog.js";
 import { cleanElement, inspectScript } from "./browserPick.js";
 import { applyScript, cleanRules, rulesScript, settleScript, type PageRule } from "./browserVisual.js";
@@ -67,6 +67,8 @@ interface Entry {
   picked?: { element: BrowserElement; url: string };
   /** المختار قبل آخر حفظ من المحرر البصري */
   unsettled?: BrowserElement | undefined;
+  /** تسجيل خطوات المستخدم لاختبار. typing = كتب في حقل وما سجلنا قيمته بعد */
+  record?: { draft: PageTestDraft; typing: boolean; queue: Promise<unknown>; down?: { x: number; y: number }; stopping?: Promise<PageTestDraft> };
 }
 
 export interface BrowserOpen {
@@ -547,7 +549,120 @@ export class BrowserManager {
     if (!e.state.dialog) await this.send(e, "Runtime.evaluate", { expression: settleScript(!edit), returnByValue: true, timeout: 1000 }).catch(() => null);
   }
 
-  async act(sessionId: string, act: BrowserAct) {
+  /** يبدأ تسجيل خطوات المستخدم من الصفحة المفتوحة */
+  recordStart(sessionId: string): PageTestDraft {
+    const e = this.entries.get(sessionId);
+    if (!e) throw new Error("المتصفح مغلق.");
+    if (e.state.window) throw new Error("التسجيل داخل اللوحة فقط. أعد الصفحة من النافذة أولاً.");
+    if (previewUrlProblem(e.state.url)) throw new Error("تسجيل الاختبارات للصفحات التي تعمل على جهازك فقط.");
+    const draft: PageTestDraft = { url: e.state.url, steps: [], on: true, skipped: [], ...(e.state.mobile ? { mobile: true } : {}) };
+    e.record = { draft, typing: false, queue: Promise.resolve() };
+    return draft;
+  }
+
+  /** التسجيل الشغّال الحين؛ null = ما فيه */
+  recording(sessionId: string): PageTestDraft | null {
+    const d = this.entries.get(sessionId)?.record?.draft;
+    return d ? { ...d, steps: [...d.steps] } : null;
+  }
+
+  /** يوقف التسجيل ويرجّع خطواته؛ null = ما فيه تسجيل */
+  async recordStop(sessionId: string): Promise<PageTestDraft | null> {
+    const e = this.entries.get(sessionId);
+    const r = e?.record;
+    if (!e || !r) return null;
+    // ضغطتان على «إنهاء»: نفس النتيجة، وآخر حقل مكتوب ما يضيع
+    return (r.stopping ??= (async () => {
+      await r.queue.catch(() => {});
+      await this.typed(e).catch(() => {});
+      if (e.record === r) delete e.record;
+      return { ...r.draft, on: false };
+    })());
+  }
+
+  private note(e: Entry, step: PageTestStep) {
+    const d = e.record?.draft;
+    if (!d || d.steps.length >= MAX_TEST_STEPS) return;
+    d.steps.push(step);
+    this.opts.emit({ type: "page-test-draft", sessionId: e.sessionId, draft: { ...d, steps: [...d.steps] } });
+  }
+  private skip(e: Entry, what: PageTestDraft["skipped"][number]) {
+    const d = e.record?.draft;
+    if (d && !d.skipped.includes(what)) d.skipped.push(what);
+  }
+
+  private target(e: Entry, at: { x: number; y: number } | null) {
+    return pickTarget(async <T>(expression: string) => ((await this.send(e, "Runtime.evaluate", { expression, returnByValue: true, timeout: 1000 })).result as { value: T }).value, at);
+  }
+
+  /** خلص الكتابة في حقل: خطوة وحدة بقيمته كلها، بدل كل حرف */
+  private async typed(e: Entry) {
+    if (!e.record?.typing) return;
+    e.record.typing = false;
+    const t = await this.target(e, null);
+    if (!t) return;
+    if (t.secret) return this.skip(e, "password");
+    if (t.value === undefined) return;
+    // ضغط الحقل قبل الكتابة فيه ما له داعي: الكتابة تحط المؤشر لحالها
+    const last = e.record.draft.steps.at(-1);
+    if (last?.action === "click" && last.target === t.target) e.record.draft.steps.pop();
+    this.note(e, { action: "type", target: t.target, text: redactSecrets(t.value).slice(0, 2000) });
+  }
+
+  /** يسجّل الإجراء قبل ما يوصل للصفحة: بعده العنصر ممكن يختفي */
+  private async watch(e: Entry, act: BrowserAct) {
+    const r = e.record!;
+    if (act.kind === "text") r.typing = true;
+    else if (act.kind === "key" && act.event === "down") {
+      const only = act.key === "Enter" || act.key === "Escape";
+      // مسافة على زر أو مربع اختيار ضغط، مو كتابة
+      const press = act.key === " " && !r.typing && (await this.target(e, null).catch(() => null))?.value === undefined;
+      if (press) this.note(e, { action: "press", text: "Space" });
+      else if (act.text && act.key !== "Enter") r.typing = true;
+      else if (act.key === "Backspace" || act.key === "Delete") r.typing = true;
+      else if (only) {
+        if (act.key === "Enter" && (await this.target(e, null))?.area) return void (r.typing = true);
+        await this.typed(e);
+        this.note(e, { action: "press", text: act.key });
+      } else if (act.key === "Tab") {
+        await this.typed(e);
+        this.note(e, { action: "press", text: "Tab" });
+      } else if (/^(?:Arrow(?:Up|Down|Left|Right)|Home|End)$/.test(act.key)) {
+        // داخل حقل نص تحرّك المؤشر بس، وغيره تختار (قائمة، خيارات)
+        const t = await this.target(e, null);
+        if (t?.value === undefined && !t?.secret) this.note(e, { action: "press", text: act.key });
+      }
+    } else if (act.kind === "mouse" && act.button === "left" && act.event === "down") {
+      await this.typed(e);
+      r.down = { x: act.x, y: act.y };
+      if (act.clicks > 1) return;
+      const t = await this.target(e, r.down);
+      this.note(e, t ? { action: "click", target: t.target } : { action: "click", point: { x: act.x, y: act.y } });
+    } else if (act.kind === "mouse" && act.event === "up" && r.down) {
+      const far = Math.hypot(act.x - r.down.x, act.y - r.down.y) > 12;
+      delete r.down;
+      if (!far) return;
+      // سحب: الضغطة اللي سجلناها مو ضغطة
+      if (r.draft.steps.at(-1)?.action === "click") r.draft.steps.pop();
+      this.skip(e, "drag");
+    }
+  }
+
+  act(sessionId: string, act: BrowserAct): Promise<void> {
+    const e = this.entries.get(sessionId);
+    if (!e) return Promise.reject(new Error("المتصفح مغلق."));
+    const r = e.record;
+    if (!r || !["mouse", "text", "key"].includes(act.kind) || (act.kind === "mouse" && act.event === "move" && !act.held)) return this.perform(sessionId, act);
+    // بالدور: الرفع ما يسبق الضغط اللي ينتظر اسم عنصره. فشل التسجيل ما يوقف الصفحة
+    const run = r.queue.then(async () => {
+      if (!e.state.dialog) await this.watch(e, act).catch((err) => log.warn("تعذّر تسجيل خطوة في المتصفح", { err }));
+      await this.perform(sessionId, act);
+    });
+    r.queue = run.catch(() => {});
+    return run;
+  }
+
+  private async perform(sessionId: string, act: BrowserAct) {
     const e = this.entries.get(sessionId);
     if (!e) throw new Error("المتصفح مغلق.");
     // النافذة يستخدمها المستخدم مباشرة

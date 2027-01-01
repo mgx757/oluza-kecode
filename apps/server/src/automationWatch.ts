@@ -1,10 +1,11 @@
-import { MAX_SAFETY_FIX, type AutomationRule, type AutomationRun, type AutomationSource, type CiRun, type Engine, type PrCheck, type SafetyFinding, type SafetyPackage } from "@seework/shared";
+import { MAX_SAFETY_FIX, type AutomationRule, type AutomationRun, type AutomationSource, type CiRun, type DeployView, type Engine, type PrCheck, type SafetyFinding, type SafetyPackage } from "@seework/shared";
 import { allRules, eventRules, publicRules, readRules, recordRule, startedToday, type StoredRule } from "./automations.js";
 import { git } from "./git.js";
 import { clip, scope as logScope } from "./log.js";
 import { errorLines, githubRepo, PrError, type GhRunner } from "./pr.js";
 import { ciFailures, failureText } from "./prFailure.js";
 import { prReviewInput } from "./prReview.js";
+import { decideDeploy, deployView } from "./deployments.js";
 import { localDate } from "./schedules.js";
 import { checkSafetyPackages, findingsToFix, fixPrompt, fixTitle } from "./safety.js";
 import type { ServerCtx } from "./serverContext.js";
@@ -171,7 +172,7 @@ export class AutomationWatcher {
   /** قواعد يجري بدؤها أو تنتظر دورها */
   private readonly starting = new Set<string>();
   /** قواعد نبحث لها عن حدث بعد «شغّلها الآن» */
-  private readonly choosing = new Set<string>();
+  private readonly choosing = new Map<string, Promise<void>>();
 
   constructor(private readonly ctx: ServerCtx, private readonly now: () => number = Date.now) {}
 
@@ -355,11 +356,14 @@ export class AutomationWatcher {
     const r = readRules(scope).find((x) => x.id === id);
     if (!r) throw new TasksError("القاعدة غير موجودة (ربما حُذفت من نافذة أخرى).");
     const lock = `${scope}:${r.id}`;
-    // ضغطتان مع بعض: الثانية ما تحسب حدثاً بدون مهمة
-    if (this.starting.has(lock) || this.choosing.has(lock)) return;
-    this.choosing.add(lock);
+    // ضغطتان مع بعض: الثانية ما تحسب حدثاً بدون مهمة، وتاخذ نتيجة الأولى حتى لو فشلت
+    const first = this.choosing.get(lock);
+    if (first) return first;
+    if (this.starting.has(lock)) return;
+    const run = this.pickNow(scope, dir, r, () => this.starting.has(lock));
+    this.choosing.set(lock, run);
     try {
-      await this.pickNow(scope, dir, r, () => this.starting.has(lock));
+      await run;
     } finally {
       this.choosing.delete(lock);
     }
@@ -411,6 +415,16 @@ export class AutomationWatcher {
   async runs(scope: string, dir: string): Promise<CiRun[]> {
     const { repo } = await this.repo(scope, dir);
     return (await ciRuns(dir, repo, this.ctx.gh)).map(({ sha: _s, workflowId: _w, ...r }) => r);
+  }
+
+  async deploys(scope: string, dir: string): Promise<DeployView> {
+    return deployView(dir, (await this.repo(scope, dir)).repo, this.ctx.gh);
+  }
+
+  /** قرار المستخدم على نشر ينتظر. ما يوصلها شي من وكيل ولا من قاعدة */
+  async decideDeploy(scope: string, dir: string, cmd: Parameters<typeof decideDeploy>[3]): Promise<void> {
+    await decideDeploy(dir, (await this.repo(scope, dir)).repo, this.ctx.gh, cmd);
+    log.info("قرر المستخدم على نشر ينتظر", { data: { approve: cmd.approve === true } });
   }
 
   /** جلسة سابقة لنفس القاعدة لسه تشتغل، أو إصلاحها ما اندمج: ما نكوّم إصلاحاً فوق إصلاح */

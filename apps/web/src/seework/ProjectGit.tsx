@@ -7,6 +7,7 @@ import { openTasks } from "../settingsNav";
 import { DiffView, diffCounts } from "../DiffView";
 import { EXTERNAL_REL, externalHref } from "../safeUrl";
 import { relTime } from "../sidebarModel";
+import { Deployments } from "./Deployments";
 import { gitStore } from "./gitStore";
 import { Ms } from "./Ms";
 
@@ -47,6 +48,10 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
   useEffect(() => {
     if (connected && repo) loadRuns();
   }, [connected, repo, loadRuns]);
+  const loadDeploys = useCallback(() => gitStore.ask(send, { type: "git-deploys", sessionId }), [send, sessionId]);
+  useEffect(() => {
+    if (connected && repo) loadDeploys();
+  }, [connected, repo, loadDeploys]);
   // فرق مفتوح يتحدّث مع التغييرات
   const working = !!open?.startsWith("work:");
   useEffect(() => {
@@ -69,7 +74,7 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
         {o.upstream
           ? <span className="pg-sync">{o.ahead ? <b>{tx(`لم يُرفع: ${o.ahead}`, `Not pushed: ${o.ahead}`)}</b> : null}{o.behind ? <b>{tx(`جديد على `, "New on ")}<bdi dir="ltr">{o.upstream}</bdi>: {o.behind}</b> : null}{!o.ahead && !o.behind && <>{tx("مطابق لـ ", "Up to date with ")}<bdi dir="ltr">{o.upstream}</bdi></>}</span>
           : o.branch && <span className="pg-sync">{tx("الفرع غير مرتبط بفرع على GitHub", "This branch isn’t linked to a remote branch")}</span>}
-        <button type="button" className="pg-btn" disabled={!connected || busy} onClick={() => { load(true); if (repo) { loadPulls(); loadRuns(); } }}><Ms n="sync" className={busy ? "pg-spin" : ""} /> {tx("حدّث", "Refresh")}</button>
+        <button type="button" className="pg-btn" disabled={!connected || busy} onClick={() => { load(true); if (repo) { loadPulls(); loadRuns(); loadDeploys(); } }}><Ms n="sync" className={busy ? "pg-spin" : ""} /> {tx("حدّث", "Refresh")}</button>
       </div>
       {error !== undefined && <p className="pg-error" role="alert">{serverText(error)}</p>}
       {fetchError && <p className="pg-error" role="alert">{tx("تعذّر جلب الجديد من الخادم البعيد: ", "Couldn’t get the latest from the remote: ")}<bdi>{serverText(fetchError)}</bdi></p>}
@@ -107,6 +112,14 @@ export function ProjectGit(props: { sessionId: string; connected: boolean; chats
               : !view.runs?.data ? <p className="pg-note" role="status">{tx("جارٍ جلبها من GitHub…", "Loading from GitHub…")}</p>
               : !view.runs.data.length ? <p className="pg-note">{tx("لا توجد تشغيلات.", "No runs.")}</p>
               : view.runs.data.slice(0, 10).map((r) => <RunRow key={r.id} run={r} fix={view.fixes?.[r.id]} disabled={!connected} onFix={() => gitStore.ask(send, { type: "fix-run", sessionId, run: r.id, engine: agent, model: lastModel(agent), lang: isEnglish() ? "en" : "ar" })} />)}
+          </Card>
+        )}
+        {repo && (
+          <Card area="deploys" title={tx("النشر", "Deployments")}>
+            {view.deploys?.error !== undefined && <p className="pg-note" role="alert">{serverText(view.deploys.error)}</p>}
+            {view.deploys?.data
+              ? <Deployments view={view.deploys.data} busy={!!view.deploys.busy} connected={connected} fixes={view.fixes} onFix={(run) => gitStore.ask(send, { type: "fix-run", sessionId, run, engine: agent, model: lastModel(agent), lang: isEnglish() ? "en" : "ar" })} onDecide={(a, environment, approve, note) => gitStore.ask(send, { type: "deploy-decide", sessionId, run: a.run, environment, sha: a.sha, approve, ...(note.trim() ? { note: note.trim() } : {}) })} />
+              : view.deploys?.error === undefined && <p className="pg-note" role="status">{tx("جارٍ جلبها من GitHub…", "Loading from GitHub…")}</p>}
           </Card>
         )}
         <Card area="log" title={tx("السجل", "History")}>

@@ -7,6 +7,7 @@ import { tailLines } from "../src/agentProcs.js";
 import { writeChecks } from "../src/checks.js";
 import { callSeeWorkTool, seeworkToolsFor, MAX_OPEN_PROPOSALS, resolveMemoryProposal } from "../src/seeworkTools.js";
 import { addMemory, deleteMemory, readMemory, saveSummary, updateMemory } from "../src/projectMemory.js";
+import { findBrowser } from "../src/agentPreview.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { Session } from "../src/session.js";
@@ -54,7 +55,7 @@ const waitFor = async (cond: () => boolean, ms = 10_000) => {
 describe("قائمة أدوات SeeWork", () => {
   it("بدون التفويض: run_checks وupdate_plan وproc_*؛ بدون run_checks في المحادثة السريعة؛ ولا شي في التخطيط أو مع محرّك ما يدعم الخادم", async () => {
     const { s } = setup();
-    expect(seeworkToolsFor(s)!.tools.map((t) => t.name).filter((n) => n !== "preview_screenshot" && n !== "browser_page")).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose", "add_tasks", "schedule_task", "set_reminder"]);
+    expect(seeworkToolsFor(s)!.tools.map((t) => t.name).filter((n) => !["preview_screenshot", "browser_page", "page_tests"].includes(n))).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose", "add_tasks", "schedule_task", "set_reminder"]);
     const quick = setup({ scratch: true }).s;
     expect(seeworkToolsFor(quick)!.tools.map((t) => t.name)).not.toContain("run_checks");
     s.planning = true;
@@ -119,6 +120,25 @@ describe("run_checks", () => {
     expect(await pending).toMatchObject({ isError: true, text: expect.stringContaining("did not approve") });
     expect(ofType("checks-result")).toHaveLength(0);
   });
+});
+
+it.skipIf(!findBrowser())("حفظ اختبار متصفح يسأل كل مرة، حتى لو الموقع انوافق عليه قبل، وما يفتحه لغيره", async () => {
+  const { s, call, ofType } = setup({ approvalMode: "partial" });
+  const origin = "http://localhost:3999";
+  s.previewOrigins.add(origin);
+  const save = (name: string) => call("page_tests", { action: "save", name, url: `${origin}/`, steps: [{ action: "click", target: "Go" }] });
+  const first = save("one");
+  await waitFor(() => ofType("tool-request").length === 1);
+  const card = ofType("tool-request")[0]!.request;
+  expect(card.input).toMatchObject({ description: expect.stringContaining('"one"'), steps: ['1. click "Go"'] });
+  s.reject(card.id);
+  expect(await first).toMatchObject({ isError: true });
+  s.previewOrigins.clear();
+  const second = save("two");
+  await waitFor(() => ofType("tool-request").length === 2);
+  s.approve(ofType("tool-request")[1]!.request.id);
+  expect(await second).toMatchObject({ isError: false, text: expect.stringContaining('Saved "two"') });
+  expect([...s.previewOrigins]).toEqual([]);
 });
 
 describe("عمليات الخلفية", () => {

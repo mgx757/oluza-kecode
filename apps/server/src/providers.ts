@@ -361,6 +361,7 @@ async function check(def: Def, key: string | null): Promise<void> {
   results.set(def.id, { ...r, at: Date.now() });
 }
 
+export const LOCAL_PROVIDERS: readonly string[] = LOCAL.map((d) => d.id);
 const defs = (): Def[] => [...CLOUD, ...LOCAL, ...customs().map(customDef)];
 
 /** الحالة كما نعرفها الحين، بدون شبكة وبدون أي مفتاح */
