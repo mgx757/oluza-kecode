@@ -7,7 +7,7 @@ import type { SafetyFinding } from "@seework/shared";
 import { setAdvisoryFetch } from "../src/npmAdvisories.js";
 import { askOsv, compareVersions, cvss3, fixedVersion, privateEcosystems, readPinned, setOsvFetch } from "../src/osvPackages.js";
 import { checkSafetyPackages, findingsToFix, fixPrompt, fixTitle, ignoreFinding, runSafetyScan, safetyState, setOsv } from "../src/safety.js";
-import { rangeOf } from "../src/safetyScan.js";
+import { npmFixed, rangeOf } from "../src/safetyScan.js";
 
 const KEY = `ghp_${"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"}`;
 const OLD = `glpat-${"Zx9Yw8Vu7Ts6Rq5Po4Nm"}`;
@@ -132,6 +132,77 @@ describe("الحزم", () => {
     await expect(checkSafetyPackages(S, dir)).rejects.toThrow("قواعد الثغرات");
   });
 
+  it("انقطع الاتصال بعد فحص سابق: المعروف يبقى ما دامت حزمته في المشروع", async () => {
+    put("package-lock.json", lock("1.2.0"));
+    setAdvisoryFetch(async () => ({ left: [advisory("a", "<1.3.0")] }));
+    await runSafetyScan(S, dir);
+    setAdvisoryFetch(async () => { throw new Error("offline"); });
+    await runSafetyScan(S, dir);
+    expect(safetyState(S, dir).report!.gaps).toContain("npm");
+    expect(found()).toMatchObject([{ name: "left", version: "1.2.0" }]);
+    put("package-lock.json", lock("1.3.0"));
+    await runSafetyScan(S, dir);
+    expect(found()).toEqual([]);
+  });
+
+  it("ملف مصادر صار ما ينقرأ: الثغرة المعروفة تبقى", async () => {
+    put("requirements.txt", "Django==3.2.0\n");
+    setOsvFetch(osv({ Django: [{ id: "GHSA-dj" }] }, { "GHSA-dj": { summary: "Bad", database_specific: { severity: "HIGH" }, affected: [] } }));
+    await runSafetyScan(S, dir);
+    expect(found()).toHaveLength(1);
+    put("pip.conf", "#".repeat(300 * 1024));
+    await runSafetyScan(S, dir);
+    expect(found()).toMatchObject([{ name: "Django" }]);
+    expect(await checkSafetyPackages(S, dir)).toMatchObject({ whole: false });
+  });
+
+  it("رد وصل بنصه: اللي وصل رده نظيفاً ما يرجع، والباقي يبقى", async () => {
+    const names = Array.from({ length: 1200 }, (_, i) => `p${i}`);
+    put("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(names.map((n) => [`node_modules/${n}`, { version: "1.0.0", resolved: `https://registry.npmjs.org/${n}/-/${n}.tgz` }])) }));
+    const sent: string[][] = [];
+    setAdvisoryFetch(async (b) => (sent.push(Object.keys(b)), Object.fromEntries(Object.keys(b).filter((n) => n === "p0" || n === "p1199").map((n) => [n, [advisory(n, "<2.0.0")]]))));
+    await runSafetyScan(S, dir);
+    expect(found().map((f) => (f as { name: string }).name).sort()).toEqual(["p0", "p1199"]);
+    expect(sent.length).toBeGreaterThan(1);
+    const late = sent.find((x) => x.includes("p1199"))!;
+    let calls = 0;
+    setAdvisoryFetch(async () => {
+      if (++calls === sent.indexOf(late) + 1) throw new Error("offline");
+      return {};
+    });
+    await runSafetyScan(S, dir);
+    expect(found()).toMatchObject([{ name: "p1199" }]);
+  });
+
+  it("نسخة من سجل خاص بنفس اسم حزمة عامة ما تاخذ ثغراتها", async () => {
+    put("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/left": { version: "1.0.0", resolved: "https://registry.npmjs.org/left/-/left.tgz" }, "node_modules/x/node_modules/left": { version: "2.0.0", resolved: "https://npm.corp.example/left.tgz" } } }));
+    setAdvisoryFetch(async () => ({ left: [advisory("a", "<3.0.0")] }));
+    await runSafetyScan(S, dir);
+    expect(found()).toMatchObject([{ version: "1.0.0", fixed: "3.0.0" }]);
+  });
+
+  it("ملف مصادر ما قدرنا نقراه: ما ينرسل اسم من نظامه", async () => {
+    put("requirements.txt", "Django==3.2.0\n");
+    const asked: string[] = [];
+    setOsvFetch(osv({}, {}, asked));
+    await runSafetyScan(S, dir);
+    expect(asked.join()).toContain("Django");
+    asked.length = 0;
+    put("pip.conf", "#".repeat(300 * 1024));
+    await runSafetyScan(S, dir);
+    expect(asked).toEqual([]);
+    expect(safetyState(S, dir).report!.gaps).toEqual(expect.arrayContaining(["private", "files"]));
+  });
+
+  it("ملف نصي كبير ينذكر إنه ما انفحص، والصورة الكبيرة لا", async () => {
+    put("logo.png", "\0".repeat(3 * 1024 * 1024));
+    await runSafetyScan(S, dir);
+    expect(safetyState(S, dir).report!.gaps).toEqual([]);
+    put("src/big.js", "a();\n".repeat(600_000));
+    await runSafetyScan(S, dir);
+    expect(safetyState(S, dir).report!.gaps).toEqual(["large"]);
+  });
+
   it("لغات ثانية من OSV: الخطورة والإصلاح والتكرار، وإيقافه ما يرسل شي", async () => {
     put("requirements.txt", "Django==3.2.0\nflask>=2\n");
     const asked: string[] = [];
@@ -207,6 +278,7 @@ describe("قراءة ملفات الحزم", () => {
     const pkg = { ecosystem: "PyPI" as const, name: "a", version: "1.0" };
     expect(await askOsv([pkg])).toEqual({ found: [], partial: true });
     expect(fixedVersion({ pkg, vulns: [{ id: "x", aliases: [], title: "", level: "high", fixed: new Map(), affected: new Map() }] })).toBeUndefined();
+    expect([npmFixed("1.0.0", ["<1.1.0 || >=2.0.0 <2.5.0", "<2.1.0"]), npmFixed("1.0.0", ["<1.1.0", "<=1.4.0"]), npmFixed("2.0.0", ["<1.0.0"])]).toEqual(["2.5.0", undefined, undefined]);
     // إصلاح الثانية يقع داخل مدى مصاب ثاني من الأولى: نكمل للي بعده
     const key = `${pkg.ecosystem}:${pkg.name.toLowerCase()}`;
     const v = (fixed: string[], ranges: { from: string; to?: string }[]) => ({ id: "x", aliases: [], title: "", level: "high" as const, fixed: new Map([[key, fixed]]), affected: new Map([[key, { ranges, versions: [] }]]) });

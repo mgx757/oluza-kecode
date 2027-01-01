@@ -54,6 +54,7 @@ const RULES = String.raw`(props) => {
   // ترتيب الطبقات من أول ذكر لها. اللي برّا الطبقات يغلبها، ومع !important ينعكس الترتيب كله
   const layers = new Map(), NONE = 1e9;
   const layerOf = (up, name) => { const key = up + "." + (name || "#" + layers.size); if (!layers.has(key)) layers.set(key, layers.size); return key; };
+  const on = (m) => !m?.mediaText || matchMedia(m.mediaText).matches;
   const walk = (rules, layer, nested) => {
     for (const r of rules) {
       order++;
@@ -72,13 +73,13 @@ const RULES = String.raw`(props) => {
         }
         if (r.cssRules?.length) walk(r.cssRules, layer, true);
       } else if (r.cssRules) {
-        if (r.media && !matchMedia(r.media.mediaText).matches) continue;
+        if (!on(r.media)) continue;
         if (r.constructor.name === "CSSSupportsRule" && !CSS.supports(r.conditionText)) continue;
         walk(r.cssRules, r.constructor.name === "CSSLayerBlockRule" ? layerOf(layer, r.name) : layer, nested);
-      } else if (r.styleSheet) { try { walk(r.styleSheet.cssRules, r.layerName == null ? layer : layerOf(layer, r.layerName), nested); } catch {} }
+      } else if (r.styleSheet) { if (!on(r.media) || (r.supportsText && !CSS.supports(r.supportsText) && !CSS.supports("(" + r.supportsText + ")"))) continue; try { walk(r.styleSheet.cssRules, r.layerName == null ? layer : layerOf(layer, r.layerName), nested); } catch {} }
     }
   };
-  for (const s of [...document.styleSheets, ...(document.adoptedStyleSheets ?? [])]) { if (s.disabled) continue; try { walk(s.cssRules, "", false); } catch {} }
+  for (const s of [...document.styleSheets, ...(document.adoptedStyleSheets ?? [])]) { if (s.disabled || !on(s.media)) continue; try { walk(s.cssRules, "", false); } catch {} }
   return props.map((k) => {
     if (own.style.getPropertyValue(k)) return { prop: k, inline: true };
     const f = found[k];
@@ -337,10 +338,19 @@ export async function saveVisual(root: string, el: BrowserElement, edit: VisualE
     }
   } catch (err) {
     // ملف ثاني ما انحفظ: نرجّع الأول، فما يبقى نص تعديل
-    await undoVisual(root, undo).catch(() => {});
+    const left = await rollback(root, undo);
+    // عدّله الوكيل بعد ما كتبنا فيه: ما نمسح شغله، بس المستخدم لازم يدري إن جزءاً من تعديله باقي
+    if (left.length) throw new Error(`حُفظ جزء من التعديل ثم تعدّل الملف من مكان آخر، فلم نرجعه: ${left.join("، ")}. راجعه بنفسك.`, { cause: err });
     throw err;
   }
   return { targets, undo };
+}
+
+/** يرجّع كل ملف يقدر عليه، ويعطي أسماء اللي تعدّلت بعدنا */
+export async function rollback(root: string, undo: readonly VisualUndo[]): Promise<string[]> {
+  const left: string[] = [];
+  for (const u of undo) await undoVisual(root, [u]).catch(() => left.push(u.file));
+  return left;
 }
 
 /** يرجّع الملفات لنصها قبل الحفظ. ملف تغيّر بعدنا ما نكتب فوقه (saveSource يرمي)، واللي رجع في محاولة قبلها ينتخطى */

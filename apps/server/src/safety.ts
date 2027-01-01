@@ -102,7 +102,7 @@ export async function runSafetyScan(scope: string, dir: string, started: () => v
     started();
     const { salt, osv } = safetySettings();
     const t = Date.now();
-    const r = await scanProject(dir, { salt, osv });
+    const r = await scanProject(dir, { salt, osv, known: read(scope, dir).report?.findings ?? [] });
     report(scope, dir, { at: Date.now(), ...r });
     log.info("انتهى فحص أمان المشروع", { data: { files: r.files, packages: r.packages, findings: r.findings.length, gaps: r.gaps.join(","), ms: Date.now() - t } });
   } finally {

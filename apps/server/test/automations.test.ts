@@ -56,6 +56,10 @@ describe("تخزين القواعد", () => {
     recordRule(S, D, r.id, { claim: "b" }, now);
     expect(startedToday(readRules(S)[0]!, now)).toBe(2);
     expect(startedToday(readRules(S)[0]!, now + 24 * 3_600_000)).toBe(0);
+    // بدأت اليوم بعد ما انتظرت من أمس: تنحسب من حد اليوم، وما ينضاف حدث
+    recordRule(S, D, r.id, { charge: true }, now + 24 * 3_600_000);
+    expect(startedToday(readRules(S)[0]!, now + 24 * 3_600_000)).toBe(1);
+    expect(readRules(S)[0]!.handled).toEqual(["a", "b"]);
   });
 });
 
@@ -205,6 +209,13 @@ describe("القواعد عبر الخادم", () => {
     expect(adapters[2]!.sent[0]).toContain("Review dependency update #4");
     expect(adapters[2]!.sent[0]).toContain("safe to merge");
     expect(sessions()[2]).toMatchObject({ planMode: true });
+    // ضغطتان على «شغّلها الآن» مع بعض: مهمة وحدة وتنحسب مرة
+    const deps = allRules()[0]!.rules.find((r) => r.event === "deps")!;
+    for (let i = 0; i < 2; i++) send({ type: "run-automation", sessionId: root(), id: deps.id });
+    await waitFor(() => adapters[3]?.sent.length === 1);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(adapters).toHaveLength(4);
+    expect(allRules()[0]!.rules.find((r) => r.event === "deps")!.day!.count).toBe(2);
   }, 60_000);
 
   it("ثغرة جديدة في الحزم: الموجود أول مرة ينسجل بس، والجديدة تبدأ مهمة، وبدون GitHub", async () => {

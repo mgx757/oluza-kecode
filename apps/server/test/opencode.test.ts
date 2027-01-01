@@ -733,6 +733,17 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     await t.session.send("say:x");
     await t.idleAfterTurn(2);
     expect(t.requests("POST", /\/prompt$/)[0].body.text).toContain("[SeeWork project memory]");
+    // تغيّر مفتاح: العملية تنعاد قبل الرسالة، والأمر يبقى أمراً
+    saveOpenCodeKey("go-key-for-tests-only");
+    try {
+      await t.session.send("/review again");
+      await t.idleAfterTurn(3);
+      expect(t.starts()).toHaveLength(2);
+      expect(t.requests("POST", /\/command$/).at(-1)!.body).toMatchObject({ name: "review", text: "again" });
+      expect(t.requests("POST", /\/prompt$/)).toHaveLength(1);
+    } finally {
+      deleteOpenCodeKey();
+    }
   });
 
   it("حدود الخطة: null لما OpenCode ما يبلّغ، ونوافذ OpenCode Go لما يبلّغ", async () => {

@@ -5,6 +5,7 @@ import { clip, scope as logScope } from "./log.js";
 import { errorLines, githubRepo, PrError, type GhRunner } from "./pr.js";
 import { ciFailures, failureText } from "./prFailure.js";
 import { prReviewInput } from "./prReview.js";
+import { localDate } from "./schedules.js";
 import { checkSafetyPackages, findingsToFix, fixPrompt, fixTitle } from "./safety.js";
 import type { ServerCtx } from "./serverContext.js";
 import { hasUnmerged, sessionActive } from "./sessionOutcome.js";
@@ -169,6 +170,8 @@ export class AutomationWatcher {
   private readonly repos = new Map<string, { at: number; repo: string; branch?: string }>();
   /** قواعد يجري بدؤها أو تنتظر دورها */
   private readonly starting = new Set<string>();
+  /** قواعد نبحث لها عن حدث بعد «شغّلها الآن» */
+  private readonly choosing = new Set<string>();
 
   constructor(private readonly ctx: ServerCtx, private readonly now: () => number = Date.now) {}
 
@@ -310,6 +313,9 @@ export class AutomationWatcher {
       this.starting.delete(lock);
       const sessionId = session();
       this.board(scope, dir);
+      // انتظر دوره لين دخل يوم جديد: ينحسب من حد اليوم اللي بدأت فيه محادثته. ما فيه بداية ثانية للقاعدة وهو ينتظر
+      const began = (sessionId && this.ctx.sessions.get(sessionId)?.createdAt) || this.now();
+      if (o.rule && result === "started" && localDate(at) !== localDate(began)) recordRule(scope, dir, o.rule, { charge: true }, began);
       if (o.rule) this.record(scope, dir, o.rule, { last: { at, result, ...(job.source ? { source: job.source } : {}), ...(message ? { message } : {}), ...(sessionId ? { sessionId } : {}) } });
     };
     const failed = (err: unknown) => {
@@ -348,10 +354,23 @@ export class AutomationWatcher {
   async runNow(scope: string, dir: string, id: unknown): Promise<void> {
     const r = readRules(scope).find((x) => x.id === id);
     if (!r) throw new TasksError("القاعدة غير موجودة (ربما حُذفت من نافذة أخرى).");
-    if (this.starting.has(`${scope}:${r.id}`)) return;
+    const lock = `${scope}:${r.id}`;
+    // ضغطتان مع بعض: الثانية ما تحسب حدثاً بدون مهمة
+    if (this.starting.has(lock) || this.choosing.has(lock)) return;
+    this.choosing.add(lock);
+    try {
+      await this.pickNow(scope, dir, r, () => this.starting.has(lock));
+    } finally {
+      this.choosing.delete(lock);
+    }
+  }
+
+  /** taken = بدأت القاعدة لحالها وإحنا نبحث عن الحدث */
+  private async pickNow(scope: string, dir: string, r: StoredRule, taken: () => boolean): Promise<void> {
     if (r.event === "vuln") {
       const found = (await checkSafetyPackages(scope, dir)).packages.filter((f) => !f.ignored).slice(0, MAX_SAFETY_FIX);
       if (!found.length) throw new TasksError("لا توجد ثغرات معروفة في حزم المشروع.");
+      if (taken()) return;
       recordRule(scope, dir, r.id, { claim: `vuln:${vulnKeys(found[0]!)[0]}` }, this.now());
       return this.begin(scope, dir, safetyJob(found, r), { ...r, rule: r.id });
     }
@@ -370,6 +389,7 @@ export class AutomationWatcher {
       key = `pr:${p.number}`;
       job = pullJob(p, r.event, r, this.ctx.gh, dir);
     }
+    if (taken()) return;
     recordRule(scope, dir, r.id, { claim: key }, this.now());
     await this.begin(scope, dir, job, { ...r, rule: r.id });
   }

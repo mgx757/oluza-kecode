@@ -177,6 +177,16 @@ describe("ذاكرة المشروع: الملخص والتعليمات", () => {
 });
 
 describe("ذاكرة المشروع في الجلسة", () => {
+  it("دور المساعد العائم في تعليمات محادثته هو بس", () => {
+    const memory = (assistant?: true) => {
+      const adapter = new FakeAdapter();
+      new Session(projectDir, () => {}, "claude-code", adapter, { workspace: { mode: "direct", originalDir: projectDir, git: false, scratch: true, ...(assistant ? { assistant } : {}) } });
+      return adapter.options.memory!();
+    };
+    expect(memory(true)).toContain("You are the SeeWork assistant");
+    expect(memory()).not.toContain("SeeWork assistant");
+  });
+
   it("تنضاف لخيارات المحرّك، وملخص الجلسة ينكتب بعد كل دور ويُبث، والجلسة الجاية تلقاه", async () => {
     const store = new SessionStore(path.join(dataDir, "sessions"));
     const scope = memoryScope(projectDir);

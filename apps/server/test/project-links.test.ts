@@ -145,19 +145,24 @@ describe("فريق على مشروعين", () => {
       send({ type: "save-link", sessionId: root, dir: api, note: "backend" });
       // الجهتان تتحدّثان
       await waitFor(() => new Set(got.flatMap((e) => (e.type === "links" && e.links.length ? [e.scope] : []))).size === 2);
+      send({ type: "team-plan", sessionId: root, goal: "Users", engine: "codex", lang: "en" });
+      await waitFor(() => adapters[2]?.sent.length === 1);
+      adapters[2]!.host.onText('{"steps":[{"title":"Endpoint","project":"api","files":["src/users.ts"]},{"title":"Page","files":["src/app.ts"],"after":[1]}]}');
+      adapters[2]!.host.onTurnDone({ isError: false });
+      await waitFor(() => got.some((e) => e.type === "team-plan" && !!e.plan));
       send({ type: "team-start", sessionId: root, goal: "Users", lang: "en", steps: [
         { title: "Endpoint", role: "build", project: "api", files: ["src/users.ts"], after: [], engine: "codex" },
         { title: "Page", role: "ui", files: ["src/app.ts"], after: [0], engine: "codex" },
       ] });
-      await waitFor(() => adapters.length === 3 && adapters[2]!.sent.length === 1);
+      await waitFor(() => adapters.length === 4 && adapters[3]!.sent.length === 1);
       const [endpoint] = readTasks(memoryScope(api));
       const [page] = readTasks(memoryScope(web));
       expect([endpoint!.title, page!.title, page!.after!.task]).toEqual(["Endpoint", "Page", endpoint!.id]);
       expect(sessions().at(-1)!.workspace.originalDir!.toLowerCase()).toBe(api.toLowerCase());
-      expect(adapters[2]!.sent[0]).toContain("2. [ui] Page");
+      expect(adapters[3]!.sent[0]).toContain("2. [ui] Page");
       const other = sessions().find((s) => s.cwd === api)!.id;
       send({ type: "update-task", sessionId: other, id: endpoint!.id, done: true });
-      await waitFor(() => adapters.length === 4 && adapters[3]!.sent.length === 1);
+      await waitFor(() => adapters.length === 5 && adapters[4]!.sent.length === 1);
       expect(sessions().at(-1)!.workspace.originalDir!.toLowerCase()).toBe(web.toLowerCase());
       expect(got.filter((e) => e.type === "error")).toEqual([]);
       expect(readFileSync(path.join(base, "data", "links.json"), "utf8")).toContain("backend");

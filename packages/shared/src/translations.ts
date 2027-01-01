@@ -446,6 +446,9 @@ const CATALOG: readonly Entry[] = [
   ["مجلد المشروع لا يحتوي على التعديل الذي فشل. اسحب آخر نسخة من GitHub (git pull)، ثم حاول مرة أخرى.", "The project folder doesn’t have the change that failed. Get the latest version from GitHub (git pull), then try again."],
 
   // ── فرق الوكلاء ──
+  ["بدأ هذا الفريق أو أُلغيت خطته. اطلب خطة جديدة.", "This team already started, or its plan was cancelled. Ask for a new plan."],
+  ["تغيّر ربط «{0}» بعد اقتراح الخطة. اطلب خطة أخرى.", "The link to “{0}” changed after the plan was suggested. Ask for another plan."],
+  ["حُفظ جزء من التعديل ثم تعدّل الملف من مكان آخر، فلم نرجعه: {0}. راجعه بنفسك.", "Part of the change was saved, then the file was edited elsewhere, so we didn’t undo it: {0}. Check it yourself."],
   ["خطة الفريق غير مفهومة. حاول مرة أخرى.", "The team plan couldn’t be read. Try again."],
   ["يحتاج الفريق إلى خطوتين على الأقل. أضف هذا العمل مهمة واحدة بدلاً من فريق.", "A team needs at least two steps. Add this work as a single task instead."],
   ["أقصى {0} خطوات للفريق الواحد. قسّم الهدف إلى أجزاء.", "A team can have at most {0} steps. Split the goal into parts."],

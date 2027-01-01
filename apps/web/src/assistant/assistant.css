@@ -77,10 +77,22 @@
 .bot-write button:disabled { background: var(--soft); color: var(--muted); cursor: default; }
 .bot-write button:not(:disabled):active { scale: .92; }
 
-/* للمعاينة بس */
-.bot-moods { flex: none; display: flex; gap: 4px; padding: 0 14px 12px; overflow-x: auto; scrollbar-width: none; }
-.bot-moods button { flex: none; padding: 4px 9px; border: 1px dashed var(--line-strong); border-radius: calc(7px * var(--corner, 1)); background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.bot-moods button[aria-pressed="true"] { border-style: solid; border-color: var(--ink); color: var(--ink); }
+/* خيارات المساعد */
+.bot-more { inset-inline-end: auto; inset-inline-start: 10px; }
+.bot-menu { position: absolute; z-index: 1; inset-block-start: 46px; inset-inline-start: 10px; display: grid; inline-size: max-content; max-inline-size: calc(100% - 20px); padding: 5px; border: 1px solid var(--line); border-radius: calc(12px * var(--corner, 1)); background: var(--raised); box-shadow: 0 14px 34px rgb(0 0 0 / .22); text-align: start; }
+.bot-menu button { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 6px 12px; border: 0; border-radius: calc(8px * var(--corner, 1)); background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.bot-menu button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); }
+.bot-menu button:disabled { color: var(--muted); cursor: default; }
+.bot-confirm { inline-size: auto; inset-inline-end: 10px; padding: 12px; }
+.bot-head .bot-confirm p { margin: 0 0 10px; color: var(--ink); line-height: 1.7; }
+.bot-confirm div { display: flex; gap: 8px; }
+.bot-confirm button { flex: 1; justify-content: center; border: 1px solid var(--line-strong); }
+
+.bot-error { margin: 0; padding: 10px 13px; border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--line)); border-radius: calc(12px * var(--corner, 1)); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
+.bot-say .md { font-size: inherit; line-height: inherit; }
+.bot-ask p { margin: 0; line-height: 1.7; overflow-wrap: anywhere; }
+.bot-ask code { max-block-size: 160px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bot-ask button[aria-disabled="true"] { opacity: .55; }
 
 @media (prefers-reduced-motion: reduce) {
   .bot-bubble, .bot-panel, .bot-start li, .bot-feed > *, .bot-steps li, .bot-steps i { animation: none; }

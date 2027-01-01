@@ -73,7 +73,7 @@ export function archRoot(files: readonly Pick<ArchFile, "path">[], at = ""): str
 
 /** شكل واحد لمسار API: المتغيرات «*»، وبدون الخادم والاستعلام */
 export function routeKey(path: string): string {
-  const p = path.replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "").replace(/\$\{[^}]*\}|:\w+\??|\{[^}]*\}|<[^>]*>|\[\[?\.{0,3}[\w-]+\]?\]/g, "*").replace(/\/+/g, "/").replace(/\/$/, "");
+  const p = path.replace(/\$\{[^}]*\}/g, "*").replace(/^https?:\/\/[^/]+/i, "").replace(/[?#].*$/, "").replace(/:\w+\??|\{[^}]*\}|<[^>]*>|\[\[?\.{0,3}[\w-]+\]?\]/g, "*").replace(/\/+/g, "/").replace(/\/$/, "");
   return p || "/";
 }
 

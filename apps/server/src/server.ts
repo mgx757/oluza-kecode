@@ -997,7 +997,8 @@ export async function startServer({
         const undo = visualUndo.get(s.id);
         if (!undo) throw new Error("لا يوجد حفظ للتراجع عنه.");
         await undoVisual(s.cwd, undo);
-        visualUndo.delete(s.id);
+        // حفظ جديد خلص وإحنا نرجّع: تراجعه يبقى
+        if (visualUndo.get(s.id) === undo) visualUndo.delete(s.id);
         await browsers.settle(s.id, null);
         void countUnmerged(s);
         return answer({ undone: true });

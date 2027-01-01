@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { lstatSync, realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { open, readFile } from "node:fs/promises";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { bySafetyLevel, LEGACY_NAME, type SafetyFinding, type SafetyGap, type SafetyLevel, type SafetyPackage, type SafetySecret } from "@seework/shared";
@@ -21,6 +21,8 @@ const log = logScope("server");
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 const MAX_LOCK_BYTES = 30 * 1024 * 1024;
 const MAX_LOCKS = 60;
+/** ملفات مصادر الحزم؛ أكثر منها ما نعرف هل فيها سجل خاص */
+const MAX_POLICIES = 2000;
 const MAX_CODE_LINE = 160;
 /** سطر أطول من كذا (ملف مضغوط) ينفحص مقطّعاً، فالأنماط ما تطوّل عليه */
 const PIECE = 8000;
@@ -58,6 +60,30 @@ function realFile(root: string, rel: string, max: number): string | null {
     return inside && !inside.startsWith("..") && !path.isAbsolute(inside) ? real : null;
   } catch {
     return null;
+  }
+}
+
+/** ملف نصي ما فحصناه: كبير أو ما انقرأ. الرابط والمحذوف والفاضي مو منها */
+async function unscanned(root: string, rel: string): Promise<boolean> {
+  const full = path.join(root, ...rel.split("/"));
+  let st;
+  try {
+    st = lstatSync(full);
+  } catch {
+    return false;
+  }
+  if (!st.isFile() || !st.size) return false;
+  try {
+    const f = await open(full, "r");
+    try {
+      const head = Buffer.alloc(8000);
+      const { bytesRead } = await f.read(head, 0, head.length, 0);
+      return (head[0] === 0xff && head[1] === 0xfe) || !head.subarray(0, bytesRead).includes(0);
+    } finally {
+      await f.close();
+    }
+  } catch {
+    return true;
   }
 }
 
@@ -175,17 +201,28 @@ export function rangeOf(version: string, range: string): { upper?: string } | nu
   return odd ? undefined : null;
 }
 
+/** أول إصدار برّا كل المدى المصاب: نطلع من مدى، ونعيد لو وقعنا في مدى ثاني. undefined = ما فيه أو ما نعرف */
+export function npmFixed(version: string, ranges: readonly string[]): string | undefined {
+  let at = version;
+  for (;;) {
+    const hits = ranges.map((r) => rangeOf(at, r)).filter((r) => r !== null);
+    if (!hits.length) return at === version ? undefined : at;
+    if (!hits.every((h) => h?.upper)) return undefined;
+    at = hits.map((h) => h!.upper!).sort(compareVersions).at(-1)!;
+  }
+}
+
 /** ثغرات نسخة وحدة من حزمة npm */
 function npmFinding(salt: string, p: LockedPackage, file: string, list: readonly NpmAdvisory[]): SafetyPackage | null {
   const bad = list.flatMap((a) => {
     const level = LEVEL[String(a.severity)];
     const range = rangeOf(p.version, String(a.vulnerable_versions ?? "*"));
-    return level && range !== null ? [{ a, level, upper: range?.upper }] : [];
+    return level && range !== null ? [{ a, level }] : [];
   }).sort((x, y) => ORDER.indexOf(x.level) - ORDER.indexOf(y.level));
   const worst = bad[0];
   if (!worst) return null;
   const url = String(worst.a.url ?? "");
-  const fixed = bad.every((b) => b.upper) ? bad.map((b) => b.upper!).sort(compareVersions).at(-1) : undefined;
+  const fixed = npmFixed(p.version, bad.map((b) => String(b.a.vulnerable_versions ?? "*")));
   return {
     id: findingId(salt, "package", "npm", p.name, p.version), type: "package", ecosystem: "npm", name: p.name, version: p.version, path: file, level: worst.level,
     title: String(worst.a.title ?? "").replace(/\s+/g, " ").slice(0, 200), count: bad.length, vulns: bad.map((b) => /GHSA-[\w-]+/.exec(String(b.a.url ?? ""))?.[0] ?? String(b.a.title ?? "")).sort(),
@@ -193,8 +230,11 @@ function npmFinding(salt: string, p: LockedPackage, file: string, list: readonly
   };
 }
 
-/** حزم المشروع كلها من ملفات القفل، وثغراتها. files = قائمة ملفات المشروع لو جاهزة */
-export async function scanProjectPackages(dir: string, o: { salt: string; osv: boolean; files?: readonly string[] }): Promise<{ findings: SafetyPackage[]; packages: number; gaps: SafetyGap[] }> {
+/**
+ * حزم المشروع كلها من ملفات القفل، وثغراتها. files = قائمة ملفات المشروع لو جاهزة.
+ * known = ملاحظات الفحص السابق: اللي ما وصلنا رد عنها وحزمتها لسه في المشروع تبقى
+ */
+export async function scanProjectPackages(dir: string, o: { salt: string; osv: boolean; files?: readonly string[]; known?: readonly SafetyFinding[] }): Promise<{ findings: SafetyPackage[]; packages: number; gaps: SafetyGap[] }> {
   const root = realpathSync.native(dir);
   const files = o.files ?? (await codeFiles(root, /./, true));
   const locks = files.filter((f) => !GENERATED.test(f) && (isLockFile(f) || PINNED_FILES.test(f)));
@@ -204,18 +244,29 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
   const other = new Map<string, { p: PinnedPackage; file: string }>();
   const dirs = new Set<string>([root]);
   const sources: { file: string; text: string }[] = [];
-  for (const file of files.filter((f) => SOURCE_FILES.test(f) && !GENERATED.test(f)).slice(0, 200)) {
+  const policies = files.filter((f) => SOURCE_FILES.test(f) && !GENERATED.test(f));
+  const unknown = policies.slice(MAX_POLICIES);
+  for (const file of policies.slice(0, MAX_POLICIES)) {
     const real = realFile(root, file, 256 * 1024);
-    const body = real && (await text(real));
-    if (body) sources.push({ file, text: body });
+    const body = real === null ? null : await text(real);
+    if (body === null) unknown.push(file);
+    else sources.push({ file, text: body });
   }
   const own = privateEcosystems(sources);
+  // ملف مصادر ما قريناه ممكن فيه سجل خاص: ما نرسل ولا اسم من نظامه
+  const blind = new Set(unknown.map((file) => (/nuget\.config$/i.test(file) ? ("NuGet" as const) : /pip\.(?:conf|ini)$/i.test(file) ? ("PyPI" as const) : ("Maven" as const))).filter((e) => !own.skip.has(e)));
+  for (const e of blind) own.skip.add(e);
+  if (blind.size) gaps.add("files");
+  /** حزم ما سألنا عنها لأننا ما قرينا مصادرها */
+  const hidden = new Set<string>();
+  const unread = new Set(locks.slice(MAX_LOCKS));
   const env = { ...process.env, GOPRIVATE: [process.env.GOPRIVATE, own.goPrivate].filter(Boolean).join(",") };
   for (const file of locks.slice(0, MAX_LOCKS)) {
     const real = realFile(root, file, MAX_LOCK_BYTES);
     const body = real && (await text(real));
     if (!body) {
       gaps.add("files");
+      unread.add(file);
       continue;
     }
     try {
@@ -227,20 +278,26 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
         if (got.private) gaps.add("private");
         if (got.unpinned) gaps.add("unpinned");
         if (got.packages.some((p) => own.skip.has(p.ecosystem))) gaps.add("private");
+        for (const p of got.packages) if (blind.has(p.ecosystem as never)) hidden.add(`${p.ecosystem}:${p.name}@${p.version}`);
         for (const p of got.packages) if (!own.skip.has(p.ecosystem) && !other.has(`${p.ecosystem}:${p.name}@${p.version}`)) other.set(`${p.ecosystem}:${p.name}@${p.version}`, { p, file });
       }
     } catch (err) {
       gaps.add("files");
+      unread.add(file);
       log.warn("تعذّرت قراءة ملف حزم، فلم تُفحص حزمه", { err });
     }
   }
   const findings: SafetyPackage[] = [];
+  /** أسماء npm اللي سألنا عنها وما وصل ردها */
+  const open = new Set<string>();
   if (npm.size) {
     const got = await npmVulns([...npm.values()].map((x) => x.p), dirs);
     if (got.failed) gaps.add("npm");
+    for (const name of got.asked.keys()) if (!got.answered.has(name)) open.add(name);
     if (got.skipped) gaps.add("private");
     for (const { p, file } of npm.values()) {
-      const list = got.advisories.get(p.name);
+      // نفس الاسم بنسخة من سجل خاص: ممكن تكون حزمة ثانية، وما سألنا عنها
+      const list = got.asked.get(p.name)?.includes(p.version) ? got.advisories.get(p.name) : undefined;
       const f = list && npmFinding(o.salt, p, file, list);
       if (f) findings.push(f);
     }
@@ -265,10 +322,16 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
       log.warn("تعذّر سؤال OSV عن ثغرات الحزم", { err, data: { packages: other.size } });
     }
   }
+  const have = new Set(findings.map((f) => f.id));
+  for (const f of o.known ?? []) {
+    if (f.type !== "package" || have.has(f.id)) continue;
+    const id = `${f.name}@${f.version}`;
+    if (unread.has(f.path) || (f.ecosystem === "npm" ? open.has(f.name) && npm.has(id) : hidden.has(`${f.ecosystem}:${id}`) || (gaps.has("osv") && other.has(`${f.ecosystem}:${id}`)))) findings.push(f);
+  }
   return { findings, packages: npm.size + other.size, gaps: [...gaps] };
 }
 
-export async function scanProject(dir: string, o: { salt: string; osv: boolean }): Promise<ScanResult> {
+export async function scanProject(dir: string, o: { salt: string; osv: boolean; known?: readonly SafetyFinding[] }): Promise<ScanResult> {
   const root = realpathSync.native(dir);
   const files = (await codeFiles(root, /./, true)).filter((f) => !/(?:^|\/)node_modules\//.test(f));
   const all = await everyFile(root, files);
@@ -280,6 +343,8 @@ export async function scanProject(dir: string, o: { salt: string; osv: boolean }
   for (const file of all) {
     const real = realFile(root, file, MAX_TEXT_BYTES);
     const body = real && (await text(real));
+    // ملفات القفل لها فحصها، والثنائي (صور وخطوط) ما فيه ما نقرأ
+    if (!body && !isLockFile(file) && !PINNED_FILES.test(file) && !GENERATED.test(file) && (await unscanned(root, file))) gaps.add("large");
     const before = findings.length;
     if (body) {
       read++;

@@ -30,6 +30,8 @@ type ClientCommandBody =
       cwd: string;
       /** محادثة سريعة بلا مشروع: الخادم ينشئ لها مجلداً فاضياً داخل مجلد البيانات ويتجاهل cwd والعزل والثقة */
       scratch?: boolean;
+      /** مع scratch: محادثة المساعد العائم */
+      assistant?: true;
       engine?: Engine;
       isolation?: Isolation;
       copyFiles?: string[];

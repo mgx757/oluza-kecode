@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkBrowserCommand, cleanVisualEdit, fourSides, plainText, remoteAllowed, shortSides, targetsKey, toHex, visualValue, type BrowserElement, type BrowserState, type ServerEvent, type VisualEdit } from "@seework/shared";
 import { findBrowser } from "../src/agentPreview.js";
-import { cssRules, sameSelector, saveVisual, splitVisual, textSpot, undoVisual, visualTargets, type PageRule } from "../src/browserVisual.js";
+import { cssRules, rollback, sameSelector, saveVisual, splitVisual, textSpot, undoVisual, visualTargets, type PageRule } from "../src/browserVisual.js";
 import { BrowserManager } from "../src/sessionBrowser.js";
 
 /** المحرر البصري: القيم المقبولة، ومكان الحفظ، والحفظ والتراجع، ثم الدورة كاملة بمتصفح حقيقي */
@@ -128,6 +128,14 @@ describe("الحفظ والتراجع", () => {
     expect(read("src/App.tsx")).toContain(">احفظ</button>");
   });
 
+  it("الرجوع بعد حفظ ناقص: يرجّع اللي يقدر عليه ويسمّي اللي تعدّل بعدنا", async () => {
+    const { undo } = await saveVisual(root, el("احفظ"), edit, rules, targetsKey(await visualTargets(root, el("احفظ"), edit, rules)));
+    put("src/App.tsx", "agent edit");
+    expect(await rollback(root, undo)).toEqual(["src/App.tsx"]);
+    expect(read("src/App.tsx")).toBe("agent edit");
+    expect(read("src/a.css")).toBe(css);
+  });
+
   it("نص فيه رموز كود، أو ما فيه شي ينحفظ: للوكيل", async () => {
     expect((await visualTargets(root, el("احفظ"), { text: "a{b}", styles: {} }, []))[0]).toEqual({ what: "text", why: "complex" });
     const only: VisualEdit = { styles: { margin: "3px" } };
@@ -186,7 +194,8 @@ describe.skipIf(!findBrowser())("بمتصفح حقيقي", () => {
 
   it("القاعدة الحاكمة: الطبقات و!important و@supports، والحفظ الثاني، وتحديث الصفحة لعنصر ما عليه معاينة", async () => {
     put("style.css", "@layer low, high;\n@layer high { #go { padding: 1px } .in { margin: 2px !important } }\n@layer low { .btn.btn.btn { font-size: 9px } #go { padding: 3px } }\n.out { margin: 4px !important; font-size: 18px }\n.btn { color: #111111 }\n@supports (display: made-up) { .no { color: #222222 } }\n");
-    put("index.html", '<!doctype html><title>Q</title><link rel="stylesheet" href="/style.css"><button id="go" class="btn in out no">Count 0</button>');
+    put("print.css", "#go { color: #333333; padding: 9px; margin: 9px !important }");
+    put("index.html", '<!doctype html><title>Q</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" media="print" href="/print.css"><style>@import "/print.css" print;</style><button id="go" class="btn in out no">Count 0</button>');
     await b.open("s2", { url: `http://localhost:${(server.address() as AddressInfo).port}/`, width: 800, height: 600, scale: 1, mobile: false });
     await vi.waitFor(() => expect(state).toMatchObject({ title: "Q", loading: false }), { timeout: 20_000 });
     const pick = async () => {

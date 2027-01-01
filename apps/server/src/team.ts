@@ -112,6 +112,8 @@ interface PlanState {
   plan?: TeamPlan;
   /** لوحة كل مشروع مربوط باسمه وقت التخطيط: الاسم ممكن ينتقل لمشروع ثاني قبل البدء */
   links?: Map<string, string>;
+  /** موافقة يجري تنفيذها */
+  starting?: boolean;
 }
 /** آخر خطة مقترحة لكل مشروع: تبقى لو انقفلت النافذة، وتروح مع البدء أو الإلغاء أو إعادة تشغيل التطبيق */
 const plans = new Map<string, PlanState>();
@@ -208,6 +210,18 @@ export function cancelTeamPlan(ctx: ServerCtx, s: Session): void {
 export async function startTeam(ctx: ServerCtx, s: Session, cmd: { goal?: unknown; steps?: unknown; lang?: unknown }): Promise<void> {
   const goal = cleanGoal(cmd.goal);
   const lang = cmd.lang === "en" ? "en" : "ar";
+  // نحجز الخطة قبل أي انتظار: موافقة ثانية من نافذة أخرى ما تبدأ فريقاً ثانياً
+  const state = plans.get(boardOf(s).scope);
+  if (!state?.plan || state.starting) throw new TasksError("بدأ هذا الفريق أو أُلغيت خطته. اطلب خطة جديدة.");
+  state.starting = true;
+  try {
+    await begin(ctx, s, cmd, goal, lang, state);
+  } finally {
+    state.starting = false;
+  }
+}
+
+async function begin(ctx: ServerCtx, s: Session, cmd: { steps?: unknown }, goal: string, lang: "ar" | "en", state: PlanState): Promise<void> {
   const { scope, dir } = await teamBoard(ctx, s);
   const steps = cleanSteps<TeamStep & { engine: Engine; model?: string }>(cmd.steps, 0, (x) => {
     const engine = ENGINES.find((e) => e.id === x.engine && e.available)?.id;
@@ -218,11 +232,13 @@ export async function startTeam(ctx: ServerCtx, s: Session, cmd: { goal?: unknow
     if (!x.project) return { scope, dir };
     const board = linkedBoard(dir, x.project);
     if (!board) throw new TasksError(`«${x.project}» ليس مشروعاً مربوطاً بهذا المشروع.`);
-    const then = plans.get(scope)?.links?.get(x.project);
+    const then = state.links?.get(x.project);
     if (then !== undefined && then !== board.scope) throw new TasksError(`تغيّر ربط «${x.project}» بعد اقتراح الخطة. اطلب خطة أخرى.`);
     return board;
   });
   for (const b of new Map(boards.map((x) => [x.scope, x])).values()) if (b.scope !== scope) await needGit(ctx, b.dir);
+  // انلغت أو طُلبت خطة ثانية وإحنا نفحص المجلدات
+  if (plans.get(scope) !== state) throw new TasksError("بدأ هذا الفريق أو أُلغيت خطته. اطلب خطة جديدة.");
   const { boards: changed, added } = addTeam(boards, goal, steps, lang);
   plans.delete(scope);
   log.info("بدأ فريق وكلاء", { data: { steps: added.length, now: steps.filter((x) => !x.after.length).length } });

@@ -214,9 +214,9 @@ export type NpmAdvisory = Advisory;
 
 /**
  * ثغرات حزم npm من سجلها. dirs = مجلدات ملفات القفل، لإعدادات السجل فيها.
- * asked = النسخ اللي سألنا عنها. skipped = حزم من سجل خاص ما انرسلت أسماؤها، failed = السجل ما رد
+ * asked = النسخ اللي سألنا عنها، وanswered = أسماء وصل ردها. skipped = حزم من سجل خاص ما انرسلت أسماؤها، failed = السجل ما رد
  */
-export async function npmVulns(packages: readonly LockedPackage[], folders: Iterable<string>): Promise<{ advisories: Map<string, Advisory[]>; asked: Map<string, string[]>; failed: boolean; skipped: boolean }> {
+export async function npmVulns(packages: readonly LockedPackage[], folders: Iterable<string>): Promise<{ advisories: Map<string, Advisory[]>; asked: Map<string, string[]>; answered: Set<string>; failed: boolean; skipped: boolean }> {
   const dirs = new Set([...folders, os.homedir()]);
   let [failed, skipped] = [false, false];
   const config = (names: string[]) => [...dirs].flatMap((d) => names.map((n) => readConfig(path.join(d, n))));
@@ -237,10 +237,12 @@ export async function npmVulns(packages: readonly LockedPackage[], folders: Iter
 
   const names = [...body.keys()];
   const advisories = new Map<string, Advisory[]>();
+  const answered = new Set<string>();
   for (let i = 0; i < names.length; i += CHUNK) {
     const part = Object.fromEntries(names.slice(i, i + CHUNK).map((n) => [n, body.get(n)!]));
     try {
       const got = await askAdvisories(part);
+      for (const n of Object.keys(part)) answered.add(n);
       for (const [name, list] of Object.entries(got)) {
         if (body.has(name) && Array.isArray(list)) advisories.set(name, list);
       }
@@ -250,5 +252,5 @@ export async function npmVulns(packages: readonly LockedPackage[], folders: Iter
       break;
     }
   }
-  return { advisories, asked: body, failed, skipped };
+  return { advisories, asked: body, answered, failed, skipped };
 }

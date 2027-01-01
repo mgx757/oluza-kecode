@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { apiLinks, fileCycles, type ArchMap } from "@seework/shared";
-import { blankComments, buildArchMap, describeFile } from "../src/archMap.js";
+import { blankComments, buildArchMap, describeFile, resolveJs } from "../src/archMap.js";
 
 /** الخريطة المعمارية: العلاقات من نص الكود، لكل لغة ندعمها */
 
@@ -107,10 +107,13 @@ describe("API والبيانات", () => {
 
   it("مسار برقم صريح يطابق المتغير، والجذر، وطلبان بدون فاصلة منقوطة", async () => {
     const file = (path: string, routes: [string, string][], calls: [string, string][]) => ({ path, lines: 1, kind: "code" as const, symbols: [], uses: [], packages: [], types: [], tables: [], routes: routes.map(([method, p]) => ({ method, path: p, line: 1 })), calls: calls.map(([method, p]) => ({ method, path: p, line: 1 })) });
-    const files = [file("s.ts", [["GET", "/users/:id"], ["GET", "/users/me"], ["GET", "/"]], []), file("c.ts", [], [["GET", "/api/users/42"], ["GET", "/users/me"], ["GET", "/"], ["GET", "/other/42"]])];
-    expect(apiLinks(files as never).map((l) => l.route.path)).toEqual(["/users/:id", "/users/me", "/"]);
+    const files = [file("s.ts", [["GET", "/users/:id"], ["GET", "/users/me"], ["GET", "/"]], []), file("c.ts", [], [["GET", "/api/users/42"], ["GET", "/users/me"], ["GET", "/"], ["GET", "/other/42"], ["GET", "/users/${user?.id}"]])];
+    expect(apiLinks(files as never).map((l) => l.route.path)).toEqual(["/users/:id", "/users/me", "/", "/users/:id"]);
     const r = describeFile({ known: new Set(), packages: new Map(), aliases: [], goModules: [] } as never, "a.ts", 'fetch("/")\nfetch("/users")\nfetch("/orders", { method: "POST" })\n');
     expect(r.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /", "GET /users", "POST /orders"]);
+    const known = { known: new Set(["foo.ts", "foo.mts", "foo.cts", "bar.tsx"]), packages: new Map(), aliases: [], goModules: [] };
+    expect(["./foo.js", "./foo.mjs", "./foo.cjs", "./bar.js", "./bar.jsx"].map((x) => resolveJs(known, "a.ts", x).file)).toEqual(["foo.ts", "foo.mts", "foo.cts", "bar.tsx", "bar.tsx"]);
+    expect(resolveJs(known, "a.ts", "./foo.jsx").file).toBe("foo.ts");
     const sql = describeFile({ known: new Set(), packages: new Map(), aliases: [], goModules: [] } as never, "a.sql", "-- CREATE TABLE retired (id int);\nCREATE TABLE public.users (note text default '-- x');\n");
     expect(sql.tables.map((t) => [t.name, t.line])).toEqual([["users", 2]]);
   });

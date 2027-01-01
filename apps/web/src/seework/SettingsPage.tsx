@@ -30,6 +30,7 @@ import type { AuditLogData } from "../useServer";
 import { L } from "./strings";
 import { useMobile } from "../mobile";
 import { useGlass } from "./glass";
+import { setBotPref, useBotPrefs } from "../assistant/prefs";
 import { DEFAULT_DESIGN, DESIGN_NAMES, type Design, DESIGNS } from "./design";
 import { hasPalettes } from "./palettes";
 import { ShortcutsPanel } from "./ShortcutsPanel";
@@ -82,6 +83,7 @@ export function SwSettings(props: {
 }) {
   const [current, setCurrent] = useState<string>(CATEGORIES[0].id);
   const [glass, setGlass] = useGlass();
+  const bot = useBotPrefs();
   // زوايا الجوال ثابتة (seework.css)، فالشريط ما له أثر هناك
   const mobile = useMobile();
   const lang = activeLang();
@@ -133,6 +135,23 @@ export function SwSettings(props: {
               {hasPalettes(props.design) && !mobile && (
                 <Row title={L.corners} setting="corners">
                   <CornersSlider design={props.design} />
+                </Row>
+              )}
+              {!mobile && !isRemoteMode() && (
+                <Row title={L.assistant} setting="assistant">
+                  <select
+                    aria-label={L.assistant}
+                    value={!bot.visible ? "hidden" : bot.jokes ? "playful" : "quiet"}
+                    onChange={(e) => {
+                      setBotPref("visible", e.target.value !== "hidden");
+                      if (e.target.value !== "hidden") setBotPref("jokes", e.target.value === "playful");
+                    }}
+                    className={SELECT}
+                  >
+                    <option value="playful">{L.assistantShown}</option>
+                    <option value="quiet">{L.assistantQuiet}</option>
+                    <option value="hidden">{L.assistantHidden}</option>
+                  </select>
                 </Row>
               )}
               <Row title={L.glassEffect} setting="glass">

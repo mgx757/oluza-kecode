@@ -14,7 +14,7 @@ import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineSt
 import { loadProjectInstructions } from "./instructions.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
 import { openCodeKey, openCodeKeyVersion } from "../openCodeKey.js";
-import { isLocalHost, openCodeProviders, providersVersion } from "../providers.js";
+import { isLocalHost, localModelsVersion, openCodeProviders, providersVersion } from "../providers.js";
 import { partialRead } from "../fileReads.js";
 import { userDataDir } from "../datadir.js";
 import type { ScopedLogger } from "../log.js";
@@ -116,6 +116,8 @@ export class OpenCodeAdapter implements EngineAdapter {
   protected busy = false;
   private queued: string[] = [];
   private queuedFiles: { uri: string; name: string }[] = [];
+  /** أمر من OpenCode (/review) انكتب والعملية تنعاد: يبقى أمراً، وما يصير نصاً عادياً */
+  private queuedCommand: { name: string; args: string; files: { uri: string; name: string }[] } | null = null;
   private stopping = false;
   private submission = Promise.resolve();
   private turnNumber = 0;
@@ -160,15 +162,18 @@ export class OpenCodeAdapter implements EngineAdapter {
 
   send(text: string, attachments: SavedAttachment[]) {
     if (this.stopping) return;
-    if (this.ready && !this.busy && this.keyVersion !== credentialsVersion()) {
+    // /أمر-من-OpenCode [نص]: ينرسل لـ POST …/command (المرفقات معه كملفات). نعرفه قبل إعادة التشغيل تحت
+    const cmd = text.trim().match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/);
+    const command = cmd && this.ready && this.commandNames.has(cmd[1]) ? { name: cmd[1]!, args: cmd[2]?.trim() ?? "", files: buildPrompt("", attachments, false).files } : null;
+    if (this.ready && !this.busy && (this.keyVersion !== credentialsVersion() || this.modelsVersion !== localModelsVersion())) {
       this.catalogReady = false;
       void this.teardown();
     }
-    // /أمر-من-OpenCode [نص]: ينرسل لـ POST …/command (المرفقات معه كملفات)
-    const cmd = text.trim().match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/);
-    if (cmd && this.ready && this.commandNames.has(cmd[1])) {
-      const { files } = buildPrompt("", attachments, false);
-      return this.submit(cmd[2]?.trim() ?? "", files, cmd[1]);
+    if (command) {
+      if (this.ready && this.server) return this.submit(command.args, command.files, command.name);
+      this.queuedCommand = command;
+      if (!this.server && !this.launching) void this.launch();
+      return;
     }
     const { body, files } = buildPrompt(text, attachments, this.options.planMode === true);
     if (!this.ready || !this.server) {
@@ -237,9 +242,10 @@ export class OpenCodeAdapter implements EngineAdapter {
       return;
     }
     // ما بدأ الدور بعد (العملية تشتغل): نلغي الرسائل المنتظرة
-    if (this.queued.length) {
+    if (this.queued.length || this.queuedCommand) {
       this.queued = [];
       this.queuedFiles = [];
+    this.queuedCommand = null;
       await this.teardown();
       this.host.onTurnDone({ isError: false });
     } else this.stopping = false;
@@ -249,6 +255,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     if (this.server) this.log.info("إغلاق عملية OpenCode");
     this.queued = [];
     this.queuedFiles = [];
+    this.queuedCommand = null;
     return this.teardown();
   }
 
@@ -268,6 +275,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     await this.teardown();
     this.queued = [];
     this.queuedFiles = [];
+    this.queuedCommand = null;
     this.options.planMode = enabled;
   }
 
@@ -296,7 +304,13 @@ export class OpenCodeAdapter implements EngineAdapter {
         const tools = this.options.planMode ? null : this.options.seeworkTools?.() ?? null;
         this.keyVersion = credentialsVersion();
         this.goKey = openCodeKey();
-        const providers = await openCodeProviders();
+        let providers = {};
+        // تغيّرت النماذج وإحنا نسأل: ممكن القائمة اللي معنا قديمة، فنعيد (من الذاكرة غالباً)
+        for (let i = 0; i < 3; i++) {
+          this.modelsVersion = localModelsVersion();
+          providers = await openCodeProviders();
+          if (this.modelsVersion === localModelsVersion()) break;
+        }
         if (gen !== this.generation) return;
         this.expected = Object.keys(providers);
         this.startingServer = startServer({ goKey: this.goKey, providers, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: { ...this.extraEnv, ...this.options.projectEnv?.() }, seework: tools?.stdio?.() ?? null });
@@ -362,6 +376,9 @@ export class OpenCodeAdapter implements EngineAdapter {
       this.ready = true;
       const body = this.queued.splice(0).join("\n\n");
       const files = this.queuedFiles.splice(0);
+      const command = this.queuedCommand;
+      this.queuedCommand = null;
+      if (command) this.submit(command.args, command.files, command.name);
       if (body) this.submit(body, files);
     } catch (err) {
       if (gen !== this.generation) return;
@@ -422,19 +439,20 @@ export class OpenCodeAdapter implements EngineAdapter {
   /** المفتاح اللي اشتغلت به العملية الحالية */
   private goKey: string | null = null;
   private keyVersion = "";
+  private modelsVersion = 0;
   /** مزوّدون مررناهم للعملية الحالية ولازم تظهر نماذجهم */
   private expected: string[] = [];
   /** النموذج أو الجهد تغيّر: يُطبّق على الجلسة قبل الرسالة الجاية */
   private modelDirty = false;
 
-  private async loadCatalog() {
+  private async loadCatalog(signal?: AbortSignal) {
     const client = this.client;
     if (!client) return;
     const loc = OpenCodeClient.location(this.options.cwd);
     const [models, providers, def] = await Promise.all([
-      client.request<{ data: ModelInfo[] }>("GET", "/api/model", { query: loc }),
-      client.request<{ data: ProviderInfo[] }>("GET", "/api/provider", { query: loc }).catch(() => ({ data: [] as ProviderInfo[] })),
-      client.request<{ data: ModelInfo | null }>("GET", "/api/model/default", { query: loc }).catch(() => ({ data: null })),
+      client.request<{ data: ModelInfo[] }>("GET", "/api/model", { query: loc, ...(signal ? { signal } : {}) }),
+      client.request<{ data: ProviderInfo[] }>("GET", "/api/provider", { query: loc, ...(signal ? { signal } : {}) }).catch(() => ({ data: [] as ProviderInfo[] })),
+      client.request<{ data: ModelInfo | null }>("GET", "/api/model/default", { query: loc, ...(signal ? { signal } : {}) }).catch(() => ({ data: null })),
     ]);
     this.providerNames = new Map(providers.data.map((p) => [p.id, p.name]));
     const usable = (m: ModelInfo) => m.enabled !== false && m.status !== "deprecated" && (!m.type || m.type === "chat") && this.runnable(m);
@@ -471,15 +489,24 @@ export class OpenCodeAdapter implements EngineAdapter {
     mkdirSync(cwd, { recursive: true });
     this.options = { cwd, uploadsDir: cwd, log };
     this.goKey = openCodeKey();
-    const providers = await openCodeProviders();
+    // الإيقاف ما ينتظر مزوّداً بطيئاً
+    let stop = () => {};
+    const stopped = new Promise<null>((r) => (stop = () => r(null)));
+    if (signal.aborted) return null;
+    signal.addEventListener("abort", stop, { once: true });
+    const providers = await Promise.race([openCodeProviders(), stopped]).finally(() => signal.removeEventListener("abort", stop));
+    if (!providers || signal.aborted) return null;
     this.expected = Object.keys(providers);
     this.server = await startServer({ goKey: this.goKey, providers, spec, cwd, rules: PLAN_RULES, signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]), log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv });
     try {
       for (let i = 0; i < 20 && !this.catalogReady && !signal.aborted; i++) {
         if (i) await new Promise((r) => setTimeout(r, 500));
-        await this.loadCatalog();
+        await this.loadCatalog(signal);
       }
       return this.catalog?.length ? this.modelChoices() : null;
+    } catch (err) {
+      if (signal.aborted) return null;
+      throw err;
     } finally {
       await this.teardown();
     }
@@ -638,6 +665,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     void this.teardown().catch((error) => this.log.error("تعذّر تأكيد إغلاق OpenCode", { err: error }));
     this.queued = [];
     this.queuedFiles = [];
+    this.queuedCommand = null;
     this.host.onError(message);
     this.host.onEnded();
   }
@@ -648,6 +676,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     void this.teardown(false).catch((err) => this.log.warn("تعذّر تنظيف OpenCode بعد التوقف", { err }));
     this.queued = [];
     this.queuedFiles = [];
+    this.queuedCommand = null;
     this.host.onError(crashMessage(detail));
     this.host.onEnded();
   }
