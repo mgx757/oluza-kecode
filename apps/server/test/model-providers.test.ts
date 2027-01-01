@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { modelFit, remoteAllowed } from "@seework/shared";
-import { checkProviders, deleteProvider, hasSavedProviders, listProviders, openCodeProviders, providersVersion, saveProvider, setProviderBackends } from "../src/providers.js";
+import { checkProviders, deleteProvider, hasSavedProviders, listProviders, localModelsVersion, openCodeProviders, providersVersion, saveProvider, setProviderBackends } from "../src/providers.js";
 
 const KEY = "sk-provider-test-123456";
 let keys: Map<string, string>;
@@ -93,7 +93,12 @@ describe("مزوّدو النماذج", () => {
     const id = "C:/My Models/Qwen 9B.Q4.gguf";
     routes["http://127.0.0.1:8080/v1/models"] = { data: [{ id, owned_by: "llamacpp" }] };
     routes["http://127.0.0.1:8080/props"] = { default_generation_settings: { n_ctx: 32768 }, chat_template_caps: { supports_tools: true } };
+    const before = localModelsVersion();
     await checkProviders(["sw-llamacpp"]);
+    // نموذج جديد: المحادثة الشغّالة لازم تعرفه. نفس القائمة مرة ثانية ما تغيّر شي
+    expect(localModelsVersion()).toBe(before + 1);
+    await checkProviders(["sw-llamacpp"]);
+    expect(localModelsVersion()).toBe(before + 1);
     expect(one("sw-llamacpp").models).toEqual([{ id: "Qwen-9B.Q4", name: "Qwen 9B.Q4", context: 32768, loaded: true, tools: true }]);
     expect(await openCodeProviders()).toMatchObject({ "sw-llamacpp": { settings: { baseURL: "http://127.0.0.1:8080/v1" }, models: { "Qwen-9B.Q4": { modelID: id, limit: { context: 32768, output: 8192 } } } } });
     routes["http://127.0.0.1:8080/v1/models"] = { data: [{ id: "x", owned_by: "other" }] };

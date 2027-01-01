@@ -35,6 +35,7 @@ const CODE = {
 };
 const GAP: Record<SafetyGap, () => string> = {
   files: () => tx("تعذّرت قراءة بعض ملفات الحزم.", "Some package files couldn't be read."),
+  large: () => tx("بعض الملفات لم تُفحص لأنها أكبر من 2 ميجابايت أو تعذّرت قراءتها.", "Some files weren't scanned because they're larger than 2 MB or couldn't be read."),
   history: () => tx("لم يُفحص تاريخ git كاملاً لأنه كبير أو تعذّرت قراءته.", "The git history wasn't fully scanned, because it's large or couldn't be read."),
   npm: () => tx("لم يصل رد كامل من سجل npm. تأكد من الإنترنت وأعد الفحص.", "The npm registry didn't answer in full. Check your connection and scan again."),
   osv: () => tx("لم يصل رد كامل من قاعدة OSV. تأكد من الإنترنت وأعد الفحص.", "The OSV database didn't answer in full. Check your connection and scan again."),

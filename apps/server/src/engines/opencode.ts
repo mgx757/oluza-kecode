@@ -14,7 +14,7 @@ import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineSt
 import { loadProjectInstructions } from "./instructions.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
 import { openCodeKey, openCodeKeyVersion } from "../openCodeKey.js";
-import { isLocalHost, openCodeProviders, providersVersion } from "../providers.js";
+import { isLocalHost, localModelsVersion, openCodeProviders, providersVersion } from "../providers.js";
 import { partialRead } from "../fileReads.js";
 import { userDataDir } from "../datadir.js";
 import type { ScopedLogger } from "../log.js";
@@ -160,7 +160,7 @@ export class OpenCodeAdapter implements EngineAdapter {
 
   send(text: string, attachments: SavedAttachment[]) {
     if (this.stopping) return;
-    if (this.ready && !this.busy && this.keyVersion !== credentialsVersion()) {
+    if (this.ready && !this.busy && (this.keyVersion !== credentialsVersion() || this.modelsVersion !== localModelsVersion())) {
       this.catalogReady = false;
       void this.teardown();
     }
@@ -297,6 +297,8 @@ export class OpenCodeAdapter implements EngineAdapter {
         this.keyVersion = credentialsVersion();
         this.goKey = openCodeKey();
         const providers = await openCodeProviders();
+        // بعد السؤال: اللي وصلنا الحين داخل في هذي العملية
+        this.modelsVersion = localModelsVersion();
         if (gen !== this.generation) return;
         this.expected = Object.keys(providers);
         this.startingServer = startServer({ goKey: this.goKey, providers, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: { ...this.extraEnv, ...this.options.projectEnv?.() }, seework: tools?.stdio?.() ?? null });
@@ -422,19 +424,20 @@ export class OpenCodeAdapter implements EngineAdapter {
   /** المفتاح اللي اشتغلت به العملية الحالية */
   private goKey: string | null = null;
   private keyVersion = "";
+  private modelsVersion = 0;
   /** مزوّدون مررناهم للعملية الحالية ولازم تظهر نماذجهم */
   private expected: string[] = [];
   /** النموذج أو الجهد تغيّر: يُطبّق على الجلسة قبل الرسالة الجاية */
   private modelDirty = false;
 
-  private async loadCatalog() {
+  private async loadCatalog(signal?: AbortSignal) {
     const client = this.client;
     if (!client) return;
     const loc = OpenCodeClient.location(this.options.cwd);
     const [models, providers, def] = await Promise.all([
-      client.request<{ data: ModelInfo[] }>("GET", "/api/model", { query: loc }),
-      client.request<{ data: ProviderInfo[] }>("GET", "/api/provider", { query: loc }).catch(() => ({ data: [] as ProviderInfo[] })),
-      client.request<{ data: ModelInfo | null }>("GET", "/api/model/default", { query: loc }).catch(() => ({ data: null })),
+      client.request<{ data: ModelInfo[] }>("GET", "/api/model", { query: loc, ...(signal ? { signal } : {}) }),
+      client.request<{ data: ProviderInfo[] }>("GET", "/api/provider", { query: loc, ...(signal ? { signal } : {}) }).catch(() => ({ data: [] as ProviderInfo[] })),
+      client.request<{ data: ModelInfo | null }>("GET", "/api/model/default", { query: loc, ...(signal ? { signal } : {}) }).catch(() => ({ data: null })),
     ]);
     this.providerNames = new Map(providers.data.map((p) => [p.id, p.name]));
     const usable = (m: ModelInfo) => m.enabled !== false && m.status !== "deprecated" && (!m.type || m.type === "chat") && this.runnable(m);
@@ -471,15 +474,20 @@ export class OpenCodeAdapter implements EngineAdapter {
     mkdirSync(cwd, { recursive: true });
     this.options = { cwd, uploadsDir: cwd, log };
     this.goKey = openCodeKey();
-    const providers = await openCodeProviders();
+    // الإيقاف ما ينتظر مزوّداً بطيئاً
+    const providers = await Promise.race([openCodeProviders(), new Promise<null>((r) => (signal.aborted ? r(null) : signal.addEventListener("abort", () => r(null), { once: true })))]);
+    if (!providers || signal.aborted) return null;
     this.expected = Object.keys(providers);
     this.server = await startServer({ goKey: this.goKey, providers, spec, cwd, rules: PLAN_RULES, signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]), log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv });
     try {
       for (let i = 0; i < 20 && !this.catalogReady && !signal.aborted; i++) {
         if (i) await new Promise((r) => setTimeout(r, 500));
-        await this.loadCatalog();
+        await this.loadCatalog(signal);
       }
       return this.catalog?.length ? this.modelChoices() : null;
+    } catch (err) {
+      if (signal.aborted) return null;
+      throw err;
     } finally {
       await this.teardown();
     }

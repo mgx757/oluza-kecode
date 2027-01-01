@@ -48,7 +48,7 @@ export interface SafetyPackage extends Base {
 export type SafetyFinding = SafetySecret | SafetyCode | SafetyPackage;
 
 /** جزء ما قدرنا نفحصه كله: النتيجة مو كاملة */
-export type SafetyGap = "files" | "history" | "npm" | "osv" | "osv-off" | "private" | "unpinned";
+export type SafetyGap = "files" | "history" | "npm" | "osv" | "osv-off" | "private" | "unpinned" | "large";
 
 export interface SafetyReport {
   at: number;

@@ -196,9 +196,12 @@ describe("الفريق عبر الخادم", () => {
     await waitFor(() => of("team-plan").length > n && !!plan()?.plan);
 
     const steps = plan()!.plan!.steps.map((s) => ({ ...s, engine: "codex" as const }));
-    send({ type: "team-start", sessionId: root, goal: "Add login", steps, lang: "en" });
+    // موافقتان مع بعض (نافذتان): فريق واحد
+    for (let i = 0; i < 2; i++) send({ type: "team-start", sessionId: root, goal: "Add login", steps, lang: "en" });
     await waitFor(() => tasks().filter((t) => t.sessionId).length === 2 && adapters.length === 4 && adapters.slice(2).every((a) => a.sent.length === 1));
     expect(plan()!.plan).toBeUndefined();
+    expect(tasks()).toHaveLength(3);
+    expect(of("team-plan").filter((e) => e.error?.includes("بدأ هذا الفريق"))).toHaveLength(1);
     const [api, ui, check] = tasks();
     expect(check!.after).toMatchObject({ task: api!.id, also: [ui!.id] });
     expect(check!.sessionId).toBeUndefined();

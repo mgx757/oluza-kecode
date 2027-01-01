@@ -120,13 +120,15 @@ export const startedToday = (r: Pick<StoredRule, "day">, now: number): number =>
  * يسجّل نتيجة. القاعدة ممكن تنحذف أو تتعدل أثناء البدء، فنقرأ الملف من جديد. error: null = ينشال.
  * claim = الحدث بدأت مهمته: ينكتب قبل البدء، فلو وقف SeeWork في النص ما يعيدها. يرجّع true لو تغيّر شي يشوفه المستخدم
  */
-export function recordRule(scope: string, dir: string, id: string, patch: { claim?: string; last?: AutomationRun; error?: string | null; seen?: string[]; checkedAt?: number }, now = Date.now()): boolean {
+export function recordRule(scope: string, dir: string, id: string, patch: { claim?: string; charge?: true; last?: AutomationRun; error?: string | null; seen?: string[]; checkedAt?: number }, now = Date.now()): boolean {
   const rules = readRules(scope);
   const r = rules.find((x) => x.id === id);
   if (!r) return false;
   const before = JSON.stringify([r.last, r.error]);
   if (patch.claim !== undefined) {
     r.handled = [...r.handled.filter((k) => k !== patch.claim), patch.claim].slice(-MAX_HANDLED);
+  }
+  if (patch.claim !== undefined || patch.charge) {
     r.day = { date: localDate(now), count: startedToday(r, now) + 1 };
   }
   if (patch.last) r.last = patch.last;
@@ -135,7 +137,7 @@ export function recordRule(scope: string, dir: string, id: string, patch: { clai
   if (patch.error === null) delete r.error;
   else if (patch.error !== undefined) r.error = patch.error;
   const seen = JSON.stringify([r.last, r.error]) !== before;
-  if (seen || patch.claim !== undefined || patch.checkedAt) write(scope, dir, rules);
+  if (seen || patch.claim !== undefined || patch.charge || patch.checkedAt) write(scope, dir, rules);
   return seen;
 }
 

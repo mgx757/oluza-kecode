@@ -50,7 +50,10 @@ export function TeamDialog(props: {
   const target = props.projects.find((p) => p.key === key);
   const state = target?.plan;
   const [goal, setGoal] = useState(state?.plan?.goal ?? "");
-  const [engine, setEngine] = useState<Engine | "">(props.engines[0] ?? "");
+  /** اختيار المستخدم؛ المحرّكات ممكن تجهز بعد ما تنفتح النافذة، أو يقف المختار */
+  const [chosen, setEngine] = useState<Engine | "">("");
+  const ready = (e: Engine | "" | undefined) => (e && props.engines.includes(e) ? e : undefined);
+  const engine: Engine | "" = ready(chosen) ?? props.engines[0] ?? "";
   const [steps, setSteps] = useState<TeamStep[]>(state?.plan?.steps ?? []);
   /** رقم ثابت لكل خطوة: العنوان ممكن يتكرر، والترتيب يتغيّر مع الحذف */
   const [ids, setIds] = useState<number[]>(steps.map((_, i) => i));
@@ -88,7 +91,7 @@ export function TeamDialog(props: {
     const m = props.modelFor?.(e);
     return m ? { model: m } : {};
   };
-  const agentOf = (i: number): Engine | "" => agents[ids[i]!] ?? engine;
+  const agentOf = (i: number): Engine | "" => ready(agents[ids[i]!]) ?? engine;
   const off = !props.connected;
   const planned = !!state?.plan && steps.length > 0;
   const error = state?.error && fresh ? serverText(state.error) : null;

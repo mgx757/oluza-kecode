@@ -114,6 +114,9 @@ const KEY = /^[\x21-\x7e]{8,400}$/;
 let version = 0;
 /** يزيد مع كل حفظ أو حذف: المحادثة تعرف إن خادم محرّكها اشتغل بإعداد قديم */
 export const providersVersion = (): number => version;
+let seenModels = 0;
+/** يتغيّر لما تتغيّر نماذج خادم محلي أو مخصص: عملية OpenCode الشغّالة ما تعرفها لين تنعاد */
+export const localModelsVersion = (): number => seenModels;
 
 /** يحفظ مفتاح خدمة معروفة، أو يضيف مزوّداً مخصصاً أو يعدّله. key: undefined = يبقى، "" = ينحذف */
 export function saveProvider(raw: { id?: unknown; name?: unknown; baseUrl?: unknown; key?: unknown }): string {
@@ -351,7 +354,11 @@ async function check(def: Def, key: string | null): Promise<void> {
     }
   }
   // انحفظ أو انحذف وسط الفحص: النتيجة لإعداد قديم
-  if (stamp === stamps.get(def.id)) results.set(def.id, { ...r, at: Date.now() });
+  if (stamp !== stamps.get(def.id)) return;
+  const ids = (list: readonly Found[]) => list.map((m) => m.id).sort().join("\n");
+  // الخطأ ما ينحسب اختفاءً: انقطاع لحظة ما يعيد تشغيل المحادثات
+  if (def.kind !== "cloud" && r.state !== "error" && ids(results.get(def.id)?.models ?? []) !== ids(r.models)) seenModels++;
+  results.set(def.id, { ...r, at: Date.now() });
 }
 
 const defs = (): Def[] => [...CLOUD, ...LOCAL, ...customs().map(customDef)];

@@ -79,12 +79,13 @@ export interface Resolver {
 
 const join = (...p: string[]) => path.posix.normalize(path.posix.join(...p)).replace(/^\.\//, "");
 
+const TS_OF: Record<string, string[]> = { ".js": [".ts", ".tsx"], ".jsx": [".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
 function jsFile(r: Resolver, base: string): string | null {
   if (base.startsWith("..")) return null;
   for (const ext of JS_EXT) if (r.known.has(base + ext)) return base + ext;
-  // ‎"./x.js"‎ في TypeScript يعني x.ts
-  const ts = base.replace(/\.([cm]?)jsx?$/, "");
-  if (ts !== base) for (const ext of [".ts", ".tsx", ".mts", ".cts"]) if (r.known.has(ts + ext)) return ts + ext;
+  // ‎"./x.js"‎ في TypeScript يعني x.ts، و‎"./x.mjs"‎ يعني x.mts
+  const ext = /\.(?:[cm]?js|jsx)$/.exec(base)?.[0];
+  if (ext) for (const to of TS_OF[ext]!) if (r.known.has(base.slice(0, -ext.length) + to)) return base.slice(0, -ext.length) + to;
   return null;
 }
 
