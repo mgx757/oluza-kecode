@@ -145,6 +145,35 @@ describe("الحزم", () => {
     expect(found()).toEqual([]);
   });
 
+  it("ملف مصادر صار ما ينقرأ: الثغرة المعروفة تبقى", async () => {
+    put("requirements.txt", "Django==3.2.0\n");
+    setOsvFetch(osv({ Django: [{ id: "GHSA-dj" }] }, { "GHSA-dj": { summary: "Bad", database_specific: { severity: "HIGH" }, affected: [] } }));
+    await runSafetyScan(S, dir);
+    expect(found()).toHaveLength(1);
+    put("pip.conf", "#".repeat(300 * 1024));
+    await runSafetyScan(S, dir);
+    expect(found()).toMatchObject([{ name: "Django" }]);
+    expect(await checkSafetyPackages(S, dir)).toMatchObject({ whole: false });
+  });
+
+  it("رد وصل بنصه: اللي وصل رده نظيفاً ما يرجع، والباقي يبقى", async () => {
+    const names = Array.from({ length: 1200 }, (_, i) => `p${i}`);
+    put("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries(names.map((n) => [`node_modules/${n}`, { version: "1.0.0", resolved: `https://registry.npmjs.org/${n}/-/${n}.tgz` }])) }));
+    const sent: string[][] = [];
+    setAdvisoryFetch(async (b) => (sent.push(Object.keys(b)), Object.fromEntries(Object.keys(b).filter((n) => n === "p0" || n === "p1199").map((n) => [n, [advisory(n, "<2.0.0")]]))));
+    await runSafetyScan(S, dir);
+    expect(found().map((f) => (f as { name: string }).name).sort()).toEqual(["p0", "p1199"]);
+    expect(sent.length).toBeGreaterThan(1);
+    const late = sent.find((x) => x.includes("p1199"))!;
+    let calls = 0;
+    setAdvisoryFetch(async () => {
+      if (++calls === sent.indexOf(late) + 1) throw new Error("offline");
+      return {};
+    });
+    await runSafetyScan(S, dir);
+    expect(found()).toMatchObject([{ name: "p1199" }]);
+  });
+
   it("نسخة من سجل خاص بنفس اسم حزمة عامة ما تاخذ ثغراتها", async () => {
     put("package-lock.json", JSON.stringify({ lockfileVersion: 3, packages: { "node_modules/left": { version: "1.0.0", resolved: "https://registry.npmjs.org/left/-/left.tgz" }, "node_modules/x/node_modules/left": { version: "2.0.0", resolved: "https://npm.corp.example/left.tgz" } } }));
     setAdvisoryFetch(async () => ({ left: [advisory("a", "<3.0.0")] }));
@@ -162,7 +191,7 @@ describe("الحزم", () => {
     put("pip.conf", "#".repeat(300 * 1024));
     await runSafetyScan(S, dir);
     expect(asked).toEqual([]);
-    expect(safetyState(S, dir).report!.gaps).toContain("private");
+    expect(safetyState(S, dir).report!.gaps).toEqual(expect.arrayContaining(["private", "files"]));
   });
 
   it("ملف نصي كبير ينذكر إنه ما انفحص، والصورة الكبيرة لا", async () => {

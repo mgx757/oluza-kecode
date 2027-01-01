@@ -9,8 +9,8 @@ export type BotRow =
   | { who: "me" | "bot" | "error"; key: string; text: string }
   | { who: "steps"; key: string; items: string[]; done: boolean }
   | { who: "ask"; key: string; item: Extract<FeedItem, { kind: "request" }> }
-  /** سؤال أو تعديل ملف: قراره يحتاج المحادثة الكاملة */
-  | { who: "full"; key: string; what: "question" | "edit" };
+  /** سؤال أو تعديل ملف أو تفويض: قراره يحتاج المحادثة الكاملة */
+  | { who: "full"; key: string; what: "question" | "edit" | "delegation" };
 
 const APP_TOOLS: Record<string, () => string> = {
   seework_app: () => tx("يتحكم في التطبيق", "Working in the app"),
@@ -50,6 +50,7 @@ export function botRows(feed: readonly FeedItem[], running: boolean): BotRow[] {
       if (isPendingApproval(it)) rows.push({ who: "full", key: it.key, what: "edit" });
       else step(it.key, tx(`تعديل ${it.edit.filePath}`, `Edit ${it.edit.filePath}`));
     } else if (it.kind === "question" && it.state === "pending") rows.push({ who: "full", key: it.key, what: "question" });
+    else if (it.kind === "delegation-request" && it.state === "pending" && !it.submitted) rows.push({ who: "full", key: it.key, what: "delegation" });
   }
   const last = rows.at(-1);
   if (running && last?.who === "steps") last.done = false;

@@ -79,7 +79,7 @@ export interface Resolver {
 
 const join = (...p: string[]) => path.posix.normalize(path.posix.join(...p)).replace(/^\.\//, "");
 
-const TS_OF: Record<string, string[]> = { ".js": [".ts", ".tsx"], ".jsx": [".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
+const TS_OF: Record<string, string[]> = { ".js": [".ts", ".tsx"], ".jsx": [".tsx", ".ts"], ".mjs": [".mts"], ".cjs": [".cts"] };
 function jsFile(r: Resolver, base: string): string | null {
   if (base.startsWith("..")) return null;
   for (const ext of JS_EXT) if (r.known.has(base + ext)) return base + ext;

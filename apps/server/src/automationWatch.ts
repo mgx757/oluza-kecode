@@ -313,8 +313,9 @@ export class AutomationWatcher {
       this.starting.delete(lock);
       const sessionId = session();
       this.board(scope, dir);
-      // انتظر دوره لين دخل يوم جديد: ينحسب من حد اليوم اللي بدأ فيه. ما فيه بداية ثانية للقاعدة وهو ينتظر
-      if (o.rule && result === "started" && localDate(at) !== localDate(this.now())) recordRule(scope, dir, o.rule, { charge: true }, this.now());
+      // انتظر دوره لين دخل يوم جديد: ينحسب من حد اليوم اللي بدأت فيه محادثته. ما فيه بداية ثانية للقاعدة وهو ينتظر
+      const began = (sessionId && this.ctx.sessions.get(sessionId)?.createdAt) || this.now();
+      if (o.rule && result === "started" && localDate(at) !== localDate(began)) recordRule(scope, dir, o.rule, { charge: true }, began);
       if (o.rule) this.record(scope, dir, o.rule, { last: { at, result, ...(job.source ? { source: job.source } : {}), ...(message ? { message } : {}), ...(sessionId ? { sessionId } : {}) } });
     };
     const failed = (err: unknown) => {

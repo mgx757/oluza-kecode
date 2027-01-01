@@ -24,7 +24,8 @@ describe("محادثة المساعد", () => {
     expect(botRows([request("1", "approved", { auto: true })], false)[0]!.who).toBe("steps");
     const edit = { kind: "edit", key: "2", state: "pending", edit: { filePath: "a.ts" } } as unknown as FeedItem;
     const question = { kind: "question", key: "3", state: "pending", questions: [] } as FeedItem;
-    expect(botRows([edit, question], true).map((r) => (r.who === "full" ? r.what : r.who))).toEqual(["edit", "question"]);
+    const delegation = { kind: "delegation-request", key: "4", state: "pending", from: "codex", engine: "opencode", mode: "read", task: "x" } as unknown as FeedItem;
+    expect(botRows([edit, question, delegation], true).map((r) => (r.who === "full" ? r.what : r.who))).toEqual(["edit", "question", "delegation"]);
   });
 
   it("اسم أداة التطبيق بأي شكل يوصل", () => {

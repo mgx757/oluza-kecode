@@ -254,7 +254,11 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
   }
   const own = privateEcosystems(sources);
   // ملف مصادر ما قريناه ممكن فيه سجل خاص: ما نرسل ولا اسم من نظامه
-  for (const file of unknown) own.skip.add(/nuget\.config$/i.test(file) ? "NuGet" : /pip\.(?:conf|ini)$/i.test(file) ? "PyPI" : "Maven");
+  const blind = new Set(unknown.map((file) => (/nuget\.config$/i.test(file) ? ("NuGet" as const) : /pip\.(?:conf|ini)$/i.test(file) ? ("PyPI" as const) : ("Maven" as const))).filter((e) => !own.skip.has(e)));
+  for (const e of blind) own.skip.add(e);
+  if (blind.size) gaps.add("files");
+  /** حزم ما سألنا عنها لأننا ما قرينا مصادرها */
+  const hidden = new Set<string>();
   const unread = new Set(locks.slice(MAX_LOCKS));
   const env = { ...process.env, GOPRIVATE: [process.env.GOPRIVATE, own.goPrivate].filter(Boolean).join(",") };
   for (const file of locks.slice(0, MAX_LOCKS)) {
@@ -274,6 +278,7 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
         if (got.private) gaps.add("private");
         if (got.unpinned) gaps.add("unpinned");
         if (got.packages.some((p) => own.skip.has(p.ecosystem))) gaps.add("private");
+        for (const p of got.packages) if (blind.has(p.ecosystem as never)) hidden.add(`${p.ecosystem}:${p.name}@${p.version}`);
         for (const p of got.packages) if (!own.skip.has(p.ecosystem) && !other.has(`${p.ecosystem}:${p.name}@${p.version}`)) other.set(`${p.ecosystem}:${p.name}@${p.version}`, { p, file });
       }
     } catch (err) {
@@ -283,9 +288,12 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
     }
   }
   const findings: SafetyPackage[] = [];
+  /** أسماء npm اللي سألنا عنها وما وصل ردها */
+  const open = new Set<string>();
   if (npm.size) {
     const got = await npmVulns([...npm.values()].map((x) => x.p), dirs);
     if (got.failed) gaps.add("npm");
+    for (const name of got.asked.keys()) if (!got.answered.has(name)) open.add(name);
     if (got.skipped) gaps.add("private");
     for (const { p, file } of npm.values()) {
       // نفس الاسم بنسخة من سجل خاص: ممكن تكون حزمة ثانية، وما سألنا عنها
@@ -318,7 +326,7 @@ export async function scanProjectPackages(dir: string, o: { salt: string; osv: b
   for (const f of o.known ?? []) {
     if (f.type !== "package" || have.has(f.id)) continue;
     const id = `${f.name}@${f.version}`;
-    if (unread.has(f.path) || (f.ecosystem === "npm" ? gaps.has("npm") && npm.has(id) : gaps.has("osv") && other.has(`${f.ecosystem}:${id}`))) findings.push(f);
+    if (unread.has(f.path) || (f.ecosystem === "npm" ? open.has(f.name) && npm.has(id) : hidden.has(`${f.ecosystem}:${id}`) || (gaps.has("osv") && other.has(`${f.ecosystem}:${id}`)))) findings.push(f);
   }
   return { findings, packages: npm.size + other.size, gaps: [...gaps] };
 }

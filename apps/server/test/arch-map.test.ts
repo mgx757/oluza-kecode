@@ -113,6 +113,7 @@ describe("API والبيانات", () => {
     expect(r.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /", "GET /users", "POST /orders"]);
     const known = { known: new Set(["foo.ts", "foo.mts", "foo.cts", "bar.tsx"]), packages: new Map(), aliases: [], goModules: [] };
     expect(["./foo.js", "./foo.mjs", "./foo.cjs", "./bar.js", "./bar.jsx"].map((x) => resolveJs(known, "a.ts", x).file)).toEqual(["foo.ts", "foo.mts", "foo.cts", "bar.tsx", "bar.tsx"]);
+    expect(resolveJs(known, "a.ts", "./foo.jsx").file).toBe("foo.ts");
     const sql = describeFile({ known: new Set(), packages: new Map(), aliases: [], goModules: [] } as never, "a.sql", "-- CREATE TABLE retired (id int);\nCREATE TABLE public.users (note text default '-- x');\n");
     expect(sql.tables.map((t) => [t.name, t.line])).toEqual([["users", 2]]);
   });

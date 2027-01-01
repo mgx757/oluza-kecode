@@ -68,6 +68,7 @@ export default function AssistantBot(props: AssistantProps) {
   const feed = (session && props.feeds[sessionId]) || NO_FEED;
   const live = useMemo(() => botMood(session, feed), [session, feed]);
   const prefs = useBotPrefs();
+  const [sending, setSending] = useState<string | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const orb = useRef<Orb | null>(null);
@@ -369,6 +370,8 @@ export default function AssistantBot(props: AssistantProps) {
           session={session}
           feed={feed}
           jokes={prefs.jokes}
+          sending={sending}
+          setSending={setSending}
           onSession={(id) => {
             setSessionId(id);
             lsSet(SESSION_KEY, id);
@@ -403,17 +406,18 @@ interface PanelProps extends AssistantProps {
   session: SessionInfo | undefined;
   feed: FeedItem[];
   jokes: boolean;
+  /** رسالة انرسلت وما رجعت من الخادم بعد. عند الأب: قفل النافذة وفتحها ما يبدأ محادثة ثانية */
+  sending: string | null;
+  setSending: (text: string | null) => void;
   onTyping: (on: boolean) => void;
   onSession: (id: string) => void;
   onClose: () => void;
 }
 
 function BotPanel(props: PanelProps) {
-  const { session, feed, connected, loaded, loadHistory, onClose, onTyping } = props;
+  const { session, feed, connected, loaded, loadHistory, onClose, onTyping, sending, setSending } = props;
   const [box, setBox] = useState(() => panelBox(props.side));
   const [text, setText] = useState("");
-  /** رسالة انرسلت وما رجعت من الخادم بعد */
-  const [sending, setSending] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [menu, setMenu] = useState<"open" | "hide" | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -556,7 +560,7 @@ function Row({ row, sessionId, send, onFull }: { row: BotRow; sessionId: string;
   if (row.who === "ask") return <AskCard item={row.item} sessionId={sessionId} send={send} />;
   if (row.who === "full") return (
     <div className="bot-ask">
-      <strong>{row.what === "edit" ? tx("يريد تعديل ملف", "It wants to edit a file") : tx("لديه سؤال لك", "It has a question for you")}</strong>
+      <strong>{row.what === "edit" ? tx("يريد تعديل ملف", "It wants to edit a file") : row.what === "delegation" ? tx("يريد الاستعانة بوكيل آخر", "It wants to ask another agent for help") : tx("لديه سؤال لك", "It has a question for you")}</strong>
       <div><button type="button" className="yes" onClick={onFull}>{tx("افتح المحادثة الكاملة", "Open the full chat")}</button></div>
     </div>
   );
