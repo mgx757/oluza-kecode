@@ -120,7 +120,7 @@ describe("الحزم", () => {
     ignoreFinding(S, dir, found()[0]!.id, "ما نستخدمها");
     expect(found()[0]!.ignored).toBeTruthy();
     setAdvisoryFetch(async () => ({ left: [advisory("a", "<1.3.0"), advisory("new", "<1.4.0")] }));
-    expect(await checkSafetyPackages(S, dir)).toMatchObject([{ fixed: "1.4.0" }]);
+    expect(await checkSafetyPackages(S, dir)).toMatchObject({ whole: true, packages: [{ fixed: "1.4.0" }] });
     expect(found()[0]!.ignored).toBeUndefined();
   });
 
@@ -162,6 +162,8 @@ describe("قراءة ملفات الحزم", () => {
   it("Python", () => {
     expect(names("requirements-dev.txt", "a==1.0 # x\nb[extra]==2.0.1 ; python_version > '3'\nc>=1\n-r x.txt\nd @ git+https://h/x\ne==1.*\n")).toEqual([["PyPI:a@1.0", "PyPI:b@2.0.1"], true, true]);
     expect(names("requirements.txt", "--extra-index-url https://pypi.corp.example/simple\na==1.0\n")).toEqual([[], true, false]);
+    expect(names("requirements.txt", "-ihttps://pypi.corp.example/simple\na==1.0\n")).toEqual([[], true, false]);
+    expect(names("requirements.txt", "-i  https://pypi.org/simple\na==1.0\n")).toEqual([["PyPI:a@1.0"], false, false]);
     expect(names("poetry.lock", '[[package]]\nname = "a"\nversion = "1.0"\n\n[[package]]\nname = "own"\nversion = "2.0"\n[package.source]\ntype = "legacy"\n')).toEqual([["PyPI:a@1.0"], true, false]);
     expect(names("uv.lock", '[[package]]\nname = "a"\nversion = "1.0"\nsource = { registry = "https://pypi.org/simple" }\n\n[[package]]\nname = "me"\nversion = "0.1"\nsource = { editable = "." }\n')).toEqual([["PyPI:a@1.0"], false, false]);
     expect(names("Pipfile.lock", '{"_meta":{"sources":[{"url":"https://pypi.org/simple"}]},"default":{"a":{"version":"==1.0"}}}')).toEqual([["PyPI:a@1.0"], false, false]);
@@ -185,6 +187,8 @@ describe("قراءة ملفات الحزم", () => {
     expect(skip("build.gradle.kts", 'repositories { mavenCentral(); google(); maven("https://plugins.gradle.org/m2/") }')).toEqual([]);
     expect(skip("app/build.gradle", "repositories { maven { url 'https://nexus.corp.example/repo' } }")).toEqual(["Maven"]);
     expect(skip("settings.gradle", "maven { url = uri(corpUrl) }")).toEqual(["Maven"]);
+    const feed = (v: string) => skip("nuget.config", `<configuration xmlns="http://x.example"><packageSources><clear /><add key="a" value="${v}" /></packageSources></configuration>`);
+    expect([feed("https://api.nuget.org/v3/index.json"), feed("\\\\corp\\feed"), feed("./packages"), feed("https://nuget.corp.example/v3")]).toEqual([[], ["NuGet"], ["NuGet"], ["NuGet"]]);
     const nuget = (u: string) => `<configuration xmlns="http://x.example"><packageSources><add key="a" value="${u}" /></packageSources></configuration>`;
     expect(skip("NuGet.Config", nuget("https://api.nuget.org/v3/index.json"))).toEqual([]);
     expect(skip("NuGet.Config", nuget("https://pkgs.corp.example/v3/index.json"))).toEqual(["NuGet"]);
@@ -195,13 +199,18 @@ describe("قراءة ملفات الحزم", () => {
   });
   it("النسخ والمدى والدرجة", async () => {
     expect([compareVersions("1.10.0", "1.9"), compareVersions("1.0", "1.0.0"), compareVersions("1.0.0-beta", "1.0.0")].map(Math.sign)).toEqual([1, 0, -1]);
+    expect([compareVersions("1.0.0-1", "1.0.0"), compareVersions("1.0.0+build.9", "1.0.0"), compareVersions("1.0.0-rc.2", "1.0.0-rc.10"), compareVersions("1.0.0-beta", "1.0.0-alpha")].map(Math.sign)).toEqual([-1, 0, -1, 1]);
     expect(rangeOf("1.5.0", ">=1.0.0 <1.4.0 || >= 1.5.0 < 1.5.2")).toEqual({ upper: "1.5.2" });
     expect([rangeOf("2.0.0", "<1.0.0"), rangeOf("1.0.0", "<=1.0.0"), rangeOf("1.0.0", "wat")]).toEqual([null, {}, undefined]);
     expect([cvss3("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H"), cvss3("CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N"), cvss3("CVSS:4.0/AV:N")]).toEqual([10, 6.1, null]);
     setOsvFetch(osv({ a: [{ id: "GHSA-x" }] }, {}));
     const pkg = { ecosystem: "PyPI" as const, name: "a", version: "1.0" };
     expect(await askOsv([pkg])).toEqual({ found: [], partial: true });
-    expect(fixedVersion({ pkg, vulns: [{ id: "x", aliases: [], title: "", level: "high", fixed: new Map() }] })).toBeUndefined();
+    expect(fixedVersion({ pkg, vulns: [{ id: "x", aliases: [], title: "", level: "high", fixed: new Map(), affected: new Map() }] })).toBeUndefined();
+    // إصلاح الثانية يقع داخل مدى مصاب ثاني من الأولى: نكمل للي بعده
+    const key = `${pkg.ecosystem}:${pkg.name.toLowerCase()}`;
+    const v = (fixed: string[], ranges: { from: string; to?: string }[]) => ({ id: "x", aliases: [], title: "", level: "high" as const, fixed: new Map([[key, fixed]]), affected: new Map([[key, { ranges, versions: [] }]]) });
+    expect(fixedVersion({ pkg: { ...pkg, version: "1.0.0" }, vulns: [v(["1.1.0", "2.5.0"], [{ from: "0", to: "1.1.0" }, { from: "2.0.0", to: "2.5.0" }]), v(["2.1.0"], [{ from: "0", to: "2.1.0" }])] })).toBe("2.5.0");
   });
 });
 

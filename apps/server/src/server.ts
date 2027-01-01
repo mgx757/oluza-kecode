@@ -875,6 +875,7 @@ export async function startServer({
   let modelsRun: Promise<void> | null = null;
   let modelsAgain = false;
   let modelsOf = "";
+  let modelsShown = false;
   function refreshOpenCodeModels(): Promise<void> {
     if (modelsRun) {
       modelsAgain = true;
@@ -882,13 +883,18 @@ export async function startServer({
     }
     return (modelsRun = (async () => {
       await engines.initialCheck.catch(() => null);
-      if (!engines.enginesEvent?.statuses.some((s) => s.engine === "opencode" && s.state === "ready")) return;
+      if (!engines.enginesEvent?.statuses.some((s) => s.engine === "opencode" && s.state === "ready")) return void (modelsOf = "");
       do {
         modelsAgain = false;
         const models = await createAdapter("opencode").probeModels?.(scope("engine:opencode"), modelsAbort.signal);
         if (models && !modelsAbort.signal.aborted) sessionEmit({ type: "models", engine: "opencode", models });
+        // ما وصلت القائمة: «إعادة الفحص» تجرّب من جديد
+        else modelsOf = "";
       } while (modelsAgain && !modelsAbort.signal.aborted);
-    })().catch((err) => log.warn("تعذّر تحديث قائمة نماذج OpenCode", { err })).finally(() => {
+    })().catch((err) => {
+      modelsOf = "";
+      log.warn("تعذّر تحديث قائمة نماذج OpenCode", { err });
+    }).finally(() => {
       modelsRun = null;
     }));
   }
@@ -902,7 +908,10 @@ export async function startServer({
       const seen = JSON.stringify(providers.map((p) => [p.id, p.models]));
       if (seen === modelsOf) return;
       modelsOf = seen;
-      if (providers.some((p) => p.models.length)) void refreshOpenCodeModels();
+      const any = providers.some((p) => p.models.length);
+      // اختفى آخر نموذج (خادم على الجهاز توقف): القائمة تتحدّث بدونه
+      if (any || modelsShown) void refreshOpenCodeModels();
+      modelsShown = any;
       return;
     }
     let savedId: string | undefined;
@@ -1002,13 +1011,15 @@ export async function startServer({
       if (cmd.save === undefined) return answer({ targets: await visualTargets(s.cwd, picked.element, edit, rules, original) });
       const { targets, undo } = await saveVisual(s.cwd, picked.element, edit, rules, cmd.save, original);
       visualUndo.set(s.id, undo);
+      void countUnmerged(s);
+      // اختار عنصراً ثانياً وإحنا نكتب: الملف انحفظ، والمعاينة ما تنحط على العنصر الجديد
+      if (browsers.picked(s.id) !== picked) return answer({ targets, saved: true });
       // المحفوظ يصير شكل العنصر الأصلي، واللي يحتاج الوكيل يبقى معاينة فوقه
       const [done, rest] = splitVisual(edit, targets);
       await browsers.act(s.id, { kind: "style", edit: done });
       await browsers.settle(s.id, done);
       if (rest.text !== undefined || Object.keys(rest.styles).length) await browsers.act(s.id, { kind: "style", edit: rest });
       log.info("حُفظ تعديل من المحرر البصري", { sessionId: s.id, data: { files: undo.length, changes: targets.filter((t) => t.file).length } });
-      void countUnmerged(s);
       return answer({ targets, saved: true });
     }
     if (cmd.type === "browser-open") return browsers.open(cmd.sessionId, cmd);

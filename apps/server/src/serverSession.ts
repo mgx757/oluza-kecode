@@ -345,7 +345,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         if (cmd.type === "fix-safety") {
           const engine = ENGINES.find((e) => e.id === cmd.engine && e.available)?.id;
           if (!engine) throw new TasksError("المحرّك غير متاح.");
-          await ctx.automations.fixSafety(scope, dir, cmd.ids, { engine, model: normalizeModel(cmd.model), lang: cmd.lang === "en" ? "en" : "ar" });
+          await ctx.automations.fixSafety(scope, dir, cmd.ids, { engine, model: normalizeModel(cmd.model), lang: cmd.lang === "en" ? "en" : "ar", failedLater: (error) => reply({ ...event(), error }) });
           return reply({ ...event(), started: true });
         }
         if (cmd.type === "scan-safety") await runSafetyScan(scope, dir, () => broadcast(event()));
@@ -370,7 +370,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         if (cmd.type === "git-runs") return reply({ type: "git-runs", sessionId: s.id, runs: await ctx.automations.runs(scope, dir) });
         const engine = ENGINES.find((e) => e.id === cmd.engine && e.available)?.id;
         if (!engine) throw new TasksError("المحرّك غير متاح.");
-        await ctx.automations.fixRun(scope, dir, run, { engine, model: normalizeModel(cmd.model), lang: cmd.lang === "en" ? "en" : "ar" });
+        await ctx.automations.fixRun(scope, dir, run, { engine, model: normalizeModel(cmd.model), lang: cmd.lang === "en" ? "en" : "ar", failedLater: (error) => reply({ type: "fix-run", sessionId: s.id, run, error }) });
         return reply({ type: "fix-run", sessionId: s.id, run });
       } catch (err) {
         log.warn("تعذّر أمر GitHub Actions", { sessionId: s.id, data: { action: cmd.type }, err });
@@ -451,7 +451,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         else if (cmd.type === "link-task")
           tasks = linkTask(scope, dir, cmd.id, cmd.after, { live: (id) => sessions.has(id), merged: (id) => isMerged(sessions.get(id)?.workspace) });
         else if (cmd.type === "limit-task") tasks = setTaskLimits(scope, dir, cmd.id, cmd.limits);
-        else tasks = deleteTask(scope, dir, cmd.id);
+        else tasks = deleteTask(scope, dir, cmd.id, (b) => {
+          const anchor = boardAnchor(sessions.values(), b.scope);
+          if (anchor) broadcast({ type: "tasks", sessionId: anchor.id, ...b });
+        });
         log.info("تغيّرت لوحة مهام المشروع", { sessionId: s.id, data: { action: cmd.type, tasks: tasks.length } });
         broadcast(send(tasks));
         if (cmd.type === "link-task") ctx.taskLinked(scope, cmd.id);

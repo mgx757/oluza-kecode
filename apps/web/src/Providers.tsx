@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { modelFit, type ClientCommand, type EngineState, type ModelProvider, type ProviderModel } from "@seework/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
@@ -69,6 +69,8 @@ export function ProvidersSection(props: { state: ProvidersState | null; openCode
   const [deleting, setDeleting] = useState<string | null>(null);
   /** وقت آخر طلب ننتظر رده: خطأ أقدم منه ما يخصه */
   const [asked, setAsked] = useState<number | null>(null);
+  /** نموذج الخادم كما أُرسل: تغيّر بعدها = ما ينقفل */
+  const sent = useRef<Form | null>(null);
   const list = props.state?.providers ?? [];
   const error = props.state?.error && (asked === null || props.state.at >= asked) ? props.state.error : null;
 
@@ -78,9 +80,11 @@ export function ProvidersSection(props: { state: ProvidersState | null; openCode
 
   useEffect(() => {
     if (asked === null || !props.state?.savedId || props.state.at < asked) return;
-    setForm(null);
-    setChanging(null);
-    setKeys({});
+    // نمسح اللي انحفظ بس: المستخدم ممكن يكون بدأ يكتب في خانة ثانية
+    const id = props.state.savedId;
+    setForm((f) => (f === sent.current ? null : f));
+    setChanging((c) => (c === id ? null : c));
+    setKeys(({ [id]: _, ...rest }) => rest);
     setAsked(null);
   }, [props.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -176,6 +180,7 @@ export function ProvidersSection(props: { state: ProvidersState | null; openCode
         <form className="box acp-agent-form" onSubmit={(e) => {
           e.preventDefault();
           const key = form.key.trim();
+          sent.current = form;
           ask({ type: "provider-save", ...(form.id ? { id: form.id } : {}), name: form.name, baseUrl: form.baseUrl, ...(key ? { key } : {}) });
         }}>
           <label className="stack">

@@ -47,7 +47,16 @@ export function VisualEditor(props: { sessionId: string; el: BrowserElement; vie
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  useEffect(() => {
+    if (view.relook !== "needed" || !connected) return;
+    const req = nextRequest();
+    browserStore.patch(sessionId, { visual: { ...view, relook: "asked", req } });
+    send({ type: "browser-visual", sessionId, edit: view.edit, req });
+  }, [view.relook, connected]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const apply = (next: VisualEdit) => {
+    // الحفظ ممكن كتب في الملفات: تعديل جديد الحين يضيّع رده والتراجع عنه
+    if (view.busy) return;
     clearTimeout(timer.current);
     const req = nextRequest();
     browserStore.patch(sessionId, { visual: { ...(view.undo ? { undo: view.undo } : {}), edit: next, req } });
@@ -60,7 +69,8 @@ export function VisualEditor(props: { sessionId: string; el: BrowserElement; vie
     if (value === null) return;
     const { [prop]: _, ...rest } = edit.styles;
     // رجع لقيمته الأصلية: ما هو تعديل
-    const same = value === now.styles[prop] || (toHex(now.styles[prop]) !== null && toHex(now.styles[prop]) === value) || value === shortSides(fourSides(now.styles[prop]));
+    // لون شفاف ونفسه بدون شفافية لونان مختلفان
+    const same = value === now.styles[prop] || (!/^rgba|\//.test(now.styles[prop]) && toHex(now.styles[prop]) !== null && toHex(now.styles[prop]) === value) || value === shortSides(fourSides(now.styles[prop]));
     apply({ ...edit, styles: same ? rest : { ...rest, [prop]: value } });
   };
   const setText = (text: string) => {
@@ -107,7 +117,7 @@ export function VisualEditor(props: { sessionId: string; el: BrowserElement; vie
   const weight = Math.round(Number(value("font-weight")) / 100) * 100 || 400;
   return (
     <>
-      <div className="visual-fields">
+      <div className="visual-fields" aria-busy={!!view.busy}>
         {now.text !== undefined && (
           <label className="wide">
             <span>{NAMES.text()}</span>
@@ -142,7 +152,7 @@ export function VisualEditor(props: { sessionId: string; el: BrowserElement; vie
         {changed && <button type="button" className="btn small primary" disabled={!direct.length || view.busy || !connected} onClick={() => run({ save: targetsKey(targets) })}>{view.busy ? tx("جارٍ الحفظ…", "Saving…") : tx("احفظ في الكود", "Save to the code")}</button>}
         {changed && (rest.length > 0 || !view.targets) && <button type="button" className={`btn small ${view.targets && !direct.length ? "primary" : ""}`} disabled={!view.targets && !view.error} onClick={() => props.onAsk(visualRequest(el, edit, view.targets))}>{tx("اطلبه من الوكيل", "Ask the agent")}</button>}
         {!changed && view.undo && <button type="button" className="btn small" disabled={view.busy || !connected} onClick={() => run({ undo: true })}>{tx("تراجع", "Undo")}</button>}
-        {changed && <button type="button" className="btn small" onClick={() => apply(EMPTY_EDIT)}>{tx("أعد الشكل الأصلي", "Reset")}</button>}
+        {changed && <button type="button" className="btn small" disabled={view.busy} onClick={() => apply(EMPTY_EDIT)}>{tx("أعد الشكل الأصلي", "Reset")}</button>}
         <button type="button" className="btn small" onClick={props.onBack}>{tx("رجوع", "Back")}</button>
       </footer>
     </>

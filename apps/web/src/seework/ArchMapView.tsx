@@ -97,8 +97,9 @@ export function ArchMapView(props: { sessionId: string; state: ArchState | undef
     if (y < el.scrollTop || y + ARCH_BOX.height * zoom > el.scrollTop + el.clientHeight) el.scrollTop = y - (el.clientHeight - ARCH_BOX.height * zoom) / 2;
   }, [spot?.id, spot?.x, spot?.y]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!map) return <p className="muted" role="status">{state?.error ? serverText(state.error) : tx("جارٍ قراءة كود المشروع…", "Reading the project's code…")}</p>;
-  if (!files.length) return <p className="muted">{tx("لم نجد ملفات كود نعرف لغتها في هذا المشروع.", "We found no code files in a language we know.")}</p>;
+  const again = <button type="button" className="btn small" disabled={!connected || state?.busy} onClick={load}>{state?.busy ? tx("جارٍ القراءة…", "Reading…") : tx("إعادة القراءة", "Read again")}</button>;
+  if (!map) return state?.error ? <><p className="muted" role="status">{serverText(state.error)}</p>{again}</> : <p className="muted" role="status">{tx("جارٍ قراءة كود المشروع…", "Reading the project's code…")}</p>;
+  if (!files.length) return <><p className="muted">{tx("لم نجد ملفات كود نعرف لغتها في هذا المشروع.", "We found no code files in a language we know.")}</p>{again}</>;
 
   const go = (path: string) => {
     setLens("code");

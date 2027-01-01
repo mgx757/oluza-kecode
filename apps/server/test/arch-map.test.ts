@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { apiLinks, fileCycles, type ArchMap } from "@seework/shared";
-import { blankComments, buildArchMap } from "../src/archMap.js";
+import { blankComments, buildArchMap, describeFile } from "../src/archMap.js";
 
 /** الخريطة المعمارية: العلاقات من نص الكود، لكل لغة ندعمها */
 
@@ -103,6 +103,16 @@ describe("API والبيانات", () => {
     expect(at(m, "web/api.ts").routes).toEqual([]);
     expect(at(m, "web/api.ts").calls).toHaveLength(3);
     expect(apiLinks(m.files).map((l) => [l.to, `${l.route.method} ${l.route.path}`])).toEqual([["server/users.ts", "GET /users/:id"], ["server/users.ts", "POST /users"], ["app/api/(shop)/orders/[id]/route.ts", "DELETE /api/orders/[id]"]]);
+  });
+
+  it("مسار برقم صريح يطابق المتغير، والجذر، وطلبان بدون فاصلة منقوطة", async () => {
+    const file = (path: string, routes: [string, string][], calls: [string, string][]) => ({ path, lines: 1, kind: "code" as const, symbols: [], uses: [], packages: [], types: [], tables: [], routes: routes.map(([method, p]) => ({ method, path: p, line: 1 })), calls: calls.map(([method, p]) => ({ method, path: p, line: 1 })) });
+    const files = [file("s.ts", [["GET", "/users/:id"], ["GET", "/users/me"], ["GET", "/"]], []), file("c.ts", [], [["GET", "/api/users/42"], ["GET", "/users/me"], ["GET", "/"], ["GET", "/other/42"]])];
+    expect(apiLinks(files as never).map((l) => l.route.path)).toEqual(["/users/:id", "/users/me", "/"]);
+    const r = describeFile({ known: new Set(), packages: new Map(), aliases: [], goModules: [] } as never, "a.ts", 'fetch("/")\nfetch("/users")\nfetch("/orders", { method: "POST" })\n');
+    expect(r.calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /", "GET /users", "POST /orders"]);
+    const sql = describeFile({ known: new Set(), packages: new Map(), aliases: [], goModules: [] } as never, "a.sql", "-- CREATE TABLE retired (id int);\nCREATE TABLE public.users (note text default '-- x');\n");
+    expect(sql.tables.map((t) => [t.name, t.line])).toEqual([["users", 2]]);
   });
 
   it("الجداول: التعريف والاستعلام، وكلام عادي فيه from ما ينحسب", async () => {

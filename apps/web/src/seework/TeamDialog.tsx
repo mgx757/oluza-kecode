@@ -52,17 +52,27 @@ export function TeamDialog(props: {
   const [goal, setGoal] = useState(state?.plan?.goal ?? "");
   const [engine, setEngine] = useState<Engine | "">(props.engines[0] ?? "");
   const [steps, setSteps] = useState<TeamStep[]>(state?.plan?.steps ?? []);
-  /** وكيل كل خطوة بعنوانها؛ غير الموجودة تاخذ وكيل المشرف */
-  const [agents, setAgents] = useState<Record<string, Engine>>({});
+  /** رقم ثابت لكل خطوة: العنوان ممكن يتكرر، والترتيب يتغيّر مع الحذف */
+  const [ids, setIds] = useState<number[]>(steps.map((_, i) => i));
+  /** وكيل كل خطوة برقمها؛ غير الموجودة تاخذ وكيل المشرف */
+  const [agents, setAgents] = useState<Record<number, Engine>>({});
+  /** أرسلنا «ابدأ» وننتظر الرد: ضغطة ثانية تبدأ فريقاً ثانياً */
+  const [starting, setStarting] = useState(false);
   /** وقت آخر أمر أرسلناه: رد أقدم منه ما يخصه */
   const [asked, setAsked] = useState<number | null>(null);
   const fresh = !!state && asked !== null && state.at >= asked;
 
+  // الخادم يعيد إرسال الخطة نفسها مع كل تحديث للمهام: ما تنمسح تعديلات المستخدم إلا لو تغيّرت فعلاً
   useEffect(() => {
     setSteps(state?.plan?.steps ?? []);
+    setIds((state?.plan?.steps ?? []).map((_, i) => i));
     setAgents({});
     if (state?.plan) setGoal(state.plan.goal);
-  }, [state?.plan]);
+  }, [key, state?.plan ? JSON.stringify(state.plan) : ""]); // eslint-disable-line react-hooks/exhaustive-deps
+  // رد على طلب البدء، أو انقطع الاتصال فما ندري: الزر يرجع
+  useEffect(() => {
+    if (!props.connected || (fresh && (state?.error || state?.started))) setStarting(false);
+  }, [state, props.connected]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (fresh && state?.started) props.onClose();
   }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,13 +80,15 @@ export function TeamDialog(props: {
   if (!target) return null;
   const lang = isEnglish() ? ("en" as const) : ("ar" as const);
   const run = (cmd: ClientCommand) => {
-    if (props.send(cmd) !== false) setAsked(Date.now());
+    if (props.send(cmd) === false) return;
+    setAsked(Date.now());
+    if (cmd.type === "team-start") setStarting(true);
   };
   const model = (e: Engine) => {
     const m = props.modelFor?.(e);
     return m ? { model: m } : {};
   };
-  const agentOf = (s: TeamStep): Engine | "" => agents[s.title] ?? engine;
+  const agentOf = (i: number): Engine | "" => agents[ids[i]!] ?? engine;
   const off = !props.connected;
   const planned = !!state?.plan && steps.length > 0;
   const error = state?.error && fresh ? serverText(state.error) : null;
@@ -120,7 +132,7 @@ export function TeamDialog(props: {
             {state.plan!.note && <p className="muted small-text" dir="auto">{state.plan!.note}</p>}
             <ol className="team-steps">
               {steps.map((s, i) => (
-                <li key={s.title} className="box">
+                <li key={ids[i]} className="box">
                   <div className="row">
                     <strong className="grow" dir="auto">{i + 1}. {s.title}</strong>
                     {s.project && <span className="team-role small-text" title={tx("في مشروع مربوط", "In a linked project")}><bdi>{s.project}</bdi></span>}
@@ -136,11 +148,11 @@ export function TeamDialog(props: {
                     </details>
                   )}
                   <div className="row">
-                    {agentOf(s) && <EngineIcon engine={agentOf(s) as Engine} size={14} />}
-                    <select className="input" aria-label={tx(`وكيل الخطوة ${i + 1}`, `Agent for step ${i + 1}`)} value={agentOf(s)} onChange={(e) => setAgents({ ...agents, [s.title]: e.target.value as Engine })}>
+                    {agentOf(i) && <EngineIcon engine={agentOf(i) as Engine} size={14} />}
+                    <select className="input" aria-label={tx(`وكيل الخطوة ${i + 1}`, `Agent for step ${i + 1}`)} value={agentOf(i)} onChange={(e) => setAgents({ ...agents, [ids[i]!]: e.target.value as Engine })}>
                       {props.engines.map((e) => <option key={e} value={e}>{engineLabel(e)}</option>)}
                     </select>
-                    <button type="button" className="btn small push" disabled={steps.length <= MIN_TEAM_STEPS} onClick={() => setSteps(dropStep(steps, i))}>{tx("حذف", "Remove")}</button>
+                    <button type="button" className="btn small push" disabled={steps.length <= MIN_TEAM_STEPS} onClick={() => { setSteps(dropStep(steps, i)); setIds(ids.filter((_, k) => k !== i)); }}>{tx("حذف", "Remove")}</button>
                   </div>
                 </li>
               ))}
@@ -148,9 +160,9 @@ export function TeamDialog(props: {
             <p className="muted small-text">{tx("كل وكيل يعمل في نسخته من المشروع، وأنت من يدمج.", "Each agent works in its own copy of the project, and you do the merging.")}</p>
             {error && <p className="form-error" role="alert">{error}</p>}
             <div className="modal-actions">
-              <button type="button" className="btn primary" disabled={off || (fresh && !!state.started) || steps.some((s) => !agentOf(s))} onClick={() => run({
+              <button type="button" className="btn primary" disabled={off || starting || (fresh && !!state.started) || steps.some((_, i) => !agentOf(i))} onClick={() => run({
                 type: "team-start", sessionId: target.sessionId, goal: state.plan!.goal, lang,
-                steps: steps.map(({ shared: _, ...s }) => ({ ...s, engine: agentOf(s) as Engine, ...model(agentOf(s) as Engine) })),
+                steps: steps.map(({ shared: _, asked: __, ...s }, i) => ({ ...s, engine: agentOf(i) as Engine, ...model(agentOf(i) as Engine) })),
               })}>{tx("ابدأ الفريق", "Start the team")}</button>
               <button type="button" className="btn" disabled={off} onClick={() => run({ type: "team-plan-cancel", sessionId: target.sessionId })}>{tx("خطة أخرى", "Another plan")}</button>
             </div>

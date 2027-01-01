@@ -77,21 +77,43 @@ export function routeKey(path: string): string {
   return p || "/";
 }
 
-const sameRoute = (call: ArchRoute, route: ArchRoute) => {
-  if (call.method !== "ANY" && route.method !== "ANY" && call.method !== route.method) return false;
-  const [a, b] = [routeKey(call.path), routeKey(route.path)];
-  // الخادم ممكن يركّب مساراته تحت بادئة (/api)، وما تبان في ملف التعريف
-  return a === b || (b !== "/" && a.endsWith(b) && a.length > b.length);
-};
+interface ApiLink {
+  from: string;
+  to: string;
+  route: ArchRoute;
+}
+/** الواجهة تعيد الرسم مع كل اختيار، والعلاقات ما تتغيّر إلا مع قراءة جديدة */
+const linked = new WeakMap<readonly ArchFile[], ApiLink[]>();
 
 /** ملفات تستدعي مساراً معرّفاً في ملف ثاني */
-export function apiLinks(files: readonly ArchFile[]): { from: string; to: string; route: ArchRoute }[] {
-  const routes = files.flatMap((f) => f.routes.map((route) => ({ file: f.path, route })));
-  return files.flatMap((f) => f.calls.flatMap((c) => {
-    const exact = routes.filter((r) => routeKey(r.route.path) === routeKey(c.path) && sameRoute(c, r.route));
-    const hit = exact.length ? exact : routes.filter((r) => sameRoute(c, r.route));
-    return hit.slice(0, 1).map((r) => ({ from: f.path, to: r.file, route: r.route }));
+export function apiLinks(files: readonly ArchFile[]): ApiLink[] {
+  const known = linked.get(files);
+  if (known) return known;
+  const routes = files.flatMap((f) => f.routes.map((route) => {
+    const key = routeKey(route.path);
+    return { file: f.path, route, key, parts: key.split("/").slice(1) };
   }));
+  const found = new Map<string, (typeof routes)[number] | undefined>();
+  const find = (c: ArchRoute) => {
+    const key = routeKey(c.path);
+    const id = `${c.method} ${key}`;
+    if (found.has(id)) return found.get(id);
+    const parts = key.split("/").slice(1);
+    const open = routes.filter((r) => c.method === "ANY" || r.route.method === "ANY" || c.method === r.route.method);
+    const hit = open.find((r) => r.key === key)
+      // الخادم ممكن يركّب مساراته تحت بادئة (/api)، وما تبان في ملف التعريف
+      ?? open.find((r) => r.key !== "/" && key.endsWith(r.key))
+      // ‎/users/42 يستدعي ‎/users/:id
+      ?? open.find((r) => r.key.includes("*") && r.parts.some((p) => p !== "*") && r.parts.length <= parts.length && r.parts.every((p, i) => p === "*" || p === parts[parts.length - r.parts.length + i]));
+    found.set(id, hit);
+    return hit;
+  };
+  const out = files.flatMap((f) => f.calls.flatMap((c) => {
+    const r = find(c);
+    return r ? [{ from: f.path, to: r.file, route: r.route }] : [];
+  }));
+  linked.set(files, out);
+  return out;
 }
 
 function trim(nodes: ArchNode[], edges: ArchEdge[], keep?: string): ArchView {

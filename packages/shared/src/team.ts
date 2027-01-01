@@ -27,6 +27,8 @@ export interface TeamStep {
   after: number[];
   /** انتظار أضافه SeeWork لأن الخطوتين تعدّلان نفس المكان */
   shared?: { step: number; file: string }[];
+  /** الخطوات اللي طلبتها الخطة، لو بعضها انشال من after لأن غيره يغني عنه: حذف خطوة يحتاجها */
+  asked?: number[];
 }
 
 export interface TeamPlan {
@@ -82,6 +84,7 @@ export function orderTeam(steps: readonly TeamStep[]): TeamStep[] {
   const before: Set<number>[] = [];
   return steps.map((s, i) => {
     const wants = new Set(s.after.filter((n) => Number.isInteger(n) && n >= 0 && n < i));
+    const asked = [...wants];
     const all = new Set([...wants].flatMap((n) => [n, ...before[n]!]));
     const shared: { step: number; file: string }[] = [];
     // من الأقرب: انتظارها يغني عن اللي قبلها في نفس السلسلة
@@ -95,8 +98,8 @@ export function orderTeam(steps: readonly TeamStep[]): TeamStep[] {
     }
     before.push(all);
     const after = [...wants].filter((n) => ![...wants].some((m) => m !== n && before[m]!.has(n))).sort((a, b) => a - b);
-    const { shared: _, ...rest } = s;
-    return { ...rest, after, ...(shared.length ? { shared } : {}) };
+    const { shared: _, asked: __, ...rest } = s;
+    return { ...rest, after, ...(shared.length ? { shared } : {}), ...(asked.some((n) => !after.includes(n)) ? { asked } : {}) };
   });
 }
 
@@ -106,6 +109,6 @@ export function dropStep(steps: readonly TeamStep[], index: number): TeamStep[] 
   if (!gone) return [...steps];
   const move = (n: number) => (n > index ? n - 1 : n);
   // انتظار أضفناه نحن ينحسب من جديد في orderTeam
-  const own = (s: TeamStep) => s.after.filter((n) => !s.shared?.some((x) => x.step === n));
+  const own = (s: TeamStep) => s.asked ?? s.after.filter((n) => !s.shared?.some((x) => x.step === n));
   return orderTeam(steps.flatMap((s, i) => (i === index ? [] : [{ ...s, after: [...new Set(own(s).flatMap((n) => (n === index ? own(gone) : [n])))].map(move) }])));
 }

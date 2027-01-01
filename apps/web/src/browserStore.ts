@@ -30,6 +30,8 @@ export interface VisualView {
   /** العنصر قبل آخر حفظ: موجود = فيه تراجع */
   undo?: BrowserElement;
   req?: number;
+  /** رُفض الحفظ لأن الكود تغيّر: المحرر يبحث عن الأماكن من جديد، والسبب يبقى ظاهراً */
+  relook?: "needed" | "asked" | undefined;
 }
 
 export const unsaved = (s: SourceView | undefined): boolean => !!s?.open && s.draft !== undefined && s.draft !== s.open.text;
@@ -116,7 +118,7 @@ class BrowserStore {
     } else if (e.type === "browser-visual") {
       const { visual: old, picked } = this.get(e.sessionId);
       if (!old || !picked || e.req !== old.req) return true;
-      if (e.error !== undefined) this.patch(e.sessionId, { visual: { ...old, busy: false, error: e.error } });
+      if (e.error !== undefined) this.patch(e.sessionId, { visual: { ...old, busy: false, error: e.error, ...(old.busy && old.targets && (old.edit.text !== undefined || Object.keys(old.edit.styles).length) ? { targets: undefined, relook: "needed" } : {}) } });
       else if (e.undone) this.patch(e.sessionId, { ...(old.undo ? { picked: old.undo } : {}), visual: { edit: { styles: {} } } });
       else if (e.saved && picked.visual) {
         // اللي انحفظ صار هو الأصلي، واللي يحتاج الوكيل يبقى تعديلاً
@@ -128,7 +130,7 @@ class BrowserStore {
           picked: { ...picked, visual: { ...picked.visual, styles: { ...picked.visual.styles, ...split(true) }, ...(text !== undefined ? { text } : {}) } },
           visual: { edit: { styles: split(false), ...(old.edit.text !== undefined && text === undefined ? { text: old.edit.text } : {}) }, undo: picked, ...(all ? {} : { targets: e.targets!.filter((t) => !t.file) }) },
         });
-      } else this.patch(e.sessionId, { visual: { ...old, targets: e.targets, busy: false, error: undefined } });
+      } else this.patch(e.sessionId, { visual: { ...old, targets: e.targets, busy: false, relook: undefined, error: old.relook ? old.error : undefined } });
     } else if (e.type === "browser-source") {
       const old = this.get(e.sessionId).source;
       // انقفلت البطاقة قبل ما يوصل الرد

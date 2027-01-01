@@ -56,8 +56,9 @@ async function startFollowers(ctx: ServerCtx, scope: string, dir: string, taskId
     };
     try {
       log.info("بدأت مهمة مربوطة بعد انتهاء المهمة التي قبلها", { data: { engine, when: when ?? "merged" } });
+      // خطوة الفريق في نسختها دائماً: لو تعذّرت النسخة تفشل البداية، وما تشتغل في المجلد الأصلي
       const before = when ? previous(ctx, scope, taskId) : null;
-      await ctx.taskQueue.run({ type: "start-session", cwd: dir, engine, approvalMode, ...(model ? { model } : {}), task: { id: task.id, lang } }, before ? outcomeText(before.session, before.title, merged) : undefined, { failed, valid: () => readTasks(scope).find((t) => t.id === task.id)?.after?.task === taskId });
+      await ctx.taskQueue.run({ type: "start-session", cwd: dir, engine, approvalMode, ...(task.team ? { isolation: "worktree" as const } : {}), ...(model ? { model } : {}), task: { id: task.id, lang } }, before ? outcomeText(before.session, before.title, merged) : undefined, { failed, valid: () => readTasks(scope).find((t) => t.id === task.id)?.after?.task === taskId });
     } catch (err) {
       failed(err);
     } finally {

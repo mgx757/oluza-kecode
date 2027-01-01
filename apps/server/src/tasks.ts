@@ -178,7 +178,8 @@ export function addTeam(boards: readonly TeamBoard[], goal: string, steps: Reado
   return { boards: out, added };
 }
 
-export function deleteTask(scope: string, dir: string, id: unknown): ProjectTask[] {
+/** other = لوحة مشروع مربوط تغيّرت معها */
+export function deleteTask(scope: string, dir: string, id: unknown, other?: (board: { scope: string; dir: string; tasks: ProjectTask[] }) => void): ProjectTask[] {
   const tasks = readTasks(scope);
   const next = tasks.filter((x) => x.id !== id);
   // المهام اللي تنتظر المحذوفة ما عاد تنتظر شي، وما تبدأ لحالها
@@ -191,6 +192,7 @@ export function deleteTask(scope: string, dir: string, id: unknown): ProjectTask
       if (!others.some((t) => waitsFor(t).includes(id))) continue;
       for (const t of others) stopWaiting(t, id);
       writeTasks(b.scope, b.dir, others);
+      other?.({ ...b, tasks: others });
     }
   }
   if (next.length !== tasks.length) writeTasks(scope, dir, next);
@@ -263,8 +265,12 @@ export function linkTask(scope: string, dir: string, id: unknown, after: unknown
   if (t.doneAt || taskSessions(t).some(sessions.live)) throw new TasksError("بدأت المهمة أو انتهت، فلا يمكن ربطها.");
   if (first.doneAt || taskSessions(first).some(sessions.merged)) throw new TasksError("المهمة التي تريد انتظارها انتهت. ابدأ هذه المهمة مباشرة.");
   // حلقة (أ تنتظر ب، وب تنتظر أ) ما تبدأ أبداً
+  // فريق في أكثر من مشروع: الحلقة ممكن تمر بلوحة ثانية
+  const boards = new Map([[scope, tasks]]);
+  for (const list of boards.values()) for (const x of list) for (const b of x.team?.boards ?? []) if (!boards.has(b.scope)) boards.set(b.scope, readTasks(b.scope));
+  const all = new Map([...boards.values()].flat().map((x) => [x.id, x]));
   const chain = new Set([first.id]);
-  for (const x of chain) for (const y of waitsFor(tasks.find((z) => z.id === x) ?? {})) chain.add(y);
+  for (const x of chain) for (const y of waitsFor(all.get(x) ?? {})) chain.add(y);
   if (chain.has(t.id)) throw new TasksError("هذا الربط يجعل المهام تنتظر بعضها بلا نهاية.");
   const engine = ENGINES.find((e) => e.id === a.engine && e.available)?.id;
   if (!engine) throw new TasksError("المحرّك غير متاح.");

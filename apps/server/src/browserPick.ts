@@ -25,13 +25,14 @@ const INSPECT = String.raw`(x, y, full) => {
   let visual;
   if (full) {
     const old = window.${PICK_KEY};
-    if (old && old.el.isConnected) {
+    // بدون معاينة ما نلمسه: الصفحة ممكن تكون حدّثته بعد تحديده
+    if (old && old.touched && old.el.isConnected) {
       if (old.css === null) old.el.removeAttribute("style"); else old.el.setAttribute("style", old.css);
       if (old.node && old.node.data !== old.data) old.node.data = old.data;
     }
     const kids = [...el.childNodes].filter((c) => c.nodeType !== 8);
     const node = kids.length === 1 && kids[0].nodeType === 3 && kids[0].data.trim() && !/^(script|style|textarea|option)$/.test(el.localName) ? kids[0] : null;
-    Object.defineProperty(window, "${PICK_KEY}", { value: { el, css: el.getAttribute("style"), node, data: node?.data }, configurable: true, enumerable: false });
+    Object.defineProperty(window, "${PICK_KEY}", { value: { el, css: el.getAttribute("style"), inline: el.getAttribute("style"), node, data: node?.data }, configurable: true, enumerable: false });
     const now = getComputedStyle(el);
     visual = { styles: Object.fromEntries(${JSON.stringify(VISUAL_PROPS)}.map((k) => [k, now.getPropertyValue(k)])), text: node ? node.data.trim() : undefined };
   }

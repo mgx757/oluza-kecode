@@ -593,7 +593,10 @@ export function createServerClient() {
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "move-result") {
           // تعديلات المجلد القديم ما تخص المكان الجديد
-          if (event.ok) setChanges((c) => (c[event.sessionId] ? without(c, event.sessionId) : c));
+          if (event.ok) {
+            setChanges((c) => (c[event.sessionId] ? without(c, event.sessionId) : c));
+            setArch((m) => (m[event.sessionId] ? without(m, event.sessionId) : m));
+          }
           moveWaiters.get(event.sessionId)?.(event.ok ? null : (event.message ?? tx("لم تنتقل المحادثة.", "The chat wasn’t moved.")));
           return;
         }

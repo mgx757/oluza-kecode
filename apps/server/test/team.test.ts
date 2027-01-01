@@ -39,6 +39,10 @@ describe("ترتيب خطوات الفريق", () => {
     expect(steps[3]!.after).toEqual([1]);
     const left = dropStep(steps, 1);
     expect(left.map((s) => [s.title, s.after])).toEqual([["A", []], ["C", [0]], ["D", []]]);
+    // ج تطلب أ وب، وب تنتظر أ: انتظار أ مكرر فانشال، ولازم يرجع لو راح الوسيط
+    const chain = orderTeam([step("A", ["a"]), step("B", ["a"]), step("C", ["c"], [0, 1])]);
+    expect(chain[2]).toMatchObject({ after: [1], asked: [0, 1] });
+    expect(dropStep(chain, 1).map((s) => [s.title, s.after])).toEqual([["A", []], ["C", [0]]]);
   });
 });
 
@@ -97,6 +101,17 @@ describe("مهام الفريق في اللوحة", () => {
     expect(() => linkTask(S, D, b, { task: c, engine: "codex", approvalMode: "partial" }, none)).toThrow(/بلا نهاية/);
     expect(deleteTask(S, D, a).find((t) => t.id === c)!.after!.task).toBe(b);
     expect(deleteTask(S, D, b).find((t) => t.id === c)!.after).toBeUndefined();
+  });
+
+  it("الحلقة اللي تمر بلوحة مشروع ثاني مرفوضة، والحذف يبلّغ عن اللوحة الثانية", () => {
+    const [one, two] = [{ scope: "one", dir: "C:/one" }, { scope: "two", dir: "C:/two" }];
+    const plan = (title: string, after: number[]) => ({ ...step(title, [title], after), engine: "codex" as const });
+    const { added } = addTeam([one, two, one, one], "g", [plan("A", []), plan("B", [0]), plan("C", [1]), plan("D", [])], "ar");
+    const ask = { task: added[2]!.id, engine: "codex", approvalMode: "partial" };
+    expect(() => linkTask("one", one.dir, added[0]!.id, ask, { live: () => false, merged: () => false })).toThrow(/بلا نهاية/);
+    const changed: string[] = [];
+    deleteTask("one", one.dir, added[0]!.id, (b) => changed.push(b.scope));
+    expect(changed).toEqual(["two"]);
   });
 
   it("رسالة الوكيل فيها دوره وملفاته وباقي الفريق", () => {

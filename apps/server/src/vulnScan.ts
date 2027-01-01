@@ -202,7 +202,7 @@ async function scan(worktree: string, given: readonly string[], excludes: readon
     const worst = bad[0];
     if (!worst) continue;
     findings.push({
-      name, versions: [...added.values()].filter((p) => p.name === name).map((p) => p.version), severity: worst.severity as "high" | "critical", title: String(worst.title ?? "").slice(0, 200), count: bad.length,
+      name, versions: got.asked.get(name) ?? [], severity: worst.severity as "high" | "critical", title: String(worst.title ?? "").slice(0, 200), count: bad.length,
       ...(typeof worst.url === "string" && /^https:\/\/github\.com\/advisories\/GHSA-[\w-]+$/.test(worst.url) ? { url: worst.url } : {}),
     });
   }
@@ -214,9 +214,9 @@ export type NpmAdvisory = Advisory;
 
 /**
  * ثغرات حزم npm من سجلها. dirs = مجلدات ملفات القفل، لإعدادات السجل فيها.
- * skipped = حزم من سجل خاص ما انرسلت أسماؤها، failed = السجل ما رد
+ * asked = النسخ اللي سألنا عنها. skipped = حزم من سجل خاص ما انرسلت أسماؤها، failed = السجل ما رد
  */
-export async function npmVulns(packages: readonly LockedPackage[], folders: Iterable<string>): Promise<{ advisories: Map<string, Advisory[]>; failed: boolean; skipped: boolean }> {
+export async function npmVulns(packages: readonly LockedPackage[], folders: Iterable<string>): Promise<{ advisories: Map<string, Advisory[]>; asked: Map<string, string[]>; failed: boolean; skipped: boolean }> {
   const dirs = new Set([...folders, os.homedir()]);
   let [failed, skipped] = [false, false];
   const config = (names: string[]) => [...dirs].flatMap((d) => names.map((n) => readConfig(path.join(d, n))));
@@ -250,5 +250,5 @@ export async function npmVulns(packages: readonly LockedPackage[], folders: Iter
       break;
     }
   }
-  return { advisories, failed, skipped };
+  return { advisories, asked: body, failed, skipped };
 }

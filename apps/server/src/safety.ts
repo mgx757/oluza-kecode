@@ -88,7 +88,10 @@ export function safetyState(scope: string, dir: string): SafetyState {
 function report(scope: string, dir: string, r: Omit<SafetyReport, "more">): void {
   const { ignored } = read(scope, dir);
   const more = r.findings.length - MAX_FINDINGS;
-  save(fileFor(scope), { dir, ignored, report: { ...r, findings: r.findings.slice(0, MAX_FINDINGS), ...(more > 0 ? { more } : {}) } } satisfies Stored);
+  // المتجاهلة ما تاخذ مكان ملاحظة لسه تحتاج قراراً
+  const active = (f: SafetyFinding) => !withIgnored(f, ignored).ignored;
+  const kept = more > 0 ? [...r.findings.filter(active), ...r.findings.filter((f) => !active(f))].slice(0, MAX_FINDINGS).sort(bySafetyLevel) : r.findings;
+  save(fileFor(scope), { dir, ignored, report: { ...r, findings: kept, ...(more > 0 ? { more } : {}) } } satisfies Stored);
 }
 
 /** يفحص ويحفظ. فحص ثاني لنفس المشروع والأول شغّال: ما يبدأ. started = قبل ما يبدأ الشغل، لتحديث الواجهة */
@@ -107,14 +110,16 @@ export async function runSafetyScan(scope: string, dir: string, started: () => v
   }
 }
 
-/** حزم المشروع بس، لقاعدة المتابعة. الملاحظات المتجاهلة عليها علامتها، والتقرير المحفوظ (لو فيه) تتحدّث حزمه */
-export async function checkSafetyPackages(scope: string, dir: string): Promise<SafetyPackage[]> {
+/** حزم المشروع بس، لقاعدة المتابعة. whole = فحصنا كل ملفاتها وأنظمتها. الملاحظات المتجاهلة عليها علامتها، والتقرير المحفوظ (لو فيه) تتحدّث حزمه */
+export async function checkSafetyPackages(scope: string, dir: string): Promise<{ packages: SafetyPackage[]; whole: boolean }> {
   const got = await scanProjectPackages(dir, safetySettings());
   // نتيجة ناقصة ما نقارن بها: اللي غاب اليوم يبان بكرة كأنه جديد
   if (got.gaps.includes("npm") || got.gaps.includes("osv")) throw new TasksError("تعذّر سؤال قواعد الثغرات عن حزم المشروع. تأكد من اتصال الإنترنت.");
   const { report: old, ignored } = read(scope, dir);
-  if (old && !old.more) report(scope, dir, { ...old, packages: got.packages, gaps: [...new Set([...old.gaps.filter((g) => g === "files" || g === "history"), ...got.gaps])], findings: [...old.findings.filter((f) => f.type !== "package"), ...got.findings].sort(bySafetyLevel) });
-  return got.findings.map((f) => withIgnored(f, ignored) as SafetyPackage);
+  // ملف ما انقرأ أو OSV موقوف: الملاحظات المحفوظة ممكن تكون لسه صحيحة، فما تنمسح
+  const whole = !got.gaps.includes("files") && !got.gaps.includes("osv-off");
+  if (old && !old.more && whole) report(scope, dir, { ...old, packages: got.packages, gaps: [...new Set([...old.gaps.filter((g) => g === "files" || g === "history"), ...got.gaps])], findings: [...old.findings.filter((f) => f.type !== "package"), ...got.findings].sort(bySafetyLevel) });
+  return { packages: got.findings.map((f) => withIgnored(f, ignored) as SafetyPackage), whole };
 }
 
 /** reason: undefined = يرجّع الملاحظة */

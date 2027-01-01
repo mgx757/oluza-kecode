@@ -258,9 +258,9 @@ function calls(file: string, code: string, line: (at: number) => number): ArchRo
   const out: ArchRoute[] = [];
   const add = (method: string, raw: string, at: number) => {
     const p = raw.replace(/^\$\{[^}]*\}/, "").replace(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?/, "");
-    if (/^\/[\w$:{[]/.test(p)) out.push({ method, path: p.slice(0, 200), line: line(at) });
+    if (p === "/" || /^\/[\w$:{[]/.test(p)) out.push({ method, path: p.slice(0, 200), line: line(at) });
   };
-  for (const m of code.matchAll(/\bfetch\(\s*(["'`])((?:(?!\1)[^\n])*)\1([^;]{0,200})/g)) add(/\bmethod\s*:\s*["'](\w+)["']/.exec(m[3]!)?.[1]?.toUpperCase() ?? "GET", m[2]!, m.index);
+  for (const m of code.matchAll(/\bfetch\(\s*(["'`])((?:(?!\1)[^\n])*)\1((?:(?!\bfetch\()[^;]){0,200})/g)) add(/\bmethod\s*:\s*["'](\w+)["']/.exec(m[3]!)?.[1]?.toUpperCase() ?? "GET", m[2]!, m.index);
   for (const m of code.matchAll(new RegExp(String.raw`\b(?:axios|http|api|client|\$http|ky|request)\.(${METHOD})(?:<[^>\n]*>)?\(\s*(["'\x60])((?:(?!\2)[^\n])*)\2`, "g"))) add(m[1]!.toUpperCase(), m[3]!, m.index);
   return out.slice(0, MAX_EACH);
 }
@@ -322,7 +322,8 @@ const uniq = <T,>(list: readonly T[]) => [...new Set(list)];
 
 export function describeFile(r: Resolver, file: string, text: string): ArchFile & { sql: string } {
   const hash = /\.(?:py|rb)$/i.test(file);
-  const code = blankComments(text, hash);
+  // تعليق SQL يبدأ بـ ‎--‎: نفرّغه بطوله، فأرقام الأسطر ما تتغيّر
+  const code = blankComments(/\.sql$/i.test(file) ? text.replace(/'(?:[^'\n]|'')*'|--[^\n]*/g, (m) => (m.startsWith("--") ? " ".repeat(m.length) : m)) : text, hash);
   const line = liner(code);
   let uses: string[] = [];
   let pkgs: string[] = [];
@@ -359,7 +360,7 @@ function useTables(files: (ArchFile & { sql: string })[]) {
   for (const f of files) {
     const seen = new Set(f.tables.map((t) => t.name.toLowerCase()));
     const line = liner(f.sql);
-    const hits = [...all(/\b(?:FROM|JOIN|INTO|UPDATE)\s+["'`[]?(\w+)/gi, f.sql), ...all(/\bprisma\.(\w+)\./g, f.sql)];
+    const hits = [...all(/\b(?:FROM|JOIN|INTO|UPDATE)\s+(?:["'`[]?\w+["'`\]]?\.)?["'`[]?(\w+)/gi, f.sql), ...all(/\bprisma\.(\w+)\./g, f.sql)];
     for (const h of hits) {
       const key = h.value.toLowerCase();
       if (!names.has(key) || seen.has(key) || f.tables.length >= MAX_EACH) continue;

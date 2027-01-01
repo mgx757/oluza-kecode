@@ -55,9 +55,9 @@ export function privateEcosystems(projectFiles: readonly { file: string; text: s
   const pip = [...inProject(/pip\.(?:conf|ini)$/i), read(env.APPDATA, "pip", "pip.ini"), read(home, "pip", "pip.ini"), read(home, ".pip", "pip.conf"), read(home, ".config", "pip", "pip.conf"), read(env.PIP_CONFIG_FILE)]
     .map((t) => t.split(/\r?\n/).filter((l) => !/^\s*(?:[#;]|proxy|trusted-host)/i.test(l)).join("\n"));
   if (own([...pip, env.PIP_INDEX_URL ?? "", env.PIP_EXTRA_INDEX_URL ?? "", env.UV_INDEX_URL ?? "", env.UV_DEFAULT_INDEX ?? "", env.UV_INDEX ?? ""])) skip.add("PyPI");
-  // روابط packageSources بس؛ مساحة أسماء XML مو مصدر
+  // مصادر packageSources بس؛ مساحة أسماء XML مو مصدر. المصدر ممكن يكون مجلداً أو ‎\\\\server\\share
   const feeds = [...inProject(/nuget\.config$/i), read(env.APPDATA, "NuGet", "NuGet.Config"), read(home, ".nuget", "NuGet", "NuGet.Config")].map((t) => /<packageSources>([\s\S]*?)<\/packageSources>/i.exec(t)?.[1] ?? "");
-  if (own(feeds)) skip.add("NuGet");
+  if (feeds.some((t) => [...t.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<add\b[^>]*?\bvalue\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)].some((m) => !PUBLIC_SOURCE.test((m[1] ?? m[2])!.trim())))) skip.add("NuGet");
   const maven = [...inProject(/settings\.xml$/i), read(home, ".m2", "settings.xml")].flatMap((t) => [...t.matchAll(/<url>\s*([^<\s]+)/gi)].map((m) => m[1]!));
   // في Gradle ننظر في كتل المستودعات: ‎maven { url … }‎ أو maven("…")
   const gradle = inProject(/\.gradle(?:\.kts)?$/i).flatMap((t) => [...t.matchAll(/\b(?:maven|ivy)\s*(?:\{[^}]*\}|\([^)]*\))/g)].map((m) => m[0]));
@@ -75,7 +75,7 @@ const field = (block: string, key: string) => new RegExp(`^${key}\\s*=\\s*"([^"]
 function requirements(text: string): PinnedList {
   const out = empty();
   // فهرس خاص في الملف: ما نعرف أي حزمة منه، فما نرسل شي
-  if (/^\s*(?:-i|--index-url|--extra-index-url|--find-links|-f)[\s=]+(?!https:\/\/pypi\.org\/simple)/m.test(text)) return { ...out, private: true };
+  if (/^\s*(?:-i|--index-url|--extra-index-url|--find-links|-f)(?![\s=]*https:\/\/pypi\.org\/simple)/m.test(text)) return { ...out, private: true };
   for (const raw of text.replace(/\\\r?\n/g, " ").split(/\r?\n/)) {
     const line = raw.replace(/(?:^|\s)#.*$/, "").trim();
     if (!line || line.startsWith("-")) continue;
@@ -235,6 +235,8 @@ export interface Vulnerability {
   level: SafetyLevel | "low";
   /** إصدارات الإصلاح لكل حزمة: «النظام:الاسم» */
   fixed: Map<string, string[]>;
+  /** الإصدارات المصابة لكل حزمة: مدى (to = أول سليم، last = آخر مصاب) أو قائمة صريحة */
+  affected: Map<string, { ranges: { from: string; to?: string; last?: string }[]; versions: string[] }>;
 }
 
 /** درجة CVSS 3 الأساسية من نصها؛ null = صيغة ثانية */
@@ -262,9 +264,22 @@ function parse(raw: any): Vulnerability | null {
   const scores = (Array.isArray(raw.severity) ? raw.severity : []).map((s: { score?: unknown }) => cvss3(String(s?.score ?? ""))).filter((n: number | null): n is number => n !== null);
   const score = scores.length ? Math.max(...scores) : null;
   const fixed = new Map<string, string[]>();
+  const affected: Vulnerability["affected"] = new Map();
   for (const a of Array.isArray(raw.affected) ? raw.affected : []) {
     const key = `${a?.package?.ecosystem}:${String(a?.package?.name).toLowerCase()}`;
     for (const r of Array.isArray(a?.ranges) ? a.ranges : []) if (r?.type !== "GIT") for (const e of r.events ?? []) if (typeof e?.fixed === "string" && VERSION.test(e.fixed)) fixed.set(key, [...(fixed.get(key) ?? []), e.fixed]);
+    const was = affected.get(key) ?? { ranges: [], versions: [] };
+    affected.set(key, was);
+    if (Array.isArray(a?.versions)) was.versions.push(...a.versions.filter((v: unknown): v is string => typeof v === "string"));
+    for (const r of Array.isArray(a?.ranges) ? a.ranges : []) if (r?.type !== "GIT") {
+      let from: string | undefined;
+      for (const e of r.events ?? []) {
+        if (typeof e?.introduced === "string") from = e.introduced;
+        else if (from !== undefined && typeof e?.fixed === "string") was.ranges.push({ from, to: e.fixed }), (from = undefined);
+        else if (from !== undefined && typeof e?.last_affected === "string") was.ranges.push({ from, last: e.last_affected }), (from = undefined);
+      }
+      if (from !== undefined) was.ranges.push({ from });
+    }
   }
   return {
     id: raw.id,
@@ -273,6 +288,7 @@ function parse(raw: any): Vulnerability | null {
     // بدون درجة معروفة: متوسطة، فتبان بدون ما تصير إنذاراً
     level: LEVELS[String(raw.database_specific?.severity).toUpperCase()] ?? (score === null ? "medium" : score >= 9 ? "critical" : score >= 7 ? "high" : score >= 4 ? "medium" : "low"),
     fixed,
+    affected,
   };
 }
 
@@ -329,23 +345,48 @@ export async function askOsv(packages: readonly PinnedPackage[]): Promise<{ foun
   return { found, partial };
 }
 
-const parts = (v: string) => v.replace(/^v/, "").split(/[.+-]/).map((x) => (/^\d+$/.test(x) ? Number(x) : -1));
+/** [الأرقام، لاحقة ما قبل الإصدار]. اللي بعد ‎+‎ معلومات بناء ما تدخل في المقارنة */
+function parts(v: string): [number[], string[]] {
+  const [main, ...pre] = v.replace(/^v/, "").replace(/\+.*$/, "").split("-");
+  return [main!.split(".").map((x) => (/^\d+$/.test(x) ? Number(x) : -1)), pre.length ? pre.join(".").split(".") : []];
+}
 export function compareVersions(a: string, b: string): number {
-  const [x, y] = [parts(a), parts(b)];
+  const [[x, p], [y, q]] = [parts(a), parts(b)];
   for (let i = 0; i < Math.max(x.length, y.length); i++) {
     const d = (x[i] ?? 0) - (y[i] ?? 0);
     if (d) return d;
   }
+  // ‎1.0.0-1 وكل ما فيه لاحقة قبل 1.0.0 نفسه
+  if (!p.length || !q.length) return q.length - p.length;
+  for (let i = 0; i < Math.max(p.length, q.length); i++) {
+    const [m, n] = [p[i], q[i]];
+    if (m === undefined || n === undefined) return m === undefined ? -1 : 1;
+    if (m === n) continue;
+    const [j, k] = [/^\d+$/.test(m), /^\d+$/.test(n)];
+    return j && k ? Number(m) - Number(n) : j !== k ? (j ? -1 : 1) : m < n ? -1 : 1;
+  }
   return 0;
 }
 
-/** أقرب إصدار يصلح كل الثغرات: لكل ثغرة أقل إصلاح فوق النسخة الحالية، ثم أعلاها. واحدة بدون إصلاح = undefined */
+const affects = (v: Vulnerability, key: string, version: string) => {
+  const a = v.affected.get(key);
+  return !!a && (a.versions.includes(version) || a.ranges.some((r) => compareVersions(version, r.from) >= 0 && (r.to !== undefined ? compareVersions(version, r.to) < 0 : r.last === undefined || compareVersions(version, r.last) <= 0)));
+};
+
+/** أقرب إصدار يصلح كل الثغرات: لكل ثغرة أقل إصلاح فوق النسخة الحالية، ثم أعلاها، ونعيد لو وقع في مدى مصاب ثاني. واحدة بدون إصلاح = undefined */
 export function fixedVersion({ pkg, vulns }: PackageVulns): string | undefined {
-  let best: string | undefined;
-  for (const v of vulns) {
-    const next = (v.fixed.get(`${pkg.ecosystem}:${pkg.name.toLowerCase()}`) ?? []).filter((f) => compareVersions(f, pkg.version) > 0).sort(compareVersions)[0];
-    if (!next) return undefined;
-    if (!best || compareVersions(next, best) > 0) best = next;
+  const key = `${pkg.ecosystem}:${pkg.name.toLowerCase()}`;
+  let at = pkg.version;
+  let open = [...vulns];
+  // كل جولة ترفع الإصدار، فالعدد محدود بعدد الإصلاحات
+  while (open.length) {
+    const from = at;
+    for (const v of open) {
+      const next = (v.fixed.get(key) ?? []).filter((f) => compareVersions(f, from) > 0).sort(compareVersions)[0];
+      if (!next) return undefined;
+      if (compareVersions(next, at) > 0) at = next;
+    }
+    open = vulns.filter((v) => affects(v, key, at));
   }
-  return best;
+  return vulns.length ? at : undefined;
 }

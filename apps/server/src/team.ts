@@ -110,6 +110,8 @@ type PlanEvent = Extract<ServerEvent, { type: "team-plan" }>;
 interface PlanState {
   running?: { abort: AbortController; done: Promise<void> };
   plan?: TeamPlan;
+  /** لوحة كل مشروع مربوط باسمه وقت التخطيط: الاسم ممكن ينتقل لمشروع ثاني قبل البدء */
+  links?: Map<string, string>;
 }
 /** آخر خطة مقترحة لكل مشروع: تبقى لو انقفلت النافذة، وتروح مع البدء أو الإلغاء أو إعادة تشغيل التطبيق */
 const plans = new Map<string, PlanState>();
@@ -151,6 +153,7 @@ export async function planTeam(ctx: ServerCtx, s: Session, cmd: { goal?: unknown
   const state: PlanState = {};
   const model = normalizeModel(cmd.model);
   const started = Date.now();
+  state.links = new Map(linksOf(dir).flatMap((l) => linkedBoard(dir, l.name) ?? []).map((b) => [b.name, b.scope]));
   const done = ask(ctx, s, { engine, model, dir, goal, lang: cmd.lang === "en" ? "en" : "ar", signal: abort.signal })
     .then((plan) => {
       state.plan = plan;
@@ -215,6 +218,8 @@ export async function startTeam(ctx: ServerCtx, s: Session, cmd: { goal?: unknow
     if (!x.project) return { scope, dir };
     const board = linkedBoard(dir, x.project);
     if (!board) throw new TasksError(`«${x.project}» ليس مشروعاً مربوطاً بهذا المشروع.`);
+    const then = plans.get(scope)?.links?.get(x.project);
+    if (then !== undefined && then !== board.scope) throw new TasksError(`تغيّر ربط «${x.project}» بعد اقتراح الخطة. اطلب خطة أخرى.`);
     return board;
   });
   for (const b of new Map(boards.map((x) => [x.scope, x])).values()) if (b.scope !== scope) await needGit(ctx, b.dir);

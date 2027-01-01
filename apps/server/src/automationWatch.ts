@@ -120,6 +120,8 @@ export interface StartOptions {
   detail?: string | undefined;
   limits?: AutomationRule["limits"];
   rule?: string;
+  /** طلب المستخدم (بدون قاعدة) فشل بعد ما انتظر دوره، فما يوصله الخطأ من الأمر نفسه */
+  failedLater?: (message: string) => void;
 }
 
 function pullJob(p: PullEvent, event: "pr" | "deps", o: Pick<StartOptions, "lang" | "detail">, gh: GhRunner, dir: string): Job {
@@ -220,17 +222,21 @@ export class AutomationWatcher {
     if (!waiting.length || this.now() < (this.due.get(key) ?? 0)) return;
     this.due.set(key, this.now() + VULN_WAIT_MS);
     try {
-      const found = await checkSafetyPackages(scope, dir);
+      const { packages: found, whole } = await checkSafetyPackages(scope, dir);
       const keys = found.flatMap(vulnKeys);
       for (const r of waiting) {
         const seen = new Set(r.seen);
-        const fresh = found.filter((f) => !f.ignored && vulnKeys(f).some((k) => !seen.has(k))).slice(0, MAX_SAFETY_FIX);
+        const unseen = found.filter((f) => !f.ignored && vulnKeys(f).some((k) => !seen.has(k)));
+        const fresh = unseen.slice(0, MAX_SAFETY_FIX);
+        // الزايد عن حد المهمة يبقى جديداً، فيدخل في المهمة الجاية
+        const later = new Set(r.seen ? unseen.slice(MAX_SAFETY_FIX).flatMap(vulnKeys).filter((k) => !seen.has(k)) : []);
         // أول فحص يسجّل الموجود بس: القديم يبان في صفحة الأمان، وقراره للمستخدم
         const added = fresh[0]?.vulns.find((v) => !seen.has(`${fresh[0]!.ecosystem}:${fresh[0]!.name}@${fresh[0]!.version}#${v}`));
         // المصدر المعروض هو الثغرة الجديدة، مو أخطر ثغرة قديمة في الحزمة
         const job = r.seen && added ? { ...safetyJob(fresh, r), ...(/^[\w-]+$/.test(added) ? { source: { text: `${fresh[0]!.name}@${fresh[0]!.version}: ${added}`, url: added.startsWith("GHSA-") ? `https://github.com/advisories/${added}` : `https://osv.dev/vulnerability/${added}` } } : {}) } : null;
         if (job && !(await this.fire(scope, dir, r.id, `vuln:${vulnKeys(fresh[0]!)[0]}`, job, {}))) continue;
-        this.record(scope, dir, r.id, { error: null, seen: keys, checkedAt: this.now() });
+        // فحص ناقص: اللي نعرفه من قبل يبقى، وإلا يبان بكرة كأنه جديد
+        this.record(scope, dir, r.id, { error: null, seen: [...new Set([...(whole ? [] : (r.seen ?? [])), ...keys.filter((k) => !later.has(k))])], checkedAt: this.now() });
       }
     } catch (err) {
       this.due.set(key, this.now() + RETRY_MS);
@@ -298,6 +304,7 @@ export class AutomationWatcher {
     this.starting.add(lock);
     let added: string | undefined;
     let queued = false;
+    let waited = false;
     const session = () => readTasks(scope).find((t) => t.id === added)?.sessionId;
     const finish = (result: "started" | "failed", message?: string) => {
       this.starting.delete(lock);
@@ -309,7 +316,9 @@ export class AutomationWatcher {
       log.warn("لم تبدأ مهمة الحدث", { data: { engine: o.engine }, err });
       // الجلسة ممكن تكون بدأت وفشلت رسالتها: مهمتها تبقى، والخطأ في محادثتها
       if (added && !session()) deleteTask(scope, dir, added);
-      finish("failed", clip((err as Error).message, 300));
+      const message = clip((err as Error).message, 300);
+      finish("failed", message);
+      if (waited) o.failedLater?.(message);
     };
     try {
       const context = await job.context();
@@ -325,7 +334,10 @@ export class AutomationWatcher {
       });
       queued = this.ctx.taskQueue.list().some((x) => x.scope === scope && x.id === added);
       if (!queued) finish("started");
-      else this.board(scope, dir);
+      else {
+        waited = true;
+        this.board(scope, dir);
+      }
     } catch (err) {
       failed(err);
       if (!o.rule) throw err;
@@ -338,7 +350,7 @@ export class AutomationWatcher {
     if (!r) throw new TasksError("القاعدة غير موجودة (ربما حُذفت من نافذة أخرى).");
     if (this.starting.has(`${scope}:${r.id}`)) return;
     if (r.event === "vuln") {
-      const found = (await checkSafetyPackages(scope, dir)).filter((f) => !f.ignored).slice(0, MAX_SAFETY_FIX);
+      const found = (await checkSafetyPackages(scope, dir)).packages.filter((f) => !f.ignored).slice(0, MAX_SAFETY_FIX);
       if (!found.length) throw new TasksError("لا توجد ثغرات معروفة في حزم المشروع.");
       recordRule(scope, dir, r.id, { claim: `vuln:${vulnKeys(found[0]!)[0]}` }, this.now());
       return this.begin(scope, dir, safetyJob(found, r), { ...r, rule: r.id });

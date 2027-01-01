@@ -66,6 +66,8 @@ describe("مكان الحفظ", () => {
     expect(await where(".btn { color: #111 }", { color: "#222222" }, [{ prop: "color", inline: true }])).toMatchObject({ why: "complex" });
     expect(await where(".btn { padding: 1px; padding-left: 9px }", { padding: "4px" }, [rule({ prop: "padding" })])).toMatchObject({ why: "complex" });
     expect(await where(".btn { background: #111 url(x.png) }", { "background-color": "#222222" }, [rule({ prop: "background-color" })])).toMatchObject({ why: "complex" });
+    // ‎!important يغلب اللي بعده في نفس القاعدة
+    expect(await where(".btn {\n  color: #111 !important;\n  color: #222;\n}", { color: "#333333" })).toMatchObject({ line: 2 });
     expect(await where(".btn { &:hover { color: #111 } }", { color: "#222222" })).toMatchObject({ why: "missing" });
   });
 
@@ -74,6 +76,11 @@ describe("مكان الحفظ", () => {
     expect(textSpot(`<a>Save</a>${"\n".repeat(20)}<b>Save</b>`, "Save", 21)).toMatchObject({ from: 34 });
     expect(textSpot("<a>Save</a><b>Save</b>", "Save", 1)).toBe("many");
     expect(textSpot("Saved", "Save", 1)).toBeNull();
+    expect(textSpot('const label = "Save";', "Save", 1)).toEqual({ from: 15, to: 19 });
+    // كود أو جزء من جملة: تبديله يفسد الملف
+    expect(textSpot("<button>{42}</button>", "42", 1)).toBeNull();
+    expect(textSpot("const f = () => 42 < n", "42", 1)).toBeNull();
+    expect(textSpot('title = "Save the file"', "Save", 1)).toBeNull();
   });
 });
 
@@ -107,6 +114,18 @@ describe("الحفظ والتراجع", () => {
     put("src/App.tsx", "agent edit");
     await expect(undoVisual(root, undo.filter((u) => u.file === "src/App.tsx"))).rejects.toThrow();
     expect(read("src/App.tsx")).toBe("agent edit");
+  });
+
+  it("تراجع وقف في النص يكمل بعد ما ينحل سببه", async () => {
+    const { undo } = await saveVisual(root, el("احفظ"), edit, rules, targetsKey(await visualTargets(root, el("احفظ"), edit, rules)));
+    const second = undo[1]!;
+    const saved = readFileSync(path.join(root, second.file));
+    put(second.file, "agent edit");
+    await expect(undoVisual(root, undo)).rejects.toThrow();
+    writeFileSync(path.join(root, second.file), saved);
+    await undoVisual(root, undo);
+    expect(read("src/a.css")).toBe(css);
+    expect(read("src/App.tsx")).toContain(">احفظ</button>");
   });
 
   it("نص فيه رموز كود، أو ما فيه شي ينحفظ: للوكيل", async () => {
@@ -163,5 +182,23 @@ describe.skipIf(!findBrowser())("بمتصفح حقيقي", () => {
     expect(b.picked("s")!.element.visual!.text).toBe("Buy");
     await b.act("s", { kind: "reload" });
     await vi.waitFor(async () => expect((await pick()).visual).toMatchObject({ text: "Buy", styles: { color: "rgb(17, 17, 17)", padding: "10px 30px" } }), { timeout: 10_000, interval: 200 });
+  }, 60_000);
+
+  it("القاعدة الحاكمة: الطبقات و!important و@supports، والحفظ الثاني، وتحديث الصفحة لعنصر ما عليه معاينة", async () => {
+    put("style.css", "@layer low, high;\n@layer high { #go { padding: 1px } .in { margin: 2px !important } }\n@layer low { .btn.btn.btn { font-size: 9px } #go { padding: 3px } }\n.out { margin: 4px !important; font-size: 18px }\n.btn { color: #111111 }\n@supports (display: made-up) { .no { color: #222222 } }\n");
+    put("index.html", '<!doctype html><title>Q</title><link rel="stylesheet" href="/style.css"><button id="go" class="btn in out no">Count 0</button>');
+    await b.open("s2", { url: `http://localhost:${(server.address() as AddressInfo).port}/`, width: 800, height: 600, scale: 1, mobile: false });
+    await vi.waitFor(() => expect(state).toMatchObject({ title: "Q", loading: false }), { timeout: 20_000 });
+    const pick = async () => {
+      await b.act("s2", { kind: "inspect", x: 20, y: 20, pick: true });
+      return picked!;
+    };
+    expect((await pick()).visual!.text).toBe("Count 0");
+    const rules = async () => Object.fromEntries((await b.rules("s2", ["color", "padding", "margin", "font-size"])).map((r) => [r.prop, r.inline ? "inline" : r.selector]));
+    expect(await rules()).toEqual({ color: ".btn", padding: "#go", margin: ".in", "font-size": ".out" });
+    const edit: VisualEdit = { styles: { color: "#ff0000" } };
+    await b.act("s2", { kind: "style", edit });
+    await b.settle("s2", edit);
+    expect((await rules()).color).toBe(".btn");
   }, 60_000);
 });

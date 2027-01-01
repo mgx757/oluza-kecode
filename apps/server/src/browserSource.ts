@@ -193,6 +193,8 @@ interface Loaded {
 async function load(root: string, rel: string): Promise<Loaded> {
   const full = inside(root, rel);
   if (!full) throw new Error("لا يمكن فتح هذا الملف.");
+  // الحد بالأحرف تحت؛ هنا ما نقرأ ملفاً ضخماً كله عشان نرفضه
+  if (statSync(full).size > MAX_SOURCE_CHARS * 4) throw new Error("الملف أكبر من أن يفتحه هذا المحرر. افتحه في محررك.");
   const bytes = await readFile(full);
   const raw = bytes.toString("utf8");
   if (raw.length > MAX_SOURCE_CHARS) throw new Error("الملف أكبر من أن يفتحه هذا المحرر. افتحه في محررك.");

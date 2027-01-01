@@ -125,11 +125,12 @@ async function scanHistory(root: string, salt: string, known: ReadonlySet<string
   const decoder = new StringDecoder("utf8");
   let bytes = 0;
   const own = (prefix: string) => [`--exclude=${prefix}seework/*`, `--exclude=${prefix}${LEGACY_NAME}/*`];
+  const refs = ["HEAD", ...own(""), "--branches", ...own("*/"), "--remotes", "--tags"];
   try {
     // فروع SeeWork تنفحص عند دمجها. offline: النسخة الجزئية ما تنزّل كائنات
     await git([
       "-c", "core.quotepath=false", "log", "--no-merges", "--no-show-signature", `--max-count=${HISTORY_COMMITS + 1}`, "--format=%x00%H", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/",
-      "HEAD", ...own(""), "--branches", ...own("*/"), "--remotes", "--tags",
+      ...refs,
       "--", ":/", ...["package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "*.min.js", "*.map", "*.svg"].map((f) => `:(exclude,top,glob)**/${f}`), ":(exclude,top,glob)**/node_modules/**",
     ], {
       cwd: root, offline: true, timeoutMs: HISTORY_MS,
@@ -143,7 +144,7 @@ async function scanHistory(root: string, salt: string, known: ReadonlySet<string
     log.warn("لم يكتمل فحص تاريخ المشروع", { err });
     return { findings: [...found.values()], whole: false };
   }
-  const total = await git(["rev-list", "--count", "--no-merges", `--max-count=${HISTORY_COMMITS + 1}`, "HEAD"], { cwd: root, allowFail: true, offline: true, timeoutMs: 30_000 });
+  const total = await git(["rev-list", "--count", "--no-merges", `--max-count=${HISTORY_COMMITS + 1}`, ...refs], { cwd: root, allowFail: true, offline: true, timeoutMs: 30_000 });
   return { findings: [...found.values()], whole: Number(total.stdout.toString("utf8")) <= HISTORY_COMMITS };
 }
 
@@ -284,7 +285,8 @@ export async function scanProject(dir: string, o: { salt: string; osv: boolean }
       read++;
       const seen = new Set<string>();
       body.split(/\r?\n/).forEach((l, i) => {
-        for (const h of hits(l, file)) {
+        const secrets = hits(l, file);
+        for (const h of secrets) {
           values.add(h.value);
           if (seen.has(h.value)) continue;
           seen.add(h.value);
@@ -294,7 +296,7 @@ export async function scanProject(dir: string, o: { salt: string; osv: boolean }
         const code = l.trim();
         if (!kind || seen.has(code)) return;
         seen.add(code);
-        findings.push({ id: findingId(o.salt, "code", file, kind, code), type: "code", level: CODE_LEVEL[kind], kind, path: file, line: i + 1, code: redactSecrets(code).slice(0, MAX_CODE_LINE) });
+        findings.push({ id: findingId(o.salt, "code", file, kind, code), type: "code", level: CODE_LEVEL[kind], kind, path: file, line: i + 1, code: redactSecrets(secrets.reduce((c, h) => c.replaceAll(h.value, "***"), code)).slice(0, MAX_CODE_LINE) });
       });
     }
     if (tracked.has(file) && SECRET_FILE.test(file) && !NOT_SECRET_FILE.test(file) && !SAMPLE.test(file) && findings.length === before) findings.push({ id: findingId(o.salt, "file", file), type: "secret", level: "medium", kind: "file", path: file });
