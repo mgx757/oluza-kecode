@@ -11,6 +11,7 @@ import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
 import { localModel, localModelLabel } from "./models";
+import { MODEL_SOURCES, rememberSourceModel, sourceOf, splitSources } from "./modelSources";
 
 /** تنقّل بالأسهم داخل عمود (أزرار [data-nav]): فوق/تحت، Home/End. Tab يطلع من العمود لأن غير المختار tabIndex=-1 */
 function navKeys(e: React.KeyboardEvent<HTMLElement>) {
@@ -74,8 +75,8 @@ export function EngineModelPicker(props: {
   const sw = useSeework();
   const wrap = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  /** الشعار المضغوط؛ null = محرّك المحادثة */
-  const [seen, setSeen] = useState<Engine | null>(null);
+  /** الشعار المضغوط؛ null = محرّك المحادثة، أو مصدر نموذجها */
+  const [seen, setSeen] = useState<string | null>(null);
   const { open, onOpenChange } = props;
   const close = () => {
     onOpenChange(false);
@@ -83,9 +84,13 @@ export function EngineModelPicker(props: {
     setSeen(null);
   };
   useDismiss(wrap, open, close);
-  const label = ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine;
   const model = props.model || DEFAULT_MODEL;
-  const selected = localModelLabel(model, modelLabel(model, props.models));
+  const source = sourceOf(props.engine, model, props.models);
+  const engineLabel = ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine;
+  const label = source?.name() ?? engineLabel;
+  const full = localModelLabel(model, modelLabel(model, props.models));
+  // «OpenRouter / Kimi» تحت شعار OpenRouter يكفيه «Kimi»
+  const selected = source && full.startsWith(`${label} / `) ? full.slice(label.length + 3) : full;
   const title = props.modelSupported ? tx(`المحرّك: ${label}، النموذج: ${selected}`, `Engine: ${label}, model: ${selected}`) : tx(`المحرّك: ${label}`, `Engine: ${label}`);
   const list = pickerEntries(props.engines, props.engine);
   const readyCount = list.filter((e) => e.ready).length;
@@ -95,31 +100,40 @@ export function EngineModelPicker(props: {
     openAgents(engine);
   };
   // المتصلين بس، ومعهم محرّك المحادثة لو تعطّل. الباقي يتركّب ويتسجّل من الإعدادات (زر الترس)
-  const rows = list.filter((e) => e.selectable).map(({ id, status, ready }) => {
-    const name = ENGINES.find((e) => e.id === id)?.label ?? id;
+  const rows = list.filter((e) => e.selectable).flatMap(({ id, status, ready }) => {
+    const engineName = ENGINES.find((e) => e.id === id)?.label ?? id;
     const on = id === props.engine;
     const state = !status ? tx("جارٍ الفحص…", "Checking…") : ready ? tx("يعمل", "Ready") : stateLabel(status.state);
     const supported = on ? props.modelSupported : !!ENGINES.find((e) => e.id === id)?.models;
     const known = supported ? (on ? props.models : props.modelsOf?.(id) ?? []) : [];
     // نموذج محفوظ برا القائمة يظهر وينلقى بالبحث مثل غيره
-    const models = known.length ? (on && !known.some((m) => m.value === model) ? [{ value: model, label: selected }, ...known] : known) : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }];
-    // اسم النموذج بس: «OpenCode / Big Pickle» تحت OpenCode يكفيه «Big Pickle»
-    return { id, name, status, ready, on, state, models: models.map((m) => (m.label.startsWith(`${name} / `) ? { ...m, label: m.label.slice(name.length + 3) } : m)) };
+    const models = known.length ? (on && !known.some((m) => m.value === model) ? [{ value: model, label: full }, ...known] : known) : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }];
+    // OpenRouter والنماذج المحلية لها شعارها، مع إن OpenCode يشغّلها
+    const { own, sources } = splitSources(id, models);
+    const row = (key: string, name: string, note: string | null, list: ModelChoice[]) =>
+      // اسم النموذج بس: «OpenCode / Big Pickle» تحت OpenCode يكفيه «Big Pickle»
+      ({ key, id, name, note, status, ready, state, sameEngine: on, on: on && key === (source?.id ?? props.engine), models: list.map((m) => (m.label.startsWith(`${name} / `) ? { ...m, label: m.label.slice(name.length + 3) } : m)) });
+    return [
+      row(id, engineName, null, own.length ? own : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }]),
+      ...sources.map((s) => row(s.source.id, s.source.name(), s.source.note(), s.models)),
+    ];
   });
-  const shown = rows.find((r) => r.id === (seen ?? props.engine)) ?? rows[0];
+  const shown = rows.find((r) => r.key === (seen ?? source?.id ?? props.engine)) ?? rows[0];
   // البحث في كل المحرّكات: نماذج كل محرّك تحت اسمه، والشعارات مكانها
   const found = q ? rows.map((r) => ({ ...r, models: r.name.toLowerCase().includes(q) ? r.models : r.models.filter((m) => `${m.label} ${m.value}`.toLowerCase().includes(q)) })).filter((r) => r.models.length) : [];
   const models = (r: (typeof rows)[number]) => (
-    <ModelColumn label={r.name} models={r.models} current={r.on && r.models.some((m) => m.value === model) ? model : ""} disabled={!r.on && props.engineDisabled ? tx("انتظر حتى ينتهي الوكيل، ثم بدّل المحرّك.", "Wait for the agent to finish, then switch engines.") : undefined} onPick={(m) => {
+    <ModelColumn label={r.name} models={r.models} current={r.on && r.models.some((m) => m.value === model) ? model : ""} disabled={!r.sameEngine && props.engineDisabled ? tx("انتظر حتى ينتهي الوكيل، ثم بدّل المحرّك.", "Wait for the agent to finish, then switch engines.") : undefined} onPick={(m) => {
       close();
-      if (r.on) props.onPickModel(m);
+      const from = MODEL_SOURCES.find((s) => s.id === r.key);
+      if (from) rememberSourceModel(from.id, m);
+      if (r.sameEngine) props.onPickModel(m);
       else props.onPickEngine(r.id, m);
     }} />
   );
   return (
     <div className="composer-anchor composer-engine" ref={wrap}>
       <button type="button" className="composer-selector" disabled={props.engineDisabled && !props.modelSupported} aria-haspopup="menu" aria-expanded={open} aria-label={title} title={title} onClick={() => (open ? close() : onOpenChange(true))}>
-        <EngineIcon engine={props.engine} size={sw ? 14 : 16} />
+        <EngineIcon engine={source?.id ?? props.engine} size={sw ? 14 : 16} />
         <bdi className="composer-selector-label em-engine">{label}</bdi>
         {props.modelSupported && <><span className="em-sep" aria-hidden="true" /><bdi className="composer-selector-label em-model">{barModel(selected)}</bdi></>}
         {!sw && <IconChevron size={14} />}
@@ -146,11 +160,11 @@ export function EngineModelPicker(props: {
               {rows.map((r) => {
                 const active = !q && r === shown;
                 return (
-                  <button key={r.id} type="button" data-nav aria-pressed={active} aria-controls="em-models" tabIndex={r === shown ? 0 : -1} className={`em-logo${r.ready || !r.status ? "" : " off"}`} aria-label={`${r.name} · ${r.state}`} title={`${r.name} · ${r.state}`} onClick={() => {
-                    setSeen(r.id);
+                  <button key={r.key} type="button" data-nav aria-pressed={active} aria-controls="em-models" tabIndex={r === shown ? 0 : -1} className={`em-logo${r.ready || !r.status ? "" : " off"}`} aria-label={`${r.name} · ${r.note ?? r.state}`} title={`${r.name} · ${r.note ?? r.state}`} onClick={() => {
+                    setSeen(r.key);
                     setQuery("");
                   }}>
-                    <EngineIcon engine={r.id} size={20} />
+                    <EngineIcon engine={r.key} size={20} />
                     {r.ready || !r.status ? <i className={`engine-dot ${r.ready ? "on" : "checking"}`} /> : null}
                   </button>
                 );
@@ -158,15 +172,15 @@ export function EngineModelPicker(props: {
             </div>
             <div className="em-side" id="em-models" role="menu" aria-label={tx("النماذج", "Models")} onKeyDown={navKeys}>
               {q ? found.map((r) => (
-                <div key={r.id}>
+                <div key={r.key}>
                   <p className="em-name muted"><bdi>{r.name}</bdi></p>
                   {models(r)}
                 </div>
               )) : shown && (
                 <>
-                  <p className="em-name muted"><bdi>{shown.name}</bdi></p>
+                  <p className="em-name muted"><bdi>{shown.name}</bdi>{shown.note && <small> · {shown.note}</small>}</p>
                   {models(shown)}
-                  {shown.on && props.needsKey && (
+                  {shown.on && !source && props.needsKey && (
                     <button type="button" className="composer-key-row" onClick={() => settings("opencode")}>
                       <strong>{tx(`هل لديك اشتراك ${label}؟`, `Have an ${label} subscription?`)}</strong>
                       <span>{tx("أضف مفتاحه مرة واحدة وستظهر نماذجه هنا", "Add its key once and its models appear here")}</span>

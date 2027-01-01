@@ -24,6 +24,8 @@ export const MAX_LOG_LINES = 400;
 /** أقصى نص يرجع للوكيل من أي أداة عمليات */
 const MAX_REPLY_CHARS = 12_000;
 
+const EARLY_EXIT_MS = 10_000;
+
 export interface ProcExit {
   code: number | null;
   /** أوقفناها (proc_stop أو إغلاق الجلسة) */
@@ -69,6 +71,8 @@ export function tailLines(raw: string, n: number, filter?: string): { text: stri
 }
 
 export class AgentProcs {
+  /** مخرجات كل عملية أول بأول، ونهايتها لو وقفت لحالها بفشل بعد ما اشتغلت (الفشل السريع يوصل للوكيل من proc_start) */
+  watch?: { output(id: string, command: string, text: string): void; failed(id: string, command: string, code: number | null, tail: string): void };
   private procs = new Map<string, AgentProc>();
   private seq = 0;
 
@@ -115,7 +119,9 @@ export class AgentProcs {
     };
     const notify = () => p.listeners.forEach((l) => l());
     const append = (d: Buffer) => {
-      p.out += d.toString("utf8");
+      const text = d.toString("utf8");
+      p.out += text;
+      this.watch?.output(id, cmd, text);
       if (p.out.length > KEEP_CHARS * 2) p.out = p.out.slice(p.out.length - KEEP_CHARS);
       notify();
     };
@@ -126,6 +132,7 @@ export class AgentProcs {
       p.exit = { code, stopped: p.stopping };
       resolveExit(p.exit);
       notify();
+      if (code !== 0 && !p.stopping && Date.now() - p.startedAt > EARLY_EXIT_MS) this.watch?.failed(id, cmd, code, tailLines(p.out, 30).text);
       this.opts.log?.info("انتهت عملية الوكيل في الخلفية", { data: { id, code, stopped: p.stopping, ms: Date.now() - p.startedAt } });
     };
     child.on("error", (err) => {

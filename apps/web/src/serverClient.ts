@@ -8,6 +8,8 @@ import { type AppConnectorState, GENERAL_BOARD, GENERAL_MEMORY, type PrFailure, 
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { voiceRecorder } from "./voiceRecorder";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
+import { pageTestStore } from "./PageTests";
+import { runErrorStore } from "./RunErrorCard";
 import { browserStore } from "./browserStore";
 import { terminalStore } from "./terminals";
 import { importStore } from "./seework/importStore";
@@ -542,7 +544,7 @@ export function createServerClient() {
         if (remoteStore.handle(event)) return;
         if (pushStore.handle(event)) return;
         if (terminalStore.handle(event)) return;
-        if (browserStore.handle(event)) return;
+        if (browserStore.handle(event) || pageTestStore.handle(event) || runErrorStore.handle(event)) return;
         if (issuesStore.handle(event)) return;
         if (gitStore.handle(event) || filesStore.handle(event)) return;
         if (summaryStore.handle(event)) return;

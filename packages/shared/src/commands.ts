@@ -226,10 +226,30 @@ type ClientCommandBody =
   | { type: "git-pulls"; sessionId: string; all?: true }
   /** تشغيلات GitHub Actions في مستودع المشروع، و«أصلحه» لواحد فشل: مهمة تبدأ بنسختها */
   | { type: "git-runs"; sessionId: string }
+  /** عمليات النشر والمنتظر موافقة؛ الرد git-deploys */
+  | { type: "git-deploys"; sessionId: string }
+  /** قرار المستخدم على نشر ينتظر. sha = الـ commit اللي انعرض له */
+  | { type: "deploy-decide"; sessionId: string; run: number; environment: number; sha: string; approve: boolean; note?: string }
   /** الخريطة المعمارية لمشروع الجلسة: تنقرأ من الكود من جديد */
   | { type: "arch-map"; sessionId: string }
   /** صفحة الأمان: آخر فحص، وفحص جديد، وتجاهل ملاحظة بسبب (بدونه ترجع)، ومهمة تصلح ملاحظات بنسختها */
   | { type: "safety"; sessionId: string }
+  /** أخطاء البرامج الشغّالة في المحادثة؛ الرد run-errors */
+  | { type: "run-errors"; sessionId: string }
+  /** mute = تجاهله لو تكرر */
+  | { type: "run-error-drop"; sessionId: string; id: string; mute?: boolean }
+  /** اختبارات المتصفح المحفوظة للمشروع؛ الرد page-tests */
+  | { type: "page-tests"; sessionId: string }
+  /** يبدأ تسجيل الخطوات في لوحة المتصفح أو يوقفه؛ الرد page-test-draft */
+  | { type: "page-test-record"; sessionId: string; on: boolean }
+  /** بدون id: اختبار جديد من آخر تسجيل. معه: الاسم والنصوص المتوقعة بس */
+  | { type: "page-test-save"; sessionId: string; id?: string; name: string; expect: string[] }
+  /** يرمي التسجيل بدون حفظ */
+  | { type: "page-test-drop"; sessionId: string }
+  /** بدون ids: كلها */
+  | { type: "page-test-run"; sessionId: string; ids?: string[] }
+  | { type: "page-test-stop"; sessionId: string }
+  | { type: "page-test-delete"; sessionId: string; id: string }
   | { type: "scan-safety"; sessionId: string }
   | { type: "ignore-safety"; sessionId: string; id: string; reason?: string }
   | { type: "fix-safety"; sessionId: string; ids: string[]; engine: Engine; model?: string; lang?: "ar" | "en" }

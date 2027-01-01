@@ -337,6 +337,9 @@ export function reducer(state: State, action: Action): State {
     case "acp-agents":
     // الطرفيات خارج الـ reducer (terminalStore)
     // المتصفح المدمج خارج الـ reducer (browserStore)
+    case "run-errors":
+    case "page-tests":
+    case "page-test-draft":
     case "browser-state":
     case "browser-frame":
     case "browser-log":
@@ -350,6 +353,7 @@ export function reducer(state: State, action: Action): State {
     case "session-files":
     case "git-pulls":
     case "git-runs":
+    case "git-deploys":
     case "fix-run":
     case "import-chats":
     case "terminal-opened":

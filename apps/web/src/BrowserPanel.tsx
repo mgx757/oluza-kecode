@@ -5,6 +5,8 @@ import { BrowserLog } from "./BrowserLog";
 import { BrowserMenu, deviceOf, savedSearch } from "./BrowserMenu";
 import { ElementCard, PickBox } from "./BrowserPick";
 import { browserStore, unsaved, localLinks } from "./browserStore";
+import { PageTests, RecordingBar, usePageTests } from "./PageTests";
+import { Ms } from "./seework/Ms";
 import { IconClose, IconCompare, IconGlobe, IconPick, IconPopOut, IconRetry, IconTurnBack, IconTurnForward } from "./icons";
 import { serverText, composerText as tx } from "./composerLocale";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
@@ -46,6 +48,17 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
   const [area, setArea] = useState({ width: 0, height: 0 });
   const [opening, setOpening] = useState(false);
   const [shooting, setShooting] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const { draft } = usePageTests(sessionId);
+  // تسجيل بدأ قبل تحديث الواجهة: شريطه يرجع حتى لو قائمة الاختبارات مقفولة
+  useEffect(() => {
+    if (props.connected && props.onReport) send({ type: "page-tests", sessionId });
+  }, [props.connected, sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // انتهى التسجيل: القائمة تنفتح على اسم الاختبار
+  const recorded = !!draft && !draft.on;
+  useEffect(() => {
+    if (recorded) setTesting(true);
+  }, [recorded]);
   // تعديل ما انحفظ في ملف عنصر: اللوحة ترجع على محرره
   const [picking, setPicking] = useState(() => unsaved(browserStore.get(sessionId).source));
   const stage = useRef<HTMLDivElement>(null);
@@ -269,6 +282,11 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
         }}>
           <IconCompare size={16} />
         </button>
+        {props.onReport && (
+          <button type="button" className={`icon-btn small ${testing ? "on" : ""}`} aria-pressed={testing} aria-label={tx("اختبارات المتصفح", "Browser tests")} title={tx("اختبارات المتصفح", "Browser tests")} disabled={!props.connected} onClick={() => setTesting(!testing)}>
+            <Ms n="task_alt" className="text-icon-md" />
+          </button>
+        )}
         <BrowserMenu device={inWindow ? null : device} onDevice={setDevice} search={search} onSearch={setSearch} sizes={!inWindow} />
         {!inWindow && (
           <button type="button" className="icon-btn small" aria-label={tx("افتح في نافذة", "Open in a window")} title={tx("افتح في نافذة: يُحفظ دخولك فيها", "Open in a window: sign-ins there are kept")} disabled={!props.connected || opening || !!state?.agent} onClick={() => {
@@ -307,6 +325,13 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
           )}
         </div>
       )}
+      <RecordingBar sessionId={sessionId} connected={props.connected} send={send} />
+      {testing && !draft?.on && <PageTests sessionId={sessionId} connected={props.connected} canRecord={live && !inWindow && !state!.error && isLocal(state!.url)} send={(c) => {
+        // الصفحة تاخذ الضغط بعد «سجّل»، مو محدد العناصر
+        if (c.type === "page-test-record" && c.on && !pickMode(false)) return;
+        send(c);
+        if (c.type === "page-test-record" && c.on) input.current?.focus();
+      }} onReport={props.onReport ? quote : undefined} onClose={() => setTesting(false)} />}
       {live && view.compare && (
         <BrowserCompare before={view.compare.before} after={view.compare.after} busy={shooting} disabled={!props.connected || !!state!.agent} onCompare={(reload) => shoot({ kind: "compare", reload })} onKeep={() => shoot({ kind: "before" })} onClose={() => browserStore.patch(sessionId, { compare: undefined })} />
       )}

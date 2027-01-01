@@ -108,3 +108,28 @@ textarea.browser-card-code { resize: none; }
 .browser-menu-list > button small { font-size: 11px; color: var(--muted); }
 .browser-empty > span { max-width: 380px; overflow-wrap: anywhere; }
 @media (max-width: 767px) { .browser-panel { position: fixed; z-index: var(--z-sheet); inset: 0; border: 0; padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom); } }
+
+/* اختبارات المتصفح المحفوظة */
+.page-tests { flex: none; display: grid; gap: 10px; max-block-size: 55%; padding: 12px; overflow-y: auto; border-block-end: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+.page-tests header { display: flex; align-items: center; gap: 8px; }
+.page-tests h2 { flex: 1; margin: 0; font-size: 14px; }
+.page-tests p { margin: 0; line-height: 1.7; }
+.page-tests ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.page-tests ul > li { border-block-start: 1px solid var(--line); }
+.page-tests-error { color: var(--danger); }
+.page-test-row { display: flex; align-items: center; gap: 8px; padding-block: 8px; }
+.page-test-dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--line-strong); }
+.page-test-dot.ok { background: var(--success); }
+.page-test-dot.bad { background: var(--danger); }
+.page-test-dot.run { background: var(--signal); animation: page-test-pulse 1s ease-in-out infinite alternate; }
+@keyframes page-test-pulse { to { opacity: .3; } }
+.page-test-name { flex: 1; min-inline-size: 0; display: grid; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.page-test-name small { overflow-wrap: anywhere; }
+.page-test-more, .page-test-save { display: grid; gap: 10px; padding-block-end: 12px; }
+.page-test-more ol, .page-test-save ol { margin: 0; list-style: decimal; padding-inline-start: 22px; line-height: 1.8; overflow-wrap: anywhere; }
+.page-test-more li[data-bad] { color: var(--danger); font-weight: 600; }
+.page-test-more pre { margin: 0; max-block-size: 140px; padding: 8px; overflow: auto; border-radius: calc(8px * var(--corner, 1)); background: var(--term-bg); font: 12px/1.6 var(--mono); white-space: pre-wrap; }
+.page-test-more img { max-inline-size: 100%; max-block-size: 260px; border: 1px solid var(--line); border-radius: calc(8px * var(--corner, 1)); object-fit: contain; justify-self: start; }
+.page-test-rec { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.page-test-rec i { flex: none; inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--danger); animation: page-test-pulse .8s ease-in-out infinite alternate; }
+@media (prefers-reduced-motion: reduce) { .page-test-dot.run, .page-test-rec i { animation: none; } }

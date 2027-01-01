@@ -265,6 +265,70 @@ function pageScroll(x: number, y: number) {
   return sum;
 }
 
+/** يشتغل داخل الصفحة: العنصر تحت نقطة، أو اللي فيه المؤشر. أسماؤه ومحدده، وقيمته لو حقل (بدون كلمات المرور) */
+function pagePick(at: Point | null) {
+  let el = at ? document.elementFromPoint(at.x, at.y) : document.activeElement;
+  while (el?.shadowRoot) {
+    const inner = at ? el.shadowRoot.elementFromPoint(at.x, at.y) : el.shadowRoot.activeElement;
+    if (!inner || inner === el) break;
+    el = inner;
+  }
+  if (!el || el === document.body || el === document.documentElement) return null;
+  const FIELDS = "input:not([type=hidden]),textarea,select,[contenteditable=''],[contenteditable=true],[role=textbox],[role=combobox],[role=searchbox]";
+  const own = el.closest(`a[href],button,summary,label,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[role=checkbox],[role=switch],[role=radio],[onclick],${FIELDS}`) ?? el;
+  const field = ((own as HTMLLabelElement).control as HTMLElement | null | undefined) ?? own;
+  const clean = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
+  const input = field as HTMLInputElement;
+  const isField = field.matches(FIELDS);
+  const labels = input.labels ? [...input.labels].map((l) => l.textContent) : [];
+  const names = [field.getAttribute("aria-label"), ...labels, isField ? "" : (field as HTMLElement).innerText, field.getAttribute("placeholder"), field.getAttribute("title"), isField ? field.getAttribute("name") : ""].map(clean).filter((n) => n && n.length <= 80);
+  const only = (s: string) => document.querySelectorAll(s).length === 1;
+  const parts: string[] = [];
+  for (let e: Element | null = field; e && parts.length < 8; e = e.parentElement) {
+    const test = e.getAttribute("data-testid");
+    const id = e.id ? `#${CSS.escape(e.id)}` : test ? `[data-testid="${CSS.escape(test)}"]` : "";
+    if (id && only(id)) {
+      parts.unshift(id);
+      break;
+    }
+    const tag = e.localName;
+    const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.localName === tag) : [];
+    parts.unshift(same.length > 1 ? `${tag}:nth-of-type(${same.indexOf(e) + 1})` : tag);
+  }
+  const css = parts.join(" > ");
+  const r = field.getBoundingClientRect();
+  const secret = input.type === "password" || /(?:^|-)(?:current-password|new-password|one-time-code|cc-)/.test(field.getAttribute("autocomplete") ?? "");
+  const choice = field.tagName === "INPUT" && /^(checkbox|radio|button|submit|reset|image|file)$/.test(input.type);
+  return {
+    names, css: only(css) ? css : "", box: { x: r.left, y: r.top, width: r.width, height: r.height }, area: field.tagName === "TEXTAREA" || (field as HTMLElement).isContentEditable,
+    ...(isField && !choice && field.tagName !== "SELECT" ? (secret ? { secret: true } : { value: (field as HTMLElement).isContentEditable ? (field as HTMLElement).innerText : input.value }) : {}),
+  };
+}
+
+export interface PickedTarget {
+  /** اسم يلقاه runSteps لحاله بدون غموض، وإلا محدد */
+  target: string;
+  value?: string;
+  secret?: boolean;
+  /** Enter فيه سطر جديد، مو إرسال */
+  area: boolean;
+}
+
+/** اسم العنصر كما ينكتب في خطوة: نجرّب أسماءه بنفس مطابقة التشغيل، والأول اللي يوصل له هو بس. null = ما فيه عنصر يتسمّى */
+export async function pickTarget(evaluate: <T>(expression: string) => Promise<T>, at: Point | null): Promise<PickedTarget | null> {
+  const run = <T>(fn: string, args: string) => evaluate<T>(`(() => { const __name = (f) => f; return (${fn})(${args}); })()`);
+  const p = await run<{ names: string[]; css: string; box: { x: number; y: number; width: number; height: number }; value?: string; secret?: boolean; area: boolean } | null>(pagePick.toString(), JSON.stringify(at));
+  if (!p) return null;
+  const about = { area: p.area, ...(p.value !== undefined ? { value: p.value } : {}), ...(p.secret ? { secret: true } : {}) };
+  // اسم فيه رقم (عدّاد، تاريخ) يتغيّر: المحدد أثبت
+  const names = [...new Set(p.names)].filter((n) => !/\d/.test(n) || !p.css);
+  for (const target of names.slice(0, 4)) {
+    const r = await run<PageReply | null>(pageStep.toString(), JSON.stringify({ action: "hover", target, view: "stay" }));
+    if (r?.x !== undefined && r.y !== undefined && r.x >= p.box.x && r.x <= p.box.x + p.box.width && r.y >= p.box.y && r.y <= p.box.y + p.box.height) return { target, ...about };
+  }
+  return p.css ? { target: `css=${p.css}`, ...about } : null;
+}
+
 type PageReply = { error?: string; retry?: boolean; controls?: string[]; done?: true; insert?: true; key?: true; x?: number; y?: number; width?: number; height?: number; on?: string };
 
 const KEY_CODES: Record<string, number> = { Enter: 13, Tab: 9, Escape: 27, Backspace: 8, Delete: 46, ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, Space: 32 };

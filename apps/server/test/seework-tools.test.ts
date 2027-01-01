@@ -54,7 +54,7 @@ const waitFor = async (cond: () => boolean, ms = 10_000) => {
 describe("قائمة أدوات SeeWork", () => {
   it("بدون التفويض: run_checks وupdate_plan وproc_*؛ بدون run_checks في المحادثة السريعة؛ ولا شي في التخطيط أو مع محرّك ما يدعم الخادم", async () => {
     const { s } = setup();
-    expect(seeworkToolsFor(s)!.tools.map((t) => t.name).filter((n) => n !== "preview_screenshot" && n !== "browser_page")).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose", "add_tasks", "schedule_task", "set_reminder"]);
+    expect(seeworkToolsFor(s)!.tools.map((t) => t.name).filter((n) => !["preview_screenshot", "browser_page", "page_tests"].includes(n))).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose", "add_tasks", "schedule_task", "set_reminder"]);
     const quick = setup({ scratch: true }).s;
     expect(seeworkToolsFor(quick)!.tools.map((t) => t.name)).not.toContain("run_checks");
     s.planning = true;

@@ -221,7 +221,21 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "git-files": "remote",
   "git-pulls": "remote",
   "git-runs": "remote",
+  "git-deploys": "remote",
+  // يوصل لمستخدمي الموقع مباشرة: من الكمبيوتر بس
+  "deploy-decide": "local-only",
   "arch-map": "remote",
+  // فيها مخرجات الطرفية
+  "run-errors": "local-only",
+  "run-error-drop": "local-only",
+  // متصفح يشتغل على الكمبيوتر، مثل أوامر المتصفح نفسها
+  "page-tests": "local-only",
+  "page-test-record": "local-only",
+  "page-test-save": "local-only",
+  "page-test-drop": "local-only",
+  "page-test-run": "local-only",
+  "page-test-stop": "local-only",
+  "page-test-delete": "local-only",
   // قراءة ومهمة بالوضع الجزئي؛ التقرير فيه مكان السر وأول حروفه بس
   safety: "remote",
   "scan-safety": "remote",

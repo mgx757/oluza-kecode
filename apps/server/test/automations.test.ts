@@ -216,6 +216,12 @@ describe("القواعد عبر الخادم", () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(adapters).toHaveLength(4);
     expect(allRules()[0]!.rules.find((r) => r.event === "deps")!.day!.count).toBe(2);
+    // ما فيه طلب ينطبق: الضغطتان توصلهم نفس المشكلة
+    pulls = [];
+    const errors = () => of("automations").filter((e) => e.error).length;
+    const before = errors();
+    for (let i = 0; i < 2; i++) send({ type: "run-automation", sessionId: root(), id: deps.id });
+    await waitFor(() => errors() === before + 2);
   }, 60_000);
 
   it("ثغرة جديدة في الحزم: الموجود أول مرة ينسجل بس، والجديدة تبدأ مهمة، وبدون GitHub", async () => {
