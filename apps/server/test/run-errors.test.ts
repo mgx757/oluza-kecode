@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { remoteAllowed, type RunError } from "@seework/shared";
+import os from "node:os";
+import { getLogger, Logger, setLogger } from "../src/log.js";
 import { RunErrors } from "../src/runErrors.js";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -31,6 +33,31 @@ describe("أخطاء التشغيل", () => {
     expect(await title("src/a.ts(3,1): error TS2304: Cannot find name 'x'.")).toContain("TS2304");
     expect(await title("Error: listen EADDRINUSE: address already in use :::3000")).toContain("EADDRINUSE");
     for (const fine of ["Found 0 errors. Watching for file changes.", "error handling enabled", "GET /errors 200", "compiled ErrorBoundary.tsx", "no Error here"]) expect(await title(fine), fine).toBeUndefined();
+  });
+
+  it("خطأ بدون سطر جديد بعده يطلع بالهدوء أو بالإغلاق، والمقطّع ما ينقسم", async () => {
+    const { r } = make();
+    r.feed("t", "Error: failed");
+    await wait(60);
+    expect(r.errors).toMatchObject([{ title: "Error: failed" }]);
+    r.feed("u", "RangeError: la");
+    r.closed("u");
+    expect(r.errors[0]!.title).toBe("RangeError: la");
+  });
+
+  it("متجاهَل ثم وقفت العملية بسببه: ما ترجع بطاقة ثانية. والسر المسجّل ينحجب", async () => {
+    const { r } = make();
+    r.feed("p", "Error: boom\n", "node a.js");
+    await wait(50);
+    r.drop(r.errors[0]!.id, true);
+    r.ended("p", 1, "Error: boom", "node a.js");
+    expect(r.errors).toEqual([]);
+    setLogger(new Logger({ dir: os.tmpdir(), level: "error", console: false }));
+    getLogger().addSecret("my-private-value-1");
+    r.feed("q", "Error: bad my-private-value-1\n");
+    await wait(50);
+    expect(JSON.stringify(r.errors)).not.toContain("my-private-value-1");
+    setLogger(null);
   });
 
   it("سطر كسرته الطرفية يرجع واحداً", async () => {

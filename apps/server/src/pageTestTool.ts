@@ -2,7 +2,7 @@ import { MAX_TEST_EXPECT, MAX_TEST_NAME, type PageTest } from "@seework/shared";
 import { previewUrlProblem } from "./agentPreview.js";
 import { parseSteps, STEP_ACTIONS, stepText, type PreviewStep } from "./agentPreviewSteps.js";
 import type { SeeWorkToolResult, SeeWorkToolSpec } from "./engines/types.js";
-import { readPageTests, runPageTest, savePageTest } from "./pageTests.js";
+import { keepResult, readPageTests, runPageTest, savePageTest } from "./pageTests.js";
 import type { Session } from "./session.js";
 import { boardOf } from "./taskBoards.js";
 
@@ -50,7 +50,7 @@ const ok = (text: string): SeeWorkToolResult => ({ text, isError: false });
 const fail = (text: string): SeeWorkToolResult => ({ text, isError: true });
 const line = (t: PageTest) => `- "${t.name}" (${t.url}): ${t.steps.length} step(s)${t.expect.length ? `, expects ${t.expect.map((e) => JSON.stringify(e)).join(", ")}` : ""}${t.last ? `. Last run ${t.last.ok ? "passed" : "failed"}` : ""}`;
 
-export async function pageTestTool(s: Session, a: Record<string, unknown>, signal: AbortSignal, ask: (url: string, steps: readonly PreviewStep[]) => Promise<{ approved: boolean; reason?: string | undefined }>): Promise<SeeWorkToolResult> {
+export async function pageTestTool(s: Session, a: Record<string, unknown>, signal: AbortSignal, ask: (name: string, url: string, steps: readonly PreviewStep[]) => Promise<{ approved: boolean; reason?: string | undefined }>): Promise<SeeWorkToolResult> {
   const { scope, dir } = boardOf(s);
   const tests = readPageTests(scope);
   const name = typeof a.name === "string" ? a.name.trim() : "";
@@ -62,7 +62,9 @@ export async function pageTestTool(s: Session, a: Record<string, unknown>, signa
     let failed = 0;
     for (const t of list) {
       if (signal.aborted) return fail("Cancelled.");
-      const { result: r } = await runPageTest(t, signal);
+      const { result: r, image } = await runPageTest(t, signal);
+      // اللوحة تعرض نتيجة الوكيل مثل نتيجة المستخدم
+      if (!signal.aborted && keepResult(scope, dir, t, r)) s.emit({ type: "page-tests", sessionId: s.id, scope, tests: readPageTests(scope), done: { id: t.id, ...(image ? { image } : {}) } });
       if (!r.ok) failed++;
       lines.push(`- "${t.name}": ${r.ok ? "passed" : `FAILED. ${r.error ?? ""}`}${r.messages.length ? `\n  Page errors: ${r.messages.join("; ")}` : ""}`);
     }
@@ -75,8 +77,9 @@ export async function pageTestTool(s: Session, a: Record<string, unknown>, signa
   const steps = parseSteps(a.steps);
   if (typeof steps === "string") return fail(steps);
   if (tests.some((t) => t.name.toLowerCase() === name.toLowerCase())) return fail(`A test named "${name}" exists already. Use another name.`);
-  const decision = await ask(url, steps);
+  const decision = await ask(name, url, steps);
   if (!decision.approved) return fail(`The user did not approve this test${decision.reason ? `: ${decision.reason}` : "."}`);
   const test = savePageTest(scope, dir, { name, expect: a.expect }, { url, steps, ...(a.mobile === true ? { mobile: true } : {}) });
+  s.emit({ type: "page-tests", sessionId: s.id, scope, tests: readPageTests(scope) });
   return ok(`Saved "${test.name}" with ${test.steps.length} step(s): ${steps.map(stepText).join("; ")}. Run it to check that it passes.`);
 }

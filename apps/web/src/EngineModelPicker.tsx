@@ -180,9 +180,9 @@ export function EngineModelPicker(props: {
                 <>
                   <p className="em-name muted"><bdi>{shown.name}</bdi>{shown.note && <small> · {shown.note}</small>}</p>
                   {models(shown)}
-                  {shown.on && !source && props.needsKey && (
+                  {shown.key === props.engine && props.needsKey && (
                     <button type="button" className="composer-key-row" onClick={() => settings("opencode")}>
-                      <strong>{tx(`هل لديك اشتراك ${label}؟`, `Have an ${label} subscription?`)}</strong>
+                      <strong>{tx(`هل لديك اشتراك ${shown.name}؟`, `Have an ${shown.name} subscription?`)}</strong>
                       <span>{tx("أضف مفتاحه مرة واحدة وستظهر نماذجه هنا", "Add its key once and its models appear here")}</span>
                     </button>
                   )}

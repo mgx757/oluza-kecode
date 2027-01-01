@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { RunError } from "@seework/shared";
 import { cleanOutput } from "./install.js";
-import { redactSecrets } from "./log.js";
+import { getLogger, redactSecrets } from "./log.js";
 
 /**
  * يتابع مخرجات البرامج الشغّالة (عمليات الوكيل في الخلفية وطرفيات المستخدم) ويلقط كتل الأخطاء منها.
@@ -25,6 +25,7 @@ const START = [
   /\bEADDRINUSE\b/,
   /^Segmentation fault\b/,
 ];
+const tidy = (raw: string) => cleanOutput(raw).replace(/\s+$/, "").slice(0, MAX_LINE);
 const starts = (l: string) => START.some((re) => re.test(l));
 /** سطر يكمل الخطأ: مكان، أو مسافة في أوله، أو سبب */
 const MAX_BLOCK = 40;
@@ -40,6 +41,8 @@ interface Stream {
   block: string[];
   timer?: NodeJS.Timeout;
   command?: string;
+  /** وقت آخر خطأ لقطناه منها، حتى لو المستخدم تجاهله */
+  caught?: number;
 }
 
 const title = (lines: readonly string[]) => {
@@ -79,10 +82,11 @@ export class RunErrors {
     this.streams.set(key, s);
     const lines = (s.rest + chunk).split("\n");
     s.rest = lines.pop()!.slice(-4000);
-    for (const raw of lines) this.line(s, cleanOutput(raw).replace(/\s+$/, "").slice(0, MAX_LINE));
-    if (!s.block.length) return;
+    for (const raw of lines) this.line(s, tidy(raw));
+    // «Error: …» بدون سطر جديد بعده: ننتظر نفس المدة ثم نعتبره سطراً
+    if (!s.block.length && !starts(tidy(s.rest))) return;
     clearTimeout(s.timer);
-    s.timer = setTimeout(() => this.close(s), this.quietMs);
+    s.timer = setTimeout(() => this.flush(s), this.quietMs);
     s.timer.unref();
   }
 
@@ -101,29 +105,44 @@ export class RunErrors {
     if (s.block.length >= MAX_BLOCK) this.close(s);
   }
 
+  private flush(s: Stream) {
+    const rest = tidy(s.rest);
+    s.rest = "";
+    if (rest) this.line(s, rest);
+    this.close(s);
+  }
+
   private close(s: Stream) {
     clearTimeout(s.timer);
     const lines = unwrap(s.block.splice(0));
     while (lines.length > 1 && !lines.at(-1)!.trim()) lines.pop();
-    if (lines.length) this.add(title(lines), lines.join("\n"), s.command);
+    if (!lines.length) return;
+    s.caught = Date.now();
+    this.add(title(lines), lines.join("\n"), s.command);
   }
 
   /** العملية وقفت لحالها بفشل: آخر مخرجاتها هي السبب، إلا لو لقطنا خطأها قبلها بلحظة */
   ended(key: string, code: number | null, tail: string, command: string): void {
     const s = this.streams.get(key);
-    if (s?.rest) this.feed(key, "\n");
-    if (s?.block.length) this.close(s);
-    this.streams.delete(key);
-    if (this.list.some((e) => e.command === command && Date.now() - e.at < 5000)) return;
+    this.closed(key);
+    if (s?.caught && Date.now() - s.caught < 5000) return;
     this.add(`exit ${code ?? "?"}`, tail, command);
   }
 
+  /** انتهت الطرفية أو العملية: آخر سطر ممكن يكون هو الخطأ */
+  closed(key: string): void {
+    const s = this.streams.get(key);
+    if (s) this.flush(s);
+    this.streams.delete(key);
+  }
+
   private add(t: string, log: string, command?: string) {
-    const name = redactSecrets(t);
+    const secrets = getLogger().secretValues();
+    const name = redactSecrets(t, secrets);
     const key = `${command ?? ""}\n${same(name)}`;
     if (this.muted.has(key)) return;
     const old = this.list.find((e) => `${e.command ?? ""}\n${same(e.title)}` === key);
-    const next: RunError = { id: old?.id ?? randomUUID(), ...(command ? { command } : {}), title: name, log: redactSecrets(log).slice(-6000), count: (old?.count ?? 0) + 1, at: Date.now() };
+    const next: RunError = { id: old?.id ?? randomUUID(), ...(command ? { command } : {}), title: name, log: redactSecrets(log, secrets).slice(-6000), count: (old?.count ?? 0) + 1, at: Date.now() };
     this.list = [next, ...this.list.filter((e) => e !== old)].slice(0, MAX_ERRORS);
     this.changed(this.list);
   }

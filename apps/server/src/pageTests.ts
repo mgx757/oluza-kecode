@@ -85,6 +85,17 @@ export async function runPageTest(t: Pick<PageTest, "url" | "steps" | "expect" |
   }
 }
 
+/** يحفظ نتيجة تشغيل، من المستخدم أو الوكيل. null = انحذف وهو يشتغل، أو تغيّر وش يتأكد منه: النتيجة لتعريف قديم */
+export function keepResult(scope: string, dir: string, ran: PageTest, result: PageTestResult): PageTest | null {
+  const now = readPageTests(scope);
+  const same = now.find((x) => x.id === ran.id);
+  const what = (t: PageTest) => JSON.stringify([t.url, t.steps, t.expect]);
+  if (!same || what(same) !== what(ran)) return null;
+  same.last = result;
+  write(scope, dir, now);
+  return same;
+}
+
 /** المشاريع اللي اختباراتها شغّالة، والاختبار الحالي */
 const running = new Map<string, { id: string; abort: AbortController }>();
 export const runningPageTest = (scope: string): string | undefined => running.get(scope)?.id;
@@ -103,13 +114,9 @@ export async function runPageTests(scope: string, dir: string, ids: readonly unk
       changed();
       const { result, image } = await runPageTest(t, abort.signal);
       if (abort.signal.aborted) break;
-      // انحذف أو تعدّل وهو يشتغل: نكتب على الموجود الحين
-      const now = readPageTests(scope);
-      const same = now.find((x) => x.id === t.id);
-      if (same) {
-        same.last = result;
-        write(scope, dir, now);
-        done.push(same);
+      const saved = keepResult(scope, dir, t, result);
+      if (saved) {
+        done.push(saved);
         changed({ id: t.id, ...(image ? { image } : {}) });
       }
     }

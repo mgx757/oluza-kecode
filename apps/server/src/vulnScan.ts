@@ -242,7 +242,7 @@ export async function npmVulns(packages: readonly LockedPackage[], folders: Iter
     const part = Object.fromEntries(names.slice(i, i + CHUNK).map((n) => [n, body.get(n)!]));
     try {
       const got = await askAdvisories(part);
-      if (!got || typeof got !== "object" || Array.isArray(got)) throw new Error("unexpected npm reply");
+      if (!got || typeof got !== "object" || Array.isArray(got) || Object.values(got).some((l) => !Array.isArray(l))) throw new Error("unexpected npm reply");
       for (const [name, list] of Object.entries(got)) {
         if (body.has(name) && Array.isArray(list)) advisories.set(name, list);
       }

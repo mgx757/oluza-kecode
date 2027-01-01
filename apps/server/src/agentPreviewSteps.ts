@@ -297,7 +297,7 @@ function pagePick(at: Point | null) {
   }
   const css = parts.join(" > ");
   const r = field.getBoundingClientRect();
-  const secret = input.type === "password" || /(?:^|-)(?:current-password|new-password|one-time-code|cc-)/.test(field.getAttribute("autocomplete") ?? "");
+  const secret = input.type === "password" || (field.getAttribute("autocomplete") ?? "").toLowerCase().split(/\s+/).some((t) => /^(?:current-password|new-password|one-time-code|cc-)/.test(t));
   const choice = field.tagName === "INPUT" && /^(checkbox|radio|button|submit|reset|image|file)$/.test(input.type);
   return {
     names, css: only(css) ? css : "", box: { x: r.left, y: r.top, width: r.width, height: r.height }, area: field.tagName === "TEXTAREA" || (field as HTMLElement).isContentEditable,

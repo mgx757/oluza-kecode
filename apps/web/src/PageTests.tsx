@@ -6,6 +6,7 @@ import { Ms } from "./seework/Ms";
 /** اختبارات المتصفح المحفوظة في لوحة المتصفح: تسجيل خطوات المستخدم، وتشغيلها، ونتيجة كل واحد */
 
 export interface PageTestsView {
+  scope?: string;
   tests?: PageTest[];
   running?: string | undefined;
   draft?: PageTestDraft | null;
@@ -28,7 +29,14 @@ class PageTestStore {
     for (const l of this.listeners) l();
   }
   handle(e: ServerEvent): boolean {
-    if (e.type === "page-tests") this.set(e.sessionId, { tests: e.tests, running: e.running, error: e.error, ...(e.done?.image ? { images: { ...this.get(e.sessionId).images, [e.done.id]: e.done.image } } : {}) });
+    if (e.type === "page-tests") {
+      // الاختبارات للمشروع: كل محادثاته المفتوحة تتحدّث. الخطأ لصاحب الأمر بس
+      const { done } = e;
+      for (const id of new Set([e.sessionId, ...[...this.views].filter(([, v]) => v.scope === e.scope).map(([k]) => k)])) {
+        const { [done?.id ?? ""]: _, ...images } = this.get(id).images;
+        this.set(id, { scope: e.scope, tests: e.tests, running: e.running, ...(id === e.sessionId ? { error: e.error } : {}), ...(done ? { images: done.image ? { ...images, [done.id]: done.image } : images } : {}) });
+      }
+    }
     else if (e.type === "page-test-draft") this.set(e.sessionId, { ...(e.error ? {} : { draft: e.draft }), error: e.error });
     else return false;
     return true;
@@ -121,7 +129,7 @@ export function PageTests(props: { sessionId: string; connected: boolean; /** ص
                 <p dir="ltr" className="mono">{t.url}</p>
                 <ol>{t.steps.map((s, i) => <li key={i} data-bad={(t.last && !t.last.ok && t.last.step === i) || undefined}>{stepLabel(s)}</li>)}</ol>
                 {t.expect.length > 0 && <p>{tx("يجب أن يظهر: ", "Must show: ")}{t.expect.map((e) => `«${e}»`).join(tx("، ", ", "))}</p>}
-                {t.last && t.last.messages.length > 0 && <pre dir="ltr">{t.last.messages.join("\n")}</pre>}
+                {t.last && (t.last.error || t.last.messages.length > 0) && <pre dir="ltr">{[...(t.last.error ? [t.last.error] : []), ...t.last.messages].join("\n")}</pre>}
                 {view.images[t.id] && <img src={`data:image/jpeg;base64,${view.images[t.id]}`} alt={tx("الصفحة في آخر تشغيل", "The page in the last run")} />}
                 <div className="row">
                   {deleting === t.id
@@ -151,19 +159,27 @@ export function RecordingBar({ sessionId, connected, send }: { sessionId: string
   );
 }
 
+/** نص ما ينحفظ كامل يخلي الاختبار ينجح وهو ما تأكد منه: نقول قبل الحفظ */
+export function expectProblem(wanted: readonly string[]): string | null {
+  if (wanted.length > MAX_TEST_EXPECT) return tx(`أقصى عدد ${MAX_TEST_EXPECT} نصوص. احذف ما لا تحتاجه.`, `Up to ${MAX_TEST_EXPECT} texts. Remove the ones you don’t need.`);
+  return wanted.some((t) => t.length > MAX_TEST_TEXT) ? tx(`أقصى طول للنص الواحد ${MAX_TEST_TEXT} حرف.`, `Each text can have up to ${MAX_TEST_TEXT} characters.`) : null;
+}
+
 function SaveForm({ draft, connected, onSave, onDrop }: { draft: PageTestDraft; connected: boolean; onSave: (name: string, expect: string[]) => void; onDrop: () => void }) {
   const [name, setName] = useState("");
   const [expect, setExpect] = useState("");
   const wanted = expect.split("\n").map((x) => x.trim()).filter(Boolean);
+  const problem = expectProblem(wanted);
   return (
-    <form className="page-test-save" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave(name.trim(), wanted.slice(0, MAX_TEST_EXPECT)); }}>
+    <form className="page-test-save" onSubmit={(e) => { e.preventDefault(); if (name.trim() && !problem) onSave(name.trim(), wanted); }}>
       <ol>{draft.steps.map((s, i) => <li key={i}>{stepLabel(s)}</li>)}</ol>
       {!draft.steps.length && <p className="muted">{tx("لم تُسجّل خطوات. سيتأكد الاختبار من فتح الصفحة وظهور النص فقط.", "No steps were recorded. The test will only check that the page opens and shows the text.")}</p>}
       {draft.skipped.map((k) => <p key={k} className="page-tests-error">{SKIPPED[k]()}</p>)}
       <label className="stack"><span>{tx("اسم الاختبار", "Test name")}</span><input className="input" autoFocus dir={name ? "auto" : undefined} maxLength={MAX_TEST_NAME} value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <label className="stack"><span>{tx("نص يجب أن يظهر في النهاية (كل نص في سطر)", "Text that must show at the end (one per line)")}</span><textarea className="input" rows={2} dir={expect ? "auto" : undefined} maxLength={MAX_TEST_TEXT * MAX_TEST_EXPECT} value={expect} onChange={(e) => setExpect(e.target.value)} /></label>
+      <label className="stack"><span>{tx("نص يجب أن يظهر في النهاية (كل نص في سطر)", "Text that must show at the end (one per line)")}</span><textarea className="input" rows={2} dir={expect ? "auto" : undefined} value={expect} aria-invalid={!!problem} onChange={(e) => setExpect(e.target.value)} /></label>
+      {problem && <p className="page-tests-error" role="alert">{problem}</p>}
       <div className="row">
-        <button type="submit" className="btn small primary" disabled={!connected || !name.trim() || (!draft.steps.length && !wanted.length)}>{tx("احفظ الاختبار", "Save the test")}</button>
+        <button type="submit" className="btn small primary" disabled={!connected || !name.trim() || !!problem || (!draft.steps.length && !wanted.length)}>{tx("احفظ الاختبار", "Save the test")}</button>
         <button type="button" className="btn small" disabled={!connected} onClick={onDrop}>{tx("تجاهل التسجيل", "Discard")}</button>
       </div>
     </form>

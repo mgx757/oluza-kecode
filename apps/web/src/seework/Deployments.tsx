@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { MAX_DEPLOY_NOTE, type DeployApproval, type Deployment, type DeployView } from "@seework/shared";
-import { composerText as tx } from "../composerLocale";
+import { composerText as tx, serverText } from "../composerLocale";
 import { isRemoteMode } from "../deviceAuth";
 import { EXTERNAL_REL, externalHref } from "../safeUrl";
 import { relTime } from "../sidebarModel";
@@ -43,6 +43,7 @@ export function Deployments(props: { view: DeployView; busy: boolean; connected:
                 ? <button type="button" className="pg-link" disabled={!connected || fix?.busy} onClick={() => props.onFix(d.run!)}>{fix?.busy ? tx("جارٍ البدء…", "Starting…") : tx("أصلحه", "Fix it")}</button>
                 : <span className="pg-sub">{tx("بدأت مهمة إصلاحه", "A task is fixing it")}</span>)}
             </span>
+            {fix?.error !== undefined && <span className="pg-sub" role="alert">{serverText(fix.error)}</span>}
           </div>
         );
       })}

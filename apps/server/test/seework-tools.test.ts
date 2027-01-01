@@ -7,6 +7,7 @@ import { tailLines } from "../src/agentProcs.js";
 import { writeChecks } from "../src/checks.js";
 import { callSeeWorkTool, seeworkToolsFor, MAX_OPEN_PROPOSALS, resolveMemoryProposal } from "../src/seeworkTools.js";
 import { addMemory, deleteMemory, readMemory, saveSummary, updateMemory } from "../src/projectMemory.js";
+import { findBrowser } from "../src/agentPreview.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { Session } from "../src/session.js";
@@ -119,6 +120,25 @@ describe("run_checks", () => {
     expect(await pending).toMatchObject({ isError: true, text: expect.stringContaining("did not approve") });
     expect(ofType("checks-result")).toHaveLength(0);
   });
+});
+
+it.skipIf(!findBrowser())("حفظ اختبار متصفح يسأل كل مرة، حتى لو الموقع انوافق عليه قبل، وما يفتحه لغيره", async () => {
+  const { s, call, ofType } = setup({ approvalMode: "partial" });
+  const origin = "http://localhost:3999";
+  s.previewOrigins.add(origin);
+  const save = (name: string) => call("page_tests", { action: "save", name, url: `${origin}/`, steps: [{ action: "click", target: "Go" }] });
+  const first = save("one");
+  await waitFor(() => ofType("tool-request").length === 1);
+  const card = ofType("tool-request")[0]!.request;
+  expect(card.input).toMatchObject({ description: expect.stringContaining('"one"'), steps: ['1. click "Go"'] });
+  s.reject(card.id);
+  expect(await first).toMatchObject({ isError: true });
+  s.previewOrigins.clear();
+  const second = save("two");
+  await waitFor(() => ofType("tool-request").length === 2);
+  s.approve(ofType("tool-request")[1]!.request.id);
+  expect(await second).toMatchObject({ isError: false, text: expect.stringContaining('Saved "two"') });
+  expect([...s.previewOrigins]).toEqual([]);
 });
 
 describe("عمليات الخلفية", () => {

@@ -310,7 +310,11 @@ export async function startServer({
     broadcast(e);
     // طرفيات التثبيت وتسجيل الدخول مو برامج المشروع
     if (e.type === "terminal-opened" && !e.setup) watched.set(e.terminalId, e.sessionId);
-    else if (e.type === "terminal-exit") watched.delete(e.terminalId);
+    else if (e.type === "terminal-exit") {
+      const id = watched.get(e.terminalId);
+      if (id) runErrors.get(id)?.closed(`t:${e.terminalId}`);
+      watched.delete(e.terminalId);
+    }
     else if (e.type === "terminal-output") {
       const id = watched.get(e.terminalId);
       if (id) errorsOf(id).feed(`t:${e.terminalId}`, e.data);
@@ -326,7 +330,8 @@ export async function startServer({
     };
     s.onRelease(async () => {
       runErrors.get(s.id)?.stop();
-      runErrors.delete(s.id);
+      // الطرفية تقفل بنفس الوقت وممكن ترسل آخر مخرجاتها: نحذفه بعدها، فما ينبني واحد جديد
+      setTimeout(() => !sessions.has(s.id) && runErrors.delete(s.id), 10_000).unref();
     });
     s.onRelease(() => terminals.closeSession(s.id));
     s.onRelease(() => browsers.close(s.id));

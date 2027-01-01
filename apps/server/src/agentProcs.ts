@@ -24,8 +24,6 @@ export const MAX_LOG_LINES = 400;
 /** أقصى نص يرجع للوكيل من أي أداة عمليات */
 const MAX_REPLY_CHARS = 12_000;
 
-const EARLY_EXIT_MS = 10_000;
-
 export interface ProcExit {
   code: number | null;
   /** أوقفناها (proc_stop أو إغلاق الجلسة) */
@@ -42,6 +40,8 @@ interface AgentProc {
   /** أوقفناها بأنفسنا (عشان الخروج ينحسب stopped) */
   stopping: boolean;
   exited: Promise<ProcExit>;
+  /** proc_start رجع والعملية شغّالة: فشلها بعده ما يدري عنه أحد */
+  left?: true;
   /** ينادى مع كل مخرجات جديدة وعند الخروج (انتظار wait_for) */
   listeners: Set<() => void>;
 }
@@ -71,7 +71,7 @@ export function tailLines(raw: string, n: number, filter?: string): { text: stri
 }
 
 export class AgentProcs {
-  /** مخرجات كل عملية أول بأول، ونهايتها لو وقفت لحالها بفشل بعد ما اشتغلت (الفشل السريع يوصل للوكيل من proc_start) */
+  /** مخرجات كل عملية أول بأول، ونهايتها لو وقفت لحالها بفشل بعد ما رجع proc_start (اللي قبله يوصل للوكيل من الأداة نفسها) */
   watch?: { output(id: string, command: string, text: string): void; failed(id: string, command: string, code: number | null, tail: string): void };
   private procs = new Map<string, AgentProc>();
   private seq = 0;
@@ -132,7 +132,7 @@ export class AgentProcs {
       p.exit = { code, stopped: p.stopping };
       resolveExit(p.exit);
       notify();
-      if (code !== 0 && !p.stopping && Date.now() - p.startedAt > EARLY_EXIT_MS) this.watch?.failed(id, cmd, code, tailLines(p.out, 30).text);
+      if (code !== 0 && !p.stopping && p.left) this.watch?.failed(id, cmd, code, tailLines(p.out, 30).text);
       this.opts.log?.info("انتهت عملية الوكيل في الخلفية", { data: { id, code, stopped: p.stopping, ms: Date.now() - p.startedAt } });
     };
     child.on("error", (err) => {
@@ -161,6 +161,7 @@ export class AgentProcs {
       opts.signal?.addEventListener("abort", done, { once: true });
       check();
     });
+    if (!p.exit) p.left = true;
     return { id, status: p.exit ? "exited" : "running", exit: p.exit, matched: seen(), waitedMs: Date.now() - t0, tail: tailLines(p.out, 40).text };
   }
 

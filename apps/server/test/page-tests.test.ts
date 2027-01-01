@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { remoteAllowed, type BrowserState, type PageTestDraft, type ServerEvent } from "@seework/shared";
 import { findBrowser } from "../src/agentPreview.js";
-import { deletePageTest, readPageTests, runningPageTest, runPageTest, runPageTests, savePageTest } from "../src/pageTests.js";
+import { deletePageTest, keepResult, readPageTests, runningPageTest, runPageTest, runPageTests, savePageTest } from "../src/pageTests.js";
 import { pageTestTool } from "../src/pageTestTool.js";
 import { BrowserManager } from "../src/sessionBrowser.js";
 
@@ -49,10 +49,21 @@ describe("حفظ الاختبارات", () => {
 const PAGE = `<!doctype html><title>Shop</title><style>button,input{position:absolute;left:10px;width:200px;height:40px}</style>
 <button style="top:10px" onclick="document.querySelector('form').hidden=false">Start</button>
 <form hidden onsubmit="event.preventDefault();document.querySelector('#out').textContent='Welcome '+document.querySelector('[name=n]').value">
-<input style="top:100px" type="password" placeholder="Secret"><label>Your name <input style="top:200px" name="n"></label><button style="top:300px">Send</button></form><p id="out" style="position:absolute;top:400px"></p>`;
+<input style="top:100px" autocomplete="section-login One-Time-Code" placeholder="Secret"><label>Your name <input style="top:200px" name="n"></label><button style="top:300px">Send</button></form><p id="out" style="position:absolute;top:400px"></p>`;
+
+it("نتيجة تشغيل ما تنحط على اختبار تغيّر وش يتأكد منه", () => {
+  const t = savePageTest(S, D, { name: "a", expect: ["Before"] }, { url: "http://localhost:3000/", steps: [] });
+  const result = { at: 1, ok: true, messages: [], ms: 1 };
+  savePageTest(S, D, { id: t.id, name: "b", expect: ["Before"] });
+  expect(keepResult(S, D, t, result)).toMatchObject({ name: "b", last: result });
+  savePageTest(S, D, { id: t.id, name: "b", expect: ["After"] });
+  expect(keepResult(S, D, t, result)).toBeNull();
+  expect(readPageTests(S)[0]).not.toHaveProperty("last");
+});
 
 describe("أداة الوكيل", () => {
-  const s = { id: "s", memory: { scope: S, dir: D } } as never;
+  const emitted: ServerEvent[] = [];
+  const s = { id: "s", memory: { scope: S, dir: D }, emit: (e: ServerEvent) => void emitted.push(e) } as never;
   const run = (args: Record<string, unknown>, approved = true) => pageTestTool(s, args, new AbortController().signal, async () => ({ approved, ...(approved ? {} : { reason: "no" }) }));
   it("تحفظ بموافقة المستخدم على الخطوات بس، والمحلي بس، وبدون اسم مكرر", async () => {
     const save = { action: "save", name: "Login", url: "http://localhost:3000/", steps: [{ action: "click", target: "Go" }], expect: ["Hi"] };
@@ -62,6 +73,7 @@ describe("أداة الوكيل", () => {
     expect(await run({ ...save, steps: [{ action: "fly" }] })).toMatchObject({ isError: true });
     expect(readPageTests(S)).toEqual([]);
     expect(await run(save)).toMatchObject({ isError: false, text: expect.stringContaining('click "Go"') });
+    expect(emitted).toMatchObject([{ type: "page-tests", tests: [{ name: "Login" }] }]);
     expect((await run({ ...save, name: "login" })).text).toContain("exists already");
     expect((await run({ action: "list" })).text).toContain('"Login" (http://localhost:3000/): 1 step(s), expects "Hi"');
     expect((await run({ action: "run", name: "nope" })).text).toContain('There are: "Login"');
@@ -106,11 +118,15 @@ describe.skipIf(!findBrowser())("بمتصفح حقيقي", () => {
     all.push(b.act("s", { kind: "text", text: "Sara" }));
     click(60, 320);
     await Promise.all(all);
-    const done = (await b.recordStop("s"))!;
-    expect(done.steps).toEqual([{ action: "click", target: "Start" }, { action: "click", target: "Secret" }, { action: "type", target: "Your name", text: "Sara" }, { action: "click", target: "Send" }]);
+    key("Tab");
+    await Promise.all(all);
+    // ضغطتان على «إنهاء»: نفس النتيجة
+    const [done, again] = (await Promise.all([b.recordStop("s"), b.recordStop("s")])) as [PageTestDraft, PageTestDraft];
+    expect(again).toEqual(done);
+    expect(done.steps).toEqual([{ action: "click", target: "Start" }, { action: "click", target: "Secret" }, { action: "type", target: "Your name", text: "Sara" }, { action: "click", target: "Send" }, { action: "press", text: "Tab" }]);
     expect(done).toMatchObject({ on: false, skipped: ["password"] });
     expect(b.recording("s")).toBeNull();
-    expect(draft!.steps).toHaveLength(4);
+    expect(draft!.steps).toHaveLength(5);
     expect(JSON.stringify(done)).not.toContain('"x"');
 
     const t = savePageTest(S, D, { name: "ترحيب", expect: ["Welcome Sara"] }, done);
@@ -125,7 +141,7 @@ describe.skipIf(!findBrowser())("بمتصفح حقيقي", () => {
     expect(readPageTests(S)[0]!.last).toMatchObject({ ok: true });
     broken = true;
     await runPageTests(S, D, [t.id], () => {});
-    expect(readPageTests(S)[0]!.last).toMatchObject({ ok: false, step: 4, error: expect.stringContaining("Welcome Sara") });
+    expect(readPageTests(S)[0]!.last).toMatchObject({ ok: false, step: 5, error: expect.stringContaining("Welcome Sara") });
     broken = false;
     await expect(runPageTests(S, D, ["nope"], () => {})).rejects.toThrow("لا توجد اختبارات");
   }, 90_000);

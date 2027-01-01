@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { DeployApproval, Deployment, PageTest, RunError } from "@seework/shared";
-import { fixText, pageTestStore, PageTests, RecordingBar, resultText, stepLabel } from "../src/PageTests";
+import { expectProblem, fixText, pageTestStore, PageTests, RecordingBar, resultText, stepLabel } from "../src/PageTests";
 import { errorTitle, RunErrorCard, runErrorPrompt, runErrorStore } from "../src/RunErrorCard";
 import { Deployments, orderDeployments } from "../src/seework/Deployments";
 
@@ -30,6 +30,19 @@ describe("اختبارات المتصفح في اللوحة", () => {
     const html = renderToStaticMarkup(<PageTests sessionId="s" connected canRecord send={() => {}} onReport={() => {}} onClose={() => {}} />);
     for (const part of ["اسم الاختبار", "كلمة المرور", "أصلحه", "الخطوة 1"]) expect(html).toContain(part);
   });
+});
+
+it("اختبارات المشروع تتحدّث في كل محادثاته، وصورة قديمة ما تبقى مع نتيجة جديدة، والزايد عن الحد ينقال", () => {
+  const send = (sessionId: string, tests: PageTest[], done?: { id: string; image?: string }, error?: string) => pageTestStore.handle({ type: "page-tests", sessionId, scope: "p", tests, ...(done ? { done } : {}), ...(error ? { error } : {}) });
+  send("a", []);
+  send("b", []);
+  send("a", [test()], { id: "t", image: "IMG" });
+  expect(pageTestStore.get("b")).toMatchObject({ tests: [{ id: "t" }], images: { t: "IMG" } });
+  send("a", [test(fail())], { id: "t" }, "x");
+  expect(pageTestStore.get("b")).toMatchObject({ images: {} });
+  expect(pageTestStore.get("b").error).toBeUndefined();
+  expect(pageTestStore.get("a").error).toBe("x");
+  expect([expectProblem(["a"]), expectProblem(Array(6).fill("a")), expectProblem(["x".repeat(301)])].map(Boolean)).toEqual([false, true, true]);
 });
 
 describe("خطأ في برنامج شغّال", () => {

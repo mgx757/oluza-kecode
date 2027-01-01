@@ -68,7 +68,7 @@ interface Entry {
   /** المختار قبل آخر حفظ من المحرر البصري */
   unsettled?: BrowserElement | undefined;
   /** تسجيل خطوات المستخدم لاختبار. typing = كتب في حقل وما سجلنا قيمته بعد */
-  record?: { draft: PageTestDraft; typing: boolean; queue: Promise<unknown>; down?: { x: number; y: number } };
+  record?: { draft: PageTestDraft; typing: boolean; queue: Promise<unknown>; down?: { x: number; y: number }; stopping?: Promise<PageTestDraft> };
 }
 
 export interface BrowserOpen {
@@ -571,10 +571,13 @@ export class BrowserManager {
     const e = this.entries.get(sessionId);
     const r = e?.record;
     if (!e || !r) return null;
-    await r.queue.catch(() => {});
-    await this.typed(e).catch(() => {});
-    delete e.record;
-    return { ...r.draft, on: false };
+    // ضغطتان على «إنهاء»: نفس النتيجة، وآخر حقل مكتوب ما يضيع
+    return (r.stopping ??= (async () => {
+      await r.queue.catch(() => {});
+      await this.typed(e).catch(() => {});
+      if (e.record === r) delete e.record;
+      return { ...r.draft, on: false };
+    })());
   }
 
   private note(e: Entry, step: PageTestStep) {
@@ -612,13 +615,23 @@ export class BrowserManager {
     if (act.kind === "text") r.typing = true;
     else if (act.kind === "key" && act.event === "down") {
       const only = act.key === "Enter" || act.key === "Escape";
-      if (act.text && act.key !== "Enter") r.typing = true;
+      // مسافة على زر أو مربع اختيار ضغط، مو كتابة
+      const press = act.key === " " && !r.typing && (await this.target(e, null).catch(() => null))?.value === undefined;
+      if (press) this.note(e, { action: "press", text: "Space" });
+      else if (act.text && act.key !== "Enter") r.typing = true;
       else if (act.key === "Backspace" || act.key === "Delete") r.typing = true;
       else if (only) {
         if (act.key === "Enter" && (await this.target(e, null))?.area) return void (r.typing = true);
         await this.typed(e);
         this.note(e, { action: "press", text: act.key });
-      } else if (act.key === "Tab") await this.typed(e);
+      } else if (act.key === "Tab") {
+        await this.typed(e);
+        this.note(e, { action: "press", text: "Tab" });
+      } else if (/^(?:Arrow(?:Up|Down|Left|Right)|Home|End)$/.test(act.key)) {
+        // داخل حقل نص تحرّك المؤشر بس، وغيره تختار (قائمة، خيارات)
+        const t = await this.target(e, null);
+        if (t?.value === undefined && !t?.secret) this.note(e, { action: "press", text: act.key });
+      }
     } else if (act.kind === "mouse" && act.button === "left" && act.event === "down") {
       await this.typed(e);
       r.down = { x: act.x, y: act.y };

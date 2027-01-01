@@ -309,7 +309,7 @@ export async function askOsv(packages: readonly PinnedPackage[]): Promise<{ foun
     // حزمة ثغراتها أكثر من صفحة: نكمل لها بس
     for (let page = 0; todo.length && page < 5; page++) {
       const res = await call(`${API}/querybatch`, { queries: todo.map((t) => ({ ...t.query, ...(t.token ? { page_token: t.token } : {}) })) });
-      if (!Array.isArray(res?.results) || res.results.length !== todo.length) throw new Error("unexpected OSV reply");
+      if (!Array.isArray(res?.results) || res.results.length !== todo.length || res.results.some((r: any) => !r || typeof r !== "object" || (r.vulns !== undefined && !Array.isArray(r.vulns)))) throw new Error("unexpected OSV reply");
       const next: typeof todo = [];
       todo.forEach((t, k) => {
         const r = res.results[k];

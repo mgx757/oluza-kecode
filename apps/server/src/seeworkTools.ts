@@ -347,7 +347,7 @@ export async function callSeeWorkTool(s: Session, name: string, args: unknown, s
       case "memory_propose":
         return memoryPropose(s, obj(args));
       case PAGE_TESTS:
-        return await pageTestTool(s, obj(args), signal, (url, steps) => askPreviewSteps(s, url, steps, signal));
+        return await pageTestTool(s, obj(args), signal, (name, url, steps) => askSaveTest(s, name, url, steps, signal));
       case "browser_page":
         return await browserPage(s, obj(args), signal);
       case "preview_screenshot":
@@ -613,6 +613,17 @@ async function askPreviewSteps(s: Session, url: string, steps: readonly PreviewS
     signal,
   }, { engine: s.engine, planning: () => s.planning, active: () => !s.closed, engineSessionId: () => s.engineSessionId });
   if (decision.approved && remember) origins.add(origin);
+  return { approved: decision.approved, reason: decision.approved ? undefined : decision.reason };
+}
+
+/** حفظ اختبار يبقى بعد المحادثة وينعاد: يسأل كل مرة، حتى لو الموقع انوافق عليه قبل، وموافقته ما تفتح الموقع لخطوات ثانية */
+async function askSaveTest(s: Session, name: string, url: string, steps: readonly PreviewStep[], signal: AbortSignal) {
+  const decision = await askApproval(s, {
+    kind: "tool",
+    tool: "PreviewSteps",
+    input: { description: `Save a browser test named "${name}" for this project. It runs these steps in ${new URL(url).origin}, in a separate browser with no sign-ins, whenever you or an agent run it.`, url, steps: steps.map((x, i) => redactSecrets(`${i + 1}. ${stepText(x)}`)) },
+    signal,
+  }, { engine: s.engine, planning: () => s.planning, active: () => !s.closed, engineSessionId: () => s.engineSessionId });
   return { approved: decision.approved, reason: decision.approved ? undefined : decision.reason };
 }
 
