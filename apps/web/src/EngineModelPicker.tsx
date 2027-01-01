@@ -39,7 +39,7 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
           <span className="composer-menu-text">
             {m.label}
                       </span>
-          {(m.local || m.free || m.light) && <small className="muted em-tag" title={m.light ? tx("للمهام الخفيفة: لا يستخدم الأدوات أو سياقه قصير", "Light tasks only: no tool use, or a short context") : undefined}>{[m.local && tx("محلي", "Local"), m.free && tx("مجاني", "Free"), m.light && tx("خفيف", "Light")].filter(Boolean).join(" · ")}</small>}
+          {(m.local || m.free || m.light || m.vision) && <small className="muted em-tag" title={m.light ? tx("للمهام الخفيفة: لا يستخدم الأدوات أو سياقه قصير", "Light tasks only: no tool use, or a short context") : undefined}>{[m.local && tx("محلي", "Local"), m.free && tx("مجاني", "Free"), m.light && tx("خفيف", "Light"), m.vision && tx("يرى الصور", "Sees images")].filter(Boolean).join(" · ")}</small>}
           <span className="menu-check">{m.paid && <span className="engine-warn"><IconWarn size={16} /><span className="sr-only">{tx("مدفوع وخارج اشتراكك", "Paid, outside your plan")}</span></span>}{m.value === props.current && <IconCheck />}</span>
         </button>
       ))}
@@ -108,13 +108,14 @@ export function EngineModelPicker(props: {
     const known = supported ? (on ? props.models : props.modelsOf?.(id) ?? []) : [];
     // نموذج محفوظ برا القائمة يظهر وينلقى بالبحث مثل غيره
     const models = known.length ? (on && !known.some((m) => m.value === model) ? [{ value: model, label: full }, ...known] : known) : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }];
-    // OpenRouter والنماذج المحلية لها شعارها، مع إن OpenCode يشغّلها
+    // OpenRouter والنماذج المحلية لها شعارها، ويشغّلها محرّك HUOM
     const { own, sources } = splitSources(id, models);
     const row = (key: string, name: string, note: string | null, list: ModelChoice[]) =>
       // اسم النموذج بس: «OpenCode / Big Pickle» تحت OpenCode يكفيه «Big Pickle»
       ({ key, id, name, note, status, ready, state, sameEngine: on, on: on && key === (source?.id ?? props.engine), models: list.map((m) => (m.label.startsWith(`${name} / `) ? { ...m, label: m.label.slice(name.length + 3) } : m)) });
     return [
-      row(id, engineName, null, own.length ? own : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }]),
+      // كل نماذجه تحت شعارات مصادرها، وما عنده «تلقائي»: صفه بيكون اختياراً ما يشتغل
+      ...(own.length || !sources.length ? [row(id, engineName, null, own.length ? own : [{ value: DEFAULT_MODEL, label: modelLabel(DEFAULT_MODEL, []) }])] : []),
       ...sources.map((s) => row(s.source.id, s.source.name(), s.source.note(), s.models)),
     ];
   });

@@ -83,6 +83,12 @@
 .bot-menu button { display: flex; align-items: center; gap: 10px; min-block-size: 36px; padding: 6px 12px; border: 0; border-radius: calc(8px * var(--corner, 1)); background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .bot-menu button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 9%, transparent); }
 .bot-menu button:disabled { color: var(--muted); cursor: default; }
+.bot-brain { inline-size: min(320px, calc(100% - 20px)); max-block-size: 420px; overflow-y: auto; }
+.bot-brain button { align-items: flex-start; text-align: start; }
+.bot-brain button > span { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.bot-brain small { color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+.bot-brain input { margin: 4px 6px; min-block-size: 34px; padding: 4px 10px; border: 1px solid var(--line-strong); border-radius: calc(8px * var(--corner, 1)); background: var(--bg, transparent); color: var(--ink); font: inherit; font-size: 13px; }
+.bot-head .bot-brain p { margin: 6px 12px; color: var(--muted); font-size: 12.5px; line-height: 1.7; }
 .bot-confirm { inline-size: auto; inset-inline-end: 10px; padding: 12px; }
 .bot-head .bot-confirm p { margin: 0 0 10px; color: var(--ink); line-height: 1.7; }
 .bot-confirm div { display: flex; gap: 8px; }

@@ -203,7 +203,7 @@ describe("إعداد المحرّك من الواجهة: التشغيل", () => 
     await waitFor(() => c.of("engine-setup-done").length === 1, "النتيجة");
     expect(c.checks()).toBe(before + 1);
     expect(c.of("engine-setup-done")[0]).toEqual({ type: "engine-setup-done", engine: "gemini", action: "install", terminalId, code: 0, state: "ready" });
-    expect(c.of("engines-status").at(-1)!.statuses).toEqual([{ engine: "gemini", state: "ready", version: "1.0.0" }]);
+    expect(c.of("engines-status").at(-1)!.statuses.filter((s) => s.engine !== "huom")).toEqual([{ engine: "gemini", state: "ready", version: "1.0.0" }]);
     // ما يشتغل شي ثاني تلقائياً بعد إعادة الفحص
     await new Promise((r) => setTimeout(r, 200));
     expect(c.ptys).toHaveLength(1);

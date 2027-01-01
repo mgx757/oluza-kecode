@@ -15,7 +15,7 @@ Chats, project settings, project memory, the general memory about you, tasks, up
 ## What is sent to others, and when
 
 - **The AI agent you choose.** Your messages, the files and command output the agent reads while working, and what you saved in the project's memory and the general memory about you, go to that agent's provider (for example Anthropic for Claude or OpenAI for Codex) under your own account with them. Their privacy policy applies.
-- **Model providers you add** (such as OpenRouter, Groq or a server of your own). Only if you add them. SeeWork contacts them to check your key and list their models, and what the agent sends goes to the provider of the model you pick. Models running on your own computer (LM Studio, Ollama, llama.cpp) are found by asking those apps on the same computer.
+- **Model providers you add** (such as OpenRouter, Groq or a server of your own). Only if you add them. SeeWork contacts them to check your key and list their models, and what the agent sends goes to the provider of the model you pick. The floating assistant set to Automatic may pick a free model from a provider whose key you saved; choose another model or your last agent from its menu. Models running on your own computer (LM Studio, Ollama, llama.cpp) are found by asking those apps on the same computer.
 - **Projects you link.** If you link two projects, agents in each can read the other’s files (except sensitive ones), and what they read goes to that agent’s provider.
 - **Apps you connect** (such as Google Drive, GitHub or Slack). Only if you connect them. What the agent reads from them is also sent to the provider of the agent you are using.
 - **GitHub.** When you clone a project, open a pull request, import issues, open a project’s Git tab (it also reads the project’s deployments, and sends your decision if you approve or reject one), or add a rule that starts an agent on a GitHub event (SeeWork then checks that repository every few minutes while it’s open). The version downloaded from GitHub also asks GitHub whether a newer version exists. The Microsoft Store version doesn't.
@@ -50,7 +50,7 @@ We update this page when the app changes how it handles data. The page's history
 - **ما نجمع شي:** ما فيه حساب لـ SeeWork ولا إعلانات ولا تحليلات، ومحادثاتك وملفاتك ومفاتيحك ما توصلنا.
 - **بياناتك على جهازك:** المحادثات في مجلد بيانات التطبيق، والمفاتيح في مخزن كلمات المرور في ويندوز.
 - **الوكيل اللي تختاره** يستقبل رسائلك والملفات اللي يقراها، وذاكرة المشروع والذاكرة العامة اللي كتبتها عنك، بحسابك أنت عنده، وتنطبق سياسته.
-- **مزوّدو النماذج اللي تضيفهم** (مثل OpenRouter وGroq) اختياريون. يتصل بهم SeeWork ليفحص مفتاحك ويقرأ قائمة نماذجهم، ورسائلك تروح لمزوّد النموذج اللي تختاره.
+- **مزوّدو النماذج اللي تضيفهم** (مثل OpenRouter وGroq) اختياريون. يتصل بهم SeeWork ليفحص مفتاحك ويقرأ قائمة نماذجهم، ورسائلك تروح لمزوّد النموذج اللي تختاره. والمساعد العائم على «تلقائي» قد يختار نموذجاً مجانياً من مزوّد حفظت مفتاحه، وتقدر تغيّره من قائمته.
 - **قواعد الثغرات:** عند الدمج أو فحص صفحة الأمان أو قاعدة متابعة الحزم، يسأل SeeWork سجل npm عن حزم npm. وصفحة الأمان والقاعدة تسألان OSV (‏api.osv.dev من Google) عن حزم اللغات الثانية، وتقدر توقفه من الصفحة. يطلع اسم الحزمة وإصدارها بس، وحزم السجلات الخاصة ما تنرسل.
 - **التطبيقات اللي تربطها** اختيارية، واللي يقراه الوكيل منها يوصل لشركته.
 - **المايك** يشتغل وقت التسجيل بس، والصوت يتحوّل لنص على جهازك.

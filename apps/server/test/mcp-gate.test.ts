@@ -13,7 +13,10 @@ import { seeworkToolCall } from "../src/engines/acp-mcp.js";
 import { toApproval } from "../src/engines/acp-map.js";
 import { seeworkMcpConfig } from "../src/engines/opencode-process.js";
 import { McpClient, McpExpired, McpUnauthorized } from "../src/mcpClient.js";
-import { addMcp, removeMcp, setMcpSecretStore } from "../src/mcpServers.js";
+import { addMcp, removeMcp, setMcp, setMcpSecretStore } from "../src/mcpServers.js";
+import { setChatFetch } from "../src/engines/openaiChat.js";
+import { HuomAdapter } from "../src/engines/huom.js";
+import { checkProviders, setProviderBackends } from "../src/providers.js";
 import { startServer } from "../src/server.js";
 
 /** خوادم المستخدم لوكلاء ACP وOpenCode: يمرون على وسيط SeeWork، فالمفتاح ما يوصل للوكيل، وكل أداة لها بطاقة */
@@ -190,15 +193,26 @@ describe("وكيل ACP مع خادم المستخدم", () => {
     vi.unstubAllEnvs();
   });
 
-  async function setup() {
+  const fakeProvider = () => {
+    setProviderBackends({
+      store: (id) => ({ get: () => (id === "openrouter" ? "sk-provider-test-123456" : null), set: () => {}, delete: () => {} }),
+      fetch: (async (u: string | URL | Request) => {
+        if (String(u).endsWith("/api/v1/key")) return Response.json({ data: {} });
+        if (String(u).endsWith("/api/v1/models")) return Response.json({ data: [{ id: "t/m:free", name: "M", context_length: 128000, pricing: { prompt: "0", completion: "0" }, supported_parameters: ["tools"] }] });
+        throw new TypeError("fetch failed");
+      }) as typeof fetch,
+    });
+  };
+
+  async function setup(engine: "grok" | "huom" = "grok") {
     const secrets = new Map<string, string>();
     setMcpSecretStore((name) => ({ get: () => secrets.get(name) ?? null, set: (v: string) => void secrets.set(name, v), delete: () => void secrets.delete(name) }) as never);
     addMcp({ name: "demo", command: `"${process.execPath}" "${FAKE_MCP}"`, env: "DEMO_KEY=top-secret-key" });
     const dir = mkdtempSync(path.join(os.tmpdir(), "seework-gate-"));
     const fakeLog = path.join(mkdtempSync(path.join(os.tmpdir(), "seework-gate-log-")), "fake.jsonl");
     const h = await startServer({
-      port: 0, host: "127.0.0.1", checkEngines: async () => [{ engine: "grok", state: "ready" } as EngineStatus],
-      createAdapter: () => new AcpAdapter(acpAgent("grok")!, { launchSpec: () => ({ file: process.execPath, args: [path.join(HERE, "fake-acp", "fake-acp.mjs"), fakeLog] }) }),
+      port: 0, host: "127.0.0.1", checkEngines: async () => [{ engine, state: "ready" } as EngineStatus],
+      createAdapter: () => engine === "huom" ? new HuomAdapter() : new AcpAdapter(acpAgent("grok")!, { launchSpec: () => ({ file: process.execPath, args: [path.join(HERE, "fake-acp", "fake-acp.mjs"), fakeLog] }) }),
     });
     const ws = new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
     const got: ServerEvent[] = [];
@@ -216,12 +230,71 @@ describe("وكيل ACP مع خادم المستخدم", () => {
       if (!v) throw new Error("not yet");
       return v;
     }, { timeout: 20_000 });
-    send({ type: "start-session", cwd: dir, isolation: "direct", engine: "grok", approvalMode: "partial" });
+    send({ type: "start-session", cwd: dir, isolation: "direct", engine, ...(engine === "huom" ? { model: "openrouter/t/m:free" } : {}), approvalMode: "partial" });
     const id = (await until(() => got.find((e): e is Extract<ServerEvent, { type: "session" }> => e.type === "session" && e.session.cwd === dir))).session.id;
     const text = (start: string) => until(() => got.find((e): e is Extract<ServerEvent, { type: "assistant-text" }> => e.type === "assistant-text" && e.text.startsWith(start)));
     const cards = () => got.filter((e): e is Extract<ServerEvent, { type: "tool-request" }> => e.type === "tool-request");
     return { got, send, id, until, text, cards, log: () => readFileSync(fakeLog, "utf8") };
   }
+
+  it("محرّك HUOM: أداة الخادم ببطاقة، ونتيجتها توصل النموذج بدون المفتاح في الأدوات، وخادم انطفى تروح أدواته", async () => {
+    fakeProvider();
+    const sent: { tools?: { function: { name: string } }[]; messages: { role: string; content: string }[] }[] = [];
+    const sse = (delta: object) => new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`);
+    setChatFetch((async (_u: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as (typeof sent)[number];
+      sent.push(body);
+      const last = body.messages.at(-1)!;
+      return last.role === "user" && last.content.includes("رقم") ? sse({ tool_calls: [{ index: 0, id: "c", function: { name: "demo__lucky_number", arguments: '{"who":"me"}' } }] }) : sse({ content: `رد: ${last.content}` });
+    }) as typeof fetch);
+    try {
+      await checkProviders();
+      const t = await setup("huom");
+      t.send({ type: "prompt", sessionId: t.id, text: "أعطني رقم الحظ" });
+      const card = await t.until(() => t.cards()[0]);
+      expect(card.request).toMatchObject({ tool: "mcp__demo__lucky_number", input: { who: "me" } });
+      expect(sent).toHaveLength(1);
+      expect(JSON.stringify(sent[0])).not.toContain("top-secret-key");
+      t.send({ type: "approve", sessionId: t.id, id: card.request.id });
+      expect((await t.text("رد:")).text).toContain("42 for me");
+      await t.until(() => t.got.some((e) => e.type === "turn-done"));
+
+      t.send({ type: "prompt", sessionId: t.id, text: "رقم ثاني" });
+      const second = await t.until(() => t.cards()[1]);
+      t.send({ type: "reject", sessionId: t.id, id: second.request.id });
+      await t.until(() => t.got.filter((e) => e.type === "turn-done").length === 2);
+      expect(sent.at(-1)!.messages.at(-1)!.content).toContain("did not approve");
+
+      setMcp("demo", false);
+      t.send({ type: "prompt", sessionId: t.id, text: "هلا" });
+      await t.until(() => t.got.filter((e) => e.type === "turn-done").length === 3);
+      expect(sent.at(-1)!.tools!.some((x) => x.function.name.startsWith("demo__"))).toBe(false);
+    } finally {
+      setChatFetch(null);
+    }
+  });
+
+  it("HUOM: تعديل بدون فحص ما ينهي الدور، وفحوص المشروع المعتمدة تشتغل لحالها وتظهر للمستخدم", async () => {
+    fakeProvider();
+    const sse = (delta: object) => new Response(`data: ${JSON.stringify({ choices: [{ delta }] })}\n\ndata: [DONE]\n\n`);
+    const replies = [sse({ tool_calls: [{ index: 0, id: "c", function: { name: "write_file", arguments: '{"path":"a.js","content":"1"}' } }] }), sse({ content: "كتبت الملف" })];
+    setChatFetch((async () => replies.shift()!) as typeof fetch);
+    try {
+      await checkProviders();
+      const t = await setup("huom");
+      t.send({ type: "set-checks", sessionId: t.id, commands: ["node --version"], auto: false });
+      await t.until(() => t.got.some((e) => e.type === "checks-config" && e.configured));
+      t.send({ type: "prompt", sessionId: t.id, text: "اكتب ملفاً" });
+      const edit = await t.until(() => t.got.find((e): e is Extract<ServerEvent, { type: "edit-request" }> => e.type === "edit-request"));
+      t.send({ type: "approve", sessionId: t.id, id: edit.edit.id });
+      await t.until(() => t.got.some((e) => e.type === "turn-done"));
+      expect(t.got.find((e) => e.type === "checks-result")).toMatchObject({ results: [{ command: "node --version", ok: true }] });
+      // أوامر اعتمدها المستخدم: بدون بطاقة، وبدون نداء زايد للنموذج
+      expect([t.cards().length, replies.length]).toEqual([0, 0]);
+    } finally {
+      setChatFetch(null);
+    }
+  });
 
   it("بطاقة وحدة من SeeWork، والنتيجة ترجع، والمفتاح ما يوصل للوكيل؛ ووكيل ما يسأل تطلع بطاقته برضو", async () => {
     const t = await setup();

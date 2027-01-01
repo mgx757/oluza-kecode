@@ -15,6 +15,8 @@ export interface ProviderModel {
   loaded?: boolean;
   /** يستخدم الأدوات؛ undefined = الخادم ما يقول */
   tools?: boolean;
+  /** يرى الصور؛ undefined = الخادم ما يقول */
+  vision?: boolean;
   free?: true;
 }
 

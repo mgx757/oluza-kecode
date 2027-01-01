@@ -112,12 +112,12 @@ export function ProvidersSection(props: { state: ProvidersState | null; openCode
   return (
     <section aria-labelledby="set-providers" className="field providers">
       <div className="row">
-        <p id="set-providers" className="muted small-text grow">{tx("تظهر نماذجها في قائمة نماذج OpenCode داخل المحادثة.", "Their models appear in OpenCode's model list in a chat.")}</p>
+        <p id="set-providers" className="muted small-text grow">{tx("تظهر نماذجها في قائمة نماذج محرّك HUOM ومحرّك OpenCode داخل المحادثة.", "Their models appear in the HUOM and OpenCode model lists in a chat.")}</p>
         <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "providers-check" })}>{tx("إعادة الفحص", "Check again")}</button>
       </div>
       {props.openCode && props.openCode !== "ready" && (
         <div className="row box">
-          <span className="grow">{tx("تحتاج هذه النماذج إلى OpenCode، وهو غير جاهز.", "These models need OpenCode, and it isn't ready.")}</span>
+          <span className="grow">{tx("تعمل هذه النماذج بمحرّك HUOM. لتشغيلها بـ OpenCode أيضاً، جهّزه أولاً.", "These models work with the HUOM engine. To run them with OpenCode too, set it up first.")}</span>
           <button type="button" className="btn small" onClick={() => openAgents("opencode")}>{tx("إعداد OpenCode", "Set up OpenCode")}</button>
         </div>
       )}

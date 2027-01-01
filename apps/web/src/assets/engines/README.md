@@ -25,5 +25,6 @@
 | `../apps/figma.svg` و`lovable.svg` (ملوّنة) | `@lobehub/icons-static-svg@1.107.0` | MIT |
 | `../apps/canva.png` و`higgsfield.png` و`heygen.ico` و`desktop-commander.png` | أيقونات المواقع الرسمية (canva.com وhiggsfield.ai وheygen.com وdesktopcommander.app)، 2026-12-28 | علامة تجارية لصاحبها |
 | `../apps/slack.svg` | مرسوم هنا بألوان Slack | علامة تجارية لصاحبها |
+| `huom.svg` | HUOM (محرّك SeeWork نفسه) | شعلة نيون اختارها صاحب المشروع، ومرسومة متجهة من صورته لتبقى حادة في الأحجام الصغيرة. التوهج حولها من CSS |
 
 الشعارات علامات تجارية لأصحابها، وتُستخدم هنا للدلالة على المحرّك أو التطبيق بس.

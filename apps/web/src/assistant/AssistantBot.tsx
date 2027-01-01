@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ClientCommand, SessionInfo } from "@seework/shared";
+import type { ClientCommand, ModelChoice, SessionInfo } from "@seework/shared";
 import { appRequestText } from "../appControl";
 import { useArmed } from "../armDelay";
 import { composerText as tx, serverText } from "../composerLocale";
@@ -8,6 +8,7 @@ import { Markdown } from "../Markdown";
 import { lsGet, lsSet } from "../sessionUi";
 import { Ms } from "../seework/Ms";
 import { botMood, botRows, jokes, mayPrank, moodLabel, nextPrank, stepText, suggestions, working, type BotRow, type Prank } from "./model";
+import { brainModels, brainStart, savedBrain, saveBrain } from "./brain";
 import { Orb, type Mood } from "./orb";
 import { botPrefs, setBotPref, useBotPrefs } from "./prefs";
 import "./assistant.css";
@@ -44,6 +45,8 @@ export interface AssistantProps {
   sendPrompt: (sessionId: string, text: string) => Promise<void>;
   /** يبدأ محادثة المساعد برسالتها ويرجّع معرّفها؛ يرمي لو ما فيه وكيل جاهز */
   start: (text: string) => Promise<string | undefined>;
+  /** نماذج محرّك HUOM؛ فاضية = ما فيه مزوّد ولا نموذج على الجهاز */
+  models: readonly ModelChoice[];
   loadHistory: (sessionId: string) => void;
   openChat: (sessionId: string) => void;
 }
@@ -424,7 +427,8 @@ function BotPanel(props: PanelProps) {
   const [box, setBox] = useState(() => panelBox(props.side));
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const [menu, setMenu] = useState<"open" | "hide" | null>(null);
+  const [menu, setMenu] = useState<"open" | "hide" | "brain" | null>(null);
+  const [brain, setBrain] = useState(savedBrain);
   const input = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const running = working(session?.status);
@@ -465,6 +469,18 @@ function BotPanel(props: PanelProps) {
     run();
   };
   const busy = running || sending !== null;
+  const chooseBrain = (v: string) => pick(() => {
+    // القائمة مفتوحة وبدأت رسالة: المحادثة اللي تنشأ الحين على الاختيار السابق
+    if (busy) return;
+    const next = brainStart(v, props.models);
+    // ما وصل للخادم (منقطع): الاختيار ما ينحفظ، وإلا القائمة تقول نموذجاً والمحادثة على غيره
+    if (session && next?.engine === session.engine && !props.send({ type: "set-model", sessionId: session.id, model: next.model })) return setProblem(tx("لم يتغيّر النموذج. انتظر عودة الاتصال ثم حاول مرة أخرى.", "The model wasn't changed. Wait for the connection, then try again."));
+    setBrain(v);
+    saveBrain(v);
+    if (!session || next?.engine === session.engine) return;
+    // محرّك ثاني: المحادثة الحالية تبقى في القائمة، والرسالة الجاية تبدأ محادثة جديدة
+    if (next || session.engine === "huom") props.onSession("");
+  });
 
   return (
     <section
@@ -490,10 +506,12 @@ function BotPanel(props: PanelProps) {
           <div className="bot-menu" role="menu">
             {session && <button type="button" role="menuitem" disabled={busy} onClick={pick(() => props.onSession(""))}><Ms n="add" className="text-icon-lg" />{tx("محادثة جديدة", "New conversation")}</button>}
             {session && <button type="button" role="menuitem" onClick={pick(() => { props.openChat(session.id); onClose(); })}><Ms n="open_in_new" className="text-icon-lg" />{tx("افتح المحادثة الكاملة", "Open the full chat")}</button>}
+            <button type="button" role="menuitem" disabled={busy} onClick={() => { setMenu("brain"); props.send({ type: "providers-check" }); }}><Ms n="memory" className="text-icon-lg" />{tx("النموذج", "Model")}</button>
             <button type="button" role="menuitemcheckbox" aria-checked={props.jokes} onClick={pick(() => setBotPref("jokes", !botPrefs().jokes))}><Ms n={props.jokes ? "check" : "close"} className="text-icon-lg" />{props.jokes ? tx("المزاح مفعّل", "Playful mode is on") : tx("المزاح متوقف", "Playful mode is off")}</button>
             <button type="button" role="menuitem" onClick={() => setMenu("hide")}><Ms n="visibility_off" className="text-icon-lg" />{tx("إخفاء المساعد", "Hide the assistant")}</button>
           </div>
         )}
+        {menu === "brain" && <BrainMenu models={props.models} brain={brain} choose={chooseBrain} />}
         {menu === "hide" && (
           <div className="bot-menu bot-confirm" role="group" aria-label={tx("إخفاء المساعد", "Hide the assistant")}>
             <p>{tx("سيختفي المساعد من كل الصفحات، وتبقى محادثته. تعيده من الإعدادات، في قسم «عام والمظهر».", "The assistant leaves every page and its chat stays. Bring it back from Settings, under General and appearance.")}</p>
@@ -595,6 +613,29 @@ function AskCard({ item, sessionId, send }: { item: Extract<FeedItem, { kind: "r
           <button type="button" aria-disabled={!armed} onClick={decide("reject")}>{tx("ارفض", "Decline")}</button>
         </div>
       ) : <span className="bot-answered">{item.submitted && item.state === "pending" ? tx("أُرسل قرارك", "Your answer was sent") : answer}</span>}
+    </div>
+  );
+}
+
+/** من يشغّل المساعد: تلقائي، أو آخر وكيل، أو نموذج بعينه */
+function BrainMenu({ models, brain, choose }: { models: readonly ModelChoice[]; brain: string; choose: (v: string) => () => void }) {
+  const [query, setQuery] = useState("");
+  const all = brainModels(models, "");
+  const shown = brainModels(models, query);
+  const row = (value: string, label: string, note: string) => (
+    <button key={value} type="button" role="menuitemradio" aria-checked={brain === value} onClick={choose(value)}>
+      <Ms n={brain === value ? "check" : "radio_button_unchecked"} className="text-icon-lg" />
+      <span><bdi>{label}</bdi><small>{note}</small></span>
+    </button>
+  );
+  return (
+    <div className="bot-menu bot-brain" role="menu" aria-label={tx("نموذج المساعد", "Assistant model")}>
+      {row("auto", tx("تلقائي", "Automatic"), tx("نموذج بلا تكلفة على جهازك أو من مزوّدك. وإن لم يوجد، آخر وكيل استخدمته", "A model at no cost, on your computer or from your provider. If there is none, the last agent you used"))}
+      {row("agent", tx("آخر وكيل استخدمته", "The last agent you used"), tx("يُحسب من اشتراكه", "Counts toward its plan"))}
+      {all.length > 8 && <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tx("ابحث عن نموذج", "Search models")} aria-label={tx("ابحث عن نموذج", "Search models")} />}
+      {shown.slice(0, 60).map((m) => row(m.value, m.label, m.local ? tx("على جهازك", "On your computer") : m.free ? tx("مجاني", "Free") : tx("مدفوع", "Paid")))}
+      {!all.length && <p>{tx("لا توجد نماذج بعد. أضف مفتاح OpenRouter من الإعدادات، أو شغّل LM Studio أو Ollama.", "No models yet. Add an OpenRouter key in Settings, or start LM Studio or Ollama.")}</p>}
+      {!!all.length && !shown.length && <p>{tx("لا توجد نتائج.", "No results.")}</p>}
     </div>
   );
 }

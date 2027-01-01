@@ -5,6 +5,7 @@ import { acpAgent } from "./acp-agents.js";
 import { ClaudeAdapter } from "./claude.js";
 import { CodexAdapter } from "./codex.js";
 import { OpenCodeAdapter } from "./opencode.js";
+import { HuomAdapter } from "./huom.js";
 import type { EngineAdapter } from "./types.js";
 
 export type { EngineAdapter, EngineHost } from "./types.js";
@@ -26,6 +27,7 @@ export function createAdapter(engine: Engine, deps: AdapterDeps = {}): EngineAda
   if (engine === "claude-code" && info.available) return new ClaudeAdapter(deps.claudeAuth, deps.claudeEndpoint, deps.claudeShareExtras);
   if (engine === "codex" && info.available) return new CodexAdapter();
   if (engine === "opencode" && info.available) return new OpenCodeAdapter();
+  if (engine === "huom") return new HuomAdapter();
   // أي وكيل ACP (Cursor، Gemini CLI، …) بنفس المحوّل
   const acp = acpAgent(engine);
   if (acp && info.available) return new AcpAdapter(acp);

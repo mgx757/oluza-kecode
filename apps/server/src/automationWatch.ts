@@ -11,6 +11,7 @@ import { checkSafetyPackages, findingsToFix, fixPrompt, fixTitle } from "./safet
 import type { ServerCtx } from "./serverContext.js";
 import { hasUnmerged, sessionActive } from "./sessionOutcome.js";
 import { boardAnchor } from "./taskBoards.js";
+import type { QueueHooks, QueueOwner } from "./taskQueue.js";
 import { addTasks, deleteTask, readTasks, setTaskLimits, setTaskSource, TasksError, taskSessions } from "./tasks.js";
 
 /**
@@ -300,53 +301,75 @@ export class AutomationWatcher {
     return true;
   }
 
+  /** متابعة مهمة حدث: القاعدة محجوزة والنتيجة تنكتب عليها لما تبدأ أو تفشل */
+  private follow(w: Extract<QueueOwner, { kind: "event" }>, late: (message: string) => void) {
+    const { scope, dir, task, rule, source, at } = w;
+    const session = () => readTasks(scope).find((t) => t.id === task)?.sessionId;
+    const finish = (result: "started" | "failed", message?: string) => {
+      this.starting.delete(w.lock);
+      const sessionId = session();
+      this.board(scope, dir);
+      // انتظر دوره لين دخل يوم جديد: ينحسب من حد اليوم اللي بدأت فيه محادثته. ما فيه بداية ثانية للقاعدة وهو ينتظر
+      const began = (sessionId && this.ctx.sessions.get(sessionId)?.createdAt) || this.now();
+      if (rule && result === "started" && localDate(at) !== localDate(began)) recordRule(scope, dir, rule, { charge: true }, began);
+      if (rule) this.record(scope, dir, rule, { last: { at, result, ...(source ? { source } : {}), ...(message ? { message } : {}), ...(sessionId ? { sessionId } : {}) } });
+    };
+    return {
+      owner: w,
+      started: () => finish("started"),
+      failed: (err: unknown) => {
+        log.warn("لم تبدأ مهمة الحدث", { data: { engine: w.engine }, err });
+        // الجلسة ممكن تكون بدأت وفشلت رسالتها: مهمتها تبقى، والخطأ في محادثتها
+        if (!session()) deleteTask(scope, dir, task);
+        const message = clip((err as Error).message, 300);
+        finish("failed", message);
+        late(message);
+      },
+      dropped: () => (session() ? finish("started") : finish("failed", "أُزيلت من الدور قبل أن تبدأ.")),
+    } satisfies QueueHooks;
+  }
+
+  /** مهمة حدث كانت تنتظر دورها قبل إعادة التشغيل */
+  resume(o: Extract<QueueOwner, { kind: "event" }>): QueueHooks {
+    this.starting.add(o.lock);
+    return this.follow(o, (message) => {
+      // زر «أصلحه»: ما فيه قاعدة تنكتب عليها النتيجة، والأمر الأصلي راح مع التشغيل السابق
+      if (!o.rule) this.ctx.broadcast({ type: "error", message });
+    });
+  }
+
   /** يضيف المهمة ويبدأ جلستها. مع rule النتيجة تنكتب عليها، وبدونها (زر «أصلحه») يرمي السبب */
   private async begin(scope: string, dir: string, job: Job, o: StartOptions): Promise<void> {
     const at = this.now();
     const lock = `${scope}:${o.rule ?? job.source?.url ?? job.title}`;
     if (this.starting.has(lock)) return;
     this.starting.add(lock);
-    let added: string | undefined;
-    let queued = false;
     let waited = false;
-    const session = () => readTasks(scope).find((t) => t.id === added)?.sessionId;
-    const finish = (result: "started" | "failed", message?: string) => {
-      this.starting.delete(lock);
-      const sessionId = session();
-      this.board(scope, dir);
-      // انتظر دوره لين دخل يوم جديد: ينحسب من حد اليوم اللي بدأت فيه محادثته. ما فيه بداية ثانية للقاعدة وهو ينتظر
-      const began = (sessionId && this.ctx.sessions.get(sessionId)?.createdAt) || this.now();
-      if (o.rule && result === "started" && localDate(at) !== localDate(began)) recordRule(scope, dir, o.rule, { charge: true }, began);
-      if (o.rule) this.record(scope, dir, o.rule, { last: { at, result, ...(job.source ? { source: job.source } : {}), ...(message ? { message } : {}), ...(sessionId ? { sessionId } : {}) } });
-    };
-    const failed = (err: unknown) => {
-      log.warn("لم تبدأ مهمة الحدث", { data: { engine: o.engine }, err });
-      // الجلسة ممكن تكون بدأت وفشلت رسالتها: مهمتها تبقى، والخطأ في محادثتها
-      if (added && !session()) deleteTask(scope, dir, added);
-      const message = clip((err as Error).message, 300);
-      finish("failed", message);
-      if (waited) o.failedLater?.(message);
-    };
+    let hooks: ReturnType<AutomationWatcher["follow"]> | undefined;
     try {
       const context = await job.context();
       if (this.stopped) return void this.starting.delete(lock);
-      added = addTasks(scope, dir, [{ title: job.title, ...(o.detail ? { detail: o.detail } : {}) }]).at(-1)!.id;
+      const added = addTasks(scope, dir, [{ title: job.title, ...(o.detail ? { detail: o.detail } : {}) }]).at(-1)!.id;
+      hooks = this.follow({ kind: "event", scope, dir, task: added, lock, engine: o.engine, at, ...(o.rule ? { rule: o.rule } : {}), ...(job.source ? { source: job.source } : {}) }, (message) => {
+        if (waited) o.failedLater?.(message);
+      });
       if (job.source) setTaskSource(scope, dir, added, { ...job.source, ...(o.rule ? { rule: o.rule } : {}) });
       if (o.limits) setTaskLimits(scope, dir, added, o.limits);
       log.info("بدأت مهمة حدث أو إصلاح", { data: { engine: o.engine, rule: !!o.rule } });
-      await this.ctx.taskQueue.run({ type: "start-session", cwd: dir, engine: o.engine, approvalMode: "partial", isolation: "worktree", ...(job.readOnly ? { planMode: true } : {}), ...(o.model ? { model: o.model } : {}), task: { id: added, lang: o.lang } }, context, {
-        started: () => finish("started"),
-        failed,
-        dropped: () => (session() ? finish("started") : finish("failed", "أُزيلت من الدور قبل أن تبدأ.")),
-      });
-      queued = this.ctx.taskQueue.list().some((x) => x.scope === scope && x.id === added);
-      if (!queued) finish("started");
+      await this.ctx.taskQueue.run({ type: "start-session", cwd: dir, engine: o.engine, approvalMode: "partial", isolation: "worktree", ...(job.readOnly ? { planMode: true } : {}), ...(o.model ? { model: o.model } : {}), task: { id: added, lang: o.lang } }, context, hooks);
+      if (!this.ctx.taskQueue.list().some((x) => x.scope === scope && x.id === added)) hooks.started();
       else {
         waited = true;
         this.board(scope, dir);
       }
     } catch (err) {
-      failed(err);
+      if (hooks) hooks.failed(err);
+      else {
+        log.warn("لم تبدأ مهمة الحدث", { data: { engine: o.engine }, err });
+        this.starting.delete(lock);
+        this.board(scope, dir);
+        if (o.rule) this.record(scope, dir, o.rule, { last: { at, result: "failed", ...(job.source ? { source: job.source } : {}), message: clip((err as Error).message, 300) } });
+      }
       if (!o.rule) throw err;
     }
   }

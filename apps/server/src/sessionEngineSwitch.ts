@@ -157,6 +157,18 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     ...(project.projectLaunch ? { project: () => s.adapter === adapter ? s.projectLaunch() : null } : {}),
     ...(project.projectTrusted ? { projectTrusted: () => s.adapter === adapter && s.projectTrusted() } : {}),
     memory: () => (s.adapter === adapter ? [s.workspace.assistant ? ASSISTANT_PROMPT : "", s.memoryText(), s.outputStyleFn(), DRAFT_BLOCK_PROMPT].filter(Boolean).join("\n\n") : ""),
+    ...(s.workspace.assistant ? { appOnly: true } : {}),
+    projectChecks: () => {
+      if (s.adapter !== adapter || s.workspace.scratch) return null;
+      const c = s.checksConfig();
+      const ready = c.configured && c.commands.length > 0;
+      return { ready, looped: ready && c.auto && c.fix === true };
+    },
+    mcpBridge: {
+      names: () => (s.adapter === adapter && s.mcpGate ? launchMcp().map((l) => l.name) : []),
+      tools: async (name) => s.mcpGate?.tools(s, name) ?? [],
+      call: async (name, tool, args, signal) => s.mcpGate?.call(s, name, tool, args, signal) ?? { content: [], isError: true },
+    },
     handoff: () => (s.adapter === adapter ? s.takeHandoff() : ""),
     seeworkTools: () => (s.adapter === adapter ? seeworkToolsFor(s) : null),
     mcpServers: () => (s.adapter === adapter ? launchMcp() : []),

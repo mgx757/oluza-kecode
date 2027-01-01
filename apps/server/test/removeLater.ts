@@ -11,7 +11,7 @@ export async function removeLater(...dirs: string[]) {
         rmSync(dir, { recursive: true, force: true });
         break;
       } catch (err) {
-        if (i >= 50) throw err;
+        if (i >= 150) throw err;
         await new Promise((r) => setTimeout(r, 100));
       }
     }

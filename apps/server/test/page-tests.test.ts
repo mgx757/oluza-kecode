@@ -1,9 +1,10 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeLater } from "./removeLater.js";
 import { remoteAllowed, type BrowserState, type PageTestDraft, type ServerEvent } from "@seework/shared";
 import { findBrowser } from "../src/agentPreview.js";
 import { deletePageTest, keepResult, readPageTests, runningPageTest, runPageTest, runPageTests, savePageTest } from "../src/pageTests.js";
@@ -25,7 +26,7 @@ afterEach(() => {
 });
 // متصفح اللوحة يبقى مفتوحاً بين الاختبارات وملف تعريفه داخل المجلد: الحذف بعد إغلاقه
 const dirs: string[] = [];
-afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })));
+afterAll(() => removeLater(...dirs));
 
 describe("حفظ الاختبارات", () => {
   const draft = { url: "http://localhost:3000/", steps: [{ action: "click" as const, target: "Save" }] };
